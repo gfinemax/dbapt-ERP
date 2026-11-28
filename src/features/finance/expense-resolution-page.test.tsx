@@ -1395,6 +1395,26 @@ describe("ExpenseResolutionPage", () => {
     expect(dialog.getByText("추가 지급 없음", { exact: true })).toBeInTheDocument();
   });
 
+  it.each([
+    ["장현제 이사", /장현제 작성 · 오학동 검토/, /오학동 작성 · 장현제 회계검토/],
+    ["오학동 사무국장", /오학동 작성 · 장현제 회계검토/, /장현제 작성 · 오학동 검토/],
+  ])("uses the signed-in author %s when opening a withdrawal link", async (displayName, selectedRoute, incompatibleRoute) => {
+    render(<ExpenseResolutionPage
+      viewer={{ user_id: "author-account", display_name: displayName, active: true, organization_id: "org", permissions: ["ADMIN"] }}
+      initialBankTransactionId="linked-source"
+      initialBankTransactions={[{
+        id: "linked-source", sourceTransactionDate: "2026-11-25", transactedAt: "2026-11-26T00:00:00Z",
+        description: "11월 인터넷 요금", resolutionStatus: "UNRESOLVED", withdrawalAmount: 55000,
+      }]}
+    />);
+    const dialog = within(await getExpenseResolutionForm("지출결의서 작성"));
+    expect(dialog.getByLabelText("작성자")).toHaveValue(displayName);
+    expect(dialog.getByLabelText("실제 출금일")).toHaveValue("2026-11-25");
+    fireEvent.click(dialog.getByRole("button", { name: /검토·승인/ }));
+    expect(dialog.getByRole("button", { name: selectedRoute })).toHaveAttribute("aria-pressed", "true");
+    expect(dialog.queryByRole("button", { name: incompatibleRoute })).not.toBeInTheDocument();
+  });
+
   it("shows fields that match the selected expense timing", async () => {
     render(<ExpenseResolutionPage />);
     fireEvent.click(screen.getByRole("button", { name: "지출결의 작성" }));

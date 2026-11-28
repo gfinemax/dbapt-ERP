@@ -43,7 +43,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
     selectExpenseResolutionBudgetItems(result?.items ?? [], entry.editResolutionId),
     organizationId,
   ));
-  const formOptionsPromise = entry.start || entry.quickExpenseId || entry.editResolutionId
+  const formOptionsPromise = entry.start || entry.quickExpenseId || entry.editResolutionId || entry.bankTransactionId
     ? loadExpenseResolutionFormOptions()
     : Promise.resolve(undefined);
   const [resolutionResult, quickResult, budgetResult, formOptionsResult] = await Promise.allSettled([
@@ -91,6 +91,9 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       ...loadedFormOptions,
       bankTransactions: getEditBankTransactionCandidates(loadedFormOptions.bankTransactions, editResolution.id, editResolution),
     } : loadedFormOptions;
+    if (entry.bankTransactionId && !initialFormOptions?.bankTransactions.some(item => item.id === entry.bankTransactionId && !item.linkedResolutionId)) {
+      dataLoadError ??= "이 출금거래로 새 결의를 작성할 수 없어. 통장거래 목록에서 출금 및 결의 연결 상태를 확인해줘.";
+    }
   }
   else {
     console.warn(`[expense-resolutions] Form options unavailable: ${formOptionsResult.reason instanceof Error ? formOptionsResult.reason.message : String(formOptionsResult.reason)}`);
@@ -100,6 +103,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
     <ExpenseResolutionPage
       key={`${viewer.organization_id}:${viewer.user_id}:${JSON.stringify(entry)}:${initialListPage?.page ?? "local"}:${initialListPage?.query ?? ""}:${initialListPage?.month ?? ""}:${initialListPage?.sort ?? ""}:${initialListPage?.scope ?? ""}`}
       viewer={viewer}
+      initialBankTransactionId={entry.bankTransactionId}
       initialEditResolutionId={entry.editResolutionId}
       initialEntryStart={entry.start}
       initialResolutionId={entry.editResolutionId ? undefined : initialResolutionId}

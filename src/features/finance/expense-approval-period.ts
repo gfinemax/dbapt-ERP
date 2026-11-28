@@ -1,4 +1,4 @@
-import { buildExpenseApprovalRoute, getDraftExpenseApprovalRoute, inferExpenseApprovalRoute } from "./expense-approval-routing";
+import { buildExpenseApprovalRoute, getDraftExpenseApprovalRoute, resolveExpenseApprovalRoute } from "./expense-approval-routing";
 import { approvalPolicyVersion, canApproveOn, canAuthorOn, createExpenseApprovalPolicy, directorAppointment, isDirector, isIsoDay, seoulToday, type ExpenseApprovalPolicy } from "@/features/approval/approval-effective-policy";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 
@@ -83,7 +83,7 @@ export function prepareExpenseApprovalDraft(record: ManagedExpenseResolution, ex
   const kind = input?.kind ?? "CURRENT";
   if ((kind === "HISTORICAL" || existing?.approvalPolicy?.kind === "HISTORICAL") && !isAdmin && (kind !== existing?.approvalPolicy?.kind || existing?.approvalPolicy?.referenceDate !== input?.referenceDate || existing?.approvalPolicy?.originalReference !== input?.originalReference)) throw new Error("과거 원문 기준일 등록·변경은 관리자만 할 수 있습니다.");
   const approvalPolicy = createExpenseApprovalPolicy(kind, input?.referenceDate, today, input?.originalReference);
-  const route = record.approvalRoute ?? inferExpenseApprovalRoute(record.approvalLine, record.author);
+  const route = resolveExpenseApprovalRoute(record);
   const routed = buildExpenseApprovalRoute(route, approvalPolicy.referenceDate);
   if (routed.error) throw new Error(routed.error);
   const next = { ...record, approvalPolicy, approvalRoute: route, approvalLine: routed.approvalLine, approvalParticipants: routed.participants };

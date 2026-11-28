@@ -14,6 +14,12 @@ describe("expense resolution entry", () => {
   it("encodes the source identifier", () => {
     expect(expenseResolutionHref({ quickExpenseId: "quick&one" })).toBe("/finance/expense-resolutions?quickExpenseId=quick%26one");
   });
+  it("opens a bank-backed draft from a single transaction ID", () => {
+    expect(parseExpenseEntry({ bankTransactionId: " bank-1 ", start: "advance" }))
+      .toMatchObject({ bankTransactionId: "bank-1", start: undefined });
+    expect(parseExpenseEntry({ bankTransactionId: ["bank-1", "bank-2"] }).bankTransactionId).toBeUndefined();
+    expect(parseExpenseEntry({ bankTransactionId: "bank-1", resolutionId: "saved" }).bankTransactionId).toBeUndefined();
+  });
   it("keeps an explicit edit intent for an existing resolution", () => {
     expect(parseExpenseEntry({ mode: "edit", resolutionId: "resolution-one" }))
       .toEqual({ editResolutionId: "resolution-one", resolutionId: "resolution-one", quickExpenseId: undefined, start: undefined });

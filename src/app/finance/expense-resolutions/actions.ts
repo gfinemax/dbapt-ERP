@@ -576,6 +576,10 @@ export async function transitionExpenseApprovalAction(input: ApprovalTransitionR
   const index = current.approvalLine.findIndex(step => step.status === "결재대기");
   const assigned = binding.steps.find(step => step.order === index + 1);
   if (input.command === "REQUEST" && binding.author_user_id !== actor.user_id) throw new Error("연결된 작성자만 승인요청할 수 있습니다.");
+  if (current.expenseKind === "BANK_POST_APPROVAL" && input.command === "REQUEST"
+    && binding.steps.some(step => step.approver_user_id === binding.author_user_id)) {
+    throw new Error("통장 선출금 사후결의의 작성자 계정은 실제 결재 단계에 연결할 수 없습니다.");
+  }
   if (["APPROVE", "REJECT"].includes(input.command) && assigned?.approver_user_id !== actor.user_id) throw new Error("현재 순서에 연결된 결재자만 처리할 수 있습니다.");
   if (input.command === "CANCEL" && !actor.permissions.includes("ADMIN")) throw new Error("승인취소는 관리자만 처리할 수 있습니다.");
   if (input.command === "APPROVE" && getLegacyPendingExpenseApprovalRoute(current)) throw new Error(pendingExpenseApprovalRefreshMessage);

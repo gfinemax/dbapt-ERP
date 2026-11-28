@@ -39,6 +39,18 @@ it("rejects a same-named actor whose UUID is not assigned", async () => {
   const access = fixture(); access.actor.user_id = "different-user"; access.actor.display_name = "이전 이름 담당자"; mocks.access.mockResolvedValue(access);
   await expect(transitionExpenseApprovalAction(request)).rejects.toThrow("현재 순서"); expect(mocks.commit).not.toHaveBeenCalled();
 });
+
+it("blocks submitting a bank post-approval when the author UUID is also bound as an approver", async () => {
+  const access = fixture();
+  const resolution = { ...access.resolution, approvalStatus: "작성중", currentApprover: undefined, expenseKind: "BANK_POST_APPROVAL" };
+  const actor = { ...access.actor, user_id: access.binding.author_user_id };
+  const steps = access.binding.steps.map((step, index) => index === 0 ? { ...step, approver_user_id: actor.user_id } : step);
+  mocks.access.mockResolvedValue({ ...access, actor, resolution, binding: { ...access.binding, steps } });
+  await expect(transitionExpenseApprovalAction({
+    ...request, command: "REQUEST", expectedStatus: "작성중", expectedCurrentApprover: undefined,
+  })).rejects.toThrow("작성자 계정은 실제 결재 단계에 연결할 수 없습니다");
+  expect(mocks.commit).not.toHaveBeenCalled();
+});
 it("rejects missing bindings and stale client versions before transitioning", async () => {
   await expect(transitionExpenseApprovalAction({ ...request, expectedAuthorizationVersion: 1 })).rejects.toThrow("다시 조회");
   mocks.access.mockResolvedValue({ ...fixture(), binding: null });

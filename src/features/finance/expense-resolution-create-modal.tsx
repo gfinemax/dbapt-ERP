@@ -17,7 +17,7 @@ import { getEmployeeAdvanceSourceFacts } from "./expense-advance-source";
 import { ExpenseApprovalPolicyFields } from "./expense-approval-policy-fields";
 import { directorAppointment, isIsoDay, seoulToday } from "@/features/approval/approval-effective-policy";
 import { canShowExpenseApprovalParticipant } from "./expense-approval-period";
-import { buildExpenseApprovalRoute, expenseApprovalRouteOptions } from "./expense-approval-routing";
+import { buildExpenseApprovalRoute, expenseApprovalRouteOptions, resolveBankPostApprovalRoute } from "./expense-approval-routing";
 import { buildExpenseOcrFormSuggestions } from "./expense-ocr-form-suggestions";
 import { expenseResolutionTypeOptions, formatExpenseResolutionAmount, type ExpenseResolutionType } from "./expense-resolution-data";
 import type { EvidenceOcrJobProgress } from "./expense-evidence";
@@ -172,9 +172,11 @@ export function ExpenseResolutionCreateModal({
 }) {
   const budgetProfiles = useContext(BudgetProfilesContext);
   const today = seoulToday();
+  const isBankPostApproval = formState.expenseKind === "BANK_POST_APPROVAL";
+  const route = isBankPostApproval ? resolveBankPostApprovalRoute(formState.approvalRoute, formState.author) : formState.approvalRoute;
   const approvalReferenceDate = formState.approvalRecordKind === "HISTORICAL" ? formState.originalApprovalDate ?? "" : today;
   const selectedApprovalRoute = isIsoDay(approvalReferenceDate) && approvalReferenceDate <= today
-    ? buildExpenseApprovalRoute(formState.approvalRoute, approvalReferenceDate)
+    ? buildExpenseApprovalRoute(route, approvalReferenceDate)
     : undefined;
   const operatingExpenseDetailOptions = Array.from(new Set(expenseDetails.length ? [...expenseDetails.map((detail) => detail.name), formState.operationExpenseDetail].filter(Boolean) : legacyOperatingExpenseDetailOptions));
   const budgetItemOptions = Array.from(new Set([
@@ -183,7 +185,6 @@ export function ExpenseResolutionCreateModal({
     ...formState.accountAllocations.map((allocation) => allocation.budgetItem),
   ].filter(Boolean)));
   const isBatch = formState.resolutionType === "BATCH";
-  const isBankPostApproval = formState.expenseKind === "BANK_POST_APPROVAL";
   const bankSourceCount = formState.bankTransactions.length || Number(Boolean(formState.bankTransactionId));
   const bankSourceStatus = bankSourceCount ? `기존 출금 연결됨 · ${bankSourceCount}건` : "통장 출금거래 연결 필요";
   const withdrawalAmount = formState.bankTransactions.length
@@ -1379,14 +1380,15 @@ export function ExpenseResolutionCreateModal({
               {incompleteReviewItems.length > 0 ? <p className="mt-3 text-xs font-semibold text-[var(--color-tangerine)]">승인요청 전 {incompleteReviewItems.length}개 항목을 확인해주세요.</p> : null}
             </section>
             <h3 className="text-base font-bold">결재선</h3>
-            {isBankPostApproval && formState.approvalRoute === "SECRETARY_CHAIR" ? <p className="text-sm font-semibold">작성자가 승인요청을 하면 1차결재·상신 이력이 남고 첫 결재자에게 전달돼.</p> : null}
+            {isBankPostApproval && route === "SECRETARY_CHAIR" ? <p className="text-sm font-semibold">상신하면 작성자 1차결재가 기록돼.</p> : null}
             <ExpenseApprovalPolicyFields kind={formState.approvalRecordKind} originalDate={formState.originalApprovalDate} originalReference={formState.originalApprovalReference} canRestore={canRestoreHistorical} onKind={value => onChange("approvalRecordKind", value)} onDate={value => onChange("originalApprovalDate", value)} onReference={value => onChange("originalApprovalReference", value)} />
             {selectedApprovalRoute ? <>
             {selectedApprovalRoute.error ? <p role="alert" className="mt-2 text-xs text-red-700">{selectedApprovalRoute.error}</p> : null}
             <p className="mt-1 text-xs leading-5 text-[var(--color-stone)]">기준일에 참여 가능한 사람만 표시하고, 실제 로그인 결재는 선택한 경로의 필수 결재자만 진행합니다. 작성·생략·후열은 승인 서명이 아닙니다.</p>
             <div className="mt-3 grid gap-2">
               {expenseApprovalRouteOptions.map((option) => {
-                const selected = formState.approvalRoute === option.route;
+                if (isBankPostApproval && resolveBankPostApprovalRoute(option.route, formState.author) !== option.route) return null;
+                const selected = route === option.route;
                 const routeIssue = buildExpenseApprovalRoute(option.route, approvalReferenceDate).error;
                 return (
                   <button

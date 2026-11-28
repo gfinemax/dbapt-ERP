@@ -47,7 +47,8 @@ import {
   buildExpenseApprovalRoute,
   expenseApprovalRouteRefreshMessage,
   hasExpenseApprovalRouteDrift,
-  inferExpenseApprovalRoute,
+  resolveBankPostApprovalRoute,
+  resolveExpenseApprovalRoute,
   type ExpenseApprovalParticipant,
   type ExpenseApprovalRoute,
 } from "./expense-approval-routing";
@@ -354,6 +355,7 @@ export function getExpenseAuthorizationReadiness(resolution: ManagedExpenseResol
       .filter((step) => {
         const expectedStep = resolution.approvalLine[step.order - 1];
         return step.approver_user_id
+          && (resolution.expenseKind !== "BANK_POST_APPROVAL" || step.approver_user_id !== resolution.authorization?.author_user_id)
           && expectedStep
           && step.legacy_step?.approver === expectedStep.approver
           && step.legacy_step?.role === expectedStep.role;
@@ -1585,7 +1587,7 @@ function createEditFormState(resolution: ManagedExpenseResolution): ResolutionFo
     approvalDocumentNo: resolution.approvalDocumentNo ?? "",
     approvalSkipReason: resolution.approvalSkipReason ?? "",
     approvalSkipReasonDetail: resolution.approvalSkipReason && !["승인 예산 내 일상 지출", "정기·반복 지출", "기존 계약에 따른 지급", "소액경비 일괄결의"].includes(resolution.approvalSkipReason) ? resolution.approvalSkipReason : "",
-    approvalRoute: resolution.approvalRoute ?? inferExpenseApprovalRoute(resolution.approvalLine, resolution.author),
+    approvalRoute: resolveExpenseApprovalRoute(resolution),
     approvalRecordKind: resolution.approvalPolicy?.kind ?? "CURRENT",
     originalApprovalDate: resolution.approvalPolicy?.kind === "HISTORICAL" ? resolution.approvalPolicy.referenceDate : "",
     originalApprovalReference: resolution.approvalPolicy?.originalReference ?? "",
@@ -2082,11 +2084,11 @@ export function OcrValue({ confirmed = false, label, value }: { confirmed?: bool
   );
 }
 
-function createBankTransactionDraftFormState(transaction: BankTransactionResolutionCandidate, nextNo: string): ResolutionFormState {
+function createBankTransactionDraftFormState(transaction: BankTransactionResolutionCandidate, nextNo: string, author: string): ResolutionFormState {
   const amount = transaction.withdrawalAmount;
   const sourceDate = transaction.sourceTransactionDate ?? transaction.transactedAt.slice(0, 10);
   return {
-    ...createFormState(nextNo),
+    ...createFormState(nextNo, undefined, author),
     actualExpenseDate: sourceDate,
     bankTransactionId: transaction.id,
     evidenceKind: "BANK_TRANSFER",
@@ -2521,7 +2523,7 @@ export function ExpenseResolutionPage({
   const [formState, setFormState] = useState<ResolutionFormState>(() => {
     const nextResolutionNo = initialNextResolutionNo ?? formOptions.nextResolutionNo;
     if (initialEditResolution) return createEditFormState(initialEditResolution);
-    if (initialBankDraft) return { ...createBankTransactionDraftFormState(initialBankDraft, getNextResolutionNoForLoadedPage(resolutions, nextResolutionNo)), author: currentUserName, settlementManager: currentUserName };
+    if (initialBankDraft) return createBankTransactionDraftFormState(initialBankDraft, getNextResolutionNoForLoadedPage(resolutions, nextResolutionNo), currentUserName);
     if (initialQuickExpense) return createQuickExpenseConversionFormState(initialQuickExpense, getNextResolutionNoForLoadedPage(resolutions, nextResolutionNo), currentUserName);
     const form = createFormState(getNextResolutionNoForLoadedPage(resolutions, nextResolutionNo), undefined, currentUserName);
     return initialEntryStart === "reimbursement" ? { ...form, expenseTiming: "REIMBURSEMENT", paymentFlowType: "사후정산" } : form;
@@ -3639,7 +3641,9 @@ export function ExpenseResolutionPage({
     let approvalPolicy: ExpenseApprovalPolicy;
     try { approvalPolicy = createExpenseApprovalPolicy(formState.approvalRecordKind, formState.originalApprovalDate, undefined, formState.originalApprovalReference); }
     catch (error) { setSaveError(error instanceof Error ? error.message : "결재 기준일을 확인해주세요."); return false; }
-    const approvalRoute = buildExpenseApprovalRoute(formState.approvalRoute, approvalPolicy.referenceDate);
+    const route = formState.expenseKind === "BANK_POST_APPROVAL"
+      ? resolveBankPostApprovalRoute(formState.approvalRoute, formState.author) : formState.approvalRoute;
+    const approvalRoute = buildExpenseApprovalRoute(route, approvalPolicy.referenceDate);
     if (approvalRoute.error) { setSaveError(approvalRoute.error); return false; }
     const directPolicy = evaluateDirectExpensePolicy({ approvalLine: approvalRoute.approvalLine, amount: totalPaymentAmount, budgetItem: formState.budgetItem, budgetOverReason: formState.budgetOverReason, expenseKind: formState.expenseKind, relatedContract: formState.relatedContract, relatedMeeting: formState.relatedMeeting, subject: formState.subject, reason: formState.reason, memo: formState.memo, source: formState.creationSource }, formOptions.directExpenseSettings);
     if (mode === "approval-request") {
@@ -3775,7 +3779,7 @@ export function ExpenseResolutionPage({
       approvalLine,
       approvalPolicy,
       approvalParticipants: approvalRoute.participants,
-      approvalRoute: formState.approvalRoute,
+      approvalRoute: route,
       approvalStatus,
       currentApprover: mode === "approval-request" && !viewer ? getApproverLabel(firstApprover) : undefined,
       paymentStatus: isAlreadyPaid && !viewer ? "지급완료" : "지급전",
@@ -3796,15 +3800,15 @@ export function ExpenseResolutionPage({
       memo: formState.memo,
       history: [
         createHistoryItem({
-          actionAt: "2026-07-02 10:30",
+          actionAt: getCurrentDateTime(),
           actionLabel: "지출결의서 작성",
           actionType: "CREATED",
           actorLabel: formState.author,
         }),
         createHistoryItem({
-          actionAt: mode === "draft" ? "2026-07-02 10:32" : "2026-07-02 10:35",
-          actionLabel: mode === "draft" ? "임시저장" : "승인요청",
-          actionType: mode === "draft" ? "SAVED_DRAFT" : "REQUESTED_APPROVAL",
+          actionAt: getCurrentDateTime(),
+          actionLabel: approvalStatus === "작성중" ? "임시저장" : "승인요청",
+          actionType: approvalStatus === "작성중" ? "SAVED_DRAFT" : "REQUESTED_APPROVAL",
           actorLabel: formState.author,
         }),
       ],
@@ -3823,10 +3827,10 @@ export function ExpenseResolutionPage({
                 history: [
                   ...editingResolution.history,
                   createHistoryItem({
-                    actionAt: `${getCurrentDateIso()} 09:00`,
-                    actionLabel: mode === "draft" ? "지출결의서 수정" : "수정 후 승인요청",
-                    actionType: mode === "draft" ? "SAVED_DRAFT" : "REQUESTED_APPROVAL",
-                    actorLabel: formState.author,
+                    actionAt: getCurrentDateTime(),
+                    actionLabel: approvalStatus === "작성중" ? "지출결의서 수정" : "수정 후 승인요청",
+                    actionType: approvalStatus === "작성중" ? "SAVED_DRAFT" : "REQUESTED_APPROVAL",
+                    actorLabel: viewer?.display_name ?? formState.author,
                   }),
                 ],
                 printRecords: editingResolution.printRecords,
@@ -3846,6 +3850,9 @@ export function ExpenseResolutionPage({
         setResolutions(current => [savedDraft, ...current.filter(r => r.id !== savedDraft.id)]);
         setEditingResolutionId(savedDraft.id);
         if (!transitionApproval) throw new Error("승인요청 처리가 연결되지 않았습니다. 초안은 저장됐습니다.");
+        if (savedDraft.expenseKind === "BANK_POST_APPROVAL" && !getExpenseAuthorizationReadiness(savedDraft).ready) {
+          throw new Error("작성자·결재선 계정 연결에서 이 초안의 결재자 계정을 확인한 뒤 승인요청해줘.");
+        }
       }
       const savedResolution = viewer && mode === "approval-request" && transitionApproval
         ? await transitionApproval({ command: "REQUEST", resolutionId: savedDraft.id,

@@ -74,6 +74,15 @@ describe("effective expense approval dates", () => {
     expect(() => assertExpenseApprovalPeriod(record, true, "2026-07-01")).toThrow("상신일");
     expect(() => assertExpenseApprovalPeriod(record, false, "2026-07-01")).not.toThrow();
   });
+  it.each([
+    ["장현제 이사", "SECRETARY_CHAIR", "DIRECTOR_FULL", "오학동"],
+    ["오학동 사무국장", "DIRECTOR_FULL", "SECRETARY_CHAIR", "장현제"],
+  ] as const)("prepares a bank draft using the saved author %s", (author, submittedRoute, route, reviewer) => {
+    const draft = expenseResolutionFixture({ author, expenseKind: "BANK_POST_APPROVAL", approvalRoute: submittedRoute, actualExpenseDate: "2026-01-31" });
+    const saved = prepareExpenseApprovalDraft(draft, draft, false, "2026-11-29");
+    expect(saved).toMatchObject({ author, approvalRoute: route, approvalPolicy: { referenceDate: "2026-11-29" } });
+    expect(saved.approvalLine.map(step => step.approver)).toEqual([reviewer, "안동연"]);
+  });
   it("blocks both actual approval and a skipped director display before July", () => {
     const record = { ...legacy(), approvalPolicy: createExpenseApprovalPolicy("HISTORICAL", "2026-06-30", undefined, originalReference) };
     expect(() => assertExpenseApprovalPeriod(record)).toThrow("실제 결재선");

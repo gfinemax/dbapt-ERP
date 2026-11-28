@@ -1,4 +1,4 @@
-import { canApproveOn, canAuthorOn, directorAppointment, isIsoDay, seoulToday, type ExpenseApprovalPolicy } from "@/features/approval/approval-effective-policy";
+import { canApproveOn, canAuthorOn, directorAppointment, isDirector, isIsoDay, seoulToday, type ExpenseApprovalPolicy } from "@/features/approval/approval-effective-policy";
 import { organizationApprovalLine } from "@/features/approval/organization-approval-line";
 
 export type ExpenseApprovalRoute = "SECRETARY_CHAIR" | "DIRECTOR_DELEGATED" | "DIRECTOR_FULL";
@@ -32,6 +32,7 @@ type ExpenseApprovalRouteSnapshot = {
   approvalParticipants?: ExpenseApprovalParticipant[];
   approvalPolicy?: Pick<ExpenseApprovalPolicy, "kind" | "referenceDate">;
   approvalRoute?: ExpenseApprovalRoute;
+  expenseKind?: string;
 };
 
 export const expenseApprovalRouteOptions: ReadonlyArray<{
@@ -117,6 +118,17 @@ function isSecretaryAuthor(author?: string) {
   return author?.trim().split(/\s+/)[0] === secretaryGeneral.approverLabel;
 }
 
+export function resolveBankPostApprovalRoute(route: ExpenseApprovalRoute, author?: string): ExpenseApprovalRoute {
+  if (isSecretaryAuthor(author)) return "SECRETARY_CHAIR";
+  if (author && isDirector(author) && route === "SECRETARY_CHAIR") return "DIRECTOR_FULL";
+  return route;
+}
+
+export function resolveExpenseApprovalRoute(resolution: ExpenseApprovalRouteSnapshot) {
+  const route = resolution.approvalRoute ?? inferExpenseApprovalRoute(resolution.approvalLine, resolution.author);
+  return resolution.expenseKind === "BANK_POST_APPROVAL" ? resolveBankPostApprovalRoute(route, resolution.author) : route;
+}
+
 export function inferExpenseApprovalRoute(approvers: Array<{ approver: string }>, author?: string): ExpenseApprovalRoute {
   if (isSecretaryAuthor(author)) return "SECRETARY_CHAIR";
   const names = approvers.map((step) => step.approver);
@@ -144,21 +156,27 @@ export function buildExpenseApprovalRoute(route: ExpenseApprovalRoute, reference
 }
 
 function getExpectedExpenseApprovalRoute(resolution: ExpenseApprovalRouteSnapshot, today: string) {
-  const route = resolution.approvalRoute ?? inferExpenseApprovalRoute(resolution.approvalLine, resolution.author);
+  const route = resolveExpenseApprovalRoute(resolution);
   const referenceDate = resolution.approvalPolicy?.kind === "HISTORICAL" ? resolution.approvalPolicy.referenceDate : today;
   return buildExpenseApprovalRoute(route, referenceDate);
 }
 
 export function getDraftExpenseApprovalRoute(resolution: ExpenseApprovalRouteSnapshot & { approvalStatus: string }, today = seoulToday()) {
-  if (!["작성중", "반려"].includes(resolution.approvalStatus) || (!resolution.approvalRoute && !isSecretaryAuthor(resolution.author))) return;
+  if (!["작성중", "반려"].includes(resolution.approvalStatus) || !usesExpectedRoute(resolution)) return;
   const expected = getExpectedExpenseApprovalRoute(resolution, today);
   if (isIsoDay(expected.referenceDate) && expected.referenceDate <= today) return expected;
 }
 
 export const expenseApprovalRouteRefreshMessage = "현재 결재 기준일에 맞게 초안을 다시 저장하고 결재자 계정 연결을 확인해 주세요.";
 
+function usesExpectedRoute(resolution: ExpenseApprovalRouteSnapshot) {
+  return resolution.approvalRoute || isSecretaryAuthor(resolution.author)
+    || (resolution.expenseKind === "BANK_POST_APPROVAL" && resolution.author && isDirector(resolution.author));
+}
+
 export function hasExpenseApprovalRouteDrift(resolution: ExpenseApprovalRouteSnapshot, today = seoulToday()) {
-  if (!resolution.approvalRoute && !isSecretaryAuthor(resolution.author)) return false;
+  if (!usesExpectedRoute(resolution)) return false;
+  if (resolution.approvalRoute && resolution.approvalRoute !== resolveExpenseApprovalRoute(resolution)) return true;
   const expected = getExpectedExpenseApprovalRoute(resolution, today);
   if (expected.referenceDate !== resolution.approvalPolicy?.referenceDate) return true;
   const stepsMatch = resolution.approvalLine.length === expected.approvalLine.length

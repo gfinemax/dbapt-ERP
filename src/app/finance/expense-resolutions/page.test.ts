@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const conversion = vi.hoisted(() => ({ load: vi.fn() }));
+const formOptions = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseActor: async () => ({ user_id: "user", organization_id: "org", display_name: "담당자", active: true, permissions: ["ADMIN"] }) }));
 vi.mock("@/features/finance/quick-expense-conversion-repository", () => ({ loadQuickExpenseConversionDraft: conversion.load }));
+vi.mock("@/features/finance/expense-resolution-form-options.server", () => ({ loadExpenseResolutionFormOptions: formOptions.load }));
 import ExpenseResolutionsRoute, { selectExpenseResolutionBudgetItems } from "./page";
 
 describe("expense resolutions route", () => {
-  beforeEach(() => conversion.load.mockReset());
+  beforeEach(() => {
+    conversion.load.mockReset();
+    formOptions.load.mockReset().mockResolvedValue({ bankTransactions: [] });
+  });
   it("renders the expense resolution page component", async () => {
     expect(await ExpenseResolutionsRoute()).toMatchObject({
       type: expect.any(Function),
@@ -28,6 +33,16 @@ describe("expense resolutions route", () => {
     expect(conversion.load).toHaveBeenCalledWith("quick-one");
     expect(page.props.initialQuickExpense).toBe(draft);
     expect(page.props.initialResolutionId).toBeUndefined();
+  });
+  it("loads the source referenced by the bank upload link and reports previously linked sources", async () => {
+    const params = { searchParams: Promise.resolve({ bankTransactionId: "bank-one" }) };
+    formOptions.load.mockResolvedValueOnce({ bankTransactions: [{ id: "bank-one" }] });
+    const available = await ExpenseResolutionsRoute(params);
+    expect(available.props.initialBankTransactionId).toBe("bank-one");
+    expect(available.props.initialFormOptions.bankTransactions).toEqual([{ id: "bank-one" }]);
+    formOptions.load.mockResolvedValueOnce({ bankTransactions: [{ id: "bank-one", linkedResolutionId: "already-linked" }] });
+    const linked = await ExpenseResolutionsRoute(params);
+    expect(linked.props.dataLoadError).toContain("출금 및 결의 연결 상태");
   });
   it("opens an already linked resolution instead of creating another draft", async () => {
     conversion.load.mockResolvedValue({ sourceId: "quick-one", recordStatus: "CONVERTED", linkedResolutionId: "resolution-one", evidenceFiles: [] });

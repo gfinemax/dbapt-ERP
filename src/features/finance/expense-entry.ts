@@ -6,9 +6,11 @@ export function parseExpenseEntry(params: Record<string, string | string[] | und
   const editResolutionId = resolutionId && params.mode === "edit" ? resolutionId : undefined;
   const quickExpenseId = !resolutionId && typeof params.quickExpenseId === "string" && params.quickExpenseId.trim()
     ? params.quickExpenseId.trim().slice(0, 100) : undefined;
+  const bankTransactionId = !resolutionId && !quickExpenseId && typeof params.bankTransactionId === "string"
+    ? params.bankTransactionId.trim().slice(0, 100) : undefined;
   const start: ExpenseEntryStart | undefined = !resolutionId &&
-    !quickExpenseId && (params.start === "advance" || params.start === "reimbursement") ? params.start : undefined;
-  return { ...(editResolutionId ? { editResolutionId } : {}), quickExpenseId, resolutionId, start };
+    !quickExpenseId && !bankTransactionId && (params.start === "advance" || params.start === "reimbursement") ? params.start : undefined;
+  return { ...(editResolutionId ? { editResolutionId } : {}), ...(bankTransactionId ? { bankTransactionId } : {}), quickExpenseId, resolutionId, start };
 }
 
 export function expenseResolutionHref(entry: { resolutionId: string; mode?: "edit" } | { quickExpenseId: string } | { start: ExpenseEntryStart }) {
