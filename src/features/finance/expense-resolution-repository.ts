@@ -550,8 +550,15 @@ export async function getExpenseResolutionSnapshotFromSupabase(id: string, verif
   return { ...resolution, authorization: binding };
 }
 
-export async function commitExpenseCommand(command: string, id: string, expected: ManagedExpenseResolution | null, payload: Record<string, unknown>, key: string) {
-  const actor = await requireExpenseActor();
+export async function commitExpenseCommand(
+  command: string,
+  id: string,
+  expected: ManagedExpenseResolution | null,
+  payload: Record<string, unknown>,
+  key: string,
+  options?: { actor: ReimbursementMember; includeAuthorization: false },
+) {
+  const actor = options?.actor ?? await requireExpenseActor();
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("지출 저장소가 설정되지 않았습니다.");
   const { data, error } = await supabase.schema("finance").rpc("legacy_expense_command", {
@@ -559,7 +566,7 @@ export async function commitExpenseCommand(command: string, id: string, expected
     p_expected: expected ? stripExpenseAuthorization(expected) : null, p_payload: payload, p_key: key,
   });
   if (error) throw new Error(error.message);
-  if (command === "BIND" || command.startsWith("FACT_")) return data;
+  if (options?.includeAuthorization === false || command === "BIND" || command.startsWith("FACT_")) return data;
   return { ...data, authorization: await expenseBinding(id, actor) } as ManagedExpenseResolution;
 }
 

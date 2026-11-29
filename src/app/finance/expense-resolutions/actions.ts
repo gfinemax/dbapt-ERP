@@ -619,6 +619,7 @@ export async function transitionExpenseApprovalAction(input: ApprovalTransitionR
 async function transitionExpenseApprovalForRecord(
   input: ApprovalTransitionRequest,
   { actor, resolution: current, binding }: Awaited<ReturnType<typeof requireExpenseRecord>>,
+  batch?: { settings: ExpenseComplianceSettings | null },
 ) {
   if (current.approvalStatus !== input.expectedStatus || current.currentApprover !== input.expectedCurrentApprover)
     throw new Error("다른 사용자가 먼저 결재 상태를 변경했습니다. 목록을 새로고침해주세요.");
@@ -648,7 +649,7 @@ async function transitionExpenseApprovalForRecord(
     assertExpenseApprovalPeriod(current, input.command === "REQUEST");
     assertExpenseActorPeriod(actor.display_name, current.approvalPolicy, input.command);
   }
-  const settings = await getExpenseComplianceSettings(actor.organization_id);
+  const settings = batch ? batch.settings : await getExpenseComplianceSettings(actor.organization_id);
   const isFinal = index === current.approvalLine.length - 1;
   const budgetPeriod = current.budgetSnapshot?.budgetPeriod;
   const needsBudgetDecision = input.command === "REQUEST" || input.command === "APPROVE";
@@ -690,14 +691,16 @@ async function transitionExpenseApprovalForRecord(
   const transitioned = transitionExpenseApproval({ actorLabel: legacyLabel, command: input.command, reason: input.reason, resolution: current, settings: settings ?? undefined });
   const history = transitioned.history.map((item, i) => i < current.history.length ? item : { ...item, actorName: actor.display_name, actorTitle: "" });
   if (budgetDecision && history[current.history.length]) history[current.history.length] = { ...history[current.history.length], budgetDecision };
-  const saved = await commitExpenseCommand("APPROVAL", input.resolutionId, current, {
+  const payload = {
     command: input.command, after: { ...transitioned, history }, reason: input.reason,
     expected_binding_version: binding.version,
-  }, randomUUID());
-  revalidatePath("/finance/expense-resolutions");
-  revalidatePath("/finance/approval-inbox");
-  revalidatePath("/approval/inbox");
-  revalidatePath("/finance/workspace");
+  };
+  if (batch) {
+    // The batch reports outcomes and refreshes the list. It does not render each saved record.
+    return await commitExpenseCommand("APPROVAL", input.resolutionId, current, payload, randomUUID(), { actor, includeAuthorization: false }) as ManagedExpenseResolution;
+  }
+  const saved = await commitExpenseCommand("APPROVAL", input.resolutionId, current, payload, randomUUID());
+  revalidateExpenseApprovalViews();
   const savedWithCheckedBudget = budgetView
     ? { ...saved, budgetSnapshot: liveBudgetResolution.budgetSnapshot }
     : saved;
@@ -713,6 +716,13 @@ async function transitionExpenseApprovalForRecord(
   return savedWithCheckedBudget as ManagedExpenseResolution;
 }
 
+function revalidateExpenseApprovalViews() {
+  revalidatePath("/finance/expense-resolutions");
+  revalidatePath("/finance/approval-inbox");
+  revalidatePath("/approval/inbox");
+  revalidatePath("/finance/workspace");
+}
+
 export async function requestPreparedBankDraftApprovalsAction(
   range: { from: string; through: string },
   expected: BankDraftPreparationSelection[],
@@ -726,6 +736,7 @@ export async function requestPreparedBankDraftApprovalsAction(
 
   const preview = await prepareBankDraftSubmissionsAction(range);
   const rowsById = new Map(preview.rows.map(row => [row.id, row]));
+  const settings = await getExpenseComplianceSettings(actor.organization_id);
   const changedMessage = "준비 상태나 문서가 바뀌었어. 준비 대상을 다시 확인해줘.";
   const outcomes: BankDraftSubmissionOutcome[] = [];
   for (const item of expected) {
@@ -746,12 +757,13 @@ export async function requestPreparedBankDraftApprovalsAction(
         expectedStatus: "작성중",
         expectedAuthorizationVersion: row.version,
         resolutionId: row.id,
-      }, access);
+      }, access, { settings });
       outcomes.push({ id: row.id, submitted: true });
     } catch (error) {
       outcomes.push({ id: item.id, submitted: false, message: error instanceof Error ? error.message : "승인요청 결과를 확인하지 못했어." });
     }
   }
+  if (outcomes.some(outcome => outcome.submitted)) revalidateExpenseApprovalViews();
   return outcomes;
 }
 

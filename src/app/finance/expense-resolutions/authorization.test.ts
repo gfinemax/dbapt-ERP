@@ -87,6 +87,7 @@ it("requests only the selected, unchanged bank drafts that are ready and bound t
   const referenceDate = seoulToday();
   const range = { from: "2026-01-01", through: "2026-10-31" };
   const item = { id: "ready", version: 2, referenceDate, updatedAt: "2026-11-29T00:00:00+00:00" };
+  const second = { ...item, id: "second-ready" };
   const actor = { ...fixture().actor, user_id: "author", display_name: "오학동", permissions: ["ADMIN"] };
   const route = buildExpenseApprovalRoute("SECRETARY_CHAIR", referenceDate);
   const resolution = expenseResolutionFixture({
@@ -103,11 +104,13 @@ it("requests only the selected, unchanged bank drafts that are ready and bound t
   mocks.actor.mockResolvedValue(actor);
   mocks.prepare.mockResolvedValue({ date: referenceDate, rows: [
     { ...item, state: "READY" },
+    { ...second, state: "READY" },
     { ...item, id: "edited", state: "READY" },
     { ...item, id: "other-writer", state: "READY" },
     { ...item, id: "missing-budget", state: "BUDGET_REVIEW" },
   ] });
   mocks.access.mockResolvedValueOnce(access)
+    .mockResolvedValueOnce({ ...access, resolution: { ...resolution, id: second.id } })
     .mockResolvedValueOnce({ ...access, updatedAt: "2026-11-29T00:00:00.001+00:00" })
     .mockResolvedValueOnce({ ...access, binding: { ...binding, author_user_id: "someone-else" } });
   mocks.bankSources.mockResolvedValue({ data: [{
@@ -117,23 +120,27 @@ it("requests only the selected, unchanged bank drafts that are ready and bound t
   mocks.transition.mockImplementation(({ resolution: saved }) => ({ ...saved, approvalStatus: "승인대기", history: [{ actorName: "legacy" }] }));
   mocks.commit.mockResolvedValue(resolution);
   const outcomes = await requestPreparedBankDraftApprovalsAction(range, [
-    item, { ...item, id: "edited" }, { ...item, id: "other-writer" }, { ...item, id: "missing-budget" },
+    item, second, { ...item, id: "edited" }, { ...item, id: "other-writer" }, { ...item, id: "missing-budget" },
   ]);
 
   expect(outcomes).toMatchObject([
-    { id: "ready", submitted: true }, { id: "edited", submitted: false },
+    { id: "ready", submitted: true }, { id: "second-ready", submitted: true }, { id: "edited", submitted: false },
     { id: "other-writer", submitted: false }, { id: "missing-budget", submitted: false },
   ]);
   expect(mocks.actor).toHaveBeenCalledWith("ADMIN");
-  expect(mocks.access).toHaveBeenCalledTimes(3);
-  expect(mocks.transition).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command: "REQUEST", actorLabel: "오학동" }));
-  expect(mocks.commit).toHaveBeenCalledExactlyOnceWith("APPROVAL", item.id, resolution, expect.objectContaining({
+  expect(mocks.access).toHaveBeenCalledTimes(4);
+  expect(mocks.settings).toHaveBeenCalledExactlyOnceWith("org");
+  expect(mocks.budgets.mock.calls).toEqual([["org", ["2026-07"]], ["org", ["2026-07"]]]);
+  expect(mocks.transition).toHaveBeenCalledTimes(2);
+  expect(mocks.transition).toHaveBeenCalledWith(expect.objectContaining({ command: "REQUEST", actorLabel: "오학동" }));
+  expect(mocks.commit).toHaveBeenCalledTimes(2);
+  expect(mocks.commit).toHaveBeenNthCalledWith(1, "APPROVAL", item.id, resolution, expect.objectContaining({
     command: "REQUEST", expected_binding_version: 2,
     after: expect.objectContaining({
       approvalStatus: "승인대기", directExpenseReasons: ["총회 승인 운영비에 포함된 선출금 건"],
       history: [expect.objectContaining({ actorName: "오학동" })],
     }),
-  }), expect.any(String));
+  }), expect.any(String), { actor, includeAuthorization: false });
 });
 
 it("requires saving the new submission-date route before a legacy secretary draft can be requested", async () => {
