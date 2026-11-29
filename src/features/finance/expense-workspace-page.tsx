@@ -1912,6 +1912,7 @@ function ExpenseDetail({
 export function ExpenseWorkspacePage({
   workspace,
   expenseDetails = [],
+  bankDraftPreparationAllowed = false,
   initialKind = "ALL",
   initialConnection = "ALL",
   initialSearch = "",
@@ -1923,6 +1924,7 @@ export function ExpenseWorkspacePage({
 }: {
   workspace: ExpenseWorkspace;
   expenseDetails?: OperatingExpenseDetail[];
+  bankDraftPreparationAllowed?: boolean;
   initialKind?: string;
   initialConnection?: string;
   initialSearch?: string;
@@ -2124,6 +2126,11 @@ export function ExpenseWorkspacePage({
               href={expenseResolutionHref({ start: "advance" })}
             >
               + 지출결의 작성
+            </Link>
+          )}
+          {bankDraftPreparationAllowed && (
+            <Link className={secondary} href="/finance/expense-authorizations">
+              통장 선출금 초안 상신 준비
             </Link>
           )}
           {workspace.viewer.staff && (

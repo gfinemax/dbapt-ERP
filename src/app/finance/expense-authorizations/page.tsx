@@ -7,6 +7,7 @@ import { listExpenseResolutionsFromSupabase } from "@/features/finance/expense-r
 import { ExpenseAuthorizationPage } from "@/features/finance/expense-authorization-page";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
 import { BankDraftSubmissionPreparation } from "@/features/finance/bank-draft-submission-preparation";
+import { canPrepareBankDraftSubmissions } from "@/features/finance/bank-draft-submission";
 import { isIsoDay } from "@/features/approval/approval-effective-policy";
 
 export const dynamic = "force-dynamic";
@@ -63,7 +64,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
       userLabel={actor.display_name}
     >
       <div className="mx-auto max-w-5xl p-5">
-        {actor.display_name.trim() === "오학동" && !query.id ? <BankDraftSubmissionPreparation initialRange={{
+        {canPrepareBankDraftSubmissions(actor) && !query.id ? <BankDraftSubmissionPreparation initialRange={{
           from: isIsoDay(query.from ?? "") ? query.from! : "", through: isIsoDay(query.through ?? "") ? query.through! : "",
         }} /> : null}
         {content}

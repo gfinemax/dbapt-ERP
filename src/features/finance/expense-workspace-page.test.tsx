@@ -16,6 +16,7 @@ import type {
   ExpenseWorkspaceRecord,
 } from "./expense-workspace-repository";
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
+import { canPrepareBankDraftSubmissions } from "./bank-draft-submission";
 const mocks = vi.hoisted(() => ({
   attach: vi.fn(),
   connect: vi.fn(),
@@ -114,6 +115,18 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/finance/expenses?from=home");
 });
 describe("common original expense workspace", () => {
+  it("shows the direct preparation link for the active author administrator", () => {
+    const actor = { active: true, display_name: "오학동", permissions: ["ADMIN" as const] };
+    const workspace = fixture();
+    const { rerender } = render(<ExpenseWorkspacePage workspace={workspace} bankDraftPreparationAllowed={canPrepareBankDraftSubmissions(actor)} />);
+    const navigation = within(screen.getByRole("navigation", { name: "지출 업무" }));
+    expect(navigation.getByRole("link", { name: "통장 선출금 초안 상신 준비" })).toHaveAttribute("href", "/finance/expense-authorizations");
+    rerender(<ExpenseWorkspacePage workspace={workspace} bankDraftPreparationAllowed={canPrepareBankDraftSubmissions({ ...actor, display_name: "장현제" })} />);
+    expect(navigation.queryByRole("link", { name: "통장 선출금 초안 상신 준비" })).not.toBeInTheDocument();
+    expect(canPrepareBankDraftSubmissions({ ...actor, permissions: ["APPROVE"] })).toBe(false);
+    expect(canPrepareBankDraftSubmissions({ ...actor, active: false })).toBe(false);
+  });
+
   it("uses server totals and requests the next page without loading every record", () => {
     const data = fixture();
     data.pagination = {
