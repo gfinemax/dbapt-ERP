@@ -93,6 +93,8 @@ it("requests only the selected, unchanged bank drafts that are ready and bound t
     id: item.id, author: "오학동", approvalRoute: "SECRETARY_CHAIR", approvalPolicy: createExpenseApprovalPolicy(),
     approvalLine: route.approvalLine, approvalParticipants: route.participants, expenseKind: "BANK_POST_APPROVAL",
     resolutionType: "BATCH", bankTransactionId: "bank-1", actualExpenseDate: "2026-10-26", totalPaymentAmount: 50_000,
+    creationSource: "DIRECT", directExpenseDecision: "ALLOWED",
+    directExpenseReasons: ["총회 승인 운영비에 포함된 선출금 건"], approvalSkipReason: "BUDGET_APPROVED",
   });
   const binding = { author_user_id: actor.user_id, version: 2, steps: route.approvalLine.map((step, index) => ({
     order: step.order, approver_user_id: `reviewer-${index}`, legacy_step: step,
@@ -112,7 +114,7 @@ it("requests only the selected, unchanged bank drafts that are ready and bound t
     id: "bank-1", raw_payload: { transaction_date: "2026-10-26" },
     withdrawal_amount: 50_000, deposit_amount: 0, transaction_kind: "출금",
   }] });
-  mocks.transition.mockReturnValue({ ...resolution, approvalStatus: "승인대기", history: [{ actorName: "legacy" }] });
+  mocks.transition.mockImplementation(({ resolution: saved }) => ({ ...saved, approvalStatus: "승인대기", history: [{ actorName: "legacy" }] }));
   mocks.commit.mockResolvedValue(resolution);
   const outcomes = await requestPreparedBankDraftApprovalsAction(range, [
     item, { ...item, id: "edited" }, { ...item, id: "other-writer" }, { ...item, id: "missing-budget" },
@@ -127,7 +129,10 @@ it("requests only the selected, unchanged bank drafts that are ready and bound t
   expect(mocks.transition).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command: "REQUEST", actorLabel: "오학동" }));
   expect(mocks.commit).toHaveBeenCalledExactlyOnceWith("APPROVAL", item.id, resolution, expect.objectContaining({
     command: "REQUEST", expected_binding_version: 2,
-    after: expect.objectContaining({ approvalStatus: "승인대기", history: [expect.objectContaining({ actorName: "오학동" })] }),
+    after: expect.objectContaining({
+      approvalStatus: "승인대기", directExpenseReasons: ["총회 승인 운영비에 포함된 선출금 건"],
+      history: [expect.objectContaining({ actorName: "오학동" })],
+    }),
   }), expect.any(String));
 });
 

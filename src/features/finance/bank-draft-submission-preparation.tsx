@@ -36,6 +36,7 @@ export function BankDraftSubmissionPreparation({ initialRange }: { initialRange:
   const [range, setRange] = useState(initialRange);
   const [result, setResult] = useState<BankDraftPreparation>();
   const [submission, setSubmission] = useState<SubmissionProgress>();
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const running = useRef(false);
@@ -60,12 +61,15 @@ export function BankDraftSubmissionPreparation({ initialRange }: { initialRange:
     if (command !== "preview" && expected.length === 0) return;
     running.current = true;
     setError("");
+    if (command === "submit") {
+      setSubmitting(true);
+      setSubmission({ total: expected.length, outcomes: [] });
+    }
     start(async () => {
       try {
         if (command === "submit") {
           const numbers = new Map(selection.map(row => [row.id, row.number]));
           let outcomes: SubmissionProgress["outcomes"] = [];
-          setSubmission({ total: expected.length, outcomes });
           for (let offset = 0; offset < expected.length; offset += bankDraftSubmissionChunkSize) {
             const batch = await requestPreparedBankDraftApprovalsAction(range, expected.slice(offset, offset + bankDraftSubmissionChunkSize));
             outcomes = [...outcomes, ...batch.map(outcome => ({ ...outcome, number: numbers.get(outcome.id) ?? outcome.id }))];
@@ -79,6 +83,7 @@ export function BankDraftSubmissionPreparation({ initialRange }: { initialRange:
           ? "일괄 승인요청 결과를 모두 확인하지 못했어. 준비 대상을 다시 조회해서 남은 문서를 확인해줘."
           : cause instanceof Error ? cause.message : "상신 준비 대상을 다시 조회해줘.");
       } finally {
+        if (command === "submit") setSubmitting(false);
         running.current = false;
       }
     });
@@ -96,19 +101,14 @@ export function BankDraftSubmissionPreparation({ initialRange }: { initialRange:
       <p role="status" className="text-sm">상신 기준일 {result.date} · 전체 {result.rows.length}건 · 정리 가능 {eligible.length}건 · 준비 완료 {ready.length}건 · 확인 필요 {remaining}건{result.prepared > 0 ? ` · 이번에 ${result.prepared}건 정리` : ""}</p>
       <div className="flex flex-wrap gap-2">
         {eligible.length > 0 ? <button className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white" disabled={pending} onClick={() => run("prepare")} type="button">{eligible.length}건 결재선 적용</button> : null}
-        {ready.length > 0 ? <button className="rounded-lg bg-blue-700 px-4 py-2 font-bold text-white" disabled={pending} onClick={() => run("submit")} type="button">{ready.length}건 일괄 승인요청</button> : null}
+        {ready.length > 0 ? <button className="rounded-lg bg-blue-700 px-4 py-2 font-bold text-white" disabled={pending || submitting} onClick={() => run("submit")} type="button">{submitting ? "일괄 승인요청 처리 중…" : `${ready.length}건 일괄 승인요청`}</button> : null}
       </div>
-      {ready.length > 0 && !pending ? <Link href="/finance/expense-resolutions?scope=mine" className="block text-sm font-semibold text-blue-700">내 작성문서 열기</Link> : null}
-      {result.rows.length > 0 ? <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">문서별 준비 상태</summary>
-        <table className="mt-3 w-full text-left text-sm"><thead><tr><th>문서</th><th>실제 지출일</th><th>준비 상태</th></tr></thead><tbody>
-          {result.rows.map(row => <tr className="border-t" key={row.id}><td className="p-2"><Link className="underline" href={`/finance/expense-resolutions?resolutionId=${encodeURIComponent(row.id)}`}>{row.number} {row.subject}</Link></td><td>{row.date}</td><td>{states[row.state]}</td></tr>)}
-        </tbody></table>
-      </details> : null}
     </div> : null}
-    {submission ? <p role="status" className="mt-3 text-sm">
-      전체 {submission.total}건 · 처리 결과 확인 {submission.outcomes.length}건 · 상신 완료 {submission.outcomes.length - unsubmitted.length}건 · 미처리 {unsubmitted.length}건
-      {pending && submission.outcomes.length < submission.total ? " · 처리가 끝날 때까지 이 화면을 열어둬." : ""}
-    </p> : null}
+    {submission ? <div role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-slate-900">
+      <p className="font-semibold">{submitting ? "일괄 승인요청 처리 중" : "일괄 승인요청 결과"} · {submission.outcomes.length}/{submission.total}건 확인</p>
+      <p>상신 완료 {submission.outcomes.length - unsubmitted.length}건 · 미처리 {unsubmitted.length}건</p>
+      {submitting ? <p>처리가 끝날 때까지 이 화면을 열어둬.</p> : null}
+    </div> : null}
     {unsubmitted.length > 0 ? <details className="mt-3 rounded-lg border p-3">
       <summary className="cursor-pointer font-semibold">미처리 문서 {unsubmitted.length}건</summary>
       <ul className="mt-2 space-y-1 text-sm">
@@ -116,5 +116,11 @@ export function BankDraftSubmissionPreparation({ initialRange }: { initialRange:
       </ul>
     </details> : null}
     {error ? <p role="alert" className="mt-3 text-sm text-red-700">{error}</p> : null}
+    {ready.length > 0 && !pending ? <Link href="/finance/expense-resolutions?scope=mine" className="mt-3 block text-sm font-semibold text-blue-700">내 작성문서 열기</Link> : null}
+    {result && result.rows.length > 0 ? <details className="mt-3 rounded-lg border p-3"><summary className="cursor-pointer font-semibold">문서별 준비 상태</summary>
+      <table className="mt-3 w-full text-left text-sm"><thead><tr><th>문서</th><th>실제 지출일</th><th>준비 상태</th></tr></thead><tbody>
+        {result.rows.map(row => <tr className="border-t" key={row.id}><td className="p-2"><Link className="underline" href={`/finance/expense-resolutions?resolutionId=${encodeURIComponent(row.id)}`}>{row.number} {row.subject}</Link></td><td>{row.date}</td><td>{states[row.state]}</td></tr>)}
+      </tbody></table>
+    </details> : null}
   </section>;
 }

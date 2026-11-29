@@ -38,12 +38,20 @@ it("submits only ready documents in bounded groups and reports the remaining val
   const { id, version, updatedAt } = ready[5];
   prepare.mockResolvedValueOnce({ date, rows: [...ready, blocked], prepared: 0 })
     .mockResolvedValueOnce({ date, rows: [ready[5], blocked], prepared: 0 });
-  submit.mockResolvedValueOnce(ready.slice(0, 5).map(row => ({ id: row.id, submitted: true })))
+  const firstOutcomes = ready.slice(0, 5).map(row => ({ id: row.id, submitted: true }));
+  let finishFirstRequest!: (value: typeof firstOutcomes) => void;
+  const firstRequest = new Promise<typeof firstOutcomes>(resolve => { finishFirstRequest = resolve; });
+  submit.mockReturnValueOnce(firstRequest)
     .mockResolvedValueOnce([{ id, submitted: false, message: "통장 출금일을 확인해줘." }]);
   render(<BankDraftSubmissionPreparation initialRange={range} />);
 
   fireEvent.click(screen.getByRole("button", { name: "준비 대상 확인" }));
+  fireEvent.click(await screen.findByText("문서별 준비 상태"));
   fireEvent.click(await screen.findByRole("button", { name: "6건 일괄 승인요청" }));
+  expect(screen.getByRole("button", { name: "일괄 승인요청 처리 중…" })).toBeDisabled();
+  const progress = screen.getByText("일괄 승인요청 처리 중 · 0/6건 확인");
+  expect(progress.compareDocumentPosition(screen.getByText("문서별 준비 상태")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  finishFirstRequest(firstOutcomes);
   expect(await screen.findByText("미처리 문서 1건")).toBeInTheDocument();
   expect(submit).toHaveBeenNthCalledWith(1, range, ready.slice(0, 5).map(({ id, version, updatedAt }) => ({ id, version, updatedAt, referenceDate: date })));
   expect(submit).toHaveBeenNthCalledWith(2, range, [{ id, version, updatedAt, referenceDate: date }]);

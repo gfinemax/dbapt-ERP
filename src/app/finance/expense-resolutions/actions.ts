@@ -660,7 +660,6 @@ async function transitionExpenseApprovalForRecord(
   const budgetDecision = budgetLookupStatus
     ? createExpenseBudgetDecisionSnapshot(liveBudgetResolution, budgetLookupStatus)
     : undefined;
-  let governedCurrent = current;
   if (input.command === "REQUEST" || input.command === "APPROVE" && isFinal) {
     const budgetLinkError = getExpenseResolutionBudgetLinkError(current, budgetLookupStatus);
     if (budgetLinkError) throw new Error(budgetLinkError);
@@ -679,7 +678,8 @@ async function transitionExpenseApprovalForRecord(
     }
     if (current.approvalDocumentId) await assertExpenseRelatedRow("documents", current.approvalDocumentId, actor, "approval");
     await assertBankPostApprovalSources(current, actor.organization_id);
-    governedCurrent = await validateDirectExpenseGovernance(current, settings);
+    // The approval command requires the saved governance fields to remain unchanged.
+    await validateDirectExpenseGovernance(current, settings);
   }
   if (input.command === "APPROVE" && isFinal && current.evidenceStatus === "NONE") {
     if (settings && !settings.allowNoEvidenceApproval) throw new Error("설정에 따라 증빙 없는 지출은 승인할 수 없습니다.");
@@ -687,7 +687,7 @@ async function transitionExpenseApprovalForRecord(
   }
   // UUID authorizes execution. Legacy labels are used only by the compatibility state calculator.
   const legacyLabel = input.command === "REQUEST" ? current.author : input.command === "CANCEL" ? actor.display_name : current.currentApprover!;
-  const transitioned = transitionExpenseApproval({ actorLabel: legacyLabel, command: input.command, reason: input.reason, resolution: governedCurrent, settings: settings ?? undefined });
+  const transitioned = transitionExpenseApproval({ actorLabel: legacyLabel, command: input.command, reason: input.reason, resolution: current, settings: settings ?? undefined });
   const history = transitioned.history.map((item, i) => i < current.history.length ? item : { ...item, actorName: actor.display_name, actorTitle: "" });
   if (budgetDecision && history[current.history.length]) history[current.history.length] = { ...history[current.history.length], budgetDecision };
   const saved = await commitExpenseCommand("APPROVAL", input.resolutionId, current, {
@@ -803,7 +803,6 @@ export async function transitionExpenseApprovalBatchAction(input: BatchApprovalT
     const assigned = binding.steps.find((step) => step.order === activeIndex + 1);
     if (activeIndex < 0 || assigned?.approver_user_id !== actor.user_id) throw new Error(`${current.resolutionNo}: 현재 순서에 연결된 결재자만 처리할 수 있습니다.`);
     const isFinal = activeIndex === current.approvalLine.length - 1;
-    let governedCurrent = current;
     if (isFinal) {
       const budgetLinkError = getExpenseResolutionBudgetLinkError(current, budgetLookupStatus);
       if (budgetLinkError) throw new Error(`${current.resolutionNo}: ${budgetLinkError}`);
@@ -814,7 +813,7 @@ export async function transitionExpenseApprovalBatchAction(input: BatchApprovalT
       }
       if (current.approvalDocumentId) await assertExpenseRelatedRow("documents", current.approvalDocumentId, actor, "approval");
       await assertBankPostApprovalSources(current, actor.organization_id);
-      governedCurrent = await validateDirectExpenseGovernance(current, settings);
+      await validateDirectExpenseGovernance(current, settings);
       if (current.evidenceStatus === "NONE") {
         if (settings && !settings.allowNoEvidenceApproval) throw new Error(`${current.resolutionNo}: 설정에 따라 증빙 없는 지출은 승인할 수 없습니다.`);
         if (settings?.noEvidenceApproverRole && assigned.legacy_step.role !== settings.noEvidenceApproverRole) {
@@ -827,7 +826,7 @@ export async function transitionExpenseApprovalBatchAction(input: BatchApprovalT
       actorLabel: current.currentApprover!,
       command: "APPROVE",
       reason: batchComment,
-      resolution: governedCurrent,
+      resolution: current,
       settings: settings ?? undefined,
     });
     const history = transitioned.history.map((historyItem, historyIndex) => historyIndex < current.history.length
