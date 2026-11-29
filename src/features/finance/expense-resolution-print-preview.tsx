@@ -20,6 +20,7 @@ import {
   getResolutionSubject,
   toNumber,
   type ManagedExpenseResolution,
+  type SingleExpenseItem,
   type SingleExpenseTaxCategory,
 } from "./expense-resolution-page";
 
@@ -243,6 +244,25 @@ function getFallbackExpensePrintPageCounts(itemCount: number) {
   return pageCounts;
 }
 
+function getSingleExpensePrintDescription(resolution: ManagedExpenseResolution, item: SingleExpenseItem) {
+  const accountTitle = resolution.accountAllocations?.length === 1
+    ? resolution.accountAllocations[0].accountTitle?.trim()
+    : "";
+  const vendorName = resolution.vendorName.trim();
+  const savedItemName = item.itemName ?? "";
+  const separator = savedItemName.indexOf(" / ");
+  // Imported bank drafts use an account/vendor label as the initial item name.
+  const generatedLabel = resolution.expenseKind === "BANK_POST_APPROVAL"
+    && resolution.singleItems?.length === 1
+    && item.id === `${resolution.id}-item-1`
+    && item.memo?.startsWith("조합통장 계좌이체 원본 연결.")
+    && separator > 0
+    && vendorName
+    && savedItemName.slice(separator + 3) === vendorName;
+  const itemName = generatedLabel && accountTitle ? `${accountTitle} / ${vendorName}` : savedItemName;
+  return item.memo ? `${itemName}\n${item.memo}` : itemName;
+}
+
 export function ExpenseResolutionPrintPreviewModal({
   createEvidenceDownloadUrl,
   onClose,
@@ -275,7 +295,7 @@ export function ExpenseResolutionPrintPreviewModal({
     ? resolution.expenseItems.map((item) => ({ ...item, description: getExpensePrintItemDescription(item) }))
     : resolution.singleItems?.length
       ? resolution.singleItems.map((item, index) => ({
-          description: item.itemName + (item.memo ? `\n${item.memo}` : ""),
+          description: getSingleExpensePrintDescription(resolution, item),
           expenseDate: resolution.plannedPaymentDate || resolution.actualExpenseDate || "",
           id: item.id,
           itemNo: index + 1,

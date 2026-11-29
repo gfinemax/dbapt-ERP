@@ -469,6 +469,31 @@ describe("ExpenseResolutionPage", () => {
     expect(within(screen.getByRole("region", { name: "결재선" })).getByText("원문 결재일 확인 필요")).toBeInTheDocument();
   });
 
+  it("prints the saved account for a generated bank item while keeping a manually named purchase", () => {
+    const importedItem = {
+      id: "er_2026_0250-item-1", itemName: "소모품비 / 쿠팡",
+      memo: "조합통장 계좌이체 원본 연결. 예산·증빙은 결재 전 확인",
+      quantity: "1", unitPrice: "57270", vatAmount: 0, supplyAmount: 57_270,
+      totalAmount: 57_270, taxCategory: "NO_VAT" as const,
+    };
+    const resolution = expenseResolutionFixture({
+      id: "er_2026_0250", expenseKind: "BANK_POST_APPROVAL", vendorName: "쿠팡", budgetItem: "업무추진비",
+      totalPaymentAmount: 57_270, singleItems: [importedItem],
+      accountAllocations: [{ id: "allocation", accountTitle: "업무추진비", amount: "57270", budgetItem: "업무추진비", description: "쿠팡" }],
+    });
+    const onClose = () => undefined;
+    const { rerender } = render(<ExpenseResolutionPrintPreviewModal onClose={onClose} resolution={resolution} />);
+    const preview = () => within(screen.getByRole("dialog", { name: "지출결의서 출력 미리보기" }));
+    expect(preview().getByText(/업무추진비 \/ 쿠팡/)).toHaveTextContent(importedItem.memo);
+    expect(preview().queryByText(/소모품비 \/ 쿠팡/)).not.toBeInTheDocument();
+    expect(importedItem.itemName).toBe("소모품비 / 쿠팡");
+
+    rerender(<ExpenseResolutionPrintPreviewModal onClose={onClose} resolution={{
+      ...resolution, singleItems: [{ ...importedItem, itemName: "지반조사 협조 감사물품" }],
+    }} />);
+    expect(preview().getByText(/지반조사 협조 감사물품/)).toHaveTextContent(importedItem.memo);
+  });
+
   it("waits for the original date in edit approval review and changes the approval box at the cutoff", async () => {
     vi.useRealTimers();
     const resolution = expenseResolutionFixture({ id: "historical-edit", approvalRoute: "DIRECTOR_FULL" });
