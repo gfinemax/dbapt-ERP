@@ -20,6 +20,7 @@ import { canShowExpenseApprovalParticipant } from "./expense-approval-period";
 import { buildExpenseApprovalRoute, expenseApprovalRouteOptions, resolveBankPostApprovalRoute } from "./expense-approval-routing";
 import { buildExpenseOcrFormSuggestions } from "./expense-ocr-form-suggestions";
 import { expenseResolutionTypeOptions, formatExpenseResolutionAmount, type ExpenseResolutionType } from "./expense-resolution-data";
+import { getResolutionSubject } from "./expense-resolution-display";
 import type { EvidenceOcrJobProgress } from "./expense-evidence";
 import type { ExpenseResolutionImportResult } from "./expense-resolution-import";
 import type { ExecutionMethod, ExpenseBurdenType, ExpenseInputMethod, ExpenseTiming, ResolutionMode } from "./expense-resolution-domain";
@@ -34,6 +35,7 @@ import {
   createAccountAllocation,
   createSingleExpenseItem,
   DetailItem,
+  ExpenseResolutionBasicEditFields,
   formatFileSize,
   FormSection,
   getBudgetOverLabel,
@@ -43,7 +45,6 @@ import {
   getPaymentTarget,
   getPaymentTargetHeaderSummary,
   getPaymentTargetSummary,
-  getResolutionSubject,
   legacyOperatingExpenseDetailOptions,
   maskAccountNumber,
   OcrValue,
@@ -319,7 +320,7 @@ export function ExpenseResolutionCreateModal({
     if (label === "지출사유 입력") onChange("reason", suggestion);
   };
   const moveToReviewField = (label: string) => {
-    if (label === "건명 입력") return moveToField(1, "expense-subject");
+    if (label === "건명 입력") return moveToField(isEditing ? "overview" : 1, "expense-subject");
     if (label === "프로젝트 선택") return moveToField(1, "expense-project-name");
     if (label === "지출사유 입력") return moveToField(isEditing ? "overview" : 2, "expense-reason");
     if (label === `${formState.evidenceType} 첨부` && isEditing) return moveToField("evidence", "expense-evidence-add");
@@ -529,22 +530,14 @@ export function ExpenseResolutionCreateModal({
               <div><dt className="text-xs text-[var(--color-stone)]">{isBankPostApproval ? "결의금액" : "총지급액"}</dt><dd className="font-bold">{formatExpenseResolutionAmount(totalAmount)}</dd></div>
               <div><dt className="text-xs text-[var(--color-stone)]">결재상태</dt><dd className="font-bold">{editingApprovalStatus ?? "작성중"}</dd></div>
             </dl>
-            <section aria-label="업무목적 입력" className="grid min-w-0 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 sm:p-5">
-              <TextareaInput
-                description="무엇을 위해 지출했는지 적어주세요. 예) 사무국 문서 보관용 소모품 구입"
-                id="expense-reason"
-                label="업무목적"
-                onChange={(value) => onChange("reason", value)}
-                value={formState.reason}
-              />
-              {isBatch && formState.batchItems.length ? (
-                <CollapsibleFormSection summary={`${formState.batchItems.length}개 항목`} title="항목별 업무목적">
-                  {formState.batchItems.map((item) => (
-                    <TextareaInput key={item.id} label={`${item.itemNo}행 업무목적${item.itemTitle ? ` · ${item.itemTitle}` : ""}`} onChange={(value) => onBatchItemChange(item.itemNo, "businessPurpose", value)} value={item.businessPurpose} />
-                  ))}
-                </CollapsibleFormSection>
-              ) : null}
-            </section>
+            <ExpenseResolutionBasicEditFields
+              form={formState}
+              onAllocationChange={onAccountAllocationChange}
+              onBatchItemChange={onBatchItemChange}
+              onReasonChange={(value) => onChange("reason", value)}
+              onSingleItemChange={onSingleItemChange}
+              onSubjectChange={(value) => onChange("subject", value)}
+            />
             <div aria-label="상세 수정" className="grid gap-2 @lg:grid-cols-3" role="group">
               {editSections.map(({ key, label, summary }) => (
                 <button
@@ -860,7 +853,7 @@ export function ExpenseResolutionCreateModal({
                   ))}
                 </select>
               </label>
-              <label className="grid gap-1 text-sm font-semibold col-span-full">
+              {!isEditing ? <label className="grid gap-1 text-sm font-semibold col-span-full">
                 <span>건명 (필수)</span>
                 <input
                   id="expense-subject"
@@ -870,7 +863,7 @@ export function ExpenseResolutionCreateModal({
                   placeholder="예: 정기총회 준비, 7월 사무실 비품구매"
                   value={formState.subject}
                 />
-              </label>
+              </label> : null}
               {formState.expenseTiming === "ADVANCE" ? (
                 <label className="grid gap-1 text-sm font-semibold">
                   <span>집행방식</span>
@@ -1446,7 +1439,7 @@ export function ExpenseResolutionCreateModal({
           {saveError ? (
             <div className="w-full rounded-lg bg-[var(--color-sunset-soft)] px-4 py-2 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">
               <div className="flex flex-wrap gap-x-1 gap-y-1">
-                {saveError.includes("건명을 입력해주세요.") ? <button className="underline decoration-1 underline-offset-2 hover:text-[var(--color-midnight-ink)] focus-visible:outline focus-visible:outline-2" onClick={() => moveToField(1, "expense-subject")} type="button">건명을 입력해주세요.</button> : null}
+                {saveError.includes("건명을 입력해주세요.") ? <button className="underline decoration-1 underline-offset-2 hover:text-[var(--color-midnight-ink)] focus-visible:outline focus-visible:outline-2" onClick={() => moveToReviewField("건명 입력")} type="button">건명을 입력해주세요.</button> : null}
                 {saveError.includes("프로젝트/사업과제를 선택해주세요.") ? <button className="underline decoration-1 underline-offset-2 hover:text-[var(--color-midnight-ink)] focus-visible:outline focus-visible:outline-2" onClick={() => moveToField(1, "expense-project-name")} type="button">프로젝트/사업과제를 선택해주세요.</button> : null}
                 {saveError.includes("지출사유를 입력해주세요.") ? <button className="underline decoration-1 underline-offset-2 hover:text-[var(--color-midnight-ink)] focus-visible:outline focus-visible:outline-2" onClick={() => moveToField(isEditing ? "overview" : 2, "expense-reason")} type="button">{isEditing ? "업무목적을 입력해주세요." : "지출사유를 입력해주세요."}</button> : null}
                 {saveError.includes("정산사유를 입력해주세요.") ? <button className="underline decoration-1 underline-offset-2 hover:text-[var(--color-midnight-ink)] focus-visible:outline focus-visible:outline-2" onClick={() => moveToField(2, "expense-settlement-reason")} type="button">정산사유를 입력해주세요.</button> : null}

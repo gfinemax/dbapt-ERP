@@ -11,7 +11,7 @@ import { createExpenseApprovalPolicy, isDirector, type ExpenseApprovalPolicy, ty
 import { canAmendExpenseAccountingReview, canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
 import { canCorrectExpense, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import { getBudgetOverageAmount, getResolutionListSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
+import { getBudgetOverageAmount, getExpenseSubjectPresentation, getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import type { ExpenseEntryStart } from "./expense-entry";
 import { defaultExpenseResolutionSort, expenseResolutionListHref, formatFinanceMonth, normalizeFinanceMonth, type ExpenseResolutionListPage, type ExpenseResolutionSort } from "./expense-resolution-list";
@@ -928,10 +928,6 @@ function getExpenseDetailForBudgetSelection(budgetItem: string, expenseDetailId:
     expenseDetailId: selectedDetail?.id ?? "",
     operationExpenseDetail: selectedDetail?.name ?? (budgetItem.split(">").at(-1)?.trim() || ""),
   };
-}
-
-export function getResolutionSubject(resolution: ManagedExpenseResolution) {
-  return resolution.subject?.trim() || (resolution.resolutionType === "BATCH" ? resolution.projectName : resolution.operationExpenseDetail) || "건명 미입력";
 }
 
 export function getExpensePrintPersonName(value: string) {
@@ -4410,7 +4406,7 @@ export function ExpenseResolutionPage({
                   {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
                   {visibleResolutions.map((resolution) => {
                     const selected = resolution.id === selectedDetailId;
-                    const subject = getResolutionListSubject(resolution);
+                    const subject = getResolutionSubject(resolution);
                     const vendor = resolution.representativeVendorName || resolution.vendorName || "거래처 미입력";
                     return (
                       <tr className={`relative ${selected ? "bg-[var(--color-morning-tint)]/80" : "hover:bg-[var(--color-cloud-veil)]"}`} key={resolution.id}>
@@ -4911,7 +4907,53 @@ const fieldWrapperClassName = "grid gap-1.5 text-sm font-semibold";
 const fieldControlClassName =
   "h-12 rounded-lg border border-[var(--color-soft-border)] px-4 text-base font-bold text-[var(--color-midnight-ink)] placeholder:text-[var(--color-fog)] focus:border-[var(--color-sky-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--color-morning-tint)]";
 
+export function ExpenseResolutionBasicEditFields({ form, onReasonChange, onSubjectChange, onSingleItemChange, onAllocationChange, onBatchItemChange }: {
+  form: ResolutionFormState;
+  onReasonChange: (value: string) => void;
+  onSubjectChange: (value: string) => void;
+  onSingleItemChange: (id: string, key: keyof SingleExpenseItem, value: string) => void;
+  onAllocationChange: (id: string, key: keyof AccountAllocation, value: string) => void;
+  onBatchItemChange: (itemNo: number, key: keyof BatchExpenseItem, value: string) => void;
+}) {
+  const { title, suggestion } = getExpenseSubjectPresentation(form);
+  return (
+    <section aria-label="기본 수정" className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 sm:p-5 [&>label]:col-span-full">
+      <h3 className="text-sm font-black">기본 수정</h3>
+      {form.resolutionType === "BATCH" ? (
+        form.batchItems.length > 0 && (
+          <CollapsibleFormSection defaultOpen={form.batchItems.length === 1} summary={`${form.batchItems.length}개 항목`} title="항목별 기본 수정">
+            {form.batchItems.map((item) => (
+              <fieldset className="grid min-w-0 grid-cols-1 gap-2 [&>label]:col-span-full" key={item.id}>
+                <legend className="text-xs font-bold">{item.itemNo}번 · {item.vendorName || "거래처 미입력"}</legend>
+                <TextInput label={`${item.itemNo}번 품목명`} onChange={(value) => onBatchItemChange(item.itemNo, "itemTitle", value)} value={item.itemTitle} />
+                <TextInput label={`${item.itemNo}번 내역 및 산출근거`} onChange={(value) => onBatchItemChange(item.itemNo, "description", value)} value={item.description} />
+                <TextareaInput label={`${item.itemNo}번 업무목적`} onChange={(value) => onBatchItemChange(item.itemNo, "businessPurpose", value)} value={item.businessPurpose} />
+              </fieldset>
+            ))}
+          </CollapsibleFormSection>
+        )
+      ) : (
+        <>
+          {form.singleItems.map((item, index) => (
+            <TextInput key={item.id} label={form.singleItems.length === 1 ? "품목명" : `${index + 1}번 품목명`} onChange={(value) => onSingleItemChange(item.id, "itemName", value)} value={item.itemName} />
+          ))}
+          {form.accountAllocations.map((allocation, index) => (
+            <TextInput key={allocation.id} label={form.accountAllocations.length === 1 ? "적요" : `${index + 1}번 적요 · ${allocation.accountTitle || "미지정"} · ${formatExpenseResolutionAmount(toNumber(allocation.amount))}`} onChange={(value) => onAllocationChange(allocation.id, "description", value)} value={allocation.description} />
+          ))}
+        </>
+      )}
+      <TextareaInput description="무엇을 위해 지출했는지 적어주세요." id="expense-reason" label="업무목적" onChange={onReasonChange} value={form.reason} />
+      <TextInput id="expense-subject" label="건명 (필수)" maxLength={60} onChange={onSubjectChange} value={form.subject} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <p className="min-w-0 break-words"><span className="font-bold">건명 미리보기</span> · {title}</p>
+        {suggestion && suggestion.length <= 60 ? <Button onClick={() => onSubjectChange(suggestion)} size="sm" type="button" variant="outline">건명으로 적용</Button> : null}
+      </div>
+    </section>
+  );
+}
+
 export function TextInput({
+  id,
   label,
   maxLength,
   onChange,
@@ -4919,6 +4961,7 @@ export function TextInput({
   type = "text",
   value,
 }: {
+  id?: string;
   label: string;
   maxLength?: number;
   onChange?: (value: string) => void;
@@ -4931,6 +4974,7 @@ export function TextInput({
       <span className={fieldLabelClassName}>{label}</span>
       <input
         className={`${fieldControlClassName} ${readOnly ? "bg-[var(--color-cloud-veil)] text-[var(--color-deep-cobalt)]" : "bg-white"}`}
+        id={id}
         maxLength={maxLength}
         onChange={(event) => onChange?.(event.target.value)}
         readOnly={readOnly}

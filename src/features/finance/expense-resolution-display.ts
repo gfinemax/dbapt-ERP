@@ -1,4 +1,6 @@
 import type { ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-page";
+import { normalizeExpenseTiming, type ExpenseTiming } from "./expense-resolution-domain";
+import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 
 export function isPostApprovalResolution(resolution: {
   expenseKind?: string;
@@ -7,32 +9,53 @@ export function isPostApprovalResolution(resolution: {
   return resolution.isPostApproval === true || resolution.expenseKind === "BANK_POST_APPROVAL";
 }
 
-export function getResolutionListSubject(resolution: Pick<ManagedExpenseResolution,
+type ExpenseSubjectFields = Pick<ManagedExpenseResolution,
   "accountAllocations" | "actualExpenseDate" | "expenseKind" | "isPostApproval" | "operationExpenseDetail"
   | "projectName" | "reason" | "resolutionType" | "subject" | "vendorName"
->) {
+> & Partial<Pick<ManagedExpenseResolution, "approvalStatus">>;
+
+export function getExpenseSubjectPresentation(resolution: ExpenseSubjectFields): { title: string; suggestion?: string } {
   const subject = resolution.subject?.trim()
     || (resolution.resolutionType === "BATCH" ? resolution.projectName : resolution.operationExpenseDetail)
     || "건명 미입력";
-  if (!isPostApprovalResolution(resolution)) return subject;
-
   const vendor = resolution.vendorName?.trim();
   const date = resolution.actualExpenseDate;
-  if (resolution.resolutionType === "SINGLE" && date && vendor && subject === `${date} ${vendor} 사후결의`) {
-    const importedPurpose = `${date} 조합 운영계좌에서 지급된 ${vendor} 거래를 개별 사후결의함.`;
-    const reason = resolution.reason?.trim() ?? "";
-    if (reason && !reason.startsWith(importedPurpose)) return reason;
-
-    const description = resolution.accountAllocations?.length === 1
-      ? resolution.accountAllocations[0].description?.trim()
-      : "";
-    if (description && !description.startsWith(importedPurpose)) return description;
-
-    const additionalPurpose = reason.slice(importedPurpose.length).trim();
-    return additionalPurpose.replace(/^\(([\s\S]*)\)$/u, "$1").trim() || `${vendor} · 지출내용 확인 필요`;
+  if (resolution.approvalStatus === "승인완료" || !isPostApprovalResolution(resolution)
+    || resolution.resolutionType !== "SINGLE" || !date || !vendor || subject !== `${date} ${vendor} 사후결의`) {
+    return { title: subject };
   }
 
-  return subject.replace(/\s*사후결의$/u, "").trim() || subject;
+  const importedPurpose = `${date} 조합 운영계좌에서 지급된 ${vendor} 거래를 개별 사후결의함.`;
+  const reason = resolution.reason?.trim() ?? "";
+  const description = resolution.accountAllocations?.length === 1
+    ? resolution.accountAllocations[0].description?.trim()
+    : "";
+  const suggestion = (reason && !reason.startsWith(importedPurpose) ? reason : "")
+    || (description && !description.startsWith(importedPurpose) ? description : "")
+    || reason.slice(importedPurpose.length).trim().replace(/^\(([\s\S]*)\)$/u, "$1").trim();
+  return suggestion ? { title: suggestion, suggestion } : { title: `${vendor} · 지출내용 확인 필요` };
+}
+
+export function getResolutionSubject(resolution: ExpenseSubjectFields) {
+  return getExpenseSubjectPresentation(resolution).title;
+}
+
+export function getExpenseDisplayTiming(resolution: Pick<ManagedExpenseResolution, "expenseTiming" | "expenseKind" | "isPostApproval" | "paymentFlowType">): ExpenseTiming {
+  if (resolution.expenseKind === "BANK_POST_APPROVAL") return "REIMBURSEMENT";
+  const timing = normalizeExpenseTiming(resolution);
+  return !resolution.expenseTiming && timing === "ADVANCE" && isPostApprovalResolution(resolution) ? "REIMBURSEMENT" : timing;
+}
+
+export function getExpensePrintAllocationNotes(resolution: ManagedExpenseResolution) {
+  if (resolution.resolutionType === "BATCH") return [];
+  return (resolution.accountAllocations ?? []).flatMap((allocation) => {
+    const description = allocation.description?.trim();
+    if (!description) return [];
+    const account = allocation.accountTitle?.trim() || "계정과목 미지정";
+    const amount = Number(allocation.amount?.replaceAll(",", ""));
+    const accountLabel = allocation.amount?.trim() && Number.isFinite(amount) ? `${account} (${formatExpenseResolutionAmount(amount)})` : account;
+    return [{ id: allocation.id, text: `${accountLabel} · ${description}` }];
+  });
 }
 
 export function getBudgetOverageAmount(remainingBudgetAmount: number) {

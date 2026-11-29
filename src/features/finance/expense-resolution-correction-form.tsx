@@ -121,13 +121,8 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
     <section aria-labelledby="expense-correction-title" className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--color-cloud-veil)] p-5">
       <h3 className="text-lg font-black" id="expense-correction-title">{accountingReview ? "회계검토 중 보완" : "승인완료 문서 정정"}</h3>
       <form className={preview ? "hidden" : "mt-4 grid gap-4"} onSubmit={review}>
-        <div className="grid gap-1 text-sm">
-          <label className="font-bold" htmlFor="expense-correction-purpose">{purposeField.label}</label>
-          <textarea aria-describedby="expense-correction-purpose-help" className={fieldClass} defaultValue={resolution.reason ?? ""} id="expense-correction-purpose" maxLength={purposeField.maxLength} name={purposeField.name} rows={4} />
-          <p className="text-xs text-[var(--color-stone)]" id="expense-correction-purpose-help">무엇을 위해 지출했는지 적어주세요.</p>
-        </div>
         {items.length && (accountingReview || batch) ? (
-          <details className="rounded-lg border p-3">
+          <details className="rounded-lg border p-3" open={accountingReview && items.length === 1 ? true : undefined}>
             <summary className="cursor-pointer text-sm font-bold">{accountingReview ? "지출 항목 보완" : "항목별 업무목적"}</summary>
             <div className="mt-3 grid gap-3">
               {items.map(item => <div className="grid gap-2 text-sm font-bold" key={item.id}>
@@ -137,6 +132,11 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
             </div>
           </details>
         ) : null}
+        <div className="grid gap-1 text-sm">
+          <label className="font-bold" htmlFor="expense-correction-purpose">{purposeField.label}</label>
+          <textarea aria-describedby="expense-correction-purpose-help" className={fieldClass} defaultValue={resolution.reason ?? ""} id="expense-correction-purpose" maxLength={purposeField.maxLength} name={purposeField.name} rows={4} />
+          <p className="text-xs text-[var(--color-stone)]" id="expense-correction-purpose-help">무엇을 위해 지출했는지 적어주세요.</p>
+        </div>
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer text-sm font-bold">건명·내부메모 {operation}</summary>
           <div className="mt-3 grid gap-3">

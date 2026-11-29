@@ -15,7 +15,7 @@ import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
 import { ExpenseCorrectionChanges, ExpenseResolutionCorrectionForm } from "./expense-resolution-correction-form";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import { getResolutionAccountTitle, isPostApprovalResolution } from "./expense-resolution-display";
+import { getExpenseDisplayTiming, getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import {
   Badge,
@@ -28,7 +28,6 @@ import {
   getExpenseTimingLabel,
   getHistoryTone,
   getRelatedVoucherNo,
-  getResolutionSubject,
   getResolutionTaxCategorySummary,
   getResolutionTypeFullLabel,
   getVoucherStatusLabel,
@@ -673,7 +672,7 @@ export function ExpenseResolutionDetailModal({
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-stone)]">
                 <span>{resolution.resolutionNo}</span><Badge value={resolution.approvalStatus} />
-                {isPostApprovalResolution(resolution) ? <Badge value="사후결의" /> : null}
+                {getExpenseDisplayTiming(resolution) === "REIMBURSEMENT" ? <Badge value="사후결의" /> : null}
                 {resolution.paymentStatus !== "지급전" ? <Badge value={resolution.paymentStatus} /> : null}
                 {resolution.correctionRevision ? <span className="font-bold">정정본 v{resolution.correctionRevision + 1}</span> : null}
               </div>
@@ -687,6 +686,7 @@ export function ExpenseResolutionDetailModal({
             <span className="hidden h-7 w-px bg-[var(--color-soft-border)] sm:block" />
             <p className="text-lg font-black">{resolution.resolutionNo}</p>
             <Badge value={resolution.approvalStatus} />
+            {getExpenseDisplayTiming(resolution) === "REIMBURSEMENT" ? <Badge value="사후결의" /> : null}
             <Badge value={resolution.paymentStatus} />
             {resolution.correctionRevision ? <span className="text-sm font-bold">정정본 v{resolution.correctionRevision + 1}</span> : null}
             <span className="hidden h-7 w-px bg-[var(--color-soft-border)] sm:block" />
@@ -844,7 +844,7 @@ export function ExpenseResolutionDetailModal({
             {isCorporateCardPayment ? <><DetailItem label="결제수단" value={resolution.cardSettlementMode === "BANK_DIRECT" ? "법인 체크카드 · 통장 건별출금" : "법인 신용카드 · 카드사 합계청구"} /><DetailItem label="확인 원본" value={resolution.cardVerificationSource === "BANK_TRANSACTION" ? `통장거래 ${resolution.bankTransactions?.length ?? (resolution.bankTransactionId ? 1 : 0)}건` : resolution.cardTransactionId ? "카드 승인내역" : "연결대기"} /><DetailItem label="카드번호" value={resolution.cardLastFour ? `끝 ${resolution.cardLastFour}` : "미입력"} /></> : <><DetailItem label="지급은행" value={resolution.paymentBank || "-"} /><DetailItem label="지급계좌번호" value={resolution.paymentAccountNo || "-"} /><DetailItem label="예금주" value={resolution.accountHolder || "-"} /></>}
             <DetailItem label="지급예정일" value={resolution.plannedPaymentDate || "-"} />
             <DetailItem label="지급일" value={resolution.paidAt ?? "-"} />
-            <DetailItem label="업무유형" value={getExpenseTimingLabel(normalizeExpenseTiming(resolution))} />
+            <DetailItem label="업무유형" value={getExpenseTimingLabel(getExpenseDisplayTiming(resolution))} />
             <DetailItem label="지급상태" value={<Badge value={resolution.paymentStatus} />} />
             <DetailItem label="정산상태" value={resolution.settlementStatus} />
             <DetailItem label="이체확인증 첨부 여부" value={transferReceiptAttached} />

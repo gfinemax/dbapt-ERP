@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getBudgetOverageAmount,
   getResolutionAccountTitle,
-  getResolutionListSubject,
+  getResolutionSubject,
   getResolutionOverBudgetAmount,
   isPostApprovalResolution,
 } from "./expense-resolution-display";
@@ -65,8 +65,8 @@ describe("expense resolution list display", () => {
     })).toBe(true);
   });
 
-  it("removes the duplicate post-approval suffix only from the list title", () => {
-    expect(getResolutionListSubject({
+  it("preserves an existing title when the original expense date is missing", () => {
+    expect(getResolutionSubject({
       expenseKind: "BANK_POST_APPROVAL",
       isPostApproval: undefined,
       operationExpenseDetail: "업무추진비",
@@ -75,7 +75,7 @@ describe("expense resolution list display", () => {
       resolutionType: "SINGLE",
       subject: "2026-10-31 축하화환 사후결의",
       vendorName: "축하화환",
-    })).toBe("2026-10-31 축하화환");
+    })).toBe("2026-10-31 축하화환 사후결의");
   });
 
   const importedBankExpense = {
@@ -87,13 +87,13 @@ describe("expense resolution list display", () => {
   const importedPurpose = "2026-10-28 조합 운영계좌에서 지급된 쿠팡 거래를 개별 사후결의함.";
 
   it("uses a specific purpose as the list title for a generated single-expense subject", () => {
-    expect(getResolutionListSubject(expenseResolutionFixture({
+    expect(getResolutionSubject(expenseResolutionFixture({
       ...importedBankExpense, reason: "복사지 구입",
     }))).toBe("복사지 구입");
   });
 
   it("uses a specific allocation memo when the purpose starts with imported boilerplate", () => {
-    expect(getResolutionListSubject(expenseResolutionFixture({
+    expect(getResolutionSubject(expenseResolutionFixture({
       ...importedBankExpense,
       reason: `${importedPurpose} (롤화장지 지반조사 협조 지주 감사물품 구입)`,
       accountAllocations: [{
@@ -104,28 +104,34 @@ describe("expense resolution list display", () => {
   });
 
   it("extracts the purpose added to an imported description", () => {
-    expect(getResolutionListSubject(expenseResolutionFixture({
+    expect(getResolutionSubject(expenseResolutionFixture({
       ...importedBankExpense, reason: `${importedPurpose} (지주 감사물품 구입)`,
     }))).toBe("지주 감사물품 구입");
   });
 
   it("marks an imported title with no specific expense description for review", () => {
-    expect(getResolutionListSubject(expenseResolutionFixture({
+    expect(getResolutionSubject(expenseResolutionFixture({
       ...importedBankExpense, reason: importedPurpose, operationExpenseDetail: "소모품비",
     }))).toBe("쿠팡 · 지출내용 확인 필요");
   });
 
   it("preserves manually written and batch titles", () => {
-    expect(getResolutionListSubject(expenseResolutionFixture({
+    expect(getResolutionSubject(expenseResolutionFixture({
       ...importedBankExpense, subject: "사무국 복사지 구입", reason: "회의 자료 인쇄",
     }))).toBe("사무국 복사지 구입");
-    expect(getResolutionListSubject(expenseResolutionFixture({
+    expect(getResolutionSubject(expenseResolutionFixture({
       ...importedBankExpense, resolutionType: "BATCH", reason: "회의 자료 인쇄",
-    }))).toBe("2026-10-28 쿠팡");
+    }))).toBe("2026-10-28 쿠팡 사후결의");
+  });
+
+  it("keeps the saved heading on a completed approval", () => {
+    expect(getResolutionSubject(expenseResolutionFixture({
+      ...importedBankExpense, approvalStatus: "승인완료", reason: "복사지 구입",
+    }))).toBe(importedBankExpense.subject);
   });
 
   it("preserves a regular resolution title that happens to contain the same wording", () => {
-    expect(getResolutionListSubject({
+    expect(getResolutionSubject({
       expenseKind: "GENERAL",
       isPostApproval: false,
       operationExpenseDetail: "회의비",
