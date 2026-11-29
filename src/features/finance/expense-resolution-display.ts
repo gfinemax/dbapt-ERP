@@ -1,4 +1,4 @@
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-page";
 
 export function isPostApprovalResolution(resolution: {
   expenseKind?: string;
@@ -54,4 +54,23 @@ export function getResolutionAccountTitle(resolution: ManagedExpenseResolution) 
     return detailTitle;
   }
   return accountTitle || "미지정";
+}
+
+export function getSingleExpensePrintDescription(resolution: ManagedExpenseResolution, item: SingleExpenseItem) {
+  const accountTitle = resolution.accountAllocations?.length === 1
+    ? resolution.accountAllocations[0].accountTitle?.trim()
+    : "";
+  const vendorName = resolution.vendorName.trim();
+  const savedItemName = item.itemName ?? "";
+  const separator = savedItemName.indexOf(" / ");
+  // Imported bank drafts use an account/vendor label as the initial item name.
+  const generatedLabel = resolution.expenseKind === "BANK_POST_APPROVAL"
+    && resolution.singleItems?.length === 1
+    && item.id === `${resolution.id}-item-1`
+    && item.memo?.startsWith("조합통장 계좌이체 원본 연결.")
+    && separator > 0
+    && vendorName
+    && savedItemName.slice(separator + 3) === vendorName;
+  const itemName = generatedLabel && accountTitle ? `${accountTitle} / ${vendorName}` : savedItemName;
+  return item.memo ? `${itemName}\n${item.memo}` : itemName;
 }
