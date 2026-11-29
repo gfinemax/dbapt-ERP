@@ -23,6 +23,14 @@ describe("ErpShell", () => {
   it("links the logged-out user label to the ERP login screen", async () => {
     await renderShell(<ErpShell><p>로그인 전 화면</p></ErpShell>);
     expect(screen.getByRole("link", { name: "로그인 필요" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("button", { name: "로그아웃" })).not.toBeInTheDocument();
+  });
+
+  it("submits the logout form on a signed-in page without a page-specific action", async () => {
+    await renderShell(<ErpShell activeDetailLabel="지출결의서 관리" activeLabel="회계·자금" userLabel="테스트 사용자"><p>지출결의서 관리</p></ErpShell>);
+    const form = screen.getByRole("button", { name: "로그아웃" }).closest("form");
+    expect(form).toHaveAttribute("method", "post");
+    expect(form).toHaveAttribute("action", "/api/auth/logout");
   });
 
   it("highlights the explicitly selected approval detail menu", async () => {

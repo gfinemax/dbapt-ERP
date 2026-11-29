@@ -335,9 +335,13 @@ export function ErpShell({ activeDetailLabel, activeLabel = "대시보드", acti
                   {userLabel}
                 </div>
               )}
-              {logoutAction ? <form action={logoutAction}><button aria-label="로그아웃" type="submit" className="flex size-9 items-center justify-center rounded-full border border-[var(--color-soft-border)]"><LogOut className="size-4"/></button></form> : <a aria-label="로그아웃" className="hidden size-9 items-center justify-center rounded-full border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] text-[var(--color-stone)] lg:flex" href="#">
-                <LogOut className="size-4" />
-              </a>}
+              {userLabel !== "로그인 필요" ? (
+                <form action={logoutAction ?? "/api/auth/logout"} method={logoutAction ? undefined : "post"}>
+                  <button aria-label="로그아웃" type="submit" className="flex size-9 items-center justify-center rounded-full border border-[var(--color-soft-border)]">
+                    <LogOut aria-hidden="true" className="size-4" />
+                  </button>
+                </form>
+              ) : null}
             </div>
           </div>
         </header>
