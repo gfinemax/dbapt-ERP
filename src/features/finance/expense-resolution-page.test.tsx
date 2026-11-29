@@ -588,6 +588,47 @@ describe("ExpenseResolutionPage", () => {
     expect(navigation.push).toHaveBeenCalledWith("/finance/expense-resolutions?page=3");
   });
 
+  it.each([
+    ["장현제", "director"],
+    ["오학동", "secretary"],
+    ["안동연", "chair"],
+  ])("shows only the documents authored by %s's account", (name, userId) => {
+    const authored = expenseResolutionFixture({
+      subject: "내가 작성한 문서", author: "이전 표시 이름",
+      authorization: { author_user_id: userId, version: 1, steps: [] },
+    });
+    const assigned = expenseResolutionFixture({
+      id: "assigned", subject: "다른 계정이 작성한 문서", author: name, currentApprover: name,
+      authorization: { author_user_id: "another-account", version: 1, steps: [] },
+    });
+    const unbound = expenseResolutionFixture({ id: "unbound", subject: "작성자 연결 없는 문서", author: name });
+    render(<ExpenseResolutionPage
+      initialResolutions={[authored, assigned, unbound]}
+      viewer={{ active: true, display_name: name, organization_id: "org", permissions: ["APPROVE"], user_id: userId }}
+    />);
+
+    fireEvent.click(screen.getByRole("button", { name: "내 작성문서" }));
+    expect(screen.getByText("내가 작성한 문서")).toBeInTheDocument();
+    expect(screen.queryByText("다른 계정이 작성한 문서")).not.toBeInTheDocument();
+    expect(screen.queryByText("작성자 연결 없는 문서")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "상신 이력 있음" })).not.toBeChecked();
+  });
+
+  it("preserves the authored submission filter when paging and restarts when toggled", () => {
+    navigation.push.mockClear();
+    render(<ExpenseResolutionPage
+      initialListPage={{ month: "2026-01", page: 2, pageSize: 25, query: "SMS", scope: "mine", sort: "expense_date_desc", submittedOnly: true, total: 70, totalPages: 3 }}
+      initialResolutions={[]}
+    />);
+
+    const submissionFilter = screen.getByRole("checkbox", { name: "상신 이력 있음" });
+    expect(submissionFilter).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "다음" }));
+    expect(navigation.push).toHaveBeenLastCalledWith("/finance/expense-resolutions?page=3&q=SMS&month=2026-01&sort=expense_date_desc&scope=mine&submitted=1");
+    fireEvent.click(submissionFilter);
+    expect(navigation.push).toHaveBeenLastCalledWith("/finance/expense-resolutions?q=SMS&month=2026-01&sort=expense_date_desc&scope=mine");
+  });
+
   it("updates the workspace height on resize while keeping the selected record and result page", async () => {
     vi.useRealTimers();
     navigation.push.mockClear();

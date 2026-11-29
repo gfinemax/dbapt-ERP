@@ -274,12 +274,32 @@ export async function listExpenseResolutionPageFromSupabase(
   if (!supabase) return null;
 
   const offset = (request.page - 1) * request.pageSize;
+  const mine = request.scope === "mine";
+  const submittedOnly = mine && request.submittedOnly === true;
+  const authoredSelection = `${expenseResolutionSelect},author_binding:expense_authorization_bindings!inner()`;
+  const selection = submittedOnly
+    ? `${authoredSelection},submission:expense_workflow_audit_logs()`
+    : mine ? authoredSelection : expenseResolutionSelect;
   let query = supabase
     .schema(expenseResolutionRepositorySchema)
     .from("expense_resolutions")
-    .select(expenseResolutionSelect, { count: "exact" })
+    .select(selection, { count: "exact" })
     .eq("organization_id", actor.organization_id)
     .is("deleted_at", null);
+  if (mine) {
+    query = query.eq("author_binding.organization_id", actor.organization_id)
+      .eq("author_binding.author_user_id", actor.user_id);
+  }
+  if (submittedOnly) {
+    // Older documents may have a saved request before UUID-based approval audits existed.
+    // For a draft, require an audit of an actual transition; its history alone can contain a failed request.
+    const legacyRequestHistory = JSON.stringify(JSON.stringify({ history: [{ actionType: "REQUESTED_APPROVAL" }] }));
+    query = query.eq("submission.actor_id", actor.user_id)
+      .eq("submission.action", "AUTH:APPROVAL")
+      .in("submission.before_data->>approvalStatus", ["작성중", "반려"])
+      .eq("submission.after_data->>approvalStatus", "승인대기")
+      .or(`submission.not.is.null,and(approval_status.in.(승인대기,승인완료,반려),resolution_data.cs.${legacyRequestHistory})`);
+  }
   const searchPattern = getExpenseResolutionSearchPattern(request.query);
   if (searchPattern) {
     const pattern = `%${searchPattern}%`;
@@ -315,9 +335,10 @@ export async function listExpenseResolutionPageFromSupabase(
         .order("updated_at", { ascending: false })
         .order("id", { ascending: false });
   async function readRange(from: number, size: number) {
-    const { data, error, count } = await orderedQuery.range(from, from + size - 1);
+    const { data, error, count } = await orderedQuery.range(from, from + size - 1)
+      .overrideTypes<ExpenseResolutionRow[], { merge: false }>();
     if (error) throw new Error(`Failed to list expense resolutions: ${error.message}`);
-    const rows = (data ?? []) as ExpenseResolutionRow[];
+    const rows = data ?? [];
     return {
       count: count ?? rows.length,
       candidates: rows.length ? await hydrateExpenseResolutionListRows(supabase!, actor, rows) : [],
@@ -340,7 +361,7 @@ export async function listExpenseResolutionPageFromSupabase(
     items = candidates;
     total = count;
   }
-  if (request.includeId) {
+  if (request.includeId && (!mine || items.some(item => item.id === request.includeId))) {
     try {
       const detail = await getExpenseResolutionDetailFromSupabase(request.includeId, actor);
       const existingIndex = items.findIndex((item) => item.id === request.includeId);
@@ -359,6 +380,7 @@ export async function listExpenseResolutionPageFromSupabase(
       query: request.query,
       sort: request.sort,
       ...(request.scope ? { scope: request.scope } : {}),
+      ...(submittedOnly ? { submittedOnly } : {}),
       total,
       totalPages: Math.max(1, Math.ceil(total / request.pageSize)),
     },

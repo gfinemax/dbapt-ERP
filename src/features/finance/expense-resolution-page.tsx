@@ -2310,8 +2310,8 @@ function getResolutionTabItems(resolutions: ManagedExpenseResolution[], viewer?:
     },
     {
       key: "mine" as const,
-      label: "내가 작성한 결의서",
-      resolutions: resolutions.filter((resolution) => viewer ? resolution.authorization?.author_user_id === viewer.user_id : resolution.author === currentUserName),
+      label: "내 작성문서",
+      resolutions: viewer ? resolutions.filter((resolution) => resolution.authorization?.author_user_id === viewer.user_id) : [],
     },
     {
       key: "approvalInbox" as const,
@@ -2485,6 +2485,10 @@ export function ExpenseResolutionPage({
   const [isEvidenceUploading, setIsEvidenceUploading] = useState(false);
   const [evidenceOcrProgress, setEvidenceOcrProgress] = useState<Record<string, EvidenceOcrJobProgress>>({});
   const [activeTab, setActiveTab] = useState<ResolutionTabKey>(initialListPage?.scope ?? "all");
+  const [localSubmittedOnly, setLocalSubmittedOnly] = useState(false);
+  const listScope = initialListPage ? initialListPage.scope ?? "all" : activeTab;
+  const mineScope = listScope === "mine";
+  const submittedOnly = mineScope && (initialListPage ? initialListPage.submittedOnly === true : localSubmittedOnly);
   const [searchQuery, setSearchQuery] = useState(initialListPage?.query ?? "");
   const [monthFilter, setMonthFilter] = useState(initialListPage?.month ?? "");
   const [sortOrder, setSortOrder] = useState<ExpenseResolutionSort>(initialListPage?.sort ?? defaultExpenseResolutionSort);
@@ -2582,8 +2586,15 @@ export function ExpenseResolutionPage({
     pettyCashBatch: pettyCashBatchFilter,
     query: clientSearchQuery,
   });
+  const serverSubmissionIds = new Set(initialListPage?.submittedOnly ? initialResolutions?.map(item => item.id) : []);
   const visibleResolutions = sortExpenseResolutionsByExpenseDate(
-    resolutionsAfterFilters.filter((resolution) => resolution.id !== offPageResolutionId && (!monthFilter || normalizeFinanceMonth(resolution.actualExpenseDate?.slice(0, 7)) === monthFilter)),
+    resolutionsAfterFilters.filter((resolution) => {
+      if (resolution.id === offPageResolutionId) return false;
+      if (monthFilter && normalizeFinanceMonth(resolution.actualExpenseDate?.slice(0, 7)) !== monthFilter) return false;
+      if (mineScope && (!viewer || resolution.authorization?.author_user_id !== viewer.user_id)) return false;
+      if (!submittedOnly || serverSubmissionIds.has(resolution.id)) return true;
+      return resolution.approvalStatus !== "작성중" && resolution.history?.some(item => item.actionType === "REQUESTED_APPROVAL");
+    }),
     sortOrder,
   );
   const selectedIndex = visibleResolutions.findIndex((resolution) => resolution.id === selectedDetailId);
@@ -4121,19 +4132,25 @@ export function ExpenseResolutionPage({
     setPrintWarning(null);
   }
 
-  function navigateList(page: number, query = initialListPage?.query ?? "", month = monthFilter, sort = sortOrder, scope = initialListPage?.scope) {
+  function navigateList(page: number, query = initialListPage?.query ?? "", month = monthFilter, sort = sortOrder, onlySubmitted = submittedOnly) {
     if (!initialListPage) return;
-    startListNavigation(() => router.push(expenseResolutionListHref(page, query, month, sort, scope)));
+    startListNavigation(() => router.push(expenseResolutionListHref(page, query, month, sort, initialListPage.scope, onlySubmitted)));
   }
 
   function changeListScope(tab: ResolutionTabKey) {
-    const scope = tab === "actionable" ? "actionable" : undefined;
+    const scope = tab === "actionable" || tab === "mine" ? tab : undefined;
     if (initialListPage && scope !== initialListPage.scope) {
       const href = expenseResolutionListHref(1, searchQuery, monthFilter, sortOrder, scope);
       startListNavigation(() => router.push(href));
     } else {
       setActiveTab(tab);
+      if (tab !== "mine") setLocalSubmittedOnly(false);
     }
+  }
+
+  function changeSubmissionFilter(checked: boolean) {
+    if (initialListPage) navigateList(1, searchQuery, monthFilter, sortOrder, checked);
+    else setLocalSubmittedOnly(checked);
   }
 
   function submitListSearch(event: FormEvent<HTMLFormElement>) {
@@ -4259,9 +4276,13 @@ export function ExpenseResolutionPage({
             <fieldset className="flex min-h-0 min-w-0 flex-1 flex-col" disabled={isEditingInWorkspace}>
             <div className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto p-4">
               <div aria-label="결의서 보기 범위" className="flex flex-wrap items-center gap-2" role="group">
-                <button aria-pressed={activeTab === "all"} className={scopeButtonClass(activeTab === "all")} disabled={isListNavigationPending} onClick={() => changeListScope("all")} type="button">전체 결의서</button>
-                <button aria-pressed={activeTab === "actionable"} className={scopeButtonClass(activeTab === "actionable")} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">내가 처리할 건</button>
+                <button aria-pressed={listScope === "all"} className={scopeButtonClass(listScope === "all")} disabled={isListNavigationPending} onClick={() => changeListScope("all")} type="button">전체 결의서</button>
+                <button aria-pressed={mineScope} className={scopeButtonClass(mineScope)} disabled={isListNavigationPending} onClick={() => changeListScope("mine")} type="button">내 작성문서</button>
+                <button aria-pressed={listScope === "actionable"} className={scopeButtonClass(listScope === "actionable")} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">내가 처리할 건</button>
               </div>
+              {mineScope ? <label className="inline-flex items-center gap-2 text-sm font-semibold">
+                <input checked={submittedOnly} disabled={isListNavigationPending} onChange={event => changeSubmissionFilter(event.target.checked)} type="checkbox" />상신 이력 있음
+              </label> : null}
               <form className="flex flex-wrap items-center gap-2" onSubmit={submitListSearch}>
                 <label className="flex min-w-44 flex-1 items-center gap-2 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2 text-[var(--color-stone)]">
                   <Search aria-hidden="true" className="size-4 shrink-0" />
@@ -4306,7 +4327,11 @@ export function ExpenseResolutionPage({
             </div>
                   <label className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
                     처리 상태
-                    <select aria-label="처리 상태 탭" className="rounded-lg border bg-white px-2 py-1.5" onChange={(event) => setActiveTab(event.target.value as ResolutionTabKey)} value={activeTab}>
+                    <select aria-label="처리 상태 탭" className="rounded-lg border bg-white px-2 py-1.5" onChange={(event) => {
+                      const tab = event.target.value as ResolutionTabKey;
+                      if (tab === "all" || tab === "mine" || tab === "actionable") changeListScope(tab);
+                      else setActiveTab(tab);
+                    }} value={activeTab}>
                       {tabItems.filter((item) => item.key !== "actionable" || activeTab === "actionable").map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
                     </select>
                   </label>
@@ -4317,7 +4342,7 @@ export function ExpenseResolutionPage({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-stone)]">
                 <p aria-live="polite">{formatFinanceMonth(monthFilter)} · {activeTabItem.label} 기준 {visibleResolutions.length}건{initialListPage ? ` · 전체 ${initialListPage.total}건 · ${initialListPage.page}/${initialListPage.totalPages} 페이지` : ""}</p>
                 <button className="inline-flex items-center gap-1 font-semibold hover:underline" onClick={exportVisibleExpenseResolutions} type="button"><FileSpreadsheet aria-hidden="true" className="size-3.5" /> {initialListPage ? "현재 페이지 엑셀" : "엑셀"}</button>
-                {initialListPage && ((activeTab !== "all" && activeTab !== "actionable") || activeFilterCount > 0) ? <p className="w-full">상태와 상세필터는 현재 페이지에 적용돼.</p> : null}
+                {initialListPage && ((activeTab !== "all" && activeTab !== "actionable" && activeTab !== "mine") || activeFilterCount > 0) ? <p className="w-full">상태와 상세필터는 현재 페이지에 적용돼.</p> : null}
                 {monthFilter ? <p className="w-full">실제 지출일이 없는 결의서는 월 검색에서 제외돼.</p> : null}
               </div>
             </div>
@@ -4334,7 +4359,7 @@ export function ExpenseResolutionPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-soft-border)]">
-                  {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
+                  {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
                   {visibleResolutions.map((resolution) => {
                     const selected = resolution.id === selectedDetailId;
                     const subject = getResolutionListSubject(resolution);

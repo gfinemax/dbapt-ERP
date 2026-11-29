@@ -46,6 +46,15 @@ describe("expense resolution list navigation", () => {
     expect(parseExpenseResolutionListRequest({ scope: "unknown" })).not.toHaveProperty("scope");
   });
 
+  it("carries the submission history filter only in the authored scope", () => {
+    const request = parseExpenseResolutionListRequest({ scope: "mine", submitted: "1", page: "2", q: "SMS", month: "2026-01", sort: "expense_date_desc" });
+    expect(request).toMatchObject({ scope: "mine", submittedOnly: true, page: 2 });
+    expect(expenseResolutionListHref(request.page, request.query, request.month, request.sort, request.scope, request.submittedOnly))
+      .toBe("/finance/expense-resolutions?page=2&q=SMS&month=2026-01&sort=expense_date_desc&scope=mine&submitted=1");
+    expect(parseExpenseResolutionListRequest({ scope: "actionable", submitted: "1" })).not.toHaveProperty("submittedOnly");
+    expect(expenseResolutionListHref(1, "", "", "updated_desc", "actionable", true)).toBe("/finance/expense-resolutions?scope=actionable");
+  });
+
   it("keeps a validated actual-expense month in parsing and navigation", () => {
     expect(parseExpenseResolutionListRequest({ month: "2026-01" })).toMatchObject({ month: "2026-01", page: 1 });
     expect(parseExpenseResolutionListRequest({ month: "2026-13" })).toMatchObject({ month: "" });

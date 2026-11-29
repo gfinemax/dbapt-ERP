@@ -101,7 +101,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   }
   return (
     <ExpenseResolutionPage
-      key={`${viewer.organization_id}:${viewer.user_id}:${JSON.stringify(entry)}:${initialListPage?.page ?? "local"}:${initialListPage?.query ?? ""}:${initialListPage?.month ?? ""}:${initialListPage?.sort ?? ""}:${initialListPage?.scope ?? ""}`}
+      key={`${viewer.organization_id}:${viewer.user_id}:${JSON.stringify(entry)}:${initialListPage?.page ?? "local"}:${initialListPage?.query ?? ""}:${initialListPage?.month ?? ""}:${initialListPage?.sort ?? ""}:${initialListPage?.scope ?? ""}:${initialListPage?.submittedOnly ?? false}`}
       viewer={viewer}
       initialBankTransactionId={entry.bankTransactionId}
       initialEditResolutionId={entry.editResolutionId}

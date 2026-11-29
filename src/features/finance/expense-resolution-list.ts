@@ -30,7 +30,8 @@ export type ExpenseResolutionListRequest = {
   pageSize: number;
   query: string;
   sort: ExpenseResolutionSort;
-  scope?: "actionable";
+  scope?: "actionable" | "mine";
+  submittedOnly?: boolean;
 };
 
 export type ExpenseResolutionListPage = ExpenseResolutionListRequest & {
@@ -52,8 +53,10 @@ export function parseExpenseResolutionListRequest(params: Record<string, string 
   const query = (firstString(params.q) ?? "").trim().slice(0, 100);
   const month = normalizeFinanceMonth(firstString(params.month));
   const sort = normalizeExpenseResolutionSort(firstString(params.sort));
-  const scope = firstString(params.scope) === "actionable" ? "actionable" : undefined;
-  return { month, page, pageSize: expenseResolutionListPageSize, query, sort, ...(scope ? { scope } : {}) };
+  const requestedScope = firstString(params.scope);
+  const scope = requestedScope === "actionable" || requestedScope === "mine" ? requestedScope : undefined;
+  const submittedOnly = scope === "mine" && params.submitted === "1";
+  return { month, page, pageSize: expenseResolutionListPageSize, query, sort, ...(scope ? { scope } : {}), ...(submittedOnly ? { submittedOnly } : {}) };
 }
 
 export function getExpenseResolutionSearchPattern(query: string) {
@@ -61,13 +64,14 @@ export function getExpenseResolutionSearchPattern(query: string) {
   return tokens.join("%");
 }
 
-export function expenseResolutionListHref(page: number, query: string, month = "", sort: ExpenseResolutionSort = defaultExpenseResolutionSort, scope?: ExpenseResolutionListRequest["scope"]) {
+export function expenseResolutionListHref(page: number, query: string, month = "", sort: ExpenseResolutionSort = defaultExpenseResolutionSort, scope?: ExpenseResolutionListRequest["scope"], submittedOnly = false) {
   const params = new URLSearchParams();
   if (page > 1) params.set("page", String(page));
   if (query.trim()) params.set("q", query.trim().slice(0, 100));
   if (normalizeFinanceMonth(month)) params.set("month", month);
   if (sort !== defaultExpenseResolutionSort) params.set("sort", sort);
   if (scope) params.set("scope", scope);
+  if (scope === "mine" && submittedOnly) params.set("submitted", "1");
   const serialized = params.toString();
   return `/finance/expense-resolutions${serialized ? `?${serialized}` : ""}`;
 }
