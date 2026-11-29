@@ -28,6 +28,19 @@ export type ExpenseCorrectionInput = {
 
 export type ExpenseCorrectionOptions = { options: ExpenseCorrectionOption[]; blockedReason?: string };
 
+export function preserveReviewedAccountId(existing: ManagedExpenseResolution | undefined, next: ManagedExpenseResolution) {
+  if (!existing?.correctedAccountSubjectId || existing.budgetId !== next.budgetId
+    || existing.budgetMonth !== next.budgetMonth || existing.expenseDetailId !== next.expenseDetailId
+    || existing.representativeAccountTitle !== next.representativeAccountTitle || existing.budgetItem !== next.budgetItem) return undefined;
+  const classifications = (resolution: ManagedExpenseResolution) => [
+    ...(resolution.accountAllocations ?? []).map(item => [item.accountTitle, item.budgetItem]),
+    ...(resolution.expenseItems ?? []).map(item => [item.accountTitle, item.budgetItem]),
+  ];
+  return JSON.stringify(classifications(existing)) === JSON.stringify(classifications(next))
+    ? existing.correctedAccountSubjectId
+    : undefined;
+}
+
 export function canCorrectExpense(resolution: ManagedExpenseResolution, viewer?: ReimbursementMember) {
   return Boolean(viewer?.active && resolution.approvalStatus === "승인완료"
     && !isLegacySmallExpenseResolution(resolution)

@@ -34,7 +34,7 @@ import { convertQuickExpenseToResolution } from "@/features/finance/quick-expens
 import { isBankVerifiedCorporateCard } from "@/features/finance/corporate-card-transaction";
 import { getExpenseVoucherSyncTargets } from "@/features/finance/expense-voucher-sync";
 import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options.server";
-import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
+import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
 
 import { createExpenseBudgetDecisionSnapshot, getExpenseResolutionBudgetLinkError, loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
 
@@ -453,7 +453,11 @@ export async function saveExpenseResolutionAction(resolution: ManagedExpenseReso
   assertLegacySmallExpenseReadOnly(resolution, existingResolution);
   if (existingResolution?.approvalStatus === "승인완료") throw new Error("승인 완료 문서는 직접 수정할 수 없습니다.");
   if (existingResolution?.createdAt && existingResolution.createdAt !== resolution.createdAt) throw new Error("작성일은 임의로 변경할 수 없습니다.");
-  resolution = { ...resolution, author: existingResolution?.author ?? actor.display_name };
+  resolution = {
+    ...resolution,
+    author: existingResolution?.author ?? actor.display_name,
+    correctedAccountSubjectId: preserveReviewedAccountId(existingResolution, resolution),
+  };
   if (!row) resolution = { ...resolution, createdAt: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }) };
   if (resolution.bankTransactionId) await assertExpenseRelatedRow("bank_transactions", resolution.bankTransactionId, actor);
   if (resolution.cardTransactionId) await assertExpenseRelatedRow("corporate_card_transactions", resolution.cardTransactionId, actor);
