@@ -55,9 +55,32 @@ describe("ExpenseResolutionPage", () => {
       .toBe("화면이 새 버전으로 업데이트되었습니다. 새로고침한 후 증빙파일을 다시 선택해 주세요.");
   });
 
-  it("turns masked approval Server Action errors into an actionable instruction", () => {
-    expect(getApprovalTransitionErrorMessage(new Error("An error occurred in the Server Components render. A digest property is included.")))
+  it.each([
+    "An error occurred in the Server Components render. A digest property is included.",
+    "Minified React error #441; visit https://react.dev/errors/441 for the full message",
+  ])("turns masked approval Server Action errors into an actionable instruction (%s)", (message) => {
+    expect(getApprovalTransitionErrorMessage(new Error(message)))
       .toBe("승인처리 중 서버 오류가 발생했습니다. 새로고침 후 계정 연결 상태를 확인해 주세요.");
+  });
+
+  it("shows the validation reason in the expense detail and keeps the draft available", async () => {
+    vi.useRealTimers();
+    const step = { approver: "안동연", role: "최종결재", order: 1 };
+    const resolution = expenseResolutionFixture({
+      subject: "축하화환 사후결의",
+      approvalLine: [{ ...step, status: "대기" }],
+      authorization: { author_user_id: "author", version: 2, steps: [{ order: 1, approver_user_id: "chair", legacy_step: step }] },
+    });
+    const error = "승인된 기안을 연결해야 합니다. 계약 관련 지출입니다.";
+    const transitionApproval = vi.fn().mockResolvedValue({ ok: false, error });
+    render(<ExpenseResolutionPage initialResolutionId={resolution.id} initialResolutions={[resolution]}
+      transitionApproval={transitionApproval} viewer={{ active: true, display_name: "오학동", organization_id: "org", permissions: ["ADMIN"], user_id: "author" }} />);
+
+    const detail = await screen.findByRole("region", { name: "지출결의서 상세" });
+    fireEvent.click(within(detail).getByRole("button", { name: "승인요청" }));
+    expect(await within(detail).findByRole("alert")).toHaveTextContent(error);
+    expect(within(detail).getByText("작성중")).toBeInTheDocument();
+    expect(within(detail).getByRole("button", { name: "승인요청" })).toBeEnabled();
   });
 
   it("formats approval dates with month, day, and time", () => {

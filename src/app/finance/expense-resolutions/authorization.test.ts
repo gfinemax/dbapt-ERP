@@ -2,7 +2,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ access: vi.fn(), actor: vi.fn(), commit: vi.fn(), commitBatch: vi.fn(), transition: vi.fn(), settings: vi.fn(), budgets: vi.fn(), bankSources: vi.fn(), prepare: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseRecord: mocks.access, requireExpenseFact: mocks.access, requireExpenseActor: mocks.actor }));
 vi.mock("@/features/finance/expense-resolution-repository", () => ({ commitExpenseCommand: mocks.commit, commitExpenseApprovalBatch: mocks.commitBatch }));
-vi.mock("@/features/finance/expense-approval-workflow", () => ({ transitionExpenseApproval: mocks.transition }));
+vi.mock("@/features/finance/expense-approval-workflow", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/features/finance/expense-approval-workflow")>(),
+  transitionExpenseApproval: mocks.transition,
+}));
 vi.mock("@/features/finance/expense-compliance-repository", () => ({ getExpenseComplianceSettings: mocks.settings }));
 vi.mock("@/features/finance/expense-resolution-domain", () => ({ validateExpenseResolutionWorkflow: vi.fn(() => ({ errors: [] })) }));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServerClient: vi.fn(() => ({
@@ -19,7 +22,7 @@ import { createExpenseApprovalPolicy, seoulToday } from "@/features/approval/app
 import { buildExpenseApprovalRoute } from "@/features/finance/expense-approval-routing";
 import { expenseResolutionFixture, legacyPendingSecretaryExpenseFixture } from "@/features/finance/expense-resolution-test-fixture";
 import { budgetProfilePeriodKey } from "@/features/finance/budget-profile-lookup";
-import { requestPreparedBankDraftApprovalsAction, transitionExpenseApprovalAction, transitionExpenseApprovalBatchAction, saveExpenseFactConfirmationAction, deleteExpenseFactConfirmationAction } from "./actions";
+import { requestPreparedBankDraftApprovalsAction, transitionExpenseApprovalAction, transitionExpenseApprovalBatchAction, transitionExpenseApprovalResultAction, saveExpenseFactConfirmationAction, deleteExpenseFactConfirmationAction } from "./actions";
 const request = { resolutionId: "r", actorLabel: "위조된 관리자", command: "APPROVE" as const, expectedStatus: "승인대기" as const, expectedCurrentApprover: "이전 이름 담당자", expectedAuthorizationVersion: 2 };
 function fixture() { return { actor: { user_id: "actual-user", display_name: "실제 사용자", organization_id: "org", permissions: ["APPROVE"] },
   resolution: { id: "r", author: "작성자", approvalStatus: "승인대기", currentApprover: "이전 이름 담당자", history: [], approvalLine: [{ approver: "이전 이름", role: "담당자", status: "결재대기" }, { approver: "최종", role: "조합장", status: "대기" }] },
@@ -35,6 +38,47 @@ it("passes organization compliance settings into the approval workflow", async (
   mocks.settings.mockResolvedValue(settings);
   await transitionExpenseApprovalAction(request);
   expect(mocks.transition).toHaveBeenCalledWith(expect.objectContaining({ settings }));
+});
+it("returns the approved-draft requirement to the browser before changing the resolution", async () => {
+  const access = fixture();
+  const resolution = expenseResolutionFixture({
+    id: "r",
+    resolutionType: "BATCH",
+    creationSource: "DIRECT",
+    expenseKind: "BANK_POST_APPROVAL",
+    subject: "축하화환 사후결의",
+    reason: "토지용역사 관계자 결혼식 화환 전달",
+    approvalSkipReason: "승인 예산 내 일상 지출",
+    actualExpenseDate: "2026-10-31",
+    bankTransactionId: "bank-1",
+    totalPaymentAmount: 130_000,
+    approvalLine: access.resolution.approvalLine.map((step, index) => ({ ...step, order: index + 1, status: "대기" })),
+  });
+  mocks.access.mockResolvedValue({ ...access, actor: { ...access.actor, user_id: "author" }, resolution });
+  mocks.bankSources.mockResolvedValue({ data: [{
+    id: "bank-1", raw_payload: { transaction_date: "2026-10-31" },
+    withdrawal_amount: 130_000, deposit_amount: 0, transaction_kind: "출금",
+  }] });
+
+  await expect(transitionExpenseApprovalResultAction({
+    ...request, command: "REQUEST", expectedStatus: "작성중", expectedCurrentApprover: undefined,
+  })).resolves.toEqual({ ok: false, error: "승인된 기안을 연결해야 합니다. 계약 관련 지출입니다." });
+  expect(mocks.transition).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
+});
+
+it("logs unexpected approval errors and returns a safe message", async () => {
+  const error = new Error("저장소 연결 세부정보");
+  mocks.commit.mockRejectedValueOnce(error);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expect(transitionExpenseApprovalResultAction(request)).resolves.toEqual({
+      ok: false, error: "결재 상태를 변경하지 못했습니다. 새로고침 후 다시 시도해주세요.",
+    });
+    expect(log).toHaveBeenCalledWith("[expense-approval] Server action failed", error);
+  } finally {
+    log.mockRestore();
+  }
 });
 it("rejects a same-named actor whose UUID is not assigned", async () => {
   const access = fixture(); access.actor.user_id = "different-user"; access.actor.display_name = "이전 이름 담당자"; mocks.access.mockResolvedValue(access);

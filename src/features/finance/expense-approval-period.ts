@@ -1,4 +1,5 @@
 import { buildExpenseApprovalRoute, getDraftExpenseApprovalRoute, resolveExpenseApprovalRoute } from "./expense-approval-routing";
+import { ApprovalWorkflowError } from "./expense-approval-workflow";
 import { approvalPolicyVersion, canApproveOn, canAuthorOn, createExpenseApprovalPolicy, directorAppointment, isDirector, isIsoDay, seoulToday, type ExpenseApprovalPolicy } from "@/features/approval/approval-effective-policy";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 
@@ -21,7 +22,7 @@ export function expenseApprovalPeriodIssues(resolution: Pick<ManagedExpenseResol
 }
 export function assertExpenseApprovalPeriod(resolution: Parameters<typeof expenseApprovalPeriodIssues>[0], requireCurrentDay = false, today = seoulToday()) {
   const issues = expenseApprovalPeriodIssues(resolution, requireCurrentDay, today);
-  if (issues.length) throw new Error(issues.join(" "));
+  if (issues.length) throw new ApprovalWorkflowError(issues.join(" "));
 }
 export function approvalRepairBlockReason(record: ManagedExpenseResolution) {
   if (!["작성중", "반려", "승인대기"].includes(record.approvalStatus)) return "승인 완료 문서는 원본을 보존하고 별도 정정 문서로 처리해주세요.";
@@ -93,6 +94,6 @@ export function prepareExpenseApprovalDraft(record: ManagedExpenseResolution, ex
 
 export function assertExpenseActorPeriod(actorName: string, policy: ExpenseApprovalPolicy | undefined, command: "REQUEST" | "APPROVE" | "REJECT") {
   if (!isDirector(actorName)) return;
-  if (!policy) throw new Error("장현제 계정의 처리 권한을 확인할 결재 기준일이 필요합니다.");
-  if (command !== "REQUEST" ? !canApproveOn(actorName, policy.referenceDate) : !canAuthorOn(actorName, policy.referenceDate)) throw new Error(command !== "REQUEST" ? "장현제 이사는 2026-07-01 이전 기준 문서를 결재할 수 없습니다." : "장현제 이사 입사일 이전 기준의 작성자 계정을 확인해주세요.");
+  if (!policy) throw new ApprovalWorkflowError("장현제 계정의 처리 권한을 확인할 결재 기준일이 필요합니다.");
+  if (command !== "REQUEST" ? !canApproveOn(actorName, policy.referenceDate) : !canAuthorOn(actorName, policy.referenceDate)) throw new ApprovalWorkflowError(command !== "REQUEST" ? "장현제 이사는 2026-07-01 이전 기준 문서를 결재할 수 없습니다." : "장현제 이사 입사일 이전 기준의 작성자 계정을 확인해주세요.");
 }

@@ -21,7 +21,7 @@ import { extractExpenseEvidenceWithOpenAI } from "@/features/finance/expense-evi
 import { compressExpenseEvidenceFile } from "@/features/finance/expense-evidence-compression.server";
 import { buildExpenseEvidenceOcrSourcePath, buildExpenseEvidenceStoragePath } from "@/features/finance/expense-evidence-storage";
 import { getExpenseResolutionSnapshotFromSupabase, updateExpenseDisbursementInSupabase, commitExpenseApprovalBatch, commitExpenseCommand, commitExpenseSaveBatch, upsertExpenseResolutionInSupabase, type ExpenseBankDraftReviewContract } from "@/features/finance/expense-resolution-repository";
-import { transitionExpenseApproval, type ApprovalTransitionRequest, type BatchApprovalTransitionRequest } from "@/features/finance/expense-approval-workflow";
+import { ApprovalWorkflowError, transitionExpenseApproval, type ApprovalTransitionRequest, type ApprovalTransitionResult, type BatchApprovalTransitionRequest } from "@/features/finance/expense-approval-workflow";
 import { DisbursementWorkflowError, transitionExpenseDisbursement, type DisbursementTransitionRequest, type DisbursementTransitionResult } from "@/features/finance/expense-disbursement-workflow";
 import { validateExpenseResolutionWorkflow } from "@/features/finance/expense-resolution-domain";
 import { normalizeEvidenceStatus } from "@/features/finance/expense-compliance";
@@ -148,12 +148,12 @@ async function validateDirectExpenseGovernance(resolution: ManagedExpenseResolut
     const lookup = await supabase.schema("approval").from("documents").select("document_no,approval_status,amount").eq("id", resolution.approvalDocumentId).is("deleted_at", null).maybeSingle();
     if (lookup.error) throw new Error(`연결 기안 확인 실패: ${lookup.error.message}`);
     linked = lookup.data;
-    if (!linked || linked.approval_status !== "APPROVED") throw new Error("승인 완료된 기안만 지출결의에 연결할 수 있습니다.");
-    if (resolution.totalPaymentAmount > Number(linked.amount)) throw new Error(`지출금액이 기안 승인금액 ${Number(linked.amount).toLocaleString("ko-KR")}원을 초과했습니다.`);
+    if (!linked || linked.approval_status !== "APPROVED") throw new ApprovalWorkflowError("승인 완료된 기안만 지출결의에 연결할 수 있습니다.");
+    if (resolution.totalPaymentAmount > Number(linked.amount)) throw new ApprovalWorkflowError(`지출금액이 기안 승인금액 ${Number(linked.amount).toLocaleString("ko-KR")}원을 초과했습니다.`);
   }
-  if (result.decision === "REQUIRED" && !linked) throw new Error(`승인된 기안을 연결해야 합니다. ${result.reasons.join(" ")}`);
-  if (source === "APPROVAL_LINKED" && !linked) throw new Error("승인 완료된 기안을 선택해주세요.");
-  if (source === "DIRECT" && !resolution.approvalSkipReason?.trim()) throw new Error("기안 생략 사유가 필요합니다.");
+  if (result.decision === "REQUIRED" && !linked) throw new ApprovalWorkflowError(`승인된 기안을 연결해야 합니다. ${result.reasons.join(" ")}`);
+  if (source === "APPROVAL_LINKED" && !linked) throw new ApprovalWorkflowError("승인 완료된 기안을 선택해주세요.");
+  if (source === "DIRECT" && !resolution.approvalSkipReason?.trim()) throw new ApprovalWorkflowError("기안 생략 사유가 필요합니다.");
   return { ...resolution, creationSource: source, directExpenseDecision: result.decision, directExpenseReasons: result.reasons, approvalDocumentNo: linked?.document_no ?? resolution.approvalDocumentNo };
 }
 
@@ -161,11 +161,11 @@ async function assertBankPostApprovalSources(resolution: ManagedExpenseResolutio
   if (resolution.expenseKind !== "BANK_POST_APPROVAL") return;
   const links = resolution.bankTransactions ?? [];
   const ids = [...new Set([resolution.bankTransactionId, ...links.map(link => link.id)].filter((id): id is string => Boolean(id)))];
-  if (!ids.length) throw new Error("통장 선출금 사후결의는 은행거래를 연결해야 합니다.");
+  if (!ids.length) throw new ApprovalWorkflowError("통장 선출금 사후결의는 은행거래를 연결해야 합니다.");
   const { data, error } = await getSupabaseServerClient()!.schema("finance").from("bank_transactions")
     .select("id,transacted_at,withdrawal_amount,deposit_amount,transaction_kind,raw_payload")
     .eq("organization_id", organizationId).is("deleted_at", null).in("id", ids);
-  if (error || data.length !== ids.length) throw new Error("연결된 통장 출금 원본을 확인할 수 없습니다.");
+  if (error || data.length !== ids.length) throw new ApprovalWorkflowError("연결된 통장 출금 원본을 확인할 수 없습니다.");
 
   const sources = new Map(data.map(row => [row.id, {
     amount: Number(row.withdrawal_amount),
@@ -178,11 +178,11 @@ async function assertBankPostApprovalSources(resolution: ManagedExpenseResolutio
   if ([...sources.values()].some(source => !source.isWithdrawal) || links.some(link => {
     const source = sources.get(link.id);
     return source?.amount !== link.amount || source?.date !== link.transactionDate;
-  })) throw new Error("연결한 거래의 출금 여부·일자·금액을 통장 원본과 확인해주세요.");
+  })) throw new ApprovalWorkflowError("연결한 거래의 출금 여부·일자·금액을 통장 원본과 확인해주세요.");
   const total = [...sources.values()].reduce((sum, source) => sum + source.amount, 0);
   const lastDate = [...sources.values()].map(source => source.date).sort().at(-1);
   if (total !== resolution.totalPaymentAmount || lastDate !== resolution.actualExpenseDate) {
-    throw new Error("결의금액과 실제 출금일이 연결된 통장 원본과 일치해야 합니다.");
+    throw new ApprovalWorkflowError("결의금액과 실제 출금일이 연결된 통장 원본과 일치해야 합니다.");
   }
 }
 
@@ -616,15 +616,25 @@ export async function transitionExpenseApprovalAction(input: ApprovalTransitionR
   return transitionExpenseApprovalForRecord(input, await requireExpenseRecord(input.resolutionId));
 }
 
+export async function transitionExpenseApprovalResultAction(input: ApprovalTransitionRequest): Promise<ApprovalTransitionResult> {
+  try {
+    return { ok: true, data: await transitionExpenseApprovalAction(input) };
+  } catch (error) {
+    if (error instanceof ApprovalWorkflowError) return { ok: false, error: error.message };
+    console.error("[expense-approval] Server action failed", error);
+    return { ok: false, error: "결재 상태를 변경하지 못했습니다. 새로고침 후 다시 시도해주세요." };
+  }
+}
+
 async function transitionExpenseApprovalForRecord(
   input: ApprovalTransitionRequest,
   { actor, resolution: current, binding }: Awaited<ReturnType<typeof requireExpenseRecord>>,
   batch?: { settings: ExpenseComplianceSettings | null },
 ) {
   if (current.approvalStatus !== input.expectedStatus || current.currentApprover !== input.expectedCurrentApprover)
-    throw new Error("다른 사용자가 먼저 결재 상태를 변경했습니다. 목록을 새로고침해주세요.");
+    throw new ApprovalWorkflowError("다른 사용자가 먼저 결재 상태를 변경했습니다. 목록을 새로고침해주세요.");
   if (input.command === "REQUEST" && hasExpenseApprovalRouteDrift(current)) {
-    throw new Error(expenseApprovalRouteRefreshMessage);
+    throw new ApprovalWorkflowError(expenseApprovalRouteRefreshMessage);
   }
   const bindingMatchesCurrentLine = binding?.steps.every((step) => {
     const currentStep = current.approvalLine[step.order - 1];
@@ -633,18 +643,18 @@ async function transitionExpenseApprovalForRecord(
       && step.legacy_step?.role === currentStep.role;
   });
   if (!binding?.author_user_id || binding.steps.length !== current.approvalLine.length || !bindingMatchesCurrentLine)
-    throw new Error("작성자와 결재선의 로그인 계정 연결을 먼저 확인해주세요.");
-  if (input.expectedAuthorizationVersion !== binding.version) throw new Error("계정 연결 또는 결의 내용이 변경되었습니다. 다시 조회해주세요.");
+    throw new ApprovalWorkflowError("작성자와 결재선의 로그인 계정 연결을 먼저 확인해주세요.");
+  if (input.expectedAuthorizationVersion !== binding.version) throw new ApprovalWorkflowError("계정 연결 또는 결의 내용이 변경되었습니다. 다시 조회해주세요.");
   const index = current.approvalLine.findIndex(step => step.status === "결재대기");
   const assigned = binding.steps.find(step => step.order === index + 1);
-  if (input.command === "REQUEST" && binding.author_user_id !== actor.user_id) throw new Error("연결된 작성자만 승인요청할 수 있습니다.");
+  if (input.command === "REQUEST" && binding.author_user_id !== actor.user_id) throw new ApprovalWorkflowError("연결된 작성자만 승인요청할 수 있습니다.");
   if (current.expenseKind === "BANK_POST_APPROVAL" && input.command === "REQUEST"
     && binding.steps.some(step => step.approver_user_id === binding.author_user_id)) {
-    throw new Error("통장 선출금 사후결의의 작성자 계정은 실제 결재 단계에 연결할 수 없습니다.");
+    throw new ApprovalWorkflowError("통장 선출금 사후결의의 작성자 계정은 실제 결재 단계에 연결할 수 없습니다.");
   }
-  if (["APPROVE", "REJECT"].includes(input.command) && assigned?.approver_user_id !== actor.user_id) throw new Error("현재 순서에 연결된 결재자만 처리할 수 있습니다.");
-  if (input.command === "CANCEL" && !actor.permissions.includes("ADMIN")) throw new Error("승인취소는 관리자만 처리할 수 있습니다.");
-  if (input.command === "APPROVE" && getLegacyPendingExpenseApprovalRoute(current)) throw new Error(pendingExpenseApprovalRefreshMessage);
+  if (["APPROVE", "REJECT"].includes(input.command) && assigned?.approver_user_id !== actor.user_id) throw new ApprovalWorkflowError("현재 순서에 연결된 결재자만 처리할 수 있습니다.");
+  if (input.command === "CANCEL" && !actor.permissions.includes("ADMIN")) throw new ApprovalWorkflowError("승인취소는 관리자만 처리할 수 있습니다.");
+  if (input.command === "APPROVE" && getLegacyPendingExpenseApprovalRoute(current)) throw new ApprovalWorkflowError(pendingExpenseApprovalRefreshMessage);
   if (input.command === "REQUEST" || input.command === "APPROVE" || input.command === "REJECT") {
     assertExpenseApprovalPeriod(current, input.command === "REQUEST");
     assertExpenseActorPeriod(actor.display_name, current.approvalPolicy, input.command);
@@ -663,19 +673,19 @@ async function transitionExpenseApprovalForRecord(
     : undefined;
   if (input.command === "REQUEST" || input.command === "APPROVE" && isFinal) {
     const budgetLinkError = getExpenseResolutionBudgetLinkError(current, budgetLookupStatus);
-    if (budgetLinkError) throw new Error(budgetLinkError);
+    if (budgetLinkError) throw new ApprovalWorkflowError(budgetLinkError);
     if (input.command === "REQUEST") {
       const validation = validateExpenseResolutionWorkflow({ ...current,
         accountAllocationTotal: current.resolutionType === "BATCH" ? undefined : current.accountAllocations?.reduce((sum, line) => sum + (Number(line.amount) || 0), 0),
         evidenceCount: current.evidenceFiles?.length ?? 0,
         invalidItemCount: current.resolutionType === "BATCH" ? undefined : current.singleItems?.filter(item => !item.itemName.trim() || Number(item.quantity) <= 0 || Number(item.unitPrice) < 0).length,
         itemCount: current.resolutionType === "BATCH" ? current.expenseItems.length : current.singleItems?.length ?? 0 });
-      if (validation.errors.length) throw new Error(validation.errors.join(" "));
+      if (validation.errors.length) throw new ApprovalWorkflowError(validation.errors.join(" "));
     }
     if (current.expenseBurdenType === "CORPORATE_CARD" && current.cardSettlementMode === "BANK_DIRECT") {
-      if (!isBankVerifiedCorporateCard(current)) throw new Error("법인 체크카드의 통장 건별출금 내역을 연결한 후 승인요청할 수 있습니다.");
+      if (!isBankVerifiedCorporateCard(current)) throw new ApprovalWorkflowError("법인 체크카드의 통장 건별출금 내역을 연결한 후 승인요청할 수 있습니다.");
     } else if (current.cardReconciliationStatus === "PENDING" && !current.cardTransactionId) {
-      throw new Error("실제 법인카드 승인내역을 연결한 후 승인요청할 수 있습니다.");
+      throw new ApprovalWorkflowError("실제 법인카드 승인내역을 연결한 후 승인요청할 수 있습니다.");
     }
     if (current.approvalDocumentId) await assertExpenseRelatedRow("documents", current.approvalDocumentId, actor, "approval");
     await assertBankPostApprovalSources(current, actor.organization_id);
@@ -683,8 +693,8 @@ async function transitionExpenseApprovalForRecord(
     await validateDirectExpenseGovernance(current, settings);
   }
   if (input.command === "APPROVE" && isFinal && current.evidenceStatus === "NONE") {
-    if (settings && !settings.allowNoEvidenceApproval) throw new Error("설정에 따라 증빙 없는 지출은 승인할 수 없습니다.");
-    if (settings?.noEvidenceApproverRole && assigned?.legacy_step.role !== settings.noEvidenceApproverRole) throw new Error("증빙 없는 지출의 지정 결재 역할을 확인해주세요.");
+    if (settings && !settings.allowNoEvidenceApproval) throw new ApprovalWorkflowError("설정에 따라 증빙 없는 지출은 승인할 수 없습니다.");
+    if (settings?.noEvidenceApproverRole && assigned?.legacy_step.role !== settings.noEvidenceApproverRole) throw new ApprovalWorkflowError("증빙 없는 지출의 지정 결재 역할을 확인해주세요.");
   }
   // UUID authorizes execution. Legacy labels are used only by the compatibility state calculator.
   const legacyLabel = input.command === "REQUEST" ? current.author : input.command === "CANCEL" ? actor.display_name : current.currentApprover!;

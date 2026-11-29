@@ -10,7 +10,7 @@ import { loadExpenseResolutionBudgetView } from "@/features/finance/expense-reso
 import { loadQuickExpenseConversionDraft, type QuickExpenseConversionDraft } from "@/features/finance/quick-expense-conversion-repository";
 import { getEditBankTransactionCandidates, type ExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options";
 import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options.server";
-import { convertQuickExpenseResolutionAction, createExpenseEvidenceDownloadUrlAction, deleteExpenseEvidenceAction, deleteExpenseFactConfirmationAction, deleteExpenseResolutionAction, ensureBusinessPartnerFromOcrAction, getExpenseEvidenceOcrJobAction, listExpenseFactConfirmationsAction, loadExpenseResolutionDetailAction, loadExpenseResolutionFormOptionsAction, retryExpenseEvidenceOcrJobAction, saveExpenseFactConfirmationAction, saveExpenseResolutionAction, transitionExpenseApprovalAction, transitionExpenseDisbursementResultAction, uploadExpenseFactSupportingFileAction } from "./actions";
+import { convertQuickExpenseResolutionAction, createExpenseEvidenceDownloadUrlAction, deleteExpenseEvidenceAction, deleteExpenseFactConfirmationAction, deleteExpenseResolutionAction, ensureBusinessPartnerFromOcrAction, getExpenseEvidenceOcrJobAction, listExpenseFactConfirmationsAction, loadExpenseResolutionDetailAction, loadExpenseResolutionFormOptionsAction, retryExpenseEvidenceOcrJobAction, saveExpenseFactConfirmationAction, saveExpenseResolutionAction, transitionExpenseApprovalResultAction, transitionExpenseDisbursementResultAction, uploadExpenseFactSupportingFileAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -132,7 +132,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       deleteFactConfirmation={deleteExpenseFactConfirmationAction}
       uploadFactSupportingFile={uploadExpenseFactSupportingFileAction}
       retryEvidenceOcrJob={retryExpenseEvidenceOcrJobAction}
-      transitionApproval={transitionExpenseApprovalAction}
+      transitionApproval={transitionExpenseApprovalResultAction}
       transitionDisbursement={transitionExpenseDisbursementResultAction}
     />
   );

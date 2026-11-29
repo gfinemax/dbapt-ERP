@@ -15,6 +15,10 @@ export type ApprovalTransitionRequest = {
   resolutionId: string;
 };
 
+export type ApprovalTransitionResult =
+  | { ok: true; data: ManagedExpenseResolution }
+  | { ok: false; error: string };
+
 export type BatchApprovalTransitionRequest = {
   idempotencyKey: string;
   items: Array<Pick<ApprovalTransitionRequest,

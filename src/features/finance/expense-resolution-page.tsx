@@ -43,7 +43,7 @@ import {
 import type { ExpenseResolution, ExpenseResolutionType, ResolutionHistory } from "./expense-resolution-data";
 import { getNextDocumentNo } from "./finance-numbering";
 import { hasExtractedEvidenceData, normalizeEvidenceVendorFields, normalizeVendorName, type EvidenceOcrData, type EvidenceOcrJobProgress, type ExpenseEvidenceAttachment, type ExpenseEvidenceUploadResult } from "./expense-evidence";
-import { transitionExpenseApproval, type ApprovalTransitionRequest, type ApprovalWorkflowCommand } from "./expense-approval-workflow";
+import { transitionExpenseApproval, type ApprovalTransitionRequest, type ApprovalTransitionResult, type ApprovalWorkflowCommand } from "./expense-approval-workflow";
 import {
   buildExpenseApprovalRoute,
   expenseApprovalRouteRefreshMessage,
@@ -377,7 +377,7 @@ export function getExpenseAuthorizationReadiness(resolution: ManagedExpenseResol
 
 export function getApprovalTransitionErrorMessage(error: unknown) {
   const message = error instanceof Error ? error.message : "";
-  if (/Server Components render|digest property/i.test(message)) {
+  if (/Minified React error|Server Components render|digest property/i.test(message)) {
     return "승인처리 중 서버 오류가 발생했습니다. 새로고침 후 계정 연결 상태를 확인해 주세요.";
   }
   return message || "결재 상태를 변경하지 못했습니다.";
@@ -2448,7 +2448,7 @@ export function ExpenseResolutionPage({
   deleteFactConfirmation?: (id: string, resolutionId: string, actorLabel: string) => Promise<void>;
   uploadFactSupportingFile?: (formData: FormData) => Promise<{ fileName: string; id: string }>;
   retryEvidenceOcrJob?: (id: string) => Promise<void>;
-  transitionApproval?: (input: ApprovalTransitionRequest) => Promise<ManagedExpenseResolution>;
+  transitionApproval?: (input: ApprovalTransitionRequest) => Promise<ApprovalTransitionResult>;
   transitionDisbursement?: (input: DisbursementTransitionRequest) => Promise<DisbursementTransitionResult>;
   uploadEvidence?: (formData: FormData) => Promise<ExpenseEvidenceAttachment | ExpenseEvidenceUploadResult>;
 } = {}) {
@@ -3861,6 +3861,7 @@ export function ExpenseResolutionPage({
       const savedDraft = quickConversionSourceId && convertQuickExpense
         ? await convertQuickExpense(quickConversionSourceId, resolutionToSave)
         : persistResolution ? await persistResolution(resolutionToSave) : resolutionToSave;
+      let savedResolution = savedDraft;
       if (quickConversionSourceId) setQuickConversionSourceId(null);
       if (viewer && mode === "approval-request") {
         setResolutions(current => [savedDraft, ...current.filter(r => r.id !== savedDraft.id)]);
@@ -3869,12 +3870,17 @@ export function ExpenseResolutionPage({
         if (savedDraft.expenseKind === "BANK_POST_APPROVAL" && !getExpenseAuthorizationReadiness(savedDraft).ready) {
           throw new Error("작성자·결재선 계정 연결에서 이 초안의 결재자 계정을 확인한 뒤 승인요청해줘.");
         }
-      }
-      const savedResolution = viewer && mode === "approval-request" && transitionApproval
-        ? await transitionApproval({ command: "REQUEST", resolutionId: savedDraft.id,
+        const result = await transitionApproval({
+          command: "REQUEST", resolutionId: savedDraft.id,
           actorLabel: viewer.display_name, expectedStatus: savedDraft.approvalStatus,
-          expectedCurrentApprover: savedDraft.currentApprover, expectedAuthorizationVersion: savedDraft.authorization?.version })
-        : savedDraft;
+          expectedCurrentApprover: savedDraft.currentApprover, expectedAuthorizationVersion: savedDraft.authorization?.version,
+        });
+        if (!result.ok) {
+          setSaveError(`승인요청을 완료하지 못했습니다. 저장된 초안과 입력을 유지했습니다. ${result.error}`);
+          return false;
+        }
+        savedResolution = result.data;
+      }
       setResolutions((current) =>
         editingResolutionId
           ? current.map((resolution) => (resolution.id === editingResolutionId ? savedResolution : resolution))
@@ -3884,7 +3890,7 @@ export function ExpenseResolutionPage({
       closeResolutionForm();
       return true;
     } catch (error) {
-      setSaveError(`${viewer && mode === "approval-request" ? "승인요청을 완료하지 못했습니다. 저장된 초안과 입력을 유지했습니다." : "저장하지 못했습니다. 입력 내용을 유지했으니 확인 후 다시 저장해주세요."} ${error instanceof Error ? error.message : "저장소 연결을 확인해주세요."}`);
+      setSaveError(`${viewer && mode === "approval-request" ? "승인요청을 완료하지 못했습니다. 저장된 초안과 입력을 유지했습니다." : "저장하지 못했습니다. 입력 내용을 유지했으니 확인 후 다시 저장해주세요."} ${getApprovalTransitionErrorMessage(error)}`);
     } finally {
       savingResolution.current = false;
       setIsSavingResolution(false);
@@ -3905,7 +3911,7 @@ export function ExpenseResolutionPage({
       return false;
     }
     try {
-      const transitioned = transitionApproval
+      const result: ApprovalTransitionResult = transitionApproval
         ? await transitionApproval({
             actorLabel,
             command,
@@ -3915,7 +3921,12 @@ export function ExpenseResolutionPage({
             reason,
             resolutionId: resolution.id,
           })
-        : transitionExpenseApproval({ actorLabel, command, reason, resolution, transitionedAt: getCurrentDateTime() });
+        : { ok: true, data: transitionExpenseApproval({ actorLabel, command, reason, resolution, transitionedAt: getCurrentDateTime() }) };
+      if (!result.ok) {
+        setSaveError(result.error);
+        return false;
+      }
+      const transitioned = result.data;
       setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
       return true;
     } catch (error) {
