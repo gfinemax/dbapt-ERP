@@ -994,7 +994,7 @@ describe("ExpenseResolutionPage", () => {
 
     const row = screen.getByRole("button", { name: "TEST-0001 유관기관 행사 축하 화환 구입 상세보기" });
     fireEvent.click(row);
-    const detail = within(screen.getByRole("region", { name: "지출결의서 상세" }));
+    const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
     expect(detail.getByText("사후결의", { exact: true })).toBeInTheDocument();
     const flow = within(detail.getByRole("list", { name: "결의 진행 단계" }));
     expect(flow.getByText("기존 출금 확인")).toBeInTheDocument();
