@@ -1,9 +1,11 @@
 import { listExpenseBudgetProfiles } from "./budget-profile-repository";
 import { resolveBudgetProfileById } from "./budget-profile-lookup";
+import { getExpenseBudgetPeriod, type ExpenseBudgetLookupStatus } from "./expense-resolution-budget-link";
 import { refreshOpenExpenseResolutionBudgetSnapshots } from "./expense-resolution-budget-refresh";
 import type { BudgetProfile, ManagedExpenseResolution } from "./expense-resolution-page";
 
-export type ExpenseBudgetLookupStatus = "LINKED" | "UNBUDGETED";
+export { getExpenseResolutionBudgetLinkError } from "./expense-resolution-budget-link";
+export type { ExpenseBudgetLookupStatus } from "./expense-resolution-budget-link";
 
 export type ExpenseBudgetDecisionSnapshot = {
   budgetCheckStatus: string;
@@ -58,7 +60,7 @@ export async function loadExpenseResolutionBudgetView(
   if (!resolutions.length) return { budgetProfiles: {}, lookupStatuses: {}, resolutions: [] };
   const periods = Array.from(new Set(
     resolutions
-      .map((resolution) => resolution.budgetSnapshot?.budgetPeriod)
+      .map(getExpenseBudgetPeriod)
       .filter((period): period is string => Boolean(period)),
   ));
   const budgetProfiles = await listExpenseBudgetProfiles(organizationId, periods);
@@ -75,27 +77,6 @@ export async function loadExpenseResolutionBudgetView(
   })) as Record<string, ExpenseBudgetLookupStatus>;
 
   return { budgetProfiles, lookupStatuses, resolutions: refreshed };
-}
-
-export function getExpenseResolutionBudgetLinkError(
-  resolution: ManagedExpenseResolution,
-  lookupStatus: ExpenseBudgetLookupStatus | undefined,
-): string | undefined {
-  if (resolution.resolutionType === "BATCH") return undefined;
-  const governed = Boolean(resolution.creationSource) || resolution.expenseKind === "BANK_POST_APPROVAL";
-  if (!governed || resolution.budgetOverReason?.trim()) return undefined;
-
-  const budgetPeriod = resolution.budgetSnapshot?.budgetPeriod;
-  const expectedBudgetMonth = budgetPeriod ? `${budgetPeriod}-01` : undefined;
-  if (
-    !resolution.budgetId
-    || !resolution.budgetMonth
-    || resolution.budgetMonth !== expectedBudgetMonth
-    || lookupStatus !== "LINKED"
-  ) {
-    return "공식 예산 세부항목과 귀속월을 연결하거나 예산 외 집행 사유를 입력한 후 승인요청해줘.";
-  }
-  return undefined;
 }
 
 export function createExpenseBudgetDecisionSnapshot(

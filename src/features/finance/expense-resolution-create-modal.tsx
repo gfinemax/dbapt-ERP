@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, FileSpreadsheet, X } from "lucide-react";
-import type { ChangeEvent } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -84,6 +84,7 @@ export function ExpenseResolutionCreateModal({
   vendorRegistrationNotice,
   batchSummary,
   budgetSnapshot,
+  budgetLinkPanel,
   formState,
   settlementCandidates,
   canRestoreHistorical = false,
@@ -134,6 +135,7 @@ export function ExpenseResolutionCreateModal({
   vendorRegistrationNotice: string;
   batchSummary: ReturnType<typeof summarizeBatchItems>;
   budgetSnapshot: BudgetSnapshot;
+  budgetLinkPanel?: ReactNode;
   formState: ResolutionFormState;
   settlementCandidates: ManagedExpenseResolution[];
   canRestoreHistorical?: boolean;
@@ -530,6 +532,7 @@ export function ExpenseResolutionCreateModal({
               <div><dt className="text-xs text-[var(--color-stone)]">{isBankPostApproval ? "결의금액" : "총지급액"}</dt><dd className="font-bold">{formatExpenseResolutionAmount(totalAmount)}</dd></div>
               <div><dt className="text-xs text-[var(--color-stone)]">결재상태</dt><dd className="font-bold">{editingApprovalStatus ?? "작성중"}</dd></div>
             </dl>
+            {budgetLinkPanel}
             <ExpenseResolutionBasicEditFields
               form={formState}
               onAllocationChange={onAccountAllocationChange}
@@ -1052,10 +1055,10 @@ export function ExpenseResolutionCreateModal({
                   {!isBatch ? <p className={Math.abs(allocationDifference) <= 0.5 ? "font-bold text-[var(--color-green-ink)]" : "font-bold text-[var(--color-tangerine)]"}>{Math.abs(allocationDifference) <= 0.5 ? "✓ 계정과목 분할합계 = 총지급액" : `! 계정과목 분할금액을 ${formatExpenseResolutionAmount(Math.abs(allocationDifference))} ${allocationDifference > 0 ? "늘려" : "줄여"}주세요.`}</p> : null}
                   {formState.expenseTiming === "SETTLEMENT" ? <p className="font-bold text-[var(--color-deep-cobalt)]">선지급액 - 실제 사용액 = {formatExpenseResolutionAmount(settlementDifference)}</p> : null}
                 </div>
-                {isBankPostApproval && !isBatch && !budgetSnapshot.budgetId ? (
+                {!budgetLinkPanel && isBankPostApproval && !isBatch && !budgetSnapshot.budgetId ? (
                   <p className="mt-3 text-sm font-semibold text-amber-900">공식 예산 세부항목과 귀속월을 연결해줘. 예산 외 지출이라면 집행 사유를 입력해줘.</p>
                 ) : null}
-                {budgetSnapshot.remainingBudgetAmount < 0 || (isBankPostApproval && !isBatch && !budgetSnapshot.budgetId) ? (
+                {!budgetLinkPanel && (budgetSnapshot.remainingBudgetAmount < 0 || (isBankPostApproval && !isBatch && !budgetSnapshot.budgetId)) ? (
                   <div className="mt-3">
                     <TextareaInput label={isBankPostApproval && !budgetSnapshot.budgetId ? "예산 외 집행 사유" : "예산초과 사유"} onChange={(value) => onChange("budgetOverReason", value)} value={formState.budgetOverReason} />
                   </div>

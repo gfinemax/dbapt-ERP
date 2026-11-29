@@ -6,6 +6,7 @@ function toBudgetProfile(budget: Awaited<ReturnType<typeof listApprovalBudgets>>
   return {
     budgetId: budget.id,
     budgetPeriod,
+    mappingStatus: budget.mappingStatus,
     calculationBasis: budget.calculationBasis ?? "",
     currentAnnualBudgetAmount: budget.approvedAmount,
     monthlyBudgetAmount: budget.monthlyBudgetAmount ?? 0,

@@ -163,6 +163,7 @@ function ExpenseApprovalFlowStrip({ approvalLine, resolution }: { approvalLine: 
 
 function ExpenseResolutionDetailWorkspace({
   actionError,
+  budgetLinkAction,
   approvalLine,
   approvalLineNeedsReview,
   budgetDataError,
@@ -186,6 +187,7 @@ function ExpenseResolutionDetailWorkspace({
   workspace = false,
 }: {
   actionError?: string;
+  budgetLinkAction?: ReactNode;
   approvalLine: ApprovalStep[];
   approvalLineNeedsReview: boolean;
   budgetDataError?: string;
@@ -261,7 +263,7 @@ function ExpenseResolutionDetailWorkspace({
           ))}
         </nav>
 
-        {workspace && approvalNotice ? <p className="mt-3 rounded-md bg-red-50 p-2 text-sm font-semibold text-red-700" role="alert">{approvalNotice}</p> : null}
+        {workspace && approvalNotice ? <div className="mt-3 rounded-md bg-red-50 p-2 text-sm font-semibold text-red-700"><p role="alert">{approvalNotice}</p>{budgetLinkAction}</div> : null}
 
         {isLegacySmallExpenseResolution(resolution) ? (
           <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
@@ -540,6 +542,7 @@ function InspectorRow({ emphasized = false, label, value }: { emphasized?: boole
 export function ExpenseResolutionDetailModal({
   accountingReview = false,
   actionError,
+  budgetLinkAction,
   budgetDataError,
   canApprove: hasApprovalPermission = false,
   canRequestApproval = true,
@@ -570,6 +573,7 @@ export function ExpenseResolutionDetailModal({
 }: {
   accountingReview?: boolean;
   actionError?: string;
+  budgetLinkAction?: ReactNode;
   budgetDataError?: string;
   canApprove?: boolean;
   canRequestApproval?: boolean;
@@ -713,6 +717,7 @@ export function ExpenseResolutionDetailModal({
         ) : compactExpenseDetailLayoutEnabled ? (
           <ExpenseResolutionDetailWorkspace
             actionError={actionError}
+            budgetLinkAction={budgetLinkAction}
             approvalLine={approvalLine}
             approvalLineNeedsReview={approvalLineNeedsReview}
             budgetDataError={budgetDataError}

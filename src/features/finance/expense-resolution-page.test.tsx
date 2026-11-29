@@ -6,6 +6,7 @@ import { defaultExpenseComplianceSettings } from "./expense-compliance";
 import { expenseResolutionFixture, legacyPendingSecretaryExpenseFixture } from "./expense-resolution-test-fixture";
 import { buildExpenseResolutionPdfFileName, createFormState, ExpenseResolutionPage, formatApprovalDateTime, getApprovalTransitionErrorMessage, getDocumentApprovalParticipants, getEvidenceUploadErrorMessage, getExpenseInfoSummary, getExpensePrintEvidenceText, getExpensePrintItemDescription, getExpensePrintPersonName, type BatchExpenseItem } from "./expense-resolution-page";
 import { getEditBankTransactionCandidates } from "./expense-resolution-form-options";
+import { budgetProfilePeriodKey } from "./budget-profile-lookup";
 import { ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
 import { ExpenseResolutionCorrectionForm } from "./expense-resolution-correction-form";
 import { ExpenseResolutionPrintPreviewModal, paginateExpensePrintRowHeights } from "./expense-resolution-print-preview";
@@ -940,6 +941,58 @@ describe("ExpenseResolutionPage", () => {
       accountAllocations: [expect.objectContaining({ accountTitle: "업무추진비", budgetItem: "업무추진비", amount: "57520" })],
       budgetId: "promotion", budgetItem: "업무추진비", budgetMonth: "2026-10-01",
       expenseDetailId: undefined, operationExpenseDetail: "업무추진비", representativeAccountTitle: "업무추진비",
+    })));
+  });
+
+  it("opens the budget issue from the detail warning and saves a confirmed recommendation in the expense month", async () => {
+    vi.useRealTimers();
+    const persistResolution = vi.fn(async (draft) => draft);
+    const transitionApproval = vi.fn();
+    const budgetItem = "일반운영비>소모품비";
+    const budgetId = "supplies-budget";
+    const resolution = expenseResolutionFixture({
+      id: "coffee-budget-link", author: "오학동 사무국장", expenseKind: "BANK_POST_APPROVAL", actualExpenseDate: "2026-10-27",
+      budgetItem: "예산 미편성 > 소모품비", supplyAmount: 27_440, totalPaymentAmount: 27_440,
+      accountAllocations: [{ id: "coffee-allocation", accountTitle: "소모품비", budgetItem: "예산 미편성 > 소모품비", amount: "27440", description: "커피 구입" }],
+    });
+    resolution.budgetSnapshot.budgetPeriod = "2026-10";
+    const october = { ...resolution.budgetSnapshot, budgetPeriod: "2026-10", budgetId, mappingStatus: "CONFIRMED" as const, monthlyBudgetAmount: 100_000 };
+    render(<ExpenseResolutionPage initialResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution} transitionApproval={transitionApproval}
+      initialFormOptions={{ approvalDocuments: [], bankTransactions: [], cardTransactions: [], directExpenseSettings: defaultExpenseComplianceSettings, expenseDetails: [
+        { id: "supplies-detail", budgetId, budgetItem, name: "소모품·전산사용료", groupName: "일반운영비", code: "SUPPLIES", status: "CONFIRMED", quickExpenseEligible: true },
+      ] }} initialBudgetProfiles={{
+        [budgetProfilePeriodKey(budgetItem, "2026-10")]: october,
+        [budgetItem]: { ...october, budgetPeriod: "2026-11", monthlyBudgetAmount: 500_000 },
+      }} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "예산 연결·사유 입력" }));
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    const panel = within(editor.getByRole("region", { name: "공식 예산 연결" }));
+    expect(panel.getByText(/귀속월 2026년 10월/)).toBeInTheDocument();
+    expect(panel.getByText(/월 예산 100,000원/)).toBeInTheDocument();
+    fireEvent.click(panel.getByRole("button", { name: "추천 예산 적용" }));
+    expect(panel.getByRole("status")).toHaveTextContent("선택됨");
+    expect(persistResolution).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
+    await waitFor(() => expect(persistResolution).toHaveBeenCalledWith(expect.objectContaining({
+      approvalStatus: "작성중", budgetId, budgetItem, budgetMonth: "2026-10-01", expenseDetailId: "supplies-detail",
+      accountAllocations: [expect.objectContaining({ accountTitle: "소모품비", budgetItem, amount: "27440", description: "커피 구입" })],
+    })));
+    expect(transitionApproval).not.toHaveBeenCalled();
+  });
+
+  it("lets the author record an out-of-budget reason without opening the accounting accordion", async () => {
+    vi.useRealTimers();
+    const persistResolution = vi.fn(async (draft) => draft);
+    const resolution = expenseResolutionFixture({ id: "outside-budget", author: "오학동 사무국장", expenseKind: "BANK_POST_APPROVAL" });
+    render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution} />);
+
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    expect(editor.queryByRole("button", { name: "추천 예산 적용" })).not.toBeInTheDocument();
+    fireEvent.change(editor.getByRole("textbox", { name: "예산 외 집행 사유" }), { target: { value: "예산에 편성되지 않은 긴급 수선 건" } });
+    fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
+    await waitFor(() => expect(persistResolution).toHaveBeenCalledWith(expect.objectContaining({
+      budgetId: undefined, budgetOverReason: "예산에 편성되지 않은 긴급 수선 건", approvalStatus: "작성중",
     })));
   });
 

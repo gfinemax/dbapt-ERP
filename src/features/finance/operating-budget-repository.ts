@@ -31,6 +31,7 @@ export async function listOperatingExpenseDetails(organizationId?: string): Prom
   if (error) throw new Error(`지출 세부항목을 불러오지 못했어: ${error.message}`);
   return ((data ?? []) as unknown as DetailRow[]).map((row) => ({
     id: row.id,
+    budgetId: row.budget_id,
     code: row.code,
     groupName: row.group_name,
     name: row.name,

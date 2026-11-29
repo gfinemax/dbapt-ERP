@@ -15,7 +15,7 @@ import { getBudgetOverageAmount, getExpensePurposeDraft, getExpenseSubjectPresen
 import type { ReimbursementMember } from "./reimbursement-domain";
 import type { ExpenseEntryStart } from "./expense-entry";
 import { defaultExpenseResolutionSort, expenseResolutionListHref, formatFinanceMonth, normalizeFinanceMonth, type ExpenseResolutionListPage, type ExpenseResolutionSort } from "./expense-resolution-list";
-import type { OperatingExpenseDetail } from "./operating-budget-classification";
+import type { BudgetMappingStatus, OperatingExpenseDetail } from "./operating-budget-classification";
 import type { QuickExpenseConversionDraft } from "./quick-expense-conversion-repository";
 import type { ExpenseBudgetDecisionSnapshot } from "./expense-resolution-budget-view";
 import { getEditBankTransactionCandidates, type ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
@@ -33,7 +33,8 @@ import type { BankTransactionResolutionCandidate, ExpenseFactConfirmation, Expen
 import { isBankVerifiedCorporateCard, isTaxiCardTransaction, type CorporateCardReconciliationStatus, type CorporateCardSettlementMode, type CorporateCardTransactionCandidate, type CorporateCardVerificationSource } from "./corporate-card-transaction";
 import type { BusinessPartnerOcrInput, BusinessPartnerRegistrationResult } from "@/features/basic-info/business-partner-data";
 import { recommendExpenseBudget, recommendOperatingExpenseDetail, type ExpenseBudgetRecommendation } from "./expense-budget-recommendation";
-import { isBudgetProfilePeriodKey, resolveBudgetProfile } from "./budget-profile-lookup";
+import { isBudgetProfilePeriodKey, resolveBudgetProfile, resolveBudgetProfileById } from "./budget-profile-lookup";
+import { expenseBudgetLinkMessage, getExpenseBudgetLinkChoices, getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError } from "./expense-resolution-budget-link";
 import { calculateBatchEvidenceSettlement } from "./expense-batch-settlement";
 import { getEmployeeAdvanceSourceFacts, isEmployeeAdvanceSettlementSource, validateEmployeeAdvanceSelection } from "./expense-advance-source";
 import {
@@ -608,7 +609,7 @@ export const legacyOperatingExpenseDetailOptions = [
   "기타",
 ];
 
-export type BudgetProfile = Omit<BudgetSnapshot, "budgetCheckStatus" | "budgetUsageRate" | "currentRequestAmount" | "expectedUsedAmount" | "remainingBudgetAmount">;
+export type BudgetProfile = Omit<BudgetSnapshot, "budgetCheckStatus" | "budgetUsageRate" | "currentRequestAmount" | "expectedUsedAmount" | "remainingBudgetAmount"> & { mappingStatus?: BudgetMappingStatus };
 
 export const BudgetProfilesContext = createContext<Record<string, BudgetProfile>>({});
 
@@ -1624,7 +1625,7 @@ function createEditFormState(resolution: ManagedExpenseResolution): ResolutionFo
     budgetItem: resolution.resolutionType === "BATCH" ? "운영비 > 임대료" : resolution.budgetItem,
     budgetRecommendation: null,
     budgetOverReason: resolution.budgetOverReason ?? "",
-    budgetPeriod: resolution.budgetSnapshot.budgetPeriod,
+    budgetPeriod: getExpenseBudgetPeriod(resolution),
     batchItems: resolution.resolutionType === "BATCH" ? resolution.expenseItems.map((item) => ({ ...item })) : [createBatchExpenseItem(1)],
     singleItems: resolution.singleItems?.length
       ? resolution.singleItems.map((item) => createSingleExpenseItem({
@@ -2521,6 +2522,7 @@ export function ExpenseResolutionPage({
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(!initialEditResolution && !initialResolutionId && Boolean(initialBankDraft || initialEntryStart || initialQuickExpense));
   const [editingResolutionId, setEditingResolutionId] = useState<string | null>(initialEditResolution?.id ?? null);
+  const [editingBudgetLink, setEditingBudgetLink] = useState(false);
   const isEditingInWorkspace = Boolean(editingResolutionId && !isCreateModalOpen);
   const isFormOpen = isCreateModalOpen || isEditingInWorkspace;
   const retainedEditId = useRef<string | null>(null);
@@ -2568,6 +2570,15 @@ export function ExpenseResolutionPage({
   const formBatchSummary = summarizeBatchItems(formState.batchItems);
   const effectiveFormTotalAmount = formState.resolutionType === "BATCH" ? formBatchSummary.totalAmount : formTotalAmount;
   const formEditingResolution = editingResolutionId ? resolutions.find((resolution) => resolution.id === editingResolutionId) : undefined;
+  function getBudgetLinkProblem(resolution: ManagedExpenseResolution) {
+    const profile = resolveBudgetProfileById(resolution.budgetId, getExpenseBudgetPeriod(resolution), initialBudgetProfiles);
+    const linked = profile && (profile.monthlyBudgetAmount > 0 || profile.currentAnnualBudgetAmount > 0);
+    return getExpenseResolutionBudgetLinkError(resolution, linked ? "LINKED" : undefined);
+  }
+  const showBudgetLinkPanel = formState.resolutionType === "SINGLE" && formEditingResolution && (editingBudgetLink || getBudgetLinkProblem(formEditingResolution));
+  const selectedBudgetLinkProblem = selectedDetail && ["작성중", "반려"].includes(selectedDetail.approvalStatus)
+    ? getBudgetLinkProblem(selectedDetail) || (saveError.includes(expenseBudgetLinkMessage) ? expenseBudgetLinkMessage : undefined)
+    : undefined;
   const formBudgetSnapshot = createBudgetSnapshot(
     formState.budgetItem,
     formTotalAmount,
@@ -2783,6 +2794,7 @@ export function ExpenseResolutionPage({
     if (savingResolution.current) return;
     setIsCreateModalOpen(false);
     setEditingResolutionId(null);
+    setEditingBudgetLink(false);
     setQuickConversionSourceId(null);
     setSaveError("");
     if (isEditingInWorkspace) {
@@ -2803,7 +2815,7 @@ export function ExpenseResolutionPage({
       : resolution.author === currentUserName && ["작성중", "승인대기", "반려"].includes(resolution.approvalStatus));
   }
 
-  async function openEditWorkspace(resolution: ManagedExpenseResolution) {
+  async function openEditWorkspace(resolution: ManagedExpenseResolution, budgetLink = false) {
     if (!canEditResolution(resolution)) {
       setSaveError("작성중·승인대기·반려 문서는 연결된 작성자, 지출결의 수정 담당자 또는 관리자만 수정할 수 있습니다.");
       setSelectedDetailId(resolution.id);
@@ -2822,6 +2834,7 @@ export function ExpenseResolutionPage({
     setVendorRegistrationNotice("");
     setSelectedDetailId(resolution.id);
     setEditingResolutionId(resolution.id);
+    setEditingBudgetLink(budgetLink);
     expenseDetailSelectionRef.current = "MANUAL";
     setFormState(createEditFormState(resolution));
   }
@@ -4219,6 +4232,17 @@ export function ExpenseResolutionPage({
       evidenceOcrProgress={evidenceOcrProgress}
       batchSummary={formBatchSummary}
       budgetSnapshot={formBudgetSnapshot}
+      budgetLinkPanel={showBudgetLinkPanel ? <ExpenseBudgetLinkPanel budgetSnapshot={formBudgetSnapshot} form={formState} details={formOptions.expenseDetails} profiles={initialBudgetProfiles} onReasonChange={(value) => updateFormValue("budgetOverReason", value)} onLink={(detail) => {
+        expenseDetailSelectionRef.current = "MANUAL";
+        setFormState((current) => ({
+          ...current,
+          budgetItem: detail.budgetItem,
+          budgetRecommendation: null,
+          expenseDetailId: detail.id,
+          operationExpenseDetail: detail.name,
+          accountAllocations: current.accountAllocations.map((allocation) => ({ ...allocation, budgetItem: detail.budgetItem })),
+        }));
+      }} /> : undefined}
       formState={formState}
       bankTransactionCandidates={formBankTransactionCandidates}
       cardTransactionCandidates={formOptions.cardTransactions}
@@ -4445,7 +4469,8 @@ export function ExpenseResolutionPage({
           onNext={nextResolution ? () => { void openDetailModal(nextResolution.id); } : undefined}
           onOpenEvidence={createEvidenceDownloadUrl ? openDetailEvidence : undefined}
           canRequestApproval={!viewer || (viewer.active && selectedDetail.authorization?.author_user_id === viewer.user_id)}
-          actionError={saveError}
+          actionError={saveError || selectedBudgetLinkProblem || undefined}
+          budgetLinkAction={selectedBudgetLinkProblem && canEditResolution(selectedDetail) ? <Button className="mt-2" onClick={() => { void openEditWorkspace(selectedDetail, true); }} size="sm" type="button" variant="outline">예산 연결·사유 입력</Button> : undefined}
           budgetDataError={budgetDataError}
           canApprove={isCurrentUserApprover(selectedDetail, viewer)}
           loadCorrectionOptions={canAmendSelectedReview ? loadAccountingReviewOptions : viewer?.permissions.includes("ADMIN") ? loadCorrectionOptions : undefined}
@@ -4906,6 +4931,50 @@ const fieldLabelClassName = "text-xs font-bold text-[var(--color-stone)]";
 const fieldWrapperClassName = "grid gap-1.5 text-sm font-semibold";
 const fieldControlClassName =
   "h-12 rounded-lg border border-[var(--color-soft-border)] px-4 text-base font-bold text-[var(--color-midnight-ink)] placeholder:text-[var(--color-fog)] focus:border-[var(--color-sky-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--color-morning-tint)]";
+
+function ExpenseBudgetLinkPanel({ budgetSnapshot, form, details, profiles, onLink, onReasonChange }: {
+  budgetSnapshot: BudgetSnapshot;
+  form: ResolutionFormState;
+  details: OperatingExpenseDetail[];
+  profiles: Record<string, BudgetProfile>;
+  onLink: (detail: OperatingExpenseDetail) => void;
+  onReasonChange: (reason: string) => void;
+}) {
+  const choices = getExpenseBudgetLinkChoices(form, details, profiles);
+  const selected = choices.find(({ detail }) => detail.id === form.expenseDetailId && detail.budgetItem === form.budgetItem);
+  const first = choices[0];
+  const recommended = choices.length === 1 && first.detail.status === "CONFIRMED" && first.profile.mappingStatus === "CONFIRMED" ? first : undefined;
+  const overBudget = Boolean(selected && budgetSnapshot.remainingBudgetAmount < 0);
+
+  return (
+    <section aria-labelledby="expense-budget-link-heading" className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 [&>label]:col-span-full">
+      <div>
+        <h3 className="text-sm font-black" id="expense-budget-link-heading">공식 예산 연결</h3>
+        <p className="mt-1 text-sm">귀속월 {form.budgetPeriod ? formatFinanceMonth(form.budgetPeriod) : "확인 필요"} · 계정과목 {form.accountAllocations[0]?.accountTitle || "미지정"}</p>
+      </div>
+      {recommended ? (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm">
+          <p className="min-w-0 break-words"><strong>{recommended.detail.name}</strong> · {recommended.detail.budgetItem.split(">").map((part) => part.trim()).join(" > ")} · 월 예산 {formatExpenseResolutionAmount(recommended.profile.monthlyBudgetAmount)}</p>
+          {selected ? <span role="status">선택됨 · 저장하면 반영돼.</span> : <Button onClick={() => onLink(recommended.detail)} size="sm" type="button" variant="outline">추천 예산 적용</Button>}
+        </div>
+      ) : choices.length > 0 ? (
+        <label className="grid gap-1 text-sm font-bold">
+          공식 예산 세부항목
+          <select className="min-w-0 rounded-lg border px-3 py-2 font-normal" onChange={(event) => {
+            const choice = choices.find(({ detail }) => detail.id === event.target.value);
+            if (choice) onLink(choice.detail);
+          }} value={selected?.detail.id ?? ""}>
+            <option disabled value="">예산 세부항목 선택</option>
+            {choices.map(({ detail, profile }) => <option key={detail.id} value={detail.id}>{detail.name} · {detail.budgetItem}{detail.status === "POLICY_REVIEW" || profile.mappingStatus === "POLICY_REVIEW" ? " · 정책 확인 필요" : ""}</option>)}
+          </select>
+        </label>
+      ) : <p className="text-sm text-[var(--color-stone)]">금액·계정·예산에서 계정과 예산 항목을 확인해줘.</p>}
+      {!selected || overBudget || form.budgetOverReason ? (
+        <TextareaInput description={overBudget ? "이 결의의 예산 초과 사유를 적어줘." : "공식 예산을 연결할 수 없는 지출의 실제 사유를 적어줘."} id="expense-budget-link-reason" label={overBudget ? "예산초과 사유" : "예산 외 집행 사유"} onChange={onReasonChange} value={form.budgetOverReason} />
+      ) : null}
+    </section>
+  );
+}
 
 export function ExpenseResolutionBasicEditFields({ form, onReasonChange, onSubjectChange, onSingleItemChange, onAllocationChange, onBatchItemChange }: {
   form: ResolutionFormState;
