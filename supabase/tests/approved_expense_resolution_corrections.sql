@@ -23,8 +23,8 @@ begin
     values(budget,org,2026,'Test operating budget',12000,1000,'CONFIRMED');
   insert into finance.expense_detail_items(id,budget_id,code,group_name,name)
     values(detail,budget,'TEST-DETAIL','Expense','Test detail');
-  insert into finance.account_subjects(id,organization_id,code,name,subject_type)
-    values(subject_id,org,'TEST-EXP','Test expense','지출'),(credit_id,org,'TEST-BANK','Test deposit','자산');
+  insert into finance.account_subjects(id,organization_id,code,name,subject_type,normal_balance)
+    values(subject_id,org,'TEST-EXP','Test expense','지출','차변'),(credit_id,org,'TEST-BANK','Test deposit','자산','차변');
   insert into finance.account_subject_budget_links(organization_id,account_subject_id,budget_id,confirmed_by)
     values(org,subject_id,budget,admin);
   original := jsonb_build_object('id',rid,'approvalStatus','승인완료','paymentStatus','지급완료',

@@ -539,6 +539,7 @@ function InspectorRow({ emphasized = false, label, value }: { emphasized?: boole
 }
 
 export function ExpenseResolutionDetailModal({
+  accountingReview = false,
   actionError,
   budgetDataError,
   canApprove: hasApprovalPermission = false,
@@ -568,6 +569,7 @@ export function ExpenseResolutionDetailModal({
   voucherHref,
   workspace = false,
 }: {
+  accountingReview?: boolean;
   actionError?: string;
   budgetDataError?: string;
   canApprove?: boolean;
@@ -702,6 +704,7 @@ export function ExpenseResolutionDetailModal({
 
         {isCorrectionOpen && onCorrect ? (
           <ExpenseResolutionCorrectionForm
+            accountingReview={accountingReview}
             loadOptions={loadCorrectionOptions}
             onClose={() => setIsCorrectionOpen(false)}
             onSave={onCorrect}
@@ -1020,7 +1023,7 @@ export function ExpenseResolutionDetailModal({
         )}
 
         {!isCorrectionOpen ? <div className="flex flex-none flex-wrap justify-end gap-2 border-t border-[var(--color-soft-border)] bg-white px-5 py-3">
-          {onCorrect ? <Button className="rounded-full" onClick={() => setIsCorrectionOpen(true)} type="button" variant="outline">정정</Button> : null}
+          {onCorrect ? <Button className="rounded-full" onClick={() => setIsCorrectionOpen(true)} type="button" variant="outline">{accountingReview ? "회계검토 중 보완" : "정정"}</Button> : null}
           {onCreateFactConfirmation ? <Button className="rounded-full" onClick={() => onCreateFactConfirmation()} variant="outline">지출사실확인서 작성</Button> : null}
           <div className="relative">
             <Button

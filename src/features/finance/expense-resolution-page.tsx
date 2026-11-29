@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createExpenseApprovalPolicy, isDirector, type ExpenseApprovalPolicy, type ApprovalRecordKind } from "@/features/approval/approval-effective-policy";
-import { canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
+import { canAmendExpenseAccountingReview, canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
 import { canCorrectExpense, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { getBudgetOverageAmount, getResolutionListSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
@@ -2398,6 +2398,8 @@ export function ExpenseResolutionPage({
   initialResolutionId,
   convertQuickExpense,
   correctApprovedResolution,
+  amendAccountingReview,
+  loadAccountingReviewOptions,
   loadCorrectionOptions,
   persistResolution,
   saveFactConfirmation,
@@ -2436,6 +2438,8 @@ export function ExpenseResolutionPage({
   initialResolutionId?: string;
   convertQuickExpense?: (sourceId: string, resolution: ManagedExpenseResolution) => Promise<ManagedExpenseResolution>;
   correctApprovedResolution?: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
+  amendAccountingReview?: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
+  loadAccountingReviewOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   loadCorrectionOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   persistResolution?: (resolution: ManagedExpenseResolution) => Promise<ManagedExpenseResolution>;
   saveFactConfirmation?: (input: ExpenseFactConfirmationInput) => Promise<string>;
@@ -4224,6 +4228,9 @@ export function ExpenseResolutionPage({
     />
   ) : null;
 
+  const canAmendSelectedReview = Boolean(amendAccountingReview && selectedDetail && canAmendExpenseAccountingReview(selectedDetail, viewer));
+  const saveSelectedCorrection = canAmendSelectedReview ? amendAccountingReview : correctApprovedResolution;
+
   return (
     <BudgetProfilesContext.Provider value={initialBudgetProfiles}>
     <ErpShell
@@ -4395,6 +4402,7 @@ export function ExpenseResolutionPage({
       {isEditingInWorkspace ? editor : selectedDetail ? (
         <ExpenseResolutionDetailModal
           key={selectedDetail.id}
+          accountingReview={canAmendSelectedReview}
           workspace
           onPrevious={previousResolution ? () => { void openDetailModal(previousResolution.id); } : undefined}
           onNext={nextResolution ? () => { void openDetailModal(nextResolution.id); } : undefined}
@@ -4403,11 +4411,11 @@ export function ExpenseResolutionPage({
           actionError={saveError}
           budgetDataError={budgetDataError}
           canApprove={isCurrentUserApprover(selectedDetail, viewer)}
-          loadCorrectionOptions={viewer?.permissions.includes("ADMIN") ? loadCorrectionOptions : undefined}
-          onCorrect={correctApprovedResolution && canCorrectExpense(selectedDetail, viewer) ? async (input) => {
-            const saved = await correctApprovedResolution(input);
+          loadCorrectionOptions={canAmendSelectedReview ? loadAccountingReviewOptions : viewer?.permissions.includes("ADMIN") ? loadCorrectionOptions : undefined}
+          onCorrect={saveSelectedCorrection && (canAmendSelectedReview || canCorrectExpense(selectedDetail, viewer)) ? async (input) => {
+            const saved = await saveSelectedCorrection(input);
             setResolutions((current) => current.map((item) => item.id === saved.id
-              ? { ...saved, authorization: item.authorization, workflowTransactionId: item.workflowTransactionId }
+              ? { ...saved, authorization: saved.authorization ?? item.authorization, workflowTransactionId: item.workflowTransactionId }
               : item));
           } : undefined}
           linkedApproval={formOptions.approvalDocuments.find((document) => document.id === selectedDetail.approvalDocumentId)}

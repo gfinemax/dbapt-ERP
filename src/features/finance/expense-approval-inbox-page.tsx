@@ -1,6 +1,6 @@
 "use client";
 
-import { canApproveExpense, canEditExpense } from "./expense-access-model";
+import { canAmendExpenseAccountingReview, canApproveExpense, canEditExpense } from "./expense-access-model";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { Search, X } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { ErpShell } from "@/components/erp-shell";
 import { Button } from "@/components/ui/button";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import type { ApprovalTransitionRequest, BatchApprovalTransitionRequest } from "./expense-approval-workflow";
 import type { DisbursementTransitionRequest, DisbursementTransitionResult } from "./expense-disbursement-workflow";
 import { expenseResolutionHref } from "./expense-entry";
@@ -45,7 +46,20 @@ type InboxDateSort = {
   key: "createdAt" | "actualExpenseDate";
 } | null;
 
-export function ExpenseApprovalInboxPage({ viewer, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, transitionDisbursement, embedded = false, initialDetailId }: { budgetDataError?: string; createEvidenceDownloadUrl?: (storagePath: string) => Promise<string>; embedded?: boolean; initialDetailId?: string; viewer?: ReimbursementMember; dataLoadError?: string; initialResolutions?: ManagedExpenseResolution[]; transitionApproval?: (input: ApprovalTransitionRequest) => Promise<ManagedExpenseResolution>; transitionBatchApproval?: (input: BatchApprovalTransitionRequest) => Promise<ManagedExpenseResolution[]>; transitionDisbursement?: (input: DisbursementTransitionRequest) => Promise<DisbursementTransitionResult> } = {}) {
+export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, transitionDisbursement, embedded = false, initialDetailId }: {
+  amendAccountingReview?: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
+  loadAccountingReviewOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
+  budgetDataError?: string;
+  createEvidenceDownloadUrl?: (storagePath: string) => Promise<string>;
+  embedded?: boolean;
+  initialDetailId?: string;
+  viewer?: ReimbursementMember;
+  dataLoadError?: string;
+  initialResolutions?: ManagedExpenseResolution[];
+  transitionApproval?: (input: ApprovalTransitionRequest) => Promise<ManagedExpenseResolution>;
+  transitionBatchApproval?: (input: BatchApprovalTransitionRequest) => Promise<ManagedExpenseResolution[]>;
+  transitionDisbursement?: (input: DisbursementTransitionRequest) => Promise<DisbursementTransitionResult>;
+} = {}) {
   const currentApproverLabel = viewer?.display_name ?? "로그인 필요";
   const router = useRouter();
   const busy = useRef(false);
@@ -54,6 +68,11 @@ export function ExpenseApprovalInboxPage({ viewer, budgetDataError, createEviden
   const [search, setSearch] = useState("");
   const [dateSort, setDateSort] = useState<InboxDateSort>(null);
   const [resolutions, setResolutions] = useState<ManagedExpenseResolution[]>(() => initialResolutions ?? []);
+  const [previousInitialResolutions, setPreviousInitialResolutions] = useState(initialResolutions);
+  if (initialResolutions !== previousInitialResolutions) {
+    setPreviousInitialResolutions(initialResolutions);
+    setResolutions(initialResolutions ?? []);
+  }
   const [selectedDetailId, setSelectedDetailId] = useState<string | null>(initialDetailId ?? null);
   const [printPreviewTargetId, setPrintPreviewTargetId] = useState<string | null>(null);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
@@ -64,6 +83,7 @@ export function ExpenseApprovalInboxPage({ viewer, budgetDataError, createEviden
   const [batchReferenceDate, setBatchReferenceDate] = useState("");
   const [batchReason, setBatchReason] = useState("");
   const selectedDetail = selectedDetailId ? resolutions.find((resolution) => resolution.id === selectedDetailId) : undefined;
+  const canAmendSelectedReview = Boolean(amendAccountingReview && selectedDetail && canAmendExpenseAccountingReview(selectedDetail, viewer));
   const printPreviewTarget = printPreviewTargetId ? resolutions.find((resolution) => resolution.id === printPreviewTargetId) : undefined;
   const rejectTarget = rejectTargetId ? resolutions.find((resolution) => resolution.id === rejectTargetId) : undefined;
 
@@ -389,6 +409,8 @@ export function ExpenseApprovalInboxPage({ viewer, budgetDataError, createEviden
 
       {selectedDetail ? (
         <ExpenseResolutionDetailModal
+          key={selectedDetail.id}
+          accountingReview={canAmendSelectedReview}
           actionError={workflowError}
           budgetDataError={budgetDataError}
           canApprove={!processing && !!viewer && canApproveExpense(selectedDetail, viewer)}
@@ -397,6 +419,13 @@ export function ExpenseApprovalInboxPage({ viewer, budgetDataError, createEviden
             : undefined}
           onApprove={() => approveResolution(selectedDetail.id)}
           onClose={() => setSelectedDetailId(null)}
+          loadCorrectionOptions={canAmendSelectedReview ? loadAccountingReviewOptions : undefined}
+          onCorrect={amendAccountingReview && canAmendSelectedReview ? async input => {
+            const saved = await amendAccountingReview(input);
+            setResolutions(current => current.map(item => item.id === saved.id
+              ? { ...saved, workflowTransactionId: item.workflowTransactionId }
+              : item));
+          } : undefined}
           onConfirmVoucher={() => confirmVoucher(selectedDetail.id)}
           onCreateVoucher={() => createVoucher(selectedDetail.id)}
           onPrintArchive={() => setPrintPreviewTargetId(selectedDetail.id)}

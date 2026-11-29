@@ -20,6 +20,7 @@ export type ExpenseCorrectionInput = {
     subject?: string;
     reason?: string;
     memo?: string;
+    itemNames?: Record<string, string>;
     itemPurposes?: Record<string, string>;
     classification?: Pick<ExpenseCorrectionOption, "accountId" | "budgetId" | "detailId">;
   };

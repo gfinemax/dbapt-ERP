@@ -5,7 +5,8 @@ import { expenseApprovalRouteRefreshMessage, hasExpenseApprovalRouteDrift } from
 
 import { inferTransactionKind } from "@/features/finance/bank-transaction-import";
 
-import { assertExpenseRelatedRow, requireExpenseActor, requireExpenseRecord, requireExpenseFile, requireExpenseOcrJob, requireExpenseFact } from "@/features/finance/expense-authorization";
+import { assertExpenseRelatedRow, expenseBinding, requireExpenseActor, requireExpenseRecord, requireExpenseFile, requireExpenseOcrJob, requireExpenseFact } from "@/features/finance/expense-authorization";
+import { canAmendExpenseAccountingReview } from "@/features/finance/expense-access-model";
 import { assertLegacyVoucherEditable } from "@/features/finance/accounting-workspace-repository";
 
 import { revalidatePath } from "next/cache";
@@ -82,6 +83,54 @@ export async function correctApprovedExpenseResolutionAction(input: ExpenseCorre
     revalidatePath(path);
   }
   return data as ManagedExpenseResolution;
+}
+
+export async function loadExpenseAccountingReviewOptionsAction(id: string): Promise<ExpenseCorrectionOptions> {
+  const { actor, binding, resolution } = await requireExpenseRecord(id);
+  if (!canAmendExpenseAccountingReview({ ...resolution, authorization: binding }, actor)) {
+    throw new Error("현재 차례에 연결된 회계검토자만 보완할 수 있어.");
+  }
+  const { data, error } = await getSupabaseServerClient()!.schema("finance").rpc("expense_accounting_review_options", {
+    p_org: actor.organization_id, p_actor: actor.user_id, p_id: id,
+  });
+  if (error) throw new Error(error.message);
+  return data as ExpenseCorrectionOptions;
+}
+
+export async function amendExpenseAccountingReviewAction(input: ExpenseCorrectionInput): Promise<ManagedExpenseResolution> {
+  const { actor, binding, resolution } = await requireExpenseRecord(input.id);
+  if (!canAmendExpenseAccountingReview({ ...resolution, authorization: binding }, actor)) {
+    throw new Error("현재 차례에 연결된 회계검토자만 보완할 수 있어.");
+  }
+  assertExpenseApprovalPeriod(resolution, false);
+  assertExpenseActorPeriod(actor.display_name, resolution.approvalPolicy, "APPROVE");
+  const selection = input.patch.classification;
+  const classification = selection ? (await loadExpenseAccountingReviewOptionsAction(input.id)).options.find(option =>
+    option.accountId === selection.accountId && option.budgetId === selection.budgetId && option.detailId === selection.detailId) : undefined;
+  if (selection && !classification) throw new Error("이 결의에 사용할 수 있는 공식 예산 세부항목을 다시 선택해줘.");
+  const settings = await getExpenseComplianceSettings(actor.organization_id);
+  const checked = await validateDirectExpenseGovernance({
+    ...resolution,
+    subject: input.patch.subject?.trim() ?? resolution.subject,
+    reason: input.patch.reason?.trim() ?? resolution.reason,
+    memo: input.patch.memo?.trim() ?? resolution.memo,
+    budgetItem: classification?.budgetName ?? resolution.budgetItem,
+  }, settings);
+  if (checked.directExpenseDecision !== resolution.directExpenseDecision
+    || JSON.stringify(checked.directExpenseReasons) !== JSON.stringify(resolution.directExpenseReasons)) {
+    const existing = await validateDirectExpenseGovernance(resolution, settings);
+    if (checked.directExpenseDecision !== existing.directExpenseDecision
+      || JSON.stringify(checked.directExpenseReasons) !== JSON.stringify(existing.directExpenseReasons)) {
+      throw new Error("보완 내용에 따라 기안 적용 기준이 달라져. 작성자와 확인한 뒤 다시 상신해줘.");
+    }
+  }
+  const { data, error } = await getSupabaseServerClient()!.schema("finance").rpc("amend_expense_accounting_review", {
+    p_org: actor.organization_id, p_actor: actor.user_id, p_id: input.id, p_version: input.revision,
+    p_reason: input.reason, p_patch: input.patch, p_key: input.key,
+  });
+  if (error) throw new Error(error.message);
+  for (const path of ["/finance/expense-resolutions", "/finance/exp", "/approval/inbox"]) revalidatePath(path);
+  return { ...data, authorization: await expenseBinding(input.id, actor) } as ManagedExpenseResolution;
 }
 
 async function validateDirectExpenseGovernance(resolution: ManagedExpenseResolution, settings?: ExpenseComplianceSettings | null) {

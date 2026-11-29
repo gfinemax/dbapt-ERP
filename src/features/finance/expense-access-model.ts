@@ -1,6 +1,7 @@
 import type { ReimbursementMember } from "./reimbursement-domain";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
+import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 
 export function canApproveExpense(resolution: ManagedExpenseResolution, viewer: ReimbursementMember) {
   const index = resolution.approvalLine.findIndex(step => step.status === "결재대기");
@@ -12,6 +13,19 @@ export function canApproveExpense(resolution: ManagedExpenseResolution, viewer: 
 export function canEditExpense(resolution: ManagedExpenseResolution, viewer: ReimbursementMember) {
   return viewer.active && ["작성중", "반려", "승인대기"].includes(resolution.approvalStatus) &&
     (viewer.permissions.includes("ADMIN") || viewer.permissions.includes("EXPENSE_EDIT") || resolution.authorization?.author_user_id === viewer.user_id);
+}
+
+export function canAmendExpenseAccountingReview(resolution: ManagedExpenseResolution, viewer?: ReimbursementMember) {
+  const binding = resolution.authorization;
+  if (!viewer || !binding?.author_user_id || binding.author_user_id === viewer.user_id
+    || !viewer.permissions.some(permission => ["ADMIN", "APPROVE", "PAY"].includes(permission))
+    || resolution.paymentStatus !== "지급전" || resolution.voucherNo || resolution.voucherStatus
+    || resolution.disbursedAt || resolution.actualPaidAmount || isLegacySmallExpenseResolution(resolution)
+    || !canApproveExpense(resolution, viewer)) return false;
+  const index = resolution.approvalLine.findIndex(step => step.status === "결재대기");
+  const step = resolution.approvalLine[index];
+  return ["회계검토", "검토"].includes(step.role)
+    && resolution.approvalLine.slice(index + 1).some(next => next.role === "최종결재" && next.status === "대기");
 }
 
 export function canDeleteExpense(resolution: ManagedExpenseResolution, viewer: ReimbursementMember) {

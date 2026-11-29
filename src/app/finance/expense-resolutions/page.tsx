@@ -1,5 +1,5 @@
 import { ExpenseResolutionPage } from "@/features/finance/expense-resolution-page";
-import { correctApprovedExpenseResolutionAction, loadApprovedExpenseCorrectionOptionsAction } from "./actions";
+import { amendExpenseAccountingReviewAction, correctApprovedExpenseResolutionAction, loadApprovedExpenseCorrectionOptionsAction, loadExpenseAccountingReviewOptionsAction } from "./actions";
 import { parseExpenseEntry } from "@/features/finance/expense-entry";
 import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-page";
 import { listExpenseResolutionPageFromSupabase } from "@/features/finance/expense-resolution-repository";
@@ -110,6 +110,8 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       initialQuickExpense={initialQuickExpense}
       convertQuickExpense={convertQuickExpenseResolutionAction}
       correctApprovedResolution={correctApprovedExpenseResolutionAction}
+      amendAccountingReview={amendExpenseAccountingReviewAction}
+      loadAccountingReviewOptions={loadExpenseAccountingReviewOptionsAction}
       loadCorrectionOptions={loadApprovedExpenseCorrectionOptionsAction}
       createEvidenceDownloadUrl={createExpenseEvidenceDownloadUrlAction}
       dataLoadError={dataLoadError}

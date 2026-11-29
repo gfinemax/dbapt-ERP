@@ -82,6 +82,43 @@ describe("ExpenseApprovalInboxPage", () => {
     );
   });
 
+  it("lets the current reviewer amend classification without advancing approval", async () => {
+    const reviewStep = { approver: "장현제", order: 1, role: "회계검토" };
+    const finalStep = { approver: "안동연", order: 2, role: "최종결재" };
+    const authorization = { author_user_id: "author", version: 2, steps: [
+      { order: 1, approver_user_id: "reviewer", legacy_step: reviewStep },
+      { order: 2, approver_user_id: "final", legacy_step: finalStep },
+    ] };
+    const resolution = expenseResolutionFixture({
+      approvalStatus: "승인대기", currentApprover: "장현제 회계검토", authorization,
+      approvalLine: [{ ...reviewStep, status: "결재대기" }, { ...finalStep, status: "대기" }],
+    });
+    const options = { options: [{ accountId: "account", accountName: "소모품비", budgetId: "budget", budgetName: "운영비", detailId: "detail", detailName: "사무용품" }] };
+    const loadOptions = vi.fn().mockResolvedValue(options);
+    const amend = vi.fn().mockResolvedValue({ ...resolution, budgetId: "budget", authorization: { ...authorization, version: 3 } });
+    const transition = vi.fn().mockResolvedValue(resolution);
+    const reviewer = { active: true, organization_id: "org", display_name: "장현제", permissions: ["APPROVE" as const], user_id: "reviewer" };
+    const props = { initialDetailId: resolution.id, initialResolutions: [resolution], amendAccountingReview: amend,
+      loadAccountingReviewOptions: loadOptions, transitionApproval: transition };
+    const { rerender } = render(<ExpenseApprovalInboxPage {...props} viewer={reviewer} />);
+    fireEvent.click(await screen.findByRole("button", { name: "회계검토 중 보완" }));
+    fireEvent.click(screen.getByRole("button", { name: "계정과목·예산 보완" }));
+    fireEvent.change(await screen.findByLabelText("계정과목 · 예산 · 세부항목"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("보완 사유"), { target: { value: "증빙 확인" } });
+    fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
+    fireEvent.click(screen.getByRole("button", { name: "보완 저장" }));
+    await waitFor(() => expect(amend).toHaveBeenCalledWith(expect.objectContaining({
+      revision: 2, reason: "증빙 확인", patch: { classification: { accountId: "account", budgetId: "budget", detailId: "detail" } },
+    })));
+    expect(transition).not.toHaveBeenCalled();
+    await screen.findByRole("button", { name: "회계검토 중 보완" });
+    fireEvent.click(within(screen.getByRole("table", { name: "결재함 목록" })).getByRole("button", { name: "승인" }));
+    await waitFor(() => expect(transition).toHaveBeenCalledWith(expect.objectContaining({ expectedAuthorizationVersion: 3, expectedStatus: "승인대기" })));
+
+    rerender(<ExpenseApprovalInboxPage {...props} viewer={{ ...reviewer, user_id: "final", permissions: ["ADMIN"] }} />);
+    expect(screen.queryByRole("button", { name: "회계검토 중 보완" })).not.toBeInTheDocument();
+  });
+
   it("persists approval through the server transition with an optimistic state guard", async () => {
     const resolution = {
       id: "approval-test-1",

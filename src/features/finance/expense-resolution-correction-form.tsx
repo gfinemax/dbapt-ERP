@@ -14,8 +14,9 @@ const additionalFields = [
 ] as const;
 const fields = [purposeField, ...additionalFields];
 
-export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSave, onClose }: {
+export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSave, onClose, accountingReview = false }: {
   resolution: ManagedExpenseResolution;
+  accountingReview?: boolean;
   loadOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   onSave: (input: ExpenseCorrectionInput) => Promise<void>;
   onClose: () => void;
@@ -27,6 +28,11 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const operation = accountingReview ? "보완" : "정정";
+  const batch = resolution.resolutionType === "BATCH";
+  const items = batch
+    ? resolution.expenseItems.map(item => ({ id: item.id, name: item.itemTitle, purpose: item.businessPurpose || resolution.reason, number: item.itemNo }))
+    : (resolution.singleItems ?? []).map((item, index) => ({ id: item.id, name: item.itemName, purpose: "", number: index + 1 }));
 
   async function loadAccounts() {
     if (!loadOptions || optionsLoading) return;
@@ -45,7 +51,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const input: ExpenseCorrectionInput = {
-      id: resolution.id, revision: resolution.correctionRevision ?? 0,
+      id: resolution.id, revision: accountingReview ? resolution.authorization?.version ?? 0 : resolution.correctionRevision ?? 0,
       key: crypto.randomUUID(), reason: String(form.get("correctionReason") ?? "").trim(), patch: {},
     };
     const changes: NonNullable<ManagedExpenseResolution["history"][number]["changes"]> = [];
@@ -56,15 +62,26 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
       input.patch[field.name] = after;
       changes.push({ label: field.label, before, after });
     }
-    if (resolution.resolutionType === "BATCH") {
+    if (accountingReview) {
+      const names: Record<string, string> = {};
+      for (const item of items) {
+        const after = String(form.get(`name:${item.id}`) ?? "").trim();
+        if (after === item.name.trim()) continue;
+        if (!after) { setError(`${item.number}행 품목명을 입력해줘.`); return; }
+        names[item.id] = after;
+        changes.push({ label: `${item.number}행 품목명`, before: item.name, after });
+      }
+      if (Object.keys(names).length) input.patch.itemNames = names;
+    }
+    if (batch) {
       const purposes: Record<string, string> = {};
-      for (const item of resolution.expenseItems) {
-        const before = item.businessPurpose || resolution.reason || "";
+      for (const item of items) {
+        const before = item.purpose ?? "";
         const after = String(form.get(`item:${item.id}`) ?? "").trim();
         if (after === before.trim()) continue;
-        if (!after) { setError(`${item.itemNo}행 업무목적을 입력해줘.`); return; }
+        if (!after) { setError(`${item.number}행 업무목적을 입력해줘.`); return; }
         purposes[item.id] = after;
-        changes.push({ label: `${item.itemNo}행 업무목적`, before, after });
+        changes.push({ label: `${item.number}행 업무목적`, before, after });
       }
       if (Object.keys(purposes).length) input.patch.itemPurposes = purposes;
     }
@@ -78,7 +95,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
       });
     }
     if (!changes.length) { setError("변경된 항목이 없어."); return; }
-    if (input.reason.length < 2) { setError("정정 사유를 두 글자 이상 입력해줘."); return; }
+    if (input.reason.length < 2) { setError(`${operation} 사유를 두 글자 이상 입력해줘.`); return; }
     if (input.patch.subject === "" || input.patch.reason === "") { setError("건명과 업무목적은 비울 수 없어."); return; }
     setError("");
     setPreview({ input, changes });
@@ -93,7 +110,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
       await onSave(preview.input);
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "정정 내용을 저장하지 못했어.");
+      setError(cause instanceof Error ? cause.message : `${operation} 내용을 저장하지 못했어.`);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -102,28 +119,26 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
 
   return (
     <section aria-labelledby="expense-correction-title" className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--color-cloud-veil)] p-5">
-      <h3 className="text-lg font-black" id="expense-correction-title">승인완료 문서 정정</h3>
+      <h3 className="text-lg font-black" id="expense-correction-title">{accountingReview ? "회계검토 중 보완" : "승인완료 문서 정정"}</h3>
       <form className={preview ? "hidden" : "mt-4 grid gap-4"} onSubmit={review}>
         <div className="grid gap-1 text-sm">
           <label className="font-bold" htmlFor="expense-correction-purpose">{purposeField.label}</label>
           <textarea aria-describedby="expense-correction-purpose-help" className={fieldClass} defaultValue={resolution.reason ?? ""} id="expense-correction-purpose" maxLength={purposeField.maxLength} name={purposeField.name} rows={4} />
           <p className="text-xs text-[var(--color-stone)]" id="expense-correction-purpose-help">무엇을 위해 지출했는지 적어주세요.</p>
         </div>
-        {resolution.resolutionType === "BATCH" && resolution.expenseItems.length ? (
+        {items.length && (accountingReview || batch) ? (
           <details className="rounded-lg border p-3">
-            <summary className="cursor-pointer text-sm font-bold">항목별 업무목적</summary>
+            <summary className="cursor-pointer text-sm font-bold">{accountingReview ? "지출 항목 보완" : "항목별 업무목적"}</summary>
             <div className="mt-3 grid gap-3">
-              {resolution.expenseItems.map((item) => (
-                <label className="grid gap-1 text-sm font-bold" key={item.id}>
-                  {item.itemNo}행 · {item.itemTitle}
-                  <textarea className={fieldClass} defaultValue={item.businessPurpose || resolution.reason || ""} maxLength={4000} name={`item:${item.id}`} rows={2} />
-                </label>
-              ))}
+              {items.map(item => <div className="grid gap-2 text-sm font-bold" key={item.id}>
+                {accountingReview ? <label>{item.number}행 품목명<input className={fieldClass} defaultValue={item.name} maxLength={4000} name={`name:${item.id}`} /></label> : null}
+                {batch ? <label>{item.number}행 · {item.name}<textarea className={fieldClass} defaultValue={item.purpose} maxLength={4000} name={`item:${item.id}`} rows={2} /></label> : null}
+              </div>)}
             </div>
           </details>
         ) : null}
         <details className="rounded-lg border p-3">
-          <summary className="cursor-pointer text-sm font-bold">건명·내부메모 정정</summary>
+          <summary className="cursor-pointer text-sm font-bold">건명·내부메모 {operation}</summary>
           <div className="mt-3 grid gap-3">
             {additionalFields.map(({ name, label, maxLength }) => (
               <label className="grid gap-1 text-sm font-bold" key={name}>
@@ -150,12 +165,12 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
                 </select>
               </label>
             ) : options ? <p role="status">{options.blockedReason ?? "이 귀속연도에 선택할 수 있는 확정 계정·예산 연결이 없어."}</p>
-              : <Button className="justify-self-start" disabled={optionsLoading} onClick={() => { void loadAccounts(); }} type="button" variant="outline">{optionsLoading ? "불러오는 중" : "계정과목 정정"}</Button>}
+              : <Button className="justify-self-start" disabled={optionsLoading} onClick={() => { void loadAccounts(); }} type="button" variant="outline">{optionsLoading ? "불러오는 중" : accountingReview ? "계정과목·예산 보완" : "계정과목 정정"}</Button>}
             {optionsError ? <p className="text-red-700" role="alert">{optionsError}</p> : null}
           </div>
         ) : null}
         <label className="grid gap-1 text-sm font-bold">
-          정정 사유
+          {operation} 사유
           <textarea className={fieldClass} maxLength={500} minLength={2} name="correctionReason" required rows={2} />
         </label>
         <div className="flex justify-end gap-2">
@@ -166,10 +181,10 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
       {preview ? (
         <div className="mt-4 grid gap-3">
           <ExpenseCorrectionChanges changes={preview.changes} />
-          <p className="whitespace-pre-wrap text-sm"><strong>정정 사유</strong> {preview.input.reason}</p>
+          <p className="whitespace-pre-wrap text-sm"><strong>{operation} 사유</strong> {preview.input.reason}</p>
           <div className="flex justify-end gap-2">
             <Button disabled={saving} onClick={() => { setPreview(undefined); setError(""); }} type="button" variant="outline">다시 수정</Button>
-            <Button disabled={saving} onClick={() => { void save(); }} type="button">{saving ? "저장 중" : "정정 저장"}</Button>
+            <Button disabled={saving} onClick={() => { void save(); }} type="button">{saving ? "저장 중" : `${operation} 저장`}</Button>
           </div>
         </div>
       ) : null}
