@@ -18,7 +18,9 @@ it("previews first and applies only the eligible drafts from the verified day an
 
   expect(screen.queryByRole("button", { name: /결재선 적용/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "준비 대상 확인" }));
-  fireEvent.click(await screen.findByRole("button", { name: "1건 결재선 적용" }));
+  const applyRoute = await screen.findByRole("button", { name: "1건 결재선 적용" });
+  await waitFor(() => expect(applyRoute).toBeEnabled());
+  fireEvent.click(applyRoute);
   await waitFor(() => expect(prepare).toHaveBeenNthCalledWith(2, range, [{
     id: "draft", version: 2, updatedAt: eligible.updatedAt, referenceDate: "2026-11-29",
   }]));
@@ -47,7 +49,9 @@ it("submits only ready documents in bounded groups and reports the remaining val
 
   fireEvent.click(screen.getByRole("button", { name: "준비 대상 확인" }));
   fireEvent.click(await screen.findByText("문서별 준비 상태"));
-  fireEvent.click(await screen.findByRole("button", { name: "6건 일괄 승인요청" }));
+  const submitSix = await screen.findByRole("button", { name: "6건 일괄 승인요청" });
+  await waitFor(() => expect(submitSix).toBeEnabled());
+  fireEvent.click(submitSix);
   expect(screen.getByRole("button", { name: "일괄 승인요청 처리 중…" })).toBeDisabled();
   const progress = screen.getByText("일괄 승인요청 처리 중 · 0/6건 확인");
   expect(progress.compareDocumentPosition(screen.getByText("문서별 준비 상태")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -58,4 +62,35 @@ it("submits only ready documents in bounded groups and reports the remaining val
   expect(await screen.findByRole("button", { name: "1건 일괄 승인요청" })).toBeEnabled();
   expect(screen.getByText(/상신 완료 5건 · 미처리 1건/)).toBeInTheDocument();
   expect(screen.getByText(/통장 출금일을 확인해줘/)).toBeInTheDocument();
+});
+
+it("links budget review rows to editing and limits one-click preparation and submission to the preview selection", async () => {
+  const range = { from: "2026-01-01", through: "2026-10-31" };
+  const date = "2026-11-29";
+  const first: BankDraftPreparationRow = { id: "route", number: "지결-1", date: "2026-10-01", subject: "통신비", state: "PREPARE", version: 2, updatedAt: "2026-11-29T00:00:00+00:00" };
+  const ready: BankDraftPreparationRow = { ...first, id: "ready", number: "지결-2", state: "READY" };
+  const budget: BankDraftPreparationRow = { ...first, id: "budget", number: "지결-3", state: "BUDGET_REVIEW" };
+  const edited = { ...first, state: "READY", version: 3, updatedAt: "2026-11-29T00:01:00+00:00" };
+  const previewSelection = { id: first.id, version: first.version, updatedAt: first.updatedAt, referenceDate: date };
+  prepare.mockResolvedValueOnce({ date, rows: [first, ready, budget], prepared: 0 })
+    .mockResolvedValueOnce({ date, rows: [edited, { ...ready, version: 4 }, { ...budget, state: "READY" }], prepared: 1 })
+    .mockResolvedValueOnce({ date, rows: [budget], prepared: 0 });
+  submit.mockResolvedValueOnce([{ id: first.id, submitted: true }, { id: ready.id, submitted: false, message: "문서가 바뀌었어." }]);
+  render(<BankDraftSubmissionPreparation initialRange={range} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "준비 대상 확인" }));
+  fireEvent.click(await screen.findByText("문서별 준비 상태"));
+  fireEvent.click(screen.getByRole("button", { name: "공식 예산 확인 필요 1건" }));
+  expect(screen.getByRole("link", { name: "지결-3 공식 예산 수정 (새 탭)" })).toHaveAttribute("href", "/finance/expense-resolutions?resolutionId=budget&mode=edit");
+  expect(screen.queryByRole("link", { name: "지결-1 통신비" })).not.toBeInTheDocument();
+
+  const submitTwo = screen.getByRole("button", { name: "2건 일괄 승인요청" });
+  await waitFor(() => expect(submitTwo).toBeEnabled());
+  fireEvent.click(submitTwo);
+  expect(await screen.findByText(/상신 완료 1건 · 미처리 1건/)).toBeInTheDocument();
+  expect(prepare).toHaveBeenNthCalledWith(2, range, [previewSelection]);
+  expect(submit).toHaveBeenCalledExactlyOnceWith(range, [
+    { ...previewSelection, version: edited.version, updatedAt: edited.updatedAt },
+    { ...previewSelection, id: ready.id },
+  ]);
 });
