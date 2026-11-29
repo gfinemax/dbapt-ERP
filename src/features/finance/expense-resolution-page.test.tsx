@@ -1617,6 +1617,17 @@ describe("ExpenseResolutionPage", () => {
     expect(within(printDialog).queryByText("사무용품 및 소모품 구입")).not.toBeInTheDocument();
   }, 10_000);
 
+  it("opens bank draft submission preparation from the resolution management menu for the eligible author", () => {
+    const viewer = { active: true, display_name: "오학동", organization_id: "org", permissions: ["ADMIN"] as const, user_id: "author" };
+    const { rerender } = render(<ExpenseResolutionPage initialResolutions={[]} viewer={{ ...viewer, permissions: [...viewer.permissions] }} />);
+    fireEvent.click(screen.getByText("더보기"));
+    const name = "통장 선출금 초안 상신 준비";
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", "/finance/expense-authorizations#bank-draft-preparation-title");
+
+    rerender(<ExpenseResolutionPage initialResolutions={[]} viewer={{ ...viewer, display_name: "장현제", permissions: [...viewer.permissions] }} />);
+    expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+  });
+
   it("imports valid Excel-compatible rows and reports invalid rows", async () => {
     vi.useRealTimers();
     render(<ExpenseResolutionPage initialResolutions={[]} />);

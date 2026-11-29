@@ -5,6 +5,7 @@ import type { FormEvent, ReactNode } from "react";
 import { createContext, useDeferredValue, useEffectEvent, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { canPrepareBankDraftSubmissions } from "./bank-draft-submission";
 import { useRouter } from "next/navigation";
 import { createExpenseApprovalPolicy, isDirector, type ExpenseApprovalPolicy, type ApprovalRecordKind } from "@/features/approval/approval-effective-policy";
 import { canAmendExpenseAccountingReview, canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
@@ -4264,6 +4265,9 @@ export function ExpenseResolutionPage({
                 더보기 <ChevronDown aria-hidden="true" className="size-4" />
               </summary>
               <div className="absolute right-0 z-20 mt-1 grid w-56 gap-1 rounded-xl border border-[var(--color-soft-border)] bg-white p-2 text-sm shadow-md">
+                {canPrepareBankDraftSubmissions(viewer) ? (
+                  <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-authorizations#bank-draft-preparation-title">통장 선출금 초안 상신 준비</Link>
+                ) : null}
                 <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-resolutions/bank-draft-manifest">통장거래 작성 예정표</Link>
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50 disabled:opacity-50" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={openExcelImportModal} type="button">엑셀 가져오기</button>
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50" onClick={() => setIsOperatingBudgetPrintOpen(true)} type="button">운영비 예산표 출력</button>
