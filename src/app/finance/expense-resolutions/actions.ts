@@ -7,6 +7,8 @@ import { inferTransactionKind } from "@/features/finance/bank-transaction-import
 
 import { assertExpenseRelatedRow, expenseBinding, requireExpenseActor, requireExpenseRecord, requireExpenseFile, requireExpenseOcrJob, requireExpenseFact } from "@/features/finance/expense-authorization";
 import { canAmendExpenseAccountingReview } from "@/features/finance/expense-access-model";
+import type { ExpenseAccountLinkResult } from "@/features/finance/expense-account-auto-link";
+import { autoLinkExpenseAccounts } from "@/features/finance/expense-account-auto-link.server";
 import { assertLegacyVoucherEditable } from "@/features/finance/accounting-workspace-repository";
 
 import { revalidatePath } from "next/cache";
@@ -47,6 +49,22 @@ const acceptedEvidenceTypes = new Set(["application/pdf", "image/jpeg", "image/p
 
 export async function loadExpenseResolutionFormOptionsAction() {
   return loadExpenseResolutionFormOptions();
+}
+
+export async function autoLinkExpenseAccountsAction(id: string): Promise<ExpenseAccountLinkResult> {
+  try {
+    const actor = await requireExpenseActor("ADMIN");
+    const { resolution, binding } = await requireExpenseRecord(id, false, actor);
+    const authorization = await autoLinkExpenseAccounts({ ...resolution, authorization: binding }, actor);
+    if (!authorization) return { ok: false, error: "자동 연결 조건을 확인하지 못했어. 작성자·결재선 계정 연결에서 대상 계정을 확인해줘." };
+    revalidatePath("/finance/expense-authorizations");
+    revalidatePath("/finance/expense-resolutions");
+    revalidatePath("/finance/exp");
+    return { ok: true, authorization };
+  } catch (error) {
+    console.warn("[expense-authorization] Automatic link failed", error);
+    return { ok: false, error: "계정 연결을 저장하지 못했어. 문서를 새로 열고 다시 확인해줘." };
+  }
 }
 
 export async function loadExpenseResolutionDetailAction(id: string) {
@@ -499,7 +517,18 @@ export async function saveExpenseResolutionAction(resolution: ManagedExpenseReso
   if (resolution.expenseKind === "BANK_POST_APPROVAL") {
     resolution = { ...resolution, expenseTiming: "REIMBURSEMENT", expenseBurdenType: "ORGANIZATION_PAID", paymentFlowType: "사후정산", executionMethod: "AUTHORIZATION_ONLY", isPostApproval: true };
   }
-  const saved = await upsertExpenseResolutionInSupabase(resolution, existingResolution ?? null, randomUUID());
+  let saved = await upsertExpenseResolutionInSupabase(resolution, existingResolution ?? null, randomUUID());
+  if (!saved.authorization?.author_user_id || saved.authorization.steps.length < saved.approvalLine.length) {
+    try {
+      const authorization = await autoLinkExpenseAccounts(saved, actor);
+      if (authorization) {
+        saved = { ...saved, authorization };
+        revalidatePath("/finance/expense-authorizations");
+      }
+    } catch (error) {
+      console.warn("[expense-save] Draft saved; automatic account link failed", error);
+    }
+  }
   revalidatePath("/finance/expense-resolutions");
   revalidatePath("/finance/exp");
   revalidatePath("/finance/approval-inbox");

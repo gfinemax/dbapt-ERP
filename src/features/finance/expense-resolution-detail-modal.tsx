@@ -541,6 +541,7 @@ function InspectorRow({ emphasized = false, label, value }: { emphasized?: boole
 
 export function ExpenseResolutionDetailModal({
   accountingReview = false,
+  accountLinkAction,
   actionError,
   budgetLinkAction,
   budgetDataError,
@@ -572,6 +573,7 @@ export function ExpenseResolutionDetailModal({
   workspace = false,
 }: {
   accountingReview?: boolean;
+  accountLinkAction?: ReactNode;
   actionError?: string;
   budgetLinkAction?: ReactNode;
   budgetDataError?: string;
@@ -1080,9 +1082,9 @@ export function ExpenseResolutionDetailModal({
           {resolution.approvalStatus === "작성중" ? (
             <>
               {renderEditAction("수정")}
-              {canRequestApproval ? <Button className={workspace ? "rounded-lg bg-[var(--color-deep-cobalt)] px-5 text-white hover:brightness-90" : "rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]"} disabled={isApprovalActionPending || !authorization.routeCurrent || !authorization.ready || approvalLineNeedsReview} onClick={() => { void handleRequestApproval(); }} title={!authorization.routeCurrent ? expenseApprovalRouteRefreshMessage : !authorization.ready ? "작성자·결재선 로그인 계정 연결이 필요합니다." : undefined}>
+              {accountLinkAction ?? (canRequestApproval ? <Button className={workspace ? "rounded-lg bg-[var(--color-deep-cobalt)] px-5 text-white hover:brightness-90" : "rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]"} disabled={isApprovalActionPending || !authorization.routeCurrent || !authorization.ready || approvalLineNeedsReview} onClick={() => { void handleRequestApproval(); }} title={!authorization.routeCurrent ? expenseApprovalRouteRefreshMessage : !authorization.ready ? "작성자·결재선 로그인 계정 연결이 필요합니다." : undefined}>
                 {!authorization.routeCurrent ? "초안 다시 저장 필요" : approvalLineNeedsReview ? "결재선 확인 필요" : isApprovalActionPending ? "처리 중" : authorization.ready ? "승인요청" : "계정 연결 필요"}
-              </Button> : null}
+              </Button> : null)}
             </>
           ) : null}
           {resolution.approvalStatus === "승인대기" && (editHref || onEdit) ? (

@@ -9,6 +9,7 @@ import { canPrepareBankDraftSubmissions } from "./bank-draft-submission";
 import { useRouter } from "next/navigation";
 import { createExpenseApprovalPolicy, isDirector, type ExpenseApprovalPolicy, type ApprovalRecordKind } from "@/features/approval/approval-effective-policy";
 import { canAmendExpenseAccountingReview, canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
+import { canAutoLinkExpenseAccounts, type ExpenseAccountLinkResult } from "./expense-account-auto-link";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
 import { canCorrectExpense, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { getBudgetOverageAmount, getExpensePurposeDraft, getExpenseSubjectPresentation, getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
@@ -2411,6 +2412,7 @@ export function ExpenseResolutionPage({
   loadAccountingReviewOptions,
   loadCorrectionOptions,
   persistResolution,
+  autoLinkAccounts,
   saveFactConfirmation,
   listFactConfirmations,
   deleteFactConfirmation,
@@ -2451,6 +2453,7 @@ export function ExpenseResolutionPage({
   loadAccountingReviewOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   loadCorrectionOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   persistResolution?: (resolution: ManagedExpenseResolution) => Promise<ManagedExpenseResolution>;
+  autoLinkAccounts?: (id: string) => Promise<ExpenseAccountLinkResult>;
   saveFactConfirmation?: (input: ExpenseFactConfirmationInput) => Promise<string>;
   listFactConfirmations?: (resolutionId: string) => Promise<ExpenseFactConfirmation[]>;
   deleteFactConfirmation?: (id: string, resolutionId: string, actorLabel: string) => Promise<void>;
@@ -2537,6 +2540,7 @@ export function ExpenseResolutionPage({
   const workspaceHeaderRef = useRef<HTMLDivElement>(null);
   const detailRequest = useRef(0);
   const [pendingDetailId, setPendingDetailId] = useState<string>();
+  const [linkingAccountId, setLinkingAccountId] = useState<string>();
   const [rejectionForm, setRejectionForm] = useState<RejectionFormState | null>(null);
   const [formState, setFormState] = useState<ResolutionFormState>(() => {
     const nextResolutionNo = initialNextResolutionNo ?? formOptions.nextResolutionNo;
@@ -3672,8 +3676,9 @@ export function ExpenseResolutionPage({
   async function saveResolution(mode: "draft" | "approval-request") {
     if (savingResolution.current) return;
     if (viewer && mode === "approval-request") {
-      const binding = resolutions.find(r => r.id === editingResolutionId)?.authorization;
-      if (!binding?.author_user_id || !binding.steps.length) { setSaveError("먼저 초안을 저장하고 작성자·결재선 계정 연결을 확인한 뒤 승인요청해주세요."); return; }
+      const binding = formEditingResolution?.authorization;
+      const canLinkOnSave = formEditingResolution && canAutoLinkExpenseAccounts(formEditingResolution, viewer);
+      if ((!binding?.author_user_id || !binding.steps.length) && !canLinkOnSave) { setSaveError("먼저 초안을 저장하고 작성자·결재선 계정 연결을 확인한 뒤 승인요청해주세요."); return; }
     }
     const batchSummary = summarizeBatchItems(formState.batchItems);
     const isBatch = formState.resolutionType === "BATCH";
@@ -3980,6 +3985,23 @@ export function ExpenseResolutionPage({
     const resolution = resolutions.find((item) => item.id === id);
     if (resolution) return runApprovalTransition(resolution, "REQUEST", resolution.author);
     return false;
+  }
+
+  async function linkExpenseAccounts(resolution: ManagedExpenseResolution) {
+    if (!autoLinkAccounts || linkingAccountId) return;
+    const request = detailRequest.current;
+    setLinkingAccountId(resolution.id);
+    setSaveError("");
+    try {
+      const result = await autoLinkAccounts(resolution.id);
+      if (result.ok) {
+        setResolutions((current) => current.map((item) => item.id === resolution.id ? { ...item, authorization: result.authorization } : item));
+      } else if (detailRequest.current === request) setSaveError(result.error);
+    } catch {
+      if (detailRequest.current === request) setSaveError("계정 연결을 저장하지 못했어. 잠시 후 다시 시도해줘.");
+    } finally {
+      setLinkingAccountId(undefined);
+    }
   }
 
   async function cancelApproval(id: string) {
@@ -4470,6 +4492,11 @@ export function ExpenseResolutionPage({
           onOpenEvidence={createEvidenceDownloadUrl ? openDetailEvidence : undefined}
           canRequestApproval={!viewer || (viewer.active && selectedDetail.authorization?.author_user_id === viewer.user_id)}
           actionError={saveError || selectedBudgetLinkProblem || undefined}
+          accountLinkAction={autoLinkAccounts && !getExpenseAuthorizationReadiness(selectedDetail).ready && canAutoLinkExpenseAccounts(selectedDetail, viewer) ? (
+            <Button className="rounded-full" disabled={Boolean(linkingAccountId)} onClick={() => { void linkExpenseAccounts(selectedDetail); }} type="button">
+              {linkingAccountId === selectedDetail.id ? "계정 연결 중…" : "계정 자동 연결"}
+            </Button>
+          ) : undefined}
           budgetLinkAction={selectedBudgetLinkProblem && canEditResolution(selectedDetail) ? <Button className="mt-2" onClick={() => { void openEditWorkspace(selectedDetail, true); }} size="sm" type="button" variant="outline">예산 연결·사유 입력</Button> : undefined}
           budgetDataError={budgetDataError}
           canApprove={isCurrentUserApprover(selectedDetail, viewer)}

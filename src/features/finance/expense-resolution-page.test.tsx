@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExpenseApprovalPolicy } from "@/features/approval/approval-effective-policy";
+import { buildExpenseApprovalRoute } from "./expense-approval-routing";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import { defaultExpenseComplianceSettings } from "./expense-compliance";
 import { expenseResolutionFixture, legacyPendingSecretaryExpenseFixture } from "./expense-resolution-test-fixture";
@@ -623,6 +624,32 @@ describe("ExpenseResolutionPage", () => {
     expect(screen.getByRole("link", { name: "계정 연결 화면 열기" })).toHaveAttribute("href", `/finance/expense-authorizations?id=${encodeURIComponent("fixture-resolution")}`);
     expect(screen.getByRole("button", { name: "계정 연결 필요" })).toBeDisabled();
     expect(requestApproval).not.toHaveBeenCalled();
+  });
+
+  it("links the routine draft accounts from its detail and then enables the separate approval request", async () => {
+    vi.useRealTimers();
+    const policy = createExpenseApprovalPolicy("CURRENT");
+    const route = buildExpenseApprovalRoute("SECRETARY_CHAIR", policy.referenceDate);
+    const resolution = expenseResolutionFixture({
+      author: "오학동", expenseKind: "BANK_POST_APPROVAL", approvalPolicy: policy, approvalRoute: "SECRETARY_CHAIR",
+      approvalLine: route.approvalLine, approvalParticipants: route.participants,
+      authorization: { author_user_id: "writer", steps: [], version: 4 },
+    });
+    const authorization = {
+      author_user_id: "writer", version: 5,
+      steps: route.approvalLine.map(({ order, approver, role }) => ({ order, approver_user_id: `${approver}-id`, legacy_step: { order, approver, role } })),
+    };
+    const autoLinkAccounts = vi.fn(async () => ({ ok: true as const, authorization }));
+    const transitionApproval = vi.fn();
+    render(<ExpenseResolutionPage autoLinkAccounts={autoLinkAccounts} initialResolutionId={resolution.id}
+      initialResolutions={[resolution]} transitionApproval={transitionApproval}
+      viewer={{ active: true, organization_id: "org", user_id: "writer", display_name: "오학동", permissions: ["ADMIN"] }} />);
+
+    const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
+    fireEvent.click(detail.getByRole("button", { name: "계정 자동 연결" }));
+    expect(await detail.findByRole("button", { name: "승인요청" })).toBeEnabled();
+    expect(autoLinkAccounts).toHaveBeenCalledExactlyOnceWith(resolution.id);
+    expect(transitionApproval).not.toHaveBeenCalled();
   });
 
   it("shows the server total and navigates between result pages", () => {
