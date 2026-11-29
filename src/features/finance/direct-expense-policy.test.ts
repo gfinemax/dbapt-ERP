@@ -13,6 +13,25 @@ describe("direct expense governance", () => {
     expect(evaluateDirectExpensePolicy({ amount: 5_000_001, budgetItem: "운영비", source: "DIRECT" }).decision).toBe("REQUIRED");
   });
 
+  it.each(["축하화환 사후결의", "근조화환 구입", "조화 구입"])("allows %s without treating the recipient's affiliation as a service purchase", (subject) => {
+    const input = {
+      subject,
+      amount: 130_000,
+      budgetItem: "업무추진비",
+      source: "DIRECT" as const,
+      reason: "토지용역사 김민수 이사 자녀 경조사에 화환 전달",
+    };
+    expect(evaluateDirectExpensePolicy(input).decision).toBe("ALLOWED");
+    expect(evaluateDirectExpensePolicy({ ...input, relatedContract: "조경 관리" }).decision).toBe("REQUIRED");
+    expect(evaluateDirectExpensePolicy({ ...input, memo: "용역비 지급 포함" }).decision).toBe("REQUIRED");
+    expect(evaluateDirectExpensePolicy({ ...input, budgetOverReason: "예산 부족" }).decision).toBe("REQUIRED");
+    expect(evaluateDirectExpensePolicy(input, { ...defaultExpenseComplianceSettings, directExpenseRequiredKeywords: ["용역사"] }).decision).toBe("REQUIRED");
+  });
+
+  it("continues to require a draft for payments to a service provider", () => {
+    expect(evaluateDirectExpensePolicy({ amount: 100_000, budgetItem: "운영비", subject: "토지용역사 정산", source: "DIRECT" }).decision).toBe("REQUIRED");
+  });
+
   it("recognizes approval-linked and small-expense flows as already governed", () => {
     expect(evaluateDirectExpensePolicy({ amount: 30_000_000, source: "APPROVAL_LINKED" }).decision).toBe("ALLOWED");
     expect(evaluateDirectExpensePolicy({ amount: 200_000, source: "SMALL_EXPENSE" }).decision).toBe("ALLOWED");

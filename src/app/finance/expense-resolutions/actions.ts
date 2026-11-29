@@ -690,7 +690,10 @@ async function transitionExpenseApprovalForRecord(
     if (current.approvalDocumentId) await assertExpenseRelatedRow("documents", current.approvalDocumentId, actor, "approval");
     await assertBankPostApprovalSources(current, actor.organization_id);
     // The approval command requires the saved governance fields to remain unchanged.
-    await validateDirectExpenseGovernance(current, settings);
+    const checked = await validateDirectExpenseGovernance(current, settings);
+    if (current.directExpenseDecision === "REQUIRED" && checked.directExpenseDecision !== "REQUIRED" && !current.approvalDocumentId) {
+      throw new ApprovalWorkflowError("저장된 기안 적용 기준이 변경됐습니다. 수정 화면에서 초안을 다시 저장한 뒤 승인요청해주세요.");
+    }
   }
   if (input.command === "APPROVE" && isFinal && current.evidenceStatus === "NONE") {
     if (settings && !settings.allowNoEvidenceApproval) throw new ApprovalWorkflowError("설정에 따라 증빙 없는 지출은 승인할 수 없습니다.");

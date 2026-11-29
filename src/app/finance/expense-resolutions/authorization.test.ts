@@ -39,15 +39,21 @@ it("passes organization compliance settings into the approval workflow", async (
   await transitionExpenseApprovalAction(request);
   expect(mocks.transition).toHaveBeenCalledWith(expect.objectContaining({ settings }));
 });
-it("returns the approved-draft requirement to the browser before changing the resolution", async () => {
+it.each([
+  { subject: "광고 용역비 사후결의", reason: "광고 용역비 지급", savedDecision: "REQUIRED", error: "승인된 기안을 연결해야 합니다. 계약 관련 지출입니다." },
+  { subject: "축하화환 사후결의", reason: "토지용역사 관계자 결혼식 화환 전달", savedDecision: "REQUIRED", error: "저장된 기안 적용 기준이 변경됐습니다. 수정 화면에서 초안을 다시 저장한 뒤 승인요청해주세요." },
+  { subject: "축하화환 사후결의", reason: "토지용역사 관계자 결혼식 화환 전달", savedDecision: "ALLOWED", error: undefined },
+] as const)("checks approval for $subject with saved decision $savedDecision", async ({ subject, reason, savedDecision, error }) => {
   const access = fixture();
   const resolution = expenseResolutionFixture({
     id: "r",
     resolutionType: "BATCH",
     creationSource: "DIRECT",
     expenseKind: "BANK_POST_APPROVAL",
-    subject: "축하화환 사후결의",
-    reason: "토지용역사 관계자 결혼식 화환 전달",
+    subject,
+    reason,
+    directExpenseDecision: savedDecision,
+    budgetItem: "업무추진비",
     approvalSkipReason: "승인 예산 내 일상 지출",
     actualExpenseDate: "2026-10-31",
     bankTransactionId: "bank-1",
@@ -60,11 +66,17 @@ it("returns the approved-draft requirement to the browser before changing the re
     withdrawal_amount: 130_000, deposit_amount: 0, transaction_kind: "출금",
   }] });
 
-  await expect(transitionExpenseApprovalResultAction({
+  const result = await transitionExpenseApprovalResultAction({
     ...request, command: "REQUEST", expectedStatus: "작성중", expectedCurrentApprover: undefined,
-  })).resolves.toEqual({ ok: false, error: "승인된 기안을 연결해야 합니다. 계약 관련 지출입니다." });
-  expect(mocks.transition).not.toHaveBeenCalled();
-  expect(mocks.commit).not.toHaveBeenCalled();
+  });
+  if (error) {
+    expect(result).toEqual({ ok: false, error });
+    expect(mocks.transition).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  } else {
+    expect(result.ok).toBe(true);
+    expect(mocks.commit).toHaveBeenCalledWith("APPROVAL", "r", resolution, expect.objectContaining({ command: "REQUEST" }), expect.any(String));
+  }
 });
 
 it("logs unexpected approval errors and returns a safe message", async () => {
