@@ -1,4 +1,4 @@
-import type { ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-page";
+import type { ManagedExpenseResolution, ResolutionFormState, SingleExpenseItem } from "./expense-resolution-page";
 import { normalizeExpenseTiming, type ExpenseTiming } from "./expense-resolution-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 
@@ -14,6 +14,20 @@ type ExpenseSubjectFields = Pick<ManagedExpenseResolution,
   | "projectName" | "reason" | "resolutionType" | "subject" | "vendorName"
 > & Partial<Pick<ManagedExpenseResolution, "approvalStatus">>;
 
+const postApprovalPurposeNote = "이미 집행된 지출에 대한 사후결의임.";
+
+function getImportedExpensePurpose(date: string | undefined, vendor: string) {
+  return date && vendor ? `${date} 조합 운영계좌에서 지급된 ${vendor} 거래를 개별 사후결의함.` : "";
+}
+
+function getPurposeDetail(value: string | undefined, importedPurpose: string) {
+  const text = value?.trim() ?? "";
+  const purpose = text.endsWith(`\n${postApprovalPurposeNote}`) ? text.slice(0, -(postApprovalPurposeNote.length + 1)).trim() : text;
+  return importedPurpose && purpose.startsWith(importedPurpose)
+    ? purpose.slice(importedPurpose.length).trim().replace(/^\(([\s\S]*)\)$/u, "$1").trim()
+    : purpose;
+}
+
 export function getExpenseSubjectPresentation(resolution: ExpenseSubjectFields): { title: string; suggestion?: string } {
   const subject = resolution.subject?.trim()
     || (resolution.resolutionType === "BATCH" ? resolution.projectName : resolution.operationExpenseDetail)
@@ -25,14 +39,14 @@ export function getExpenseSubjectPresentation(resolution: ExpenseSubjectFields):
     return { title: subject };
   }
 
-  const importedPurpose = `${date} 조합 운영계좌에서 지급된 ${vendor} 거래를 개별 사후결의함.`;
-  const reason = resolution.reason?.trim() ?? "";
+  const importedPurpose = getImportedExpensePurpose(date, vendor);
+  const reason = getPurposeDetail(resolution.reason, "");
   const description = resolution.accountAllocations?.length === 1
     ? resolution.accountAllocations[0].description?.trim()
     : "";
   const suggestion = (reason && !reason.startsWith(importedPurpose) ? reason : "")
     || (description && !description.startsWith(importedPurpose) ? description : "")
-    || reason.slice(importedPurpose.length).trim().replace(/^\(([\s\S]*)\)$/u, "$1").trim();
+    || getPurposeDetail(reason, importedPurpose);
   return suggestion ? { title: suggestion, suggestion } : { title: `${vendor} · 지출내용 확인 필요` };
 }
 
@@ -44,6 +58,39 @@ export function getExpenseDisplayTiming(resolution: Pick<ManagedExpenseResolutio
   if (resolution.expenseKind === "BANK_POST_APPROVAL") return "REIMBURSEMENT";
   const timing = normalizeExpenseTiming(resolution);
   return !resolution.expenseTiming && timing === "ADVANCE" && isPostApprovalResolution(resolution) ? "REIMBURSEMENT" : timing;
+}
+
+export function getExpensePurposeDraft(form: Pick<ResolutionFormState,
+  "accountAllocations" | "actualExpenseDate" | "batchItems" | "expenseKind" | "expenseTiming" | "paymentFlowType"
+  | "reason" | "resolutionType" | "singleItems" | "vendorName"
+>) {
+  const vendor = form.vendorName.trim();
+  const importedPurpose = getImportedExpensePurpose(form.actualExpenseDate, vendor);
+  const batch = form.resolutionType === "BATCH";
+  const notes = [...new Set((batch
+    ? form.batchItems.map((item) => {
+        const imported = getImportedExpensePurpose(item.expenseDate, item.vendorName.trim());
+        return getPurposeDetail(item.businessPurpose, imported) || getPurposeDetail(item.description, imported);
+      })
+    : form.accountAllocations.map((allocation) => getPurposeDetail(allocation.description, importedPurpose)))
+    .filter(Boolean))];
+  const itemNames = [...new Set((batch
+    ? form.batchItems.map((item) => item.itemTitle.trim())
+    : form.singleItems.map((item) => {
+        const name = item.itemName.trim();
+        const generated = form.expenseKind === "BANK_POST_APPROVAL" && vendor
+          && item.memo?.startsWith("조합통장 계좌이체 원본 연결.") && name.endsWith(` / ${vendor}`);
+        return generated ? "" : name;
+      })).filter(Boolean))];
+  const extraItems = itemNames.filter((name) => {
+    const words = name.split(/[\s()]+/u).filter(Boolean);
+    return !notes.some((note) => words.every((word) => note.includes(word)));
+  });
+  const detail = notes.length
+    ? [notes.join(" · "), extraItems.length ? `품목 ${extraItems.join(" · ")}` : ""].filter(Boolean).join("\n")
+    : itemNames.length ? `${itemNames.join(" · ")} 관련 지출` : getPurposeDetail(form.reason, importedPurpose);
+  if (!detail) return "";
+  return getExpenseDisplayTiming(form) === "REIMBURSEMENT" ? `${detail}\n${postApprovalPurposeNote}` : detail;
 }
 
 export function getExpensePrintAllocationNotes(resolution: ManagedExpenseResolution) {

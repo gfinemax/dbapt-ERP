@@ -2,12 +2,57 @@ import { describe, expect, it } from "vitest";
 
 import {
   getBudgetOverageAmount,
+  getExpensePurposeDraft,
   getResolutionAccountTitle,
   getResolutionSubject,
   getResolutionOverBudgetAmount,
   isPostApprovalResolution,
 } from "./expense-resolution-display";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
+
+describe("expense resolution purpose draft", () => {
+  const importedPurpose = "2026-10-27 조합 운영계좌에서 지급된 쿠팡 거래를 개별 사후결의함.";
+  const importedDraft: Parameters<typeof getExpensePurposeDraft>[0] = {
+    actualExpenseDate: "2026-10-27",
+    vendorName: "쿠팡",
+    expenseKind: "BANK_POST_APPROVAL",
+    expenseTiming: "REIMBURSEMENT",
+    paymentFlowType: "사후정산",
+    reason: importedPurpose,
+    resolutionType: "SINGLE",
+    batchItems: [],
+    singleItems: [{ id: "item", itemName: "소모품비 / 쿠팡", quantity: "1", unitPrice: "27440", supplyAmount: 27440, vatAmount: 0, totalAmount: 27440, memo: "조합통장 계좌이체 원본 연결." }],
+    accountAllocations: [{ id: "allocation", accountTitle: "소모품비", budgetItem: "소모품비", amount: "27440", description: importedPurpose }],
+  };
+
+  it("does not invent a purpose from imported labels alone", () => {
+    expect(getExpensePurposeDraft(importedDraft)).toBe("");
+  });
+
+  it("includes a distinct item name and leaves the post-approval wording to post-approval resolutions", () => {
+    const draft = {
+      ...importedDraft,
+      expenseKind: "GENERAL",
+      expenseTiming: "ADVANCE",
+      paymentFlowType: "사전결의",
+      singleItems: [{ ...importedDraft.singleItems[0], itemName: "라벨 용지" }],
+      accountAllocations: [{ ...importedDraft.accountAllocations[0], description: "문서 분류용 물품 구입" }],
+    } satisfies Parameters<typeof getExpensePurposeDraft>[0];
+    expect(getExpensePurposeDraft(draft)).toBe("문서 분류용 물품 구입\n품목 라벨 용지");
+  });
+
+  it("keeps the automatic post-approval note out of the suggested title", () => {
+    const reason = getExpensePurposeDraft({
+      ...importedDraft,
+      singleItems: [{ ...importedDraft.singleItems[0], itemName: "카누(원두커피믹스)" }],
+      accountAllocations: [{ ...importedDraft.accountAllocations[0], description: "카누 미니 원두커피믹스 150개 구입" }],
+    });
+    expect(reason).toBe("카누 미니 원두커피믹스 150개 구입\n이미 집행된 지출에 대한 사후결의임.");
+    expect(getResolutionSubject(expenseResolutionFixture({
+      ...importedDraft, reason, subject: "2026-10-27 쿠팡 사후결의",
+    }))).toBe("카누 미니 원두커피믹스 150개 구입");
+  });
+});
 
 describe("expense resolution account display", () => {
   const allocation = { id: "travel", accountTitle: "여비교통비", amount: "12000", budgetItem: "제세공과금>여비교통비", description: "" };

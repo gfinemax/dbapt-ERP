@@ -11,7 +11,7 @@ import { createExpenseApprovalPolicy, isDirector, type ExpenseApprovalPolicy, ty
 import { canAmendExpenseAccountingReview, canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
 import { canCorrectExpense, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import { getBudgetOverageAmount, getExpenseSubjectPresentation, getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
+import { getBudgetOverageAmount, getExpensePurposeDraft, getExpenseSubjectPresentation, getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import type { ExpenseEntryStart } from "./expense-entry";
 import { defaultExpenseResolutionSort, expenseResolutionListHref, formatFinanceMonth, normalizeFinanceMonth, type ExpenseResolutionListPage, type ExpenseResolutionSort } from "./expense-resolution-list";
@@ -4916,6 +4916,7 @@ export function ExpenseResolutionBasicEditFields({ form, onReasonChange, onSubje
   onBatchItemChange: (itemNo: number, key: keyof BatchExpenseItem, value: string) => void;
 }) {
   const { title, suggestion } = getExpenseSubjectPresentation(form);
+  const purposeDraft = getExpensePurposeDraft(form);
   return (
     <section aria-label="기본 수정" className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 sm:p-5 [&>label]:col-span-full">
       <h3 className="text-sm font-black">기본 수정</h3>
@@ -4942,7 +4943,12 @@ export function ExpenseResolutionBasicEditFields({ form, onReasonChange, onSubje
           ))}
         </>
       )}
-      <TextareaInput description="무엇을 위해 지출했는지 적어주세요." id="expense-reason" label="업무목적" onChange={onReasonChange} value={form.reason} />
+      <div className="min-w-0 space-y-1">
+        <div className="flex justify-end">
+          <Button disabled={!purposeDraft || purposeDraft === form.reason.trim()} onClick={() => onReasonChange(purposeDraft)} size="sm" type="button" variant="outline">업무목적 자동 작성</Button>
+        </div>
+        <TextareaInput description="무엇을 위해 지출했는지 적어주세요." id="expense-reason" label="업무목적" onChange={onReasonChange} value={form.reason} />
+      </div>
       <TextInput id="expense-subject" label="건명 (필수)" maxLength={60} onChange={onSubjectChange} value={form.subject} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <p className="min-w-0 break-words"><span className="font-bold">건명 미리보기</span> · {title}</p>

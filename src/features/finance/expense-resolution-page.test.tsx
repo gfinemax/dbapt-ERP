@@ -1280,6 +1280,30 @@ describe("ExpenseResolutionPage", () => {
     expect(printDialog.getByText("계정별 적요").nextElementSibling).toHaveTextContent("소모품비 (20,100원) · 사무국 복사지 구입");
   });
 
+  it("fills only the editable business purpose from the item and allocation memo on request", async () => {
+    vi.useRealTimers();
+    const resolution = expenseResolutionFixture({
+      id: "auto-purpose-edit", author: "오학동 사무국장", actualExpenseDate: "2026-10-27", vendorName: "쿠팡",
+      subject: "카누 마일드 미니 원두커피믹스 구입", reason: "기존 업무목적", expenseKind: "BANK_POST_APPROVAL",
+      supplyAmount: 27440, totalPaymentAmount: 27440,
+      singleItems: [{ id: "coffee", itemName: "카누(원두커피믹스)", quantity: "1", unitPrice: "27440", taxCategory: "NO_VAT", supplyAmount: 27440, vatAmount: 0, totalAmount: 27440, memo: "" }],
+      accountAllocations: [{ id: "allocation", accountTitle: "소모품비", amount: "27440", budgetItem: "소모품비", description: "카누 미니 원두커피믹스 150개 구입" }],
+    });
+    const persistResolution = vi.fn(async (draft) => draft);
+    render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution} />);
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    const purpose = editor.getByRole("textbox", { name: "업무목적" });
+    expect(purpose).toHaveValue("기존 업무목적");
+    fireEvent.click(editor.getByRole("button", { name: "업무목적 자동 작성" }));
+    expect(purpose).toHaveValue("카누 미니 원두커피믹스 150개 구입\n이미 집행된 지출에 대한 사후결의임.");
+    expect(editor.getByRole("textbox", { name: "건명 (필수)" })).toHaveValue(resolution.subject);
+    expect(persistResolution).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
+    await waitFor(() => expect(persistResolution).toHaveBeenCalledWith(expect.objectContaining({
+      reason: "카누 미니 원두커피믹스 150개 구입\n이미 집행된 지출에 대한 사후결의임.", subject: resolution.subject,
+    })));
+  });
+
   it("removes edit mode from a direct link and keeps its search and selected detail", async () => {
     vi.useRealTimers();
     const resolution = expenseResolutionFixture({ author: "오학동 사무국장", id: "direct-edit-cancel" });
