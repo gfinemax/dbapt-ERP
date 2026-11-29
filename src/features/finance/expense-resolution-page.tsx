@@ -916,7 +916,18 @@ export function getPaymentTargetHeaderSummary(target: PaymentTarget, formState: 
 
 export function getExpenseInfoSummary(formState: ResolutionFormState) {
   const [year, month] = (formState.budgetPeriod || formState.createdAt.slice(0, 7)).split("-");
-  return `${formState.expenseType} > ${formState.operationExpenseDetail} · ${year}년 ${month}월 예산`;
+  const classification = formState.budgetItem.trim().replace(/\s*>\s*/g, " > ")
+    || formState.accountAllocations[0]?.accountTitle.trim()
+    || "예산항목 미선택";
+  return `${classification} · ${year}년 ${month}월 예산`;
+}
+
+function getExpenseDetailForBudgetSelection(budgetItem: string, expenseDetailId: string, expenseDetails: OperatingExpenseDetail[]) {
+  const selectedDetail = expenseDetails.find((detail) => detail.id === expenseDetailId && detail.budgetItem === budgetItem);
+  return {
+    expenseDetailId: selectedDetail?.id ?? "",
+    operationExpenseDetail: selectedDetail?.name ?? (budgetItem.split(">").at(-1)?.trim() || ""),
+  };
 }
 
 export function getResolutionSubject(resolution: ManagedExpenseResolution) {
@@ -2879,6 +2890,7 @@ export function ExpenseResolutionPage({
 
   function updateFormValue<K extends keyof ResolutionFormState>(key: K, value: ResolutionFormState[K]) {
     if (key === "expenseDetailId") expenseDetailSelectionRef.current = value ? "MANUAL" : "AUTO";
+    if (key === "budgetItem") expenseDetailSelectionRef.current = "MANUAL";
     setFormState((current) => {
       const normalizedValue = key === "vendorName" && typeof value === "string" ? normalizeVendorName(value) : value;
       const nextState = { ...current, [key]: normalizedValue } as ResolutionFormState;
@@ -3091,13 +3103,18 @@ export function ExpenseResolutionPage({
         nextState.batchItems = [];
       }
 
-      if (key === "budgetItem" && typeof value === "string" && current.accountAllocations.length === 1) {
-        nextState.accountAllocations = current.accountAllocations.map((allocation) => ({
-          ...allocation,
-          accountTitle: value.split(" > ")[0] || allocation.accountTitle,
-          budgetItem: value,
-        }));
+      if (key === "budgetItem" && typeof value === "string") {
+        if (current.accountAllocations.length === 1) {
+          nextState.accountAllocations = current.accountAllocations.map((allocation) => ({
+            ...allocation,
+            accountTitle: value.split(" > ")[0] || allocation.accountTitle,
+            budgetItem: value,
+          }));
+        }
         nextState.budgetRecommendation = null;
+        if (value !== current.budgetItem) {
+          return { ...nextState, ...getExpenseDetailForBudgetSelection(value, current.expenseDetailId, formOptions.expenseDetails) };
+        }
       }
 
       if (key === "resolutionMode") {
@@ -3188,10 +3205,12 @@ export function ExpenseResolutionPage({
         return { ...allocation, [key]: value };
       });
       const primaryAllocation = accountAllocations[0];
+      const budgetItem = targetIndex === 0 && (key === "budgetItem" || key === "accountTitle") ? primaryAllocation.budgetItem : current.budgetItem;
       return {
         ...current,
+        ...(budgetItem !== current.budgetItem ? getExpenseDetailForBudgetSelection(budgetItem, current.expenseDetailId, formOptions.expenseDetails) : {}),
         accountAllocations,
-        budgetItem: targetIndex === 0 && (key === "budgetItem" || key === "accountTitle") ? primaryAllocation.budgetItem : current.budgetItem,
+        budgetItem,
         budgetRecommendation: key === "budgetItem" || key === "accountTitle" ? null : current.budgetRecommendation,
       };
     });
@@ -3205,12 +3224,19 @@ export function ExpenseResolutionPage({
   }
 
   function deleteAccountAllocation(id: string) {
-    setFormState((current) => ({
-      ...current,
-      accountAllocations: current.accountAllocations.length > 1
-        ? current.accountAllocations.filter((allocation) => allocation.id !== id)
-        : current.accountAllocations,
-    }));
+    setFormState((current) => {
+      if (current.accountAllocations.length <= 1) return current;
+      const accountAllocations = current.accountAllocations.filter((allocation) => allocation.id !== id);
+      if (current.accountAllocations[0]?.id !== id) return { ...current, accountAllocations };
+      const budgetItem = accountAllocations[0].budgetItem;
+      return {
+        ...current,
+        ...getExpenseDetailForBudgetSelection(budgetItem, current.expenseDetailId, formOptions.expenseDetails),
+        accountAllocations,
+        budgetItem,
+        budgetRecommendation: null,
+      };
+    });
   }
 
   function deleteBatchItem(itemNo: number) {

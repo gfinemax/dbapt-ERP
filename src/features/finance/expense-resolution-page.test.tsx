@@ -4,7 +4,7 @@ import { createExpenseApprovalPolicy } from "@/features/approval/approval-effect
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import { defaultExpenseComplianceSettings } from "./expense-compliance";
 import { expenseResolutionFixture, legacyPendingSecretaryExpenseFixture } from "./expense-resolution-test-fixture";
-import { buildExpenseResolutionPdfFileName, createFormState, ExpenseResolutionPage, formatApprovalDateTime, getApprovalTransitionErrorMessage, getDocumentApprovalParticipants, getEvidenceUploadErrorMessage, getExpensePrintEvidenceText, getExpensePrintItemDescription, getExpensePrintPersonName, type BatchExpenseItem } from "./expense-resolution-page";
+import { buildExpenseResolutionPdfFileName, createFormState, ExpenseResolutionPage, formatApprovalDateTime, getApprovalTransitionErrorMessage, getDocumentApprovalParticipants, getEvidenceUploadErrorMessage, getExpenseInfoSummary, getExpensePrintEvidenceText, getExpensePrintItemDescription, getExpensePrintPersonName, type BatchExpenseItem } from "./expense-resolution-page";
 import { getEditBankTransactionCandidates } from "./expense-resolution-form-options";
 import { ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
 import { ExpenseResolutionCorrectionForm } from "./expense-resolution-correction-form";
@@ -867,6 +867,55 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(dialog.getByRole("button", { name: "수정사항 저장" }));
     await waitFor(() => expect(persistResolution).toHaveBeenCalledOnce());
     expect(persistResolution.mock.calls[0][0]).toMatchObject({ representativeAccountTitle: "업무추진비", accountAllocations: [expect.objectContaining({ accountTitle: "업무추진비", budgetItem: "업무추진비" })] });
+  });
+
+  it("uses the saved budget in the summary when the legacy operating detail differs", () => {
+    expect(getExpenseInfoSummary({
+      ...createFormState("지결-2026-0251", "2026-10-29"),
+      budgetItem: "업무추진비",
+      operationExpenseDetail: "소모품비",
+    })).toBe("업무추진비 · 2026년 10월 예산");
+  });
+
+  it("updates the summary, official budget, and detail when the primary allocation is reclassified", async () => {
+    vi.useRealTimers();
+    const persistResolution = vi.fn(async (resolution) => resolution);
+    const supplyBudget = "일반운영비>소모품비";
+    const resolution = expenseResolutionFixture({
+      author: "오학동 사무국장",
+      subject: "쿠팡 사후결의",
+      supplyAmount: 57_520,
+      totalPaymentAmount: 57_520,
+      budgetItem: supplyBudget,
+      budgetId: "supplies",
+      budgetMonth: "2026-10-01",
+      expenseDetailId: "supplies-detail",
+      operationExpenseDetail: "소모품비",
+      accountAllocations: [{ id: "allocation", accountTitle: "소모품비", budgetItem: supplyBudget, amount: "57520", description: "쿠팡" }],
+    });
+    const profile = { ...resolution.budgetSnapshot, budgetPeriod: "2026-10" };
+    resolution.budgetSnapshot = profile;
+    render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution}
+      initialBudgetProfiles={{
+        [supplyBudget]: { ...profile, budgetId: "supplies", monthlyBudgetAmount: 100_000 },
+        업무추진비: { ...profile, budgetId: "promotion", monthlyBudgetAmount: 600_000 },
+      }} />);
+
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    fireEvent.click(editor.getByRole("button", { name: "금액·계정·예산" }));
+    expect(editor.getByText("일반운영비 > 소모품비 · 2026년 10월 예산")).toBeInTheDocument();
+    fireEvent.change(editor.getByLabelText("분할 계정과목 1"), { target: { value: "업무추진비" } });
+    fireEvent.change(editor.getByLabelText("분할 예산항목 1"), { target: { value: "업무추진비" } });
+    expect(editor.getByText("업무추진비 · 2026년 10월 예산")).toBeInTheDocument();
+    expect(editor.getByText(/이번 달 예산 600,000원/)).toBeInTheDocument();
+
+    fireEvent.click(editor.getByRole("button", { name: "승인요청 검토" }));
+    fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
+    await waitFor(() => expect(persistResolution).toHaveBeenCalledWith(expect.objectContaining({
+      accountAllocations: [expect.objectContaining({ accountTitle: "업무추진비", budgetItem: "업무추진비", amount: "57520" })],
+      budgetId: "promotion", budgetItem: "업무추진비", budgetMonth: "2026-10-01",
+      expenseDetailId: undefined, operationExpenseDetail: "업무추진비", representativeAccountTitle: "업무추진비",
+    })));
   });
 
   it("shows the selected expense detail instead of the broad allocation group in the inspector", () => {
