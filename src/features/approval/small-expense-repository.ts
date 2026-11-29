@@ -7,11 +7,19 @@ export function smallExpenseDb() {
   if (!db) throw new Error("소액지출 저장소가 설정되지 않았습니다.");
   return db;
 }
+const smallExpenseRoleMessages: Readonly<Record<string, string>> = {
+  "서로 다른 활성 계정을 사무국장과 조합장으로 지정해주세요.": "등록 담당자와 확인·확정 담당자에 서로 다른 활성 계정을 지정해주세요.",
+  "소액지출은 사무국장이 등록합니다.": "소액지출은 지정된 등록 담당자만 등록할 수 있습니다.",
+  "등록 취소는 사무국장이 처리합니다.": "등록 취소는 지정된 등록 담당자만 처리할 수 있습니다.",
+};
+
 export async function smallExpenseCommand(member: ReimbursementMember, command: string, data: Record<string, unknown>) {
   const { data: result, error } = await smallExpenseDb().schema("approval").rpc("small_expense_command", {
     p_org: member.organization_id, p_actor: member.user_id, p_command: command, p_data: data,
   });
-  if (error) throw new Error(error.code === "23505" ? "이미 등록·처리된 거래입니다. 새로고침 후 확인해주세요." : error.message);
+  if (error) throw new Error(error.code === "23505"
+    ? "이미 등록·처리된 거래입니다. 새로고침 후 확인해주세요."
+    : smallExpenseRoleMessages[error.message] ?? error.message);
   return result;
 }
 export type SmallExpenseWorkspace = {

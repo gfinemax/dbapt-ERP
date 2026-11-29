@@ -11,7 +11,7 @@ function refresh() {
 export async function createSmallExpenseAction(form: FormData) {
   const member = await requireReimbursementIdentity(); const db = smallExpenseDb();
   const { data: roles, error } = await db.schema("approval").from("small_expense_roles").select("director_id").eq("organization_id", member.organization_id).single();
-  if (error || roles?.director_id !== member.user_id) throw new Error("소액지출은 지정된 사무국장만 등록할 수 있습니다.");
+  if (error || roles?.director_id !== member.user_id) throw new Error("소액지출은 지정된 등록 담당자만 등록할 수 있습니다.");
   const id = String(form.get("id") ?? "");
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new Error("등록 번호가 올바르지 않습니다.");
   const file = form.get("evidence");

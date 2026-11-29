@@ -22,8 +22,17 @@ describe("소액지출 확인 화면", () => {
     await waitFor(()=>expect(review).toHaveBeenCalledWith("CONFIRM",{items:[{id:"one",revision:1}],evidence_verified:true,reason:""}));
     expect(refresh).toHaveBeenCalled();
   });
-  it("사무국장에게는 확정 버튼을 노출하지 않는다", () => {
-    render(<SmallExpensePage workspace={{...workspace,member:{...workspace.member,user_id:"director"}}}/>);
+  it("장현제 이사의 직책과 등록 담당 업무를 구분하고 확정 버튼을 표시하지 않는다", () => {
+    render(<SmallExpensePage workspace={{
+      ...workspace,
+      member: { ...workspace.member, user_id: "director", display_name: "장현제", permissions: ["ADMIN"] },
+      members: [{ user_id: "director", display_name: "장현제" }, { user_id: "chair", display_name: "안동연" }],
+    }}/>);
+    expect(screen.getByText("장현제 이사 · 소액지출 등록 담당자")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("소액지출 담당자 지정"));
+    expect(screen.getByRole("combobox", { name: "소액지출 등록 담당자" })).toHaveDisplayValue("장현제 이사");
+    expect(screen.getByRole("combobox", { name: "조합장 (확인·확정)" })).toHaveDisplayValue("안동연 조합장");
+    expect(screen.queryByLabelText("사무국장 (등록)")).not.toBeInTheDocument();
     expect(screen.getByRole("button",{name:"내역 등록"})).toBeInTheDocument();
     expect(screen.queryByRole("button",{name:"선택 내역 확정"})).not.toBeInTheDocument();
   });
@@ -32,7 +41,7 @@ describe("소액지출 확인 화면", () => {
     expect(summary).toMatchObject({pendingCount:1,confirmedCount:2,confirmedAmount:35000});
     expect(summary.accounts).toHaveLength(2);
   });
-  it("확인 화면에서는 사무국장의 중복 등록 폼을 제공하지 않는다", () => {
+  it("확인 화면에서는 등록 담당자의 중복 등록 폼을 제공하지 않는다", () => {
     render(<SmallExpensePage mode="review" workspace={{...workspace,member:{...workspace.member,user_id:"director"}}}/>);
     expect(screen.queryByRole("button", { name: "내역 등록" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "등록·보완 내역" })).toHaveAttribute("href", "/finance/expenses/small?month=2026-09");
