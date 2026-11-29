@@ -37,6 +37,8 @@ import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-res
 import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
 
 import { createExpenseBudgetDecisionSnapshot, getExpenseResolutionBudgetLinkError, loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
+import { bankDraftSubmissionChunkSize, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "@/features/finance/bank-draft-submission";
+import { prepareBankDraftSubmissionsAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 
 const expenseEvidenceBucket = "expense-evidence";
 
@@ -611,7 +613,13 @@ export async function saveExpenseComplianceSettingsAction(organizationId: string
 }
 
 export async function transitionExpenseApprovalAction(input: ApprovalTransitionRequest) {
-  const { actor, resolution: current, binding } = await requireExpenseRecord(input.resolutionId);
+  return transitionExpenseApprovalForRecord(input, await requireExpenseRecord(input.resolutionId));
+}
+
+async function transitionExpenseApprovalForRecord(
+  input: ApprovalTransitionRequest,
+  { actor, resolution: current, binding }: Awaited<ReturnType<typeof requireExpenseRecord>>,
+) {
   if (current.approvalStatus !== input.expectedStatus || current.currentApprover !== input.expectedCurrentApprover)
     throw new Error("다른 사용자가 먼저 결재 상태를 변경했습니다. 목록을 새로고침해주세요.");
   if (input.command === "REQUEST" && hasExpenseApprovalRouteDrift(current)) {
@@ -703,6 +711,48 @@ export async function transitionExpenseApprovalAction(input: ApprovalTransitionR
     }
   }
   return savedWithCheckedBudget as ManagedExpenseResolution;
+}
+
+export async function requestPreparedBankDraftApprovalsAction(
+  range: { from: string; through: string },
+  expected: BankDraftPreparationSelection[],
+): Promise<BankDraftSubmissionOutcome[]> {
+  const actor = await requireExpenseActor("ADMIN");
+  if (actor.display_name.trim() !== "오학동") throw new Error("연결된 작성자 오학동 계정에서 승인요청해줘.");
+  if (!Array.isArray(expected) || expected.length === 0 || expected.length > bankDraftSubmissionChunkSize
+    || new Set(expected.map(item => item.id)).size !== expected.length) {
+    throw new Error("승인요청 대상을 다시 조회해줘.");
+  }
+
+  const preview = await prepareBankDraftSubmissionsAction(range);
+  const rowsById = new Map(preview.rows.map(row => [row.id, row]));
+  const changedMessage = "준비 상태나 문서가 바뀌었어. 준비 대상을 다시 확인해줘.";
+  const outcomes: BankDraftSubmissionOutcome[] = [];
+  for (const item of expected) {
+    const row = rowsById.get(item.id);
+    try {
+      if (row?.state !== "READY" || preview.date !== item.referenceDate
+        || row.version !== item.version || row.updatedAt !== item.updatedAt) {
+        throw new Error(changedMessage);
+      }
+      const access = await requireExpenseRecord(row.id, false, actor);
+      if (access.updatedAt !== row.updatedAt || access.binding?.version !== row.version
+        || access.resolution.expenseKind !== "BANK_POST_APPROVAL" || access.binding.author_user_id !== actor.user_id) {
+        throw new Error(changedMessage);
+      }
+      await transitionExpenseApprovalForRecord({
+        actorLabel: actor.display_name,
+        command: "REQUEST",
+        expectedStatus: "작성중",
+        expectedAuthorizationVersion: row.version,
+        resolutionId: row.id,
+      }, access);
+      outcomes.push({ id: row.id, submitted: true });
+    } catch (error) {
+      outcomes.push({ id: item.id, submitted: false, message: error instanceof Error ? error.message : "승인요청 결과를 확인하지 못했어." });
+    }
+  }
+  return outcomes;
 }
 
 export async function transitionExpenseApprovalBatchAction(input: BatchApprovalTransitionRequest) {

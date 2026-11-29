@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { isIsoDay } from "@/features/approval/approval-effective-policy";
 import { expenseDb, requireExpenseActor } from "@/features/finance/expense-authorization";
-import type { BankDraftPreparation, BankDraftPreparationSelection } from "@/features/finance/bank-draft-submission-preparation";
+import type { BankDraftPreparation } from "@/features/finance/bank-draft-submission-preparation";
+import type { BankDraftPreparationSelection } from "@/features/finance/bank-draft-submission";
 
 export async function prepareBankDraftSubmissionsAction(
   range: { from: string; through: string },

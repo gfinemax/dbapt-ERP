@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ access: vi.fn(), actor: vi.fn(), commit: vi.fn(), commitBatch: vi.fn(), transition: vi.fn(), settings: vi.fn(), budgets: vi.fn(), bankSources: vi.fn() }));
+const mocks = vi.hoisted(() => ({ access: vi.fn(), actor: vi.fn(), commit: vi.fn(), commitBatch: vi.fn(), transition: vi.fn(), settings: vi.fn(), budgets: vi.fn(), bankSources: vi.fn(), prepare: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseRecord: mocks.access, requireExpenseFact: mocks.access, requireExpenseActor: mocks.actor }));
 vi.mock("@/features/finance/expense-resolution-repository", () => ({ commitExpenseCommand: mocks.commit, commitExpenseApprovalBatch: mocks.commitBatch }));
 vi.mock("@/features/finance/expense-approval-workflow", () => ({ transitionExpenseApproval: mocks.transition }));
@@ -14,11 +14,12 @@ vi.mock("@/features/finance/expense-evidence-ocr.server", () => ({ extractExpens
 vi.mock("@/features/finance/expense-evidence-openai.server", () => ({ extractExpenseEvidenceWithOpenAI: vi.fn() }));
 vi.mock("@/features/finance/expense-evidence-compression.server", () => ({ compressExpenseEvidenceFile: vi.fn() }));
 vi.mock("@/features/finance/budget-profile-repository", () => ({ listExpenseBudgetProfiles: mocks.budgets }));
+vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: mocks.prepare }));
 import { createExpenseApprovalPolicy, seoulToday } from "@/features/approval/approval-effective-policy";
 import { buildExpenseApprovalRoute } from "@/features/finance/expense-approval-routing";
 import { expenseResolutionFixture, legacyPendingSecretaryExpenseFixture } from "@/features/finance/expense-resolution-test-fixture";
 import { budgetProfilePeriodKey } from "@/features/finance/budget-profile-lookup";
-import { transitionExpenseApprovalAction, transitionExpenseApprovalBatchAction, saveExpenseFactConfirmationAction, deleteExpenseFactConfirmationAction } from "./actions";
+import { requestPreparedBankDraftApprovalsAction, transitionExpenseApprovalAction, transitionExpenseApprovalBatchAction, saveExpenseFactConfirmationAction, deleteExpenseFactConfirmationAction } from "./actions";
 const request = { resolutionId: "r", actorLabel: "위조된 관리자", command: "APPROVE" as const, expectedStatus: "승인대기" as const, expectedCurrentApprover: "이전 이름 담당자", expectedAuthorizationVersion: 2 };
 function fixture() { return { actor: { user_id: "actual-user", display_name: "실제 사용자", organization_id: "org", permissions: ["APPROVE"] },
   resolution: { id: "r", author: "작성자", approvalStatus: "승인대기", currentApprover: "이전 이름 담당자", history: [], approvalLine: [{ approver: "이전 이름", role: "담당자", status: "결재대기" }, { approver: "최종", role: "조합장", status: "대기" }] },
@@ -80,6 +81,54 @@ it("requires rebinding when the saved approval route no longer matches the accou
   mocks.access.mockResolvedValue(access);
   await expect(transitionExpenseApprovalAction(request)).rejects.toThrow("계정 연결");
   expect(mocks.transition).not.toHaveBeenCalled();
+});
+
+it("requests only the selected, unchanged bank drafts that are ready and bound to the writer", async () => {
+  const referenceDate = seoulToday();
+  const range = { from: "2026-01-01", through: "2026-10-31" };
+  const item = { id: "ready", version: 2, referenceDate, updatedAt: "2026-11-29T00:00:00+00:00" };
+  const actor = { ...fixture().actor, user_id: "author", display_name: "오학동", permissions: ["ADMIN"] };
+  const route = buildExpenseApprovalRoute("SECRETARY_CHAIR", referenceDate);
+  const resolution = expenseResolutionFixture({
+    id: item.id, author: "오학동", approvalRoute: "SECRETARY_CHAIR", approvalPolicy: createExpenseApprovalPolicy(),
+    approvalLine: route.approvalLine, approvalParticipants: route.participants, expenseKind: "BANK_POST_APPROVAL",
+    resolutionType: "BATCH", bankTransactionId: "bank-1", actualExpenseDate: "2026-10-26", totalPaymentAmount: 50_000,
+  });
+  const binding = { author_user_id: actor.user_id, version: 2, steps: route.approvalLine.map((step, index) => ({
+    order: step.order, approver_user_id: `reviewer-${index}`, legacy_step: step,
+  })) };
+  const access = { actor, resolution, binding, updatedAt: item.updatedAt };
+  mocks.actor.mockResolvedValue(actor);
+  mocks.prepare.mockResolvedValue({ date: referenceDate, rows: [
+    { ...item, state: "READY" },
+    { ...item, id: "edited", state: "READY" },
+    { ...item, id: "other-writer", state: "READY" },
+    { ...item, id: "missing-budget", state: "BUDGET_REVIEW" },
+  ] });
+  mocks.access.mockResolvedValueOnce(access)
+    .mockResolvedValueOnce({ ...access, updatedAt: "2026-11-29T00:00:00.001+00:00" })
+    .mockResolvedValueOnce({ ...access, binding: { ...binding, author_user_id: "someone-else" } });
+  mocks.bankSources.mockResolvedValue({ data: [{
+    id: "bank-1", raw_payload: { transaction_date: "2026-10-26" },
+    withdrawal_amount: 50_000, deposit_amount: 0, transaction_kind: "출금",
+  }] });
+  mocks.transition.mockReturnValue({ ...resolution, approvalStatus: "승인대기", history: [{ actorName: "legacy" }] });
+  mocks.commit.mockResolvedValue(resolution);
+  const outcomes = await requestPreparedBankDraftApprovalsAction(range, [
+    item, { ...item, id: "edited" }, { ...item, id: "other-writer" }, { ...item, id: "missing-budget" },
+  ]);
+
+  expect(outcomes).toMatchObject([
+    { id: "ready", submitted: true }, { id: "edited", submitted: false },
+    { id: "other-writer", submitted: false }, { id: "missing-budget", submitted: false },
+  ]);
+  expect(mocks.actor).toHaveBeenCalledWith("ADMIN");
+  expect(mocks.access).toHaveBeenCalledTimes(3);
+  expect(mocks.transition).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command: "REQUEST", actorLabel: "오학동" }));
+  expect(mocks.commit).toHaveBeenCalledExactlyOnceWith("APPROVAL", item.id, resolution, expect.objectContaining({
+    command: "REQUEST", expected_binding_version: 2,
+    after: expect.objectContaining({ approvalStatus: "승인대기", history: [expect.objectContaining({ actorName: "오학동" })] }),
+  }), expect.any(String));
 });
 
 it("requires saving the new submission-date route before a legacy secretary draft can be requested", async () => {
