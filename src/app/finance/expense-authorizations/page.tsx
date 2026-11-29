@@ -6,9 +6,11 @@ import {
 import { listExpenseResolutionsFromSupabase } from "@/features/finance/expense-resolution-repository";
 import { ExpenseAuthorizationPage } from "@/features/finance/expense-authorization-page";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
+import { BankDraftSubmissionPreparation } from "@/features/finance/bank-draft-submission-preparation";
+import { isIsoDay } from "@/features/approval/approval-effective-policy";
 
 export const dynamic = "force-dynamic";
-export default async function Page({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ id?: string; from?: string; through?: string }> }) {
   const query = await searchParams;
   let actor;
   try {
@@ -60,7 +62,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
       activeDetailLabel="지출 처리 기준"
       userLabel={actor.display_name}
     >
-      <div className="mx-auto max-w-5xl p-5">{content}</div>
+      <div className="mx-auto max-w-5xl p-5">
+        {actor.display_name.trim() === "오학동" && !query.id ? <BankDraftSubmissionPreparation initialRange={{
+          from: isIsoDay(query.from ?? "") ? query.from! : "", through: isIsoDay(query.through ?? "") ? query.through! : "",
+        }} /> : null}
+        {content}
+      </div>
     </ErpShell>
   );
 }
