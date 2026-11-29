@@ -8,12 +8,29 @@ export function isPostApprovalResolution(resolution: {
 }
 
 export function getResolutionListSubject(resolution: Pick<ManagedExpenseResolution,
-  "expenseKind" | "isPostApproval" | "operationExpenseDetail" | "projectName" | "resolutionType" | "subject"
+  "accountAllocations" | "actualExpenseDate" | "expenseKind" | "isPostApproval" | "operationExpenseDetail"
+  | "projectName" | "reason" | "resolutionType" | "subject" | "vendorName"
 >) {
   const subject = resolution.subject?.trim()
     || (resolution.resolutionType === "BATCH" ? resolution.projectName : resolution.operationExpenseDetail)
     || "건명 미입력";
   if (!isPostApprovalResolution(resolution)) return subject;
+
+  const vendor = resolution.vendorName?.trim();
+  const date = resolution.actualExpenseDate;
+  if (resolution.resolutionType === "SINGLE" && date && vendor && subject === `${date} ${vendor} 사후결의`) {
+    const importedPurpose = `${date} 조합 운영계좌에서 지급된 ${vendor} 거래를 개별 사후결의함.`;
+    const reason = resolution.reason?.trim() ?? "";
+    if (reason && !reason.startsWith(importedPurpose)) return reason;
+
+    const description = resolution.accountAllocations?.length === 1
+      ? resolution.accountAllocations[0].description?.trim()
+      : "";
+    if (description && !description.startsWith(importedPurpose)) return description;
+
+    const additionalPurpose = reason.slice(importedPurpose.length).trim();
+    return additionalPurpose.replace(/^\(([\s\S]*)\)$/u, "$1").trim() || `${vendor} · 지출내용 확인 필요`;
+  }
 
   return subject.replace(/\s*사후결의$/u, "").trim() || subject;
 }

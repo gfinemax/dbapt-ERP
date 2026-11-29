@@ -71,9 +71,57 @@ describe("expense resolution list display", () => {
       isPostApproval: undefined,
       operationExpenseDetail: "업무추진비",
       projectName: "사무국 운영관리",
+      reason: "",
       resolutionType: "SINGLE",
       subject: "2026-10-31 축하화환 사후결의",
+      vendorName: "축하화환",
     })).toBe("2026-10-31 축하화환");
+  });
+
+  const importedBankExpense = {
+    actualExpenseDate: "2026-10-28",
+    expenseKind: "BANK_POST_APPROVAL" as const,
+    subject: "2026-10-28 쿠팡 사후결의",
+    vendorName: "쿠팡",
+  };
+  const importedPurpose = "2026-10-28 조합 운영계좌에서 지급된 쿠팡 거래를 개별 사후결의함.";
+
+  it("uses a specific purpose as the list title for a generated single-expense subject", () => {
+    expect(getResolutionListSubject(expenseResolutionFixture({
+      ...importedBankExpense, reason: "복사지 구입",
+    }))).toBe("복사지 구입");
+  });
+
+  it("uses a specific allocation memo when the purpose starts with imported boilerplate", () => {
+    expect(getResolutionListSubject(expenseResolutionFixture({
+      ...importedBankExpense,
+      reason: `${importedPurpose} (롤화장지 지반조사 협조 지주 감사물품 구입)`,
+      accountAllocations: [{
+        id: "allocation", accountTitle: "업무추진비", amount: "57270", budgetItem: "업무추진비",
+        description: "롤화장지 구입 (지반조사 협조 지주 감사물품 구입)",
+      }],
+    }))).toBe("롤화장지 구입 (지반조사 협조 지주 감사물품 구입)");
+  });
+
+  it("extracts the purpose added to an imported description", () => {
+    expect(getResolutionListSubject(expenseResolutionFixture({
+      ...importedBankExpense, reason: `${importedPurpose} (지주 감사물품 구입)`,
+    }))).toBe("지주 감사물품 구입");
+  });
+
+  it("marks an imported title with no specific expense description for review", () => {
+    expect(getResolutionListSubject(expenseResolutionFixture({
+      ...importedBankExpense, reason: importedPurpose, operationExpenseDetail: "소모품비",
+    }))).toBe("쿠팡 · 지출내용 확인 필요");
+  });
+
+  it("preserves manually written and batch titles", () => {
+    expect(getResolutionListSubject(expenseResolutionFixture({
+      ...importedBankExpense, subject: "사무국 복사지 구입", reason: "회의 자료 인쇄",
+    }))).toBe("사무국 복사지 구입");
+    expect(getResolutionListSubject(expenseResolutionFixture({
+      ...importedBankExpense, resolutionType: "BATCH", reason: "회의 자료 인쇄",
+    }))).toBe("2026-10-28 쿠팡");
   });
 
   it("preserves a regular resolution title that happens to contain the same wording", () => {
@@ -82,8 +130,10 @@ describe("expense resolution list display", () => {
       isPostApproval: false,
       operationExpenseDetail: "회의비",
       projectName: "사무국 운영관리",
+      reason: "",
       resolutionType: "SINGLE",
       subject: "사후결의 운영기준 검토",
+      vendorName: "",
     })).toBe("사후결의 운영기준 검토");
   });
 });
