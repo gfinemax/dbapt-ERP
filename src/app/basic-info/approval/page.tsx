@@ -1,4 +1,6 @@
 import { ErpShell } from "@/components/erp-shell";
+import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
+import { reimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import Link from "next/link";
 import {
   addMeetingRuleAction,
@@ -28,7 +30,10 @@ const planStatusLabels={DRAFT:"작성중",SUBMITTED:"승인대기",ACTIVE:"확�
 const adjustmentStatusLabels={DRAFT:"작성중",SUBMITTED:"승인대기",APPROVED:"승인·반영",REJECTED:"반려",CANCELLED:"취소"} as const;
 const adjustmentTypeLabels={TRANSFER:"타 예산 전용",RESERVE_USE:"예비비 사용",SUPPLEMENT:"추가경정 증액",REDUCTION:"예산 감액"} as const;
 export default async function Page() {
-  const settings=await getApprovalSettings();
+  const [settings, member] = await Promise.all([
+    getApprovalSettings(),
+    reimbursementIdentity(),
+  ]);
   const [rules, budgets, lineRules, governance] = await Promise.all([
     listMeetingRules(settings.organizationId),
     listApprovalBudgets(settings.organizationId),
@@ -40,7 +45,12 @@ export default async function Page() {
   const budgetNames=new Map(budgets.map(budget=>[budget.id,budget.planItemLabel||budget.budgetItem]));
   const sourceYears=[...new Set(budgets.map(budget=>budget.fiscalYear))].sort((a,b)=>b-a);
   return (
-    <ErpShell activeDetailLabel="결재 설정" activeLabel="기안·결재">
+    <ErpShell
+      activeDetailLabel="결재 설정"
+      activeLabel="기안·결재"
+      logoutAction={member ? reimbursementLogout : undefined}
+      userLabel={member?.display_name}
+    >
       <main className="mx-auto max-w-6xl space-y-5">
         <header className="rounded-[28px] border border-[var(--color-soft-border)] bg-white p-6">
           <h1 className="text-3xl font-bold">기안 설정</h1>
