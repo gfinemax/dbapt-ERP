@@ -38,14 +38,20 @@ export function getResolutionAccountTitle(resolution: ManagedExpenseResolution) 
   if (resolution.correctedAccountSubjectId && resolution.representativeAccountTitle) {
     return resolution.representativeAccountTitle;
   }
-  const selectedDetailTitle = resolution.resolutionType !== "BATCH"
-    ? resolution.operationExpenseDetail?.trim()
-    : "";
-  if (selectedDetailTitle) return selectedDetailTitle;
-
-  const titles = [...new Set((resolution.resolutionType === "BATCH"
+  const isBatch = resolution.resolutionType === "BATCH";
+  const titles = [...new Set((isBatch
     ? resolution.expenseItems.map((item) => item.accountTitle)
     : (resolution.accountAllocations ?? []).map((item) => item.accountTitle))
     .map((title) => title?.trim()).filter(Boolean))];
-  return titles.length > 1 ? "복합계정" : titles[0] || resolution.representativeAccountTitle || "미지정";
+  if (titles.length > 1) return "복합계정";
+
+  const accountTitle = titles[0] || resolution.representativeAccountTitle?.trim();
+  const detailTitle = isBatch ? "" : resolution.operationExpenseDetail?.trim();
+  const budgetItem = resolution.budgetItem || resolution.accountAllocations?.[0]?.budgetItem;
+  const budgetTitle = budgetItem?.split(">").at(-1)?.trim();
+  // A legacy detail label may remain after the account and budget have changed.
+  if (detailTitle && (!accountTitle || resolution.expenseDetailId || detailTitle === budgetTitle || detailTitle.startsWith(`${accountTitle}(`))) {
+    return detailTitle;
+  }
+  return accountTitle || "미지정";
 }

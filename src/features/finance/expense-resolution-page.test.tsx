@@ -932,6 +932,26 @@ describe("ExpenseResolutionPage", () => {
     expect(detail.getByText("유관기관 행사 축하")).toBeInTheDocument();
   });
 
+  it("shows the saved account in the inspector when the previous operating detail belongs to another budget", () => {
+    const resolution = expenseResolutionFixture({
+      id: "er_2026_0251",
+      resolutionNo: "지결-2026-0251",
+      subject: "2026-10-29 쿠팡 사후결의",
+      expenseKind: "BANK_POST_APPROVAL",
+      approvalStatus: "승인대기",
+      representativeAccountTitle: "업무추진비",
+      operationExpenseDetail: "소모품비",
+      budgetItem: "업무추진비",
+      accountAllocations: [{ id: "allocation", accountTitle: "업무추진비", amount: "57520", budgetItem: "업무추진비", description: "쿠팡" }],
+    });
+    render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
+    fireEvent.click(screen.getByRole("button", { name: /상세보기$/ }));
+
+    const detail = within(screen.getByRole("region", { name: "지출결의서 상세" }));
+    expect(detail.getByText("계정과목").nextElementSibling).toHaveTextContent("업무추진비");
+    expect(detail.getByText("승인대기")).toBeInTheDocument();
+  });
+
   it("shows one post-approval badge and removes the duplicate suffix from an older list title", () => {
     const resolution = expenseResolutionFixture({
       expenseKind: "BANK_POST_APPROVAL",

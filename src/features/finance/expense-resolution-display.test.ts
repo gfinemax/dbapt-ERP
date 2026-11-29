@@ -2,10 +2,32 @@ import { describe, expect, it } from "vitest";
 
 import {
   getBudgetOverageAmount,
+  getResolutionAccountTitle,
   getResolutionListSubject,
   getResolutionOverBudgetAmount,
   isPostApprovalResolution,
 } from "./expense-resolution-display";
+import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
+
+describe("expense resolution account display", () => {
+  const allocation = { id: "travel", accountTitle: "여비교통비", amount: "12000", budgetItem: "제세공과금>여비교통비", description: "" };
+
+  it("preserves a linked detail and a legacy account subtype", () => {
+    expect(getResolutionAccountTitle(expenseResolutionFixture({
+      accountAllocations: [allocation], expenseDetailId: "travel-detail", operationExpenseDetail: "여비·교통·주차비",
+    }))).toBe("여비·교통·주차비");
+    expect(getResolutionAccountTitle(expenseResolutionFixture({
+      accountAllocations: [allocation], operationExpenseDetail: "여비교통비(주차료)",
+    }))).toBe("여비교통비(주차료)");
+  });
+
+  it("displays multiple saved accounts as a split expense", () => {
+    expect(getResolutionAccountTitle(expenseResolutionFixture({
+      accountAllocations: [allocation, { ...allocation, id: "supplies", accountTitle: "소모품비" }],
+      operationExpenseDetail: "여비교통비",
+    }))).toBe("복합계정");
+  });
+});
 
 describe("expense resolution budget overage display", () => {
   it("treats a positive remaining budget as available balance, not an overage", () => {
