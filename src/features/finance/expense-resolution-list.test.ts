@@ -46,6 +46,14 @@ describe("expense resolution list navigation", () => {
     expect(parseExpenseResolutionListRequest({ scope: "unknown" })).not.toHaveProperty("scope");
   });
 
+  it("keeps the processed scope through search and paging without the author's submission filter", () => {
+    const request = parseExpenseResolutionListRequest({ scope: "processed", page: "2", q: "지결-2026-0243", submitted: "1" });
+    expect(request).toMatchObject({ scope: "processed", page: 2 });
+    expect(request).not.toHaveProperty("submittedOnly");
+    expect(expenseResolutionListHref(request.page, request.query, request.month, request.sort, request.scope))
+      .toBe("/finance/expense-resolutions?page=2&q=%EC%A7%80%EA%B2%B0-2026-0243&scope=processed");
+  });
+
   it("carries the submission history filter only in the authored scope", () => {
     const request = parseExpenseResolutionListRequest({ scope: "mine", submitted: "1", page: "2", q: "SMS", month: "2026-01", sort: "expense_date_desc" });
     expect(request).toMatchObject({ scope: "mine", submittedOnly: true, page: 2 });

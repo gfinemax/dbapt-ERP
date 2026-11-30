@@ -24,6 +24,7 @@ export type ExpenseBankDraftReviewContract = {
 
 type ExpenseResolutionRow = {
   resolution_data: ManagedExpenseResolution;
+  my_decisions?: { created_at: string; outcome: string; step: string | null }[];
 };
 
 type ExpenseResolutionItemRow = {
@@ -275,11 +276,14 @@ export async function listExpenseResolutionPageFromSupabase(
 
   const offset = (request.page - 1) * request.pageSize;
   const mine = request.scope === "mine";
+  const processed = request.scope === "processed";
   const submittedOnly = mine && request.submittedOnly === true;
   const authoredSelection = `${expenseResolutionSelect},author_binding:expense_authorization_bindings!inner()`;
   const selection = submittedOnly
     ? `${authoredSelection},submission:expense_workflow_audit_logs()`
-    : mine ? authoredSelection : expenseResolutionSelect;
+    : mine ? authoredSelection : processed
+      ? `${expenseResolutionSelect},my_decisions:expense_workflow_audit_logs!inner(created_at,outcome:after_data->>approvalStatus,step:before_data->>currentApprover)`
+      : expenseResolutionSelect;
   let query = supabase
     .schema(expenseResolutionRepositorySchema)
     .from("expense_resolutions")
@@ -299,6 +303,16 @@ export async function listExpenseResolutionPageFromSupabase(
       .in("submission.before_data->>approvalStatus", ["작성중", "반려"])
       .eq("submission.after_data->>approvalStatus", "승인대기")
       .or(`submission.not.is.null,and(approval_status.in.(승인대기,승인완료,반려),resolution_data.cs.${legacyRequestHistory})`);
+  }
+  if (processed) {
+    // Both intermediate and final approvals start in 승인대기. This also excludes requests and cancellations.
+    query = query.eq("my_decisions.actor_id", actor.user_id)
+      .eq("my_decisions.action", "AUTH:APPROVAL")
+      .eq("my_decisions.before_data->>approvalStatus", "승인대기")
+      .in("my_decisions.after_data->>approvalStatus", ["승인대기", "승인완료", "반려"])
+      .order("created_at", { ascending: false, referencedTable: "my_decisions" })
+      .order("id", { ascending: false, referencedTable: "my_decisions" })
+      .limit(1, { referencedTable: "my_decisions" });
   }
   const searchPattern = getExpenseResolutionSearchPattern(request.query);
   if (searchPattern) {
@@ -342,10 +356,12 @@ export async function listExpenseResolutionPageFromSupabase(
     return {
       count: count ?? rows.length,
       candidates: rows.length ? await hydrateExpenseResolutionListRows(supabase!, actor, rows) : [],
+      rows,
     };
   }
   let items: ManagedExpenseResolution[];
   let total: number;
+  let myDecisions: ExpenseResolutionListPage["myDecisions"];
   if (request.scope === "actionable") {
     const matches: ManagedExpenseResolution[] = [];
     const batchSize = 150;
@@ -357,16 +373,30 @@ export async function listExpenseResolutionPageFromSupabase(
     total = matches.length;
     items = matches.slice(offset, offset + request.pageSize);
   } else {
-    const { candidates, count } = await readRange(offset, request.pageSize);
+    const { candidates, count, rows } = await readRange(offset, request.pageSize);
     items = candidates;
     total = count;
+    if (processed) {
+      myDecisions = {};
+      for (const row of rows) {
+        const decision = row.my_decisions?.[0];
+        if (!decision) continue;
+        const label = decision.outcome === "반려" ? "반려" : decision.outcome === "승인완료" ? "최종 승인"
+          : decision.step?.endsWith(" 회계검토") ? "회계검토 승인" : "승인";
+        myDecisions[row.resolution_data.id] = { label, actedAt: decision.created_at };
+      }
+    }
   }
-  if (request.includeId && (!mine || items.some(item => item.id === request.includeId))) {
+  let detailOutsidePageId: string | undefined;
+  if (request.includeId) {
     try {
       const detail = await getExpenseResolutionDetailFromSupabase(request.includeId, actor);
       const existingIndex = items.findIndex((item) => item.id === request.includeId);
       if (existingIndex >= 0) items = items.map((item, index) => index === existingIndex ? detail : item);
-      else items = [detail, ...items];
+      else {
+        detailOutsidePageId = detail.id;
+        items = [detail, ...items];
+      }
     } catch {
       // The page renders its existing not-found guidance for missing or unauthorized deep links.
     }
@@ -381,6 +411,8 @@ export async function listExpenseResolutionPageFromSupabase(
       sort: request.sort,
       ...(request.scope ? { scope: request.scope } : {}),
       ...(submittedOnly ? { submittedOnly } : {}),
+      ...(detailOutsidePageId ? { detailOutsidePageId } : {}),
+      ...(myDecisions ? { myDecisions } : {}),
       total,
       totalPages: Math.max(1, Math.ceil(total / request.pageSize)),
     },

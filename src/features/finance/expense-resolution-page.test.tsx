@@ -751,6 +751,32 @@ describe("ExpenseResolutionPage", () => {
     expect(navigation.push).toHaveBeenLastCalledWith("/finance/expense-resolutions?q=SMS&month=2026-01&sort=expense_date_desc&scope=mine");
   });
 
+  it("shows my past decision alongside the current status, while keeping an off-page detail out of the list", async () => {
+    vi.useRealTimers();
+    const reviewed = expenseResolutionFixture({ id: "reviewed", approvalStatus: "승인대기", currentApprover: "안동연 최종결재" });
+    const linked = expenseResolutionFixture({ id: "off-page", subject: "목록 밖의 원본", resolutionNo: "지결-2026-0244" });
+    render(<ExpenseResolutionPage
+      initialListPage={{
+        scope: "processed", month: "", page: 1, pageSize: 25, query: "", sort: "updated_desc", total: 1, totalPages: 1,
+        detailOutsidePageId: linked.id,
+        myDecisions: { [reviewed.id]: { label: "회계검토 승인", actedAt: "2026-11-30T23:01:00Z" } },
+      }}
+      initialResolutions={[linked, reviewed]}
+      initialResolutionId={linked.id}
+    />);
+
+    expect(screen.getByRole("button", { name: "내가 처리한 건" })).toHaveAttribute("aria-pressed", "true");
+    const list = within(screen.getByRole("table", { name: "지출결의서 목록" }));
+    expect(list.getByText("회계검토 승인")).toBeInTheDocument();
+    expect(list.getByText(/08:01/)).toBeInTheDocument();
+    expect(list.getByText("승인대기")).toBeInTheDocument();
+    expect(list.getByText("안동연 최종결재")).toBeInTheDocument();
+    expect(list.queryByText(linked.resolutionNo)).not.toBeInTheDocument();
+    const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
+    expect(detail.getByRole("heading", { name: /처리이력/ })).toBeInTheDocument();
+    expect(detail.getByText(linked.resolutionNo)).toBeInTheDocument();
+  });
+
   it("updates the workspace height on resize while keeping the selected record and result page", async () => {
     vi.useRealTimers();
     navigation.push.mockClear();
@@ -876,6 +902,7 @@ describe("ExpenseResolutionPage", () => {
   });
 
   it("opens the real creation modal and saves the first draft", async () => {
+    await import("./expense-resolution-detail-modal");
     render(<ExpenseResolutionPage />);
     fireEvent.click(screen.getByRole("button", { name: "지출결의 작성" }));
 
@@ -883,9 +910,14 @@ describe("ExpenseResolutionPage", () => {
     expect(within(dialog).getByLabelText("결의서번호")).toHaveValue("지결-2026-0001");
     expect(within(dialog).getByLabelText("작성자")).toHaveValue("오학동 사무국장");
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "임시저장" }));
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "임시저장" }));
+      await vi.runOnlyPendingTimersAsync();
+    });
     expect(screen.getByRole("button", { name: "전체 결의서" })).toBeInTheDocument();
-    expect(screen.getByText("지결-2026-0001")).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "지출결의서 목록" })).getByText("지결-2026-0001")).toBeInTheDocument();
+    const detail = within(screen.getByRole("region", { name: "지출결의서 상세" }));
+    expect(detail.getByRole("status")).toHaveTextContent("임시저장했어.");
   });
 
   it("reuses a quick original and its evidence in the shared formal draft", async () => {
@@ -1279,6 +1311,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
     const detail = await screen.findByRole("region", { name: "지출결의서 상세" });
     expect(within(detail).getByText("저장된 업무목적")).toBeInTheDocument();
+    expect(within(detail).getByRole("status")).toHaveTextContent("임시저장했어.");
 
     rerender(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialListPage={listPage} initialResolutions={[nextRow]} persistResolution={persistResolution} />);
     await waitFor(() => expect(screen.queryByRole("button", { name: /목록 이동 대상 상세보기$/ })).not.toBeInTheDocument());

@@ -50,6 +50,7 @@ describe("ExpenseApprovalInboxPage", () => {
   });
 
   it("opens the shared A4 preview from both print menu actions", async () => {
+    await Promise.all([import("./expense-resolution-detail-modal"), import("./expense-resolution-print-preview")]);
     const resolution = expenseResolutionFixture({
       id: "print-test",
       resolutionNo: "지결-2026-0033",
@@ -120,7 +121,7 @@ describe("ExpenseApprovalInboxPage", () => {
   });
 
   it("persists approval through the server transition with an optimistic state guard", async () => {
-    const resolution = {
+    const resolution = expenseResolutionFixture({
       id: "approval-test-1",
       resolutionNo: "지결-2026-0001",
       createdAt: "2026-07-12",
@@ -144,8 +145,8 @@ describe("ExpenseApprovalInboxPage", () => {
       ],
       approvalStatus: "승인대기" as const,
       currentApprover: "오학동 사무국장",
-    authorization: { author_user_id: "author", version: 1, steps: [{ order: 2, approver_user_id: "reviewer", legacy_step: { approver: "오학동", role: "사무국장", order: 2 } }] },
-    } as unknown as ManagedExpenseResolution;
+      authorization: { author_user_id: "author", version: 1, steps: [{ order: 2, approver_user_id: "reviewer", legacy_step: { approver: "오학동", role: "사무국장", order: 2 } }] },
+    });
     const transitionApproval = vi.fn().mockResolvedValue({
       ...resolution,
       approvalLine: resolution.approvalLine.map((step, index) => index === 1 ? { ...step, status: "승인완료" } : index === 2 ? { ...step, status: "결재대기" } : step),
@@ -162,12 +163,39 @@ describe("ExpenseApprovalInboxPage", () => {
       expectedStatus: "승인대기",
       resolutionId: resolution.id,
     })));
+    expect(await screen.findByText("승인했어.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "내 처리 이력 보기" })).toHaveAttribute("href", `/finance/expense-resolutions?scope=processed&resolutionId=${resolution.id}`);
+    fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
     fireEvent.click(screen.getByRole("button", { name: "전체" }));
     expect(await screen.findByText("안동연 조합장")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: "지출결의 검색" }), { target: { value: "존재하지않는거래처" } });
     expect(screen.queryByText("지결-2026-0001")).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: "지출결의 검색" }), { target: { value: "다이스" } });
     expect(screen.getByText("지결-2026-0001")).toBeInTheDocument();
+  });
+
+  it("opens a rejected document from the pending list and keeps it available after refresh", async () => {
+    const step = { approver: "장현제", order: 1, role: "회계검토" };
+    const resolution = expenseResolutionFixture({
+      approvalStatus: "승인대기", currentApprover: "장현제 회계검토",
+      approvalLine: [{ ...step, status: "결재대기" }],
+      authorization: { author_user_id: "writer", version: 1, steps: [{ order: 1, approver_user_id: "reviewer", legacy_step: step }] },
+    });
+    const transitionApproval = vi.fn().mockResolvedValue({
+      ...resolution, approvalStatus: "반려", currentApprover: undefined,
+      approvalLine: [{ ...step, status: "반려" }], rejectionReason: "증빙을 확인해줘.",
+    });
+    const viewer = { user_id: "reviewer", organization_id: "org", display_name: "장현제", permissions: ["APPROVE" as const], active: true };
+    const { rerender } = render(<ExpenseApprovalInboxPage viewer={viewer} initialResolutions={[resolution]} transitionApproval={transitionApproval} />);
+
+    fireEvent.click(within(screen.getByRole("table", { name: "결재함 목록" })).getByRole("button", { name: "반려" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "반려사유" }), { target: { value: "증빙을 확인해줘." } });
+    fireEvent.click(screen.getByRole("button", { name: "반려 처리" }));
+    expect(await screen.findByText("반려했어.")).toBeInTheDocument();
+    expect(transitionApproval).toHaveBeenCalledWith(expect.objectContaining({ command: "REJECT", reason: "증빙을 확인해줘." }));
+    rerender(<ExpenseApprovalInboxPage viewer={viewer} initialResolutions={[]} transitionApproval={transitionApproval} />);
+    expect(screen.getByRole("heading", { name: "지출결의서 상세" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "내 처리 이력 보기" })).toBeInTheDocument();
   });
 
   it("approves selected pending resolutions as one guarded batch with a separate business reference date", async () => {
@@ -203,6 +231,7 @@ describe("ExpenseApprovalInboxPage", () => {
       reason: "2026년 1월 조합통장 출금분 일괄 사후승인(현금카드 포함)",
       referenceDate: "2026-02-01",
     })));
+    expect(await screen.findByText("2건을 승인했어.")).toBeInTheDocument();
   });
 
   it("creates and confirms a voucher through the server disbursement transition", async () => {

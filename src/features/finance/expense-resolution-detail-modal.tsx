@@ -176,6 +176,7 @@ function ExpenseResolutionDetailWorkspace({
   evidenceRows,
   isCorporateCardPayment,
   isApprovalActionPending,
+  initiallyShowHistory,
   linkedApproval,
   onApprove,
   onConfirmVoucher,
@@ -201,6 +202,7 @@ function ExpenseResolutionDetailWorkspace({
   evidenceRows: ReturnType<typeof getEvidenceRows>;
   isCorporateCardPayment: boolean;
   isApprovalActionPending: boolean;
+  initiallyShowHistory: boolean;
   linkedApproval?: ApprovalDocumentCandidate;
   onApprove: () => void;
   onConfirmVoucher?: () => void;
@@ -215,7 +217,7 @@ function ExpenseResolutionDetailWorkspace({
   transferReceiptAttached: string;
   workspace?: boolean;
 }) {
-  const [activeView, setActiveView] = useState<ExpenseDetailView>("overview");
+  const [activeView, setActiveView] = useState<ExpenseDetailView>(initiallyShowHistory ? "history" : "overview");
   const [expandedItemId, setExpandedItemId] = useState<string>();
   const accountValue = accountSubjectGuide?.value ?? getResolutionAccountTitle(resolution);
   const expenseItems = resolution.resolutionType === "BATCH" ? resolution.expenseItems : [];
@@ -552,11 +554,13 @@ export function ExpenseResolutionDetailModal({
   accountLinkAction,
   accountSubjectGuide,
   actionError,
+  actionSuccess,
   budgetLinkAction,
   budgetDataError,
   canApprove: hasApprovalPermission = false,
   canRequestApproval = true,
   editHref,
+  initiallyShowHistory = false,
   linkedApproval,
   loadCorrectionOptions,
   onApprove,
@@ -585,11 +589,13 @@ export function ExpenseResolutionDetailModal({
   accountLinkAction?: ReactNode;
   accountSubjectGuide?: ExpenseAccountSubjectGuideSlots;
   actionError?: string;
+  actionSuccess?: { label: string; href?: string };
   budgetLinkAction?: ReactNode;
   budgetDataError?: string;
   canApprove?: boolean;
   canRequestApproval?: boolean;
   editHref?: string;
+  initiallyShowHistory?: boolean;
   linkedApproval?: ApprovalDocumentCandidate;
   loadCorrectionOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   onApprove: () => boolean | void | Promise<boolean | void>;
@@ -718,6 +724,12 @@ export function ExpenseResolutionDetailModal({
         </div>
         </>}
 
+        {actionSuccess ? (
+          <div className="flex shrink-0 flex-wrap gap-2 bg-emerald-50 p-3 text-sm text-emerald-900">
+            <p className="font-bold" role="status">{actionSuccess.label}</p>
+            {actionSuccess.href ? <Link className="underline" href={actionSuccess.href}>내 처리 이력 보기</Link> : null}
+          </div>
+        ) : null}
         {isCorrectionOpen && onCorrect ? (
           <ExpenseResolutionCorrectionForm
             accountingReview={accountingReview}
@@ -739,6 +751,7 @@ export function ExpenseResolutionDetailModal({
             evidenceRows={evidenceRows}
             isCorporateCardPayment={isCorporateCardPayment}
             isApprovalActionPending={isApprovalActionPending}
+            initiallyShowHistory={initiallyShowHistory}
             linkedApproval={linkedApproval}
             onApprove={() => { void handleApprove(); }}
             onConfirmVoucher={onConfirmVoucher}

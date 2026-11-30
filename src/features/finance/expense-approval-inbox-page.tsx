@@ -4,6 +4,7 @@ import { canAmendExpenseAccountingReview, canApproveExpense, canEditExpense } fr
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { Search, X } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 
@@ -78,11 +79,14 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [workflowError, setWorkflowError] = useState("");
+  const [actionSuccess, setActionSuccess] = useState<{ label: string; resolution?: ManagedExpenseResolution }>();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchReferenceDate, setBatchReferenceDate] = useState("");
   const [batchReason, setBatchReason] = useState("");
-  const selectedDetail = selectedDetailId ? resolutions.find((resolution) => resolution.id === selectedDetailId) : undefined;
+  const lastProcessed = actionSuccess?.resolution;
+  const selectedDetail = selectedDetailId ? resolutions.find((resolution) => resolution.id === selectedDetailId) ??
+    (lastProcessed?.id === selectedDetailId ? lastProcessed : undefined) : undefined;
   const canAmendSelectedReview = Boolean(amendAccountingReview && selectedDetail && canAmendExpenseAccountingReview(selectedDetail, viewer));
   const printPreviewTarget = printPreviewTargetId ? resolutions.find((resolution) => resolution.id === printPreviewTargetId) : undefined;
   const rejectTarget = rejectTargetId ? resolutions.find((resolution) => resolution.id === rejectTargetId) : undefined;
@@ -125,10 +129,14 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
     if (busy.current || !viewer || !canApproveExpense(resolution, viewer)) return false;
     busy.current = true; setProcessing(true);
     setWorkflowError("");
+    setActionSuccess(undefined);
     try {
       if (!transitionApproval) throw new Error("승인 저장 기능에 연결하지 못했어. 새로고침 후 다시 시도해줘.");
       const transitioned = await transitionApproval({ actorLabel: currentApproverLabel, command, expectedCurrentApprover: resolution.currentApprover, expectedStatus: resolution.approvalStatus, expectedAuthorizationVersion: resolution.authorization?.version, reason, resolutionId: resolution.id });
       setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
+      setSelectedIds((current) => current.filter((id) => id !== transitioned.id));
+      setSelectedDetailId(transitioned.id);
+      setActionSuccess({ label: command === "APPROVE" ? "승인했어." : "반려했어.", resolution: transitioned });
       router.refresh();
       return true;
     } catch (error) {
@@ -158,6 +166,7 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
     busy.current = true;
     setProcessing(true);
     setWorkflowError("");
+    setActionSuccess(undefined);
     try {
       const transitioned = await transitionBatchApproval({
         idempotencyKey: crypto.randomUUID(),
@@ -174,6 +183,7 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
       setResolutions((current) => current.map((resolution) => changed.get(resolution.id) ?? resolution));
       setSelectedIds([]);
       setBatchOpen(false);
+      setActionSuccess({ label: `${transitioned.length}건을 승인했어.` });
       router.refresh();
     } catch (error) {
       setWorkflowError(error instanceof Error ? error.message : "일괄 결재를 처리하지 못했습니다.");
@@ -272,6 +282,12 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
         </section>
 
         <section className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
+          {actionSuccess && !selectedDetail ? (
+            <div className="mb-3 flex flex-wrap items-center gap-x-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+              <p className="font-bold" role="status">{actionSuccess.resolution ? `${actionSuccess.resolution.resolutionNo} ` : ""}{actionSuccess.label}</p>
+              <Link className="font-semibold underline" href={expenseResolutionHref({ scope: "processed" })}>내 처리 이력 보기</Link>
+            </div>
+          ) : null}
           {myPending.length ? (
             <div className="mb-4 flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -305,6 +321,7 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
                   {label}
                 </button>
               ))}
+              <Link className="rounded-full border bg-white px-3 py-2 text-sm font-semibold text-[var(--color-deep-cobalt)]" href={expenseResolutionHref({ scope: "processed" })}>내가 처리한 건</Link>
             </div>
           </div>
         </section>
@@ -412,6 +429,10 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
           key={selectedDetail.id}
           accountingReview={canAmendSelectedReview}
           actionError={workflowError}
+          actionSuccess={lastProcessed?.id === selectedDetail.id && actionSuccess ? {
+            label: actionSuccess.label,
+            href: expenseResolutionHref({ scope: "processed", resolutionId: selectedDetail.id }),
+          } : undefined}
           budgetDataError={budgetDataError}
           canApprove={!processing && !!viewer && canApproveExpense(selectedDetail, viewer)}
           editHref={viewer && canEditExpense(selectedDetail, viewer)

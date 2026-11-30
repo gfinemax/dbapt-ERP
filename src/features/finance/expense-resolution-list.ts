@@ -30,11 +30,13 @@ export type ExpenseResolutionListRequest = {
   pageSize: number;
   query: string;
   sort: ExpenseResolutionSort;
-  scope?: "actionable" | "mine";
+  scope?: "actionable" | "mine" | "processed";
   submittedOnly?: boolean;
 };
 
 export type ExpenseResolutionListPage = ExpenseResolutionListRequest & {
+  detailOutsidePageId?: string;
+  myDecisions?: Record<string, { label: string; actedAt: string }>;
   total: number;
   totalPages: number;
 };
@@ -54,7 +56,7 @@ export function parseExpenseResolutionListRequest(params: Record<string, string 
   const month = normalizeFinanceMonth(firstString(params.month));
   const sort = normalizeExpenseResolutionSort(firstString(params.sort));
   const requestedScope = firstString(params.scope);
-  const scope = requestedScope === "actionable" || requestedScope === "mine" ? requestedScope : undefined;
+  const scope = requestedScope === "actionable" || requestedScope === "mine" || requestedScope === "processed" ? requestedScope : undefined;
   const submittedOnly = scope === "mine" && params.submitted === "1";
   return { month, page, pageSize: expenseResolutionListPageSize, query, sort, ...(scope ? { scope } : {}), ...(submittedOnly ? { submittedOnly } : {}) };
 }

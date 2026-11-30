@@ -38,7 +38,11 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   let initialBudgetProfiles = {};
   let budgetDataError: string | undefined;
   const organizationId = viewer.organization_id;
-  const resolutionPromise = listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: entry.resolutionId }, viewer);
+  const quickPromise = entry.quickExpenseId ? loadQuickExpenseConversionDraft(entry.quickExpenseId) : Promise.resolve(undefined);
+  const resolutionPromise = entry.quickExpenseId
+    ? quickPromise.catch(() => undefined).then((draft) =>
+      listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: draft?.linkedResolutionId }, viewer))
+    : listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: entry.resolutionId }, viewer);
   const budgetPromise = resolutionPromise.then((result) => loadExpenseResolutionBudgetView(
     selectExpenseResolutionBudgetItems(result?.items ?? [], entry.editResolutionId),
     organizationId,
@@ -48,7 +52,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
     : Promise.resolve(undefined);
   const [resolutionResult, quickResult, budgetResult, formOptionsResult] = await Promise.allSettled([
     resolutionPromise,
-    entry.quickExpenseId ? loadQuickExpenseConversionDraft(entry.quickExpenseId) : Promise.resolve(undefined),
+    quickPromise,
     budgetPromise,
     formOptionsPromise,
   ] as const);

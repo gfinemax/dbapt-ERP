@@ -13,6 +13,6 @@ export function parseExpenseEntry(params: Record<string, string | string[] | und
   return { ...(editResolutionId ? { editResolutionId } : {}), ...(bankTransactionId ? { bankTransactionId } : {}), quickExpenseId, resolutionId, start };
 }
 
-export function expenseResolutionHref(entry: { resolutionId: string; mode?: "edit" } | { quickExpenseId: string } | { start: ExpenseEntryStart }) {
+export function expenseResolutionHref(entry: { resolutionId: string; mode?: "edit"; scope?: "processed" } | { scope: "processed" } | { quickExpenseId: string } | { start: ExpenseEntryStart }) {
   return `/finance/expense-resolutions?${new URLSearchParams(entry)}`;
 }
