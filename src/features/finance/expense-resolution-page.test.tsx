@@ -541,6 +541,47 @@ describe("ExpenseResolutionPage", () => {
     expect(within(dialog).getByText("조합 운영계좌")).toBeInTheDocument();
   });
 
+  it("shows the registered account catalog and uses the existing edit action", async () => {
+    vi.useRealTimers();
+    const loadAccountSubjects = vi.fn().mockResolvedValue([
+      { id: "print", name: "도서인쇄비", code: "OPERATING-PRINT", aliases: ["인쇄·우편비"], description: "인쇄 비용", isActive: true, subjectType: "지출" },
+      { id: "old", name: "기존 수입 계정", code: "INCOME-OLD", aliases: [], description: "", isActive: false, subjectType: "수입" },
+    ]);
+    const onEdit = vi.fn();
+    const props = {
+      loadAccountSubjects,
+      onApprove: () => undefined,
+      onClose: () => undefined,
+      onPrintArchive: () => undefined,
+      onPrintPreview: () => undefined,
+      onReject: () => undefined,
+      onRequestApproval: () => undefined,
+      resolution: expenseResolutionFixture({ operationExpenseDetail: "인쇄·우편비" }),
+    };
+    const { rerender } = render(<ExpenseResolutionDetailModal {...props} onEdit={onEdit} workspace />);
+    const account = screen.getByRole("button", { name: "인쇄·우편비" });
+    expect(loadAccountSubjects).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "계정과목 변경" })).not.toBeInTheDocument();
+
+    fireEvent.focus(account);
+    expect(loadAccountSubjects).toHaveBeenCalledOnce();
+    fireEvent.click(account);
+    expect(screen.getByText("계정과목 안내")).toHaveFocus();
+    const catalog = await screen.findByRole("table", { name: "등록된 계정과목" });
+    expect(within(catalog).getByRole("rowheader", { name: /도서인쇄비.*현재 결의.*OPERATING-PRINT/ })).toBeInTheDocument();
+    expect(within(catalog).getByRole("cell", { name: "사용안함" })).toBeInTheDocument();
+    expect(loadAccountSubjects).toHaveBeenCalledOnce();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "계정과목 검색" }), { target: { value: "인쇄·우편비" } });
+    expect(within(catalog).getAllByRole("row")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "계정과목 변경" }));
+    expect(onEdit).toHaveBeenCalledOnce();
+
+    rerender(<ExpenseResolutionDetailModal {...props} workspace />);
+    expect(screen.getByRole("table", { name: "등록된 계정과목" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "계정과목 변경" })).not.toBeInTheDocument();
+  });
+
   it("connects contextual approval controls inside the approval inspector", async () => {
     vi.useRealTimers();
     const requestApproval = vi.fn(async () => true);

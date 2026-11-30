@@ -9,6 +9,7 @@ import { canPrepareBankDraftSubmissions } from "./bank-draft-submission";
 import { useRouter } from "next/navigation";
 import { createExpenseApprovalPolicy, isDirector, type ExpenseApprovalPolicy, type ApprovalRecordKind } from "@/features/approval/approval-effective-policy";
 import { canAmendExpenseAccountingReview, canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
+import type { ExpenseAccountSubject } from "./expense-account-subject-guide";
 import { canAutoLinkExpenseAccounts, type ExpenseAccountLinkResult } from "./expense-account-auto-link";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
 import { canCorrectExpense, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
@@ -2392,6 +2393,7 @@ export function ExpenseResolutionPage({
   initialListPage,
   initialNextResolutionNo,
   initialFormOptions,
+  loadAccountSubjects,
   loadFormOptions,
   loadResolutionDetail,
   initialBankTransactions = [],
@@ -2433,6 +2435,7 @@ export function ExpenseResolutionPage({
   initialListPage?: ExpenseResolutionListPage;
   initialNextResolutionNo?: string;
   initialFormOptions?: ExpenseResolutionFormOptions;
+  loadAccountSubjects?: () => Promise<ExpenseAccountSubject[]>;
   loadFormOptions?: () => Promise<ExpenseResolutionFormOptions>;
   loadResolutionDetail?: (id: string) => Promise<ManagedExpenseResolution>;
   initialBankTransactions?: BankTransactionResolutionCandidate[];
@@ -4508,6 +4511,7 @@ export function ExpenseResolutionPage({
               : item));
           } : undefined}
           linkedApproval={formOptions.approvalDocuments.find((document) => document.id === selectedDetail.approvalDocumentId)}
+          loadAccountSubjects={loadAccountSubjects}
           onApprove={() => approveResolution(selectedDetail.id)}
           onClose={closeDetailModal}
           onCancelApproval={() => cancelApproval(selectedDetail.id)}

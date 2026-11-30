@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ access: vi.fn(), actor: vi.fn(), commit: vi.fn(), commitBatch: vi.fn(), transition: vi.fn(), settings: vi.fn(), budgets: vi.fn(), bankSources: vi.fn(), prepare: vi.fn() }));
+const mocks = vi.hoisted(() => ({ access: vi.fn(), actor: vi.fn(), accountSubjects: vi.fn(), commit: vi.fn(), commitBatch: vi.fn(), transition: vi.fn(), settings: vi.fn(), budgets: vi.fn(), bankSources: vi.fn(), prepare: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseRecord: mocks.access, requireExpenseFact: mocks.access, requireExpenseActor: mocks.actor }));
+vi.mock("@/features/basic-info/account-subject-repository", () => ({ listAccountSubjectsFromSupabase: mocks.accountSubjects }));
 vi.mock("@/features/finance/expense-resolution-repository", () => ({ commitExpenseCommand: mocks.commit, commitExpenseApprovalBatch: mocks.commitBatch }));
 vi.mock("@/features/finance/expense-approval-workflow", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/features/finance/expense-approval-workflow")>(),
@@ -22,12 +23,25 @@ import { createExpenseApprovalPolicy, seoulToday } from "@/features/approval/app
 import { buildExpenseApprovalRoute } from "@/features/finance/expense-approval-routing";
 import { expenseResolutionFixture, legacyPendingSecretaryExpenseFixture } from "@/features/finance/expense-resolution-test-fixture";
 import { budgetProfilePeriodKey } from "@/features/finance/budget-profile-lookup";
-import { requestPreparedBankDraftApprovalsAction, transitionExpenseApprovalAction, transitionExpenseApprovalBatchAction, transitionExpenseApprovalResultAction, saveExpenseFactConfirmationAction, deleteExpenseFactConfirmationAction } from "./actions";
+import { loadExpenseAccountSubjectsAction, requestPreparedBankDraftApprovalsAction, transitionExpenseApprovalAction, transitionExpenseApprovalBatchAction, transitionExpenseApprovalResultAction, saveExpenseFactConfirmationAction, deleteExpenseFactConfirmationAction } from "./actions";
 const request = { resolutionId: "r", actorLabel: "위조된 관리자", command: "APPROVE" as const, expectedStatus: "승인대기" as const, expectedCurrentApprover: "이전 이름 담당자", expectedAuthorizationVersion: 2 };
 function fixture() { return { actor: { user_id: "actual-user", display_name: "실제 사용자", organization_id: "org", permissions: ["APPROVE"] },
   resolution: { id: "r", author: "작성자", approvalStatus: "승인대기", currentApprover: "이전 이름 담당자", history: [], approvalLine: [{ approver: "이전 이름", role: "담당자", status: "결재대기" }, { approver: "최종", role: "조합장", status: "대기" }] },
   binding: { author_user_id: "author", version: 2, steps: [{ order: 1, approver_user_id: "actual-user", legacy_step: { approver: "이전 이름", order: 1, role: "담당자" } }, { order: 2, approver_user_id: "final", legacy_step: { approver: "최종", order: 2, role: "조합장" } }] } }; }
 beforeEach(() => { vi.clearAllMocks(); mocks.budgets.mockResolvedValue({}); mocks.settings.mockResolvedValue(null); mocks.access.mockResolvedValue(fixture()); mocks.transition.mockReturnValue({ ...fixture().resolution, history: [{ actorName: "old" }] }); mocks.commit.mockResolvedValue({ id: "r" }); });
+it("reads registered accounts only after checking the viewer's organization", async () => {
+  mocks.actor.mockRejectedValueOnce(new Error("지출결의 업무 권한이 없습니다."));
+  await expect(loadExpenseAccountSubjectsAction()).rejects.toThrow("지출결의 업무 권한");
+  expect(mocks.accountSubjects).not.toHaveBeenCalled();
+
+  const subject = { aliases: [], code: "EXPENSE", description: "", id: "account", isActive: false, name: "기존 지출", subjectType: "지출" };
+  mocks.actor.mockResolvedValueOnce(fixture().actor);
+  mocks.accountSubjects.mockResolvedValueOnce([{ ...subject, sortOrder: 1 }]);
+  await expect(loadExpenseAccountSubjectsAction()).resolves.toEqual([subject]);
+  expect(mocks.actor).toHaveBeenCalledWith("READ");
+  expect(mocks.accountSubjects).toHaveBeenCalledWith("org");
+});
+
 it("ignores a forged actor label and records the verified identity", async () => {
   await transitionExpenseApprovalAction(request);
   expect(mocks.transition).toHaveBeenCalledWith(expect.objectContaining({ actorLabel: "이전 이름 담당자" }));

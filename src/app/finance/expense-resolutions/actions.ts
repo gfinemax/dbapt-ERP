@@ -15,6 +15,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { listAccountSubjectsFromSupabase } from "@/features/basic-info/account-subject-repository";
 import { ensureBusinessPartnerFromOcrInSupabase } from "@/features/basic-info/business-partner-repository";
 import type { BusinessPartnerOcrInput } from "@/features/basic-info/business-partner-data";
 import { inferEvidenceType, type EvidenceOcrJobProgress, type EvidenceOcrJobStage, type ExpenseEvidenceAttachment, type ExpenseEvidenceUploadResult } from "@/features/finance/expense-evidence";
@@ -49,6 +50,16 @@ const acceptedEvidenceTypes = new Set(["application/pdf", "image/jpeg", "image/p
 
 export async function loadExpenseResolutionFormOptionsAction() {
   return loadExpenseResolutionFormOptions();
+}
+
+export async function loadExpenseAccountSubjectsAction() {
+  const actor = await requireExpenseActor("READ");
+  const subjects = await listAccountSubjectsFromSupabase(actor.organization_id);
+  if (!subjects) throw new Error("등록 계정과목을 불러오지 못했습니다.");
+
+  return subjects.map(({ aliases, code, description, id, isActive, name, subjectType }) => ({
+    aliases, code, description, id, isActive, name, subjectType,
+  }));
 }
 
 export async function autoLinkExpenseAccountsAction(id: string): Promise<ExpenseAccountLinkResult> {
