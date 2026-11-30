@@ -9,11 +9,11 @@ import { canPrepareBankDraftSubmissions } from "./bank-draft-submission";
 import { useRouter } from "next/navigation";
 import { createExpenseApprovalPolicy, isDirector, type ExpenseApprovalPolicy, type ApprovalRecordKind } from "@/features/approval/approval-effective-policy";
 import { canAmendExpenseAccountingReview, canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
-import type { ExpenseAccountSubject } from "./expense-account-subject-guide";
+import { ExpenseAccountSubjectGuide, type ExpenseAccountSubject } from "./expense-account-subject-guide";
 import { canAutoLinkExpenseAccounts, type ExpenseAccountLinkResult } from "./expense-account-auto-link";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
 import { canCorrectExpense, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import { getBudgetOverageAmount, getExpensePurposeDraft, getExpenseSubjectPresentation, getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
+import { getBudgetOverageAmount, getExpensePurposeDraft, getExpenseSubjectPresentation, getResolutionAccountTitle, getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import type { ExpenseEntryStart } from "./expense-entry";
 import { defaultExpenseResolutionSort, expenseResolutionListHref, formatFinanceMonth, normalizeFinanceMonth, type ExpenseResolutionListPage, type ExpenseResolutionSort } from "./expense-resolution-list";
@@ -4313,6 +4313,9 @@ export function ExpenseResolutionPage({
 
   const canAmendSelectedReview = Boolean(amendAccountingReview && selectedDetail && canAmendExpenseAccountingReview(selectedDetail, viewer));
   const saveSelectedCorrection = canAmendSelectedReview ? amendAccountingReview : correctApprovedResolution;
+  const editSelectedResolution = selectedDetail && canEditResolution(selectedDetail)
+    ? () => { void openEditWorkspace(selectedDetail); }
+    : undefined;
 
   return (
     <BudgetProfilesContext.Provider value={initialBudgetProfiles}>
@@ -4486,8 +4489,16 @@ export function ExpenseResolutionPage({
           </section>
           <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0">
       {isEditingInWorkspace ? editor : selectedDetail ? (
-        <ExpenseResolutionDetailModal
+        <ExpenseAccountSubjectGuide
+          correctedId={selectedDetail.correctedAccountSubjectId}
           key={selectedDetail.id}
+          loadAccountSubjects={loadAccountSubjects}
+          onEdit={editSelectedResolution}
+          title={getResolutionAccountTitle(selectedDetail)}
+        >
+        {(accountSubjectGuide) => (
+        <ExpenseResolutionDetailModal
+          accountSubjectGuide={accountSubjectGuide}
           accountingReview={canAmendSelectedReview}
           workspace
           onPrevious={previousResolution ? () => { void openDetailModal(previousResolution.id); } : undefined}
@@ -4511,7 +4522,6 @@ export function ExpenseResolutionPage({
               : item));
           } : undefined}
           linkedApproval={formOptions.approvalDocuments.find((document) => document.id === selectedDetail.approvalDocumentId)}
-          loadAccountSubjects={loadAccountSubjects}
           onApprove={() => approveResolution(selectedDetail.id)}
           onClose={closeDetailModal}
           onCancelApproval={() => cancelApproval(selectedDetail.id)}
@@ -4520,7 +4530,7 @@ export function ExpenseResolutionPage({
           onCreateVoucher={selectedDetail.workflowTransactionId ? undefined : () => createVoucher(selectedDetail.id)}
           onCreateFactConfirmation={isLegacySmallExpenseResolution(selectedDetail) ? undefined : (detailItem) => { setFactConfirmationTarget({ detailItem, resolution: selectedDetail }); }}
           onDelete={deleteResolution && !isLegacySmallExpenseResolution(selectedDetail) && (!viewer || canDeleteExpense(selectedDetail, viewer)) ? () => removeResolution(selectedDetail.id) : undefined}
-          onEdit={canEditResolution(selectedDetail) ? () => { void openEditWorkspace(selectedDetail); } : undefined}
+          onEdit={editSelectedResolution}
           onPrintArchive={() => openArchivePrint(selectedDetail)}
           onPrintPreview={() => openPrintPreview(selectedDetail.id, "미리보기")}
           onProcessPayment={!selectedDetail.workflowTransactionId && (!viewer || viewer.permissions.some((permission) => permission === "ADMIN" || permission === "PAY")) ? () => openPaymentModal(selectedDetail) : undefined}
@@ -4529,6 +4539,8 @@ export function ExpenseResolutionPage({
           resolution={selectedDetail}
           voucherHref={`/finance?resolutionId=${selectedDetail.id}`}
         />
+        )}
+        </ExpenseAccountSubjectGuide>
       ) : null}
             {!selectedDetail ? <p className="hidden h-full min-h-64 place-items-center rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-6 text-sm text-[var(--color-stone)] xl:grid">{pendingDetailId ? "결의서 상세를 불러오는 중…" : "목록에서 지출결의서를 선택해줘."}</p> : null}
           </div>

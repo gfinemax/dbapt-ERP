@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExpenseApprovalPolicy } from "@/features/approval/approval-effective-policy";
 import { buildExpenseApprovalRoute } from "./expense-approval-routing";
+import { ExpenseAccountSubjectGuide } from "./expense-account-subject-guide";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import { defaultExpenseComplianceSettings } from "./expense-compliance";
 import { expenseResolutionFixture, legacyPendingSecretaryExpenseFixture } from "./expense-resolution-test-fixture";
@@ -549,7 +550,6 @@ describe("ExpenseResolutionPage", () => {
     ]);
     const onEdit = vi.fn();
     const props = {
-      loadAccountSubjects,
       onApprove: () => undefined,
       onClose: () => undefined,
       onPrintArchive: () => undefined,
@@ -558,7 +558,12 @@ describe("ExpenseResolutionPage", () => {
       onRequestApproval: () => undefined,
       resolution: expenseResolutionFixture({ operationExpenseDetail: "인쇄·우편비" }),
     };
-    const { rerender } = render(<ExpenseResolutionDetailModal {...props} onEdit={onEdit} workspace />);
+    const detail = (edit?: () => void) => (
+      <ExpenseAccountSubjectGuide loadAccountSubjects={loadAccountSubjects} onEdit={edit} title="인쇄·우편비">
+        {(guide) => <ExpenseResolutionDetailModal {...props} accountSubjectGuide={guide} onEdit={edit} workspace />}
+      </ExpenseAccountSubjectGuide>
+    );
+    const { rerender } = render(detail(onEdit));
     const account = screen.getByRole("button", { name: "인쇄·우편비" });
     expect(loadAccountSubjects).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "계정과목 변경" })).not.toBeInTheDocument();
@@ -577,7 +582,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "계정과목 변경" }));
     expect(onEdit).toHaveBeenCalledOnce();
 
-    rerender(<ExpenseResolutionDetailModal {...props} workspace />);
+    rerender(detail());
     expect(screen.getByRole("table", { name: "등록된 계정과목" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "계정과목 변경" })).not.toBeInTheDocument();
   });

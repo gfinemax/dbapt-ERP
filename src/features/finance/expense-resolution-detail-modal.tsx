@@ -4,13 +4,13 @@ import { ChevronDown, ChevronRight, MoreHorizontal, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ApprovalDocumentCandidate } from "@/features/approval/approval-domain";
 import { getExpenseApprovalBasisLabel, getExpenseApprovalPreviewRoute, getLegacyPendingExpenseApprovalRoute, pendingExpenseApprovalRefreshMessage } from "./expense-approval-period";
 import { expenseApprovalRouteRefreshMessage } from "./expense-approval-routing";
-import { ExpenseAccountSubjectCatalog, ExpenseAccountSubjectPreview, findCurrentExpenseAccountSubject, type ExpenseAccountSubject } from "./expense-account-subject-guide";
+import type { ExpenseAccountSubjectGuideSlots } from "./expense-account-subject-guide";
 import type { ExpenseFactConfirmation, ExpenseFactConfirmationInput } from "./expense-compliance-repository";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
@@ -162,8 +162,10 @@ function ExpenseApprovalFlowStrip({ approvalLine, resolution }: { approvalLine: 
   );
 }
 
+const detailSurface = "rounded-xl border border-[var(--color-soft-border)] bg-white";
+
 function ExpenseResolutionDetailWorkspace({
-  accountEditAction,
+  accountSubjectGuide,
   actionError,
   budgetLinkAction,
   approvalLine,
@@ -175,7 +177,6 @@ function ExpenseResolutionDetailWorkspace({
   isCorporateCardPayment,
   isApprovalActionPending,
   linkedApproval,
-  loadAccountSubjects,
   onApprove,
   onConfirmVoucher,
   onCreateFactConfirmation,
@@ -189,7 +190,7 @@ function ExpenseResolutionDetailWorkspace({
   transferReceiptAttached,
   workspace = false,
 }: {
-  accountEditAction?: ReactNode;
+  accountSubjectGuide?: ExpenseAccountSubjectGuideSlots;
   actionError?: string;
   budgetLinkAction?: ReactNode;
   approvalLine: ApprovalStep[];
@@ -201,7 +202,6 @@ function ExpenseResolutionDetailWorkspace({
   isCorporateCardPayment: boolean;
   isApprovalActionPending: boolean;
   linkedApproval?: ApprovalDocumentCandidate;
-  loadAccountSubjects?: () => Promise<ExpenseAccountSubject[]>;
   onApprove: () => void;
   onConfirmVoucher?: () => void;
   onCreateFactConfirmation?: (detailItem?: BatchExpenseItem) => void;
@@ -217,14 +217,7 @@ function ExpenseResolutionDetailWorkspace({
 }) {
   const [activeView, setActiveView] = useState<ExpenseDetailView>("overview");
   const [expandedItemId, setExpandedItemId] = useState<string>();
-  const [accountSubjects, setAccountSubjects] = useState<ExpenseAccountSubject[] | null>();
-  const [accountGuideOpen, setAccountGuideOpen] = useState(false);
-  const accountGuide = useRef<HTMLDetailsElement>(null);
-  const accountGuideSummary = useRef<HTMLElement>(null);
-  const accountGuideId = useId();
-  const accountRequest = useRef<"idle" | "loading" | "loaded" | "failed">("idle");
-  const accountTitle = getResolutionAccountTitle(resolution);
-  const currentAccountSubject = findCurrentExpenseAccountSubject(accountSubjects, accountTitle, resolution.correctedAccountSubjectId);
+  const accountValue = accountSubjectGuide?.value ?? getResolutionAccountTitle(resolution);
   const expenseItems = resolution.resolutionType === "BATCH" ? resolution.expenseItems : [];
   const isMultipleExpense = expenseItems.length > 1;
   const itemCount = isMultipleExpense ? expenseItems.length : 1;
@@ -259,48 +252,9 @@ function ExpenseResolutionDetailWorkspace({
   const firstAttachment = resolution.evidenceFiles?.[0];
   const Inspector = workspace ? "details" : "aside";
 
-  async function fetchAccountSubjects(retry = false) {
-    if (!loadAccountSubjects || (accountRequest.current !== "idle" && !(retry && accountRequest.current === "failed"))) return;
-    accountRequest.current = "loading";
-    setAccountSubjects(undefined);
-    try {
-      const subjects = await loadAccountSubjects();
-      accountRequest.current = "loaded";
-      setAccountSubjects(subjects);
-    } catch {
-      accountRequest.current = "failed";
-      setAccountSubjects(null);
-    }
-  }
-
-  function openAccountGuide() {
-    if (!accountGuide.current) return;
-    accountGuide.current.open = true;
-    setAccountGuideOpen(true);
-    accountGuideSummary.current?.focus();
-    void fetchAccountSubjects();
-  }
-
-  const accountValue = loadAccountSubjects ? (
-    <ExpenseAccountSubjectPreview
-      catalogId={accountGuideId}
-      catalogOpen={accountGuideOpen}
-      currentSubject={currentAccountSubject}
-      onOpen={openAccountGuide}
-      onPreview={() => void fetchAccountSubjects()}
-      title={accountTitle}
-    />
-  ) : accountTitle;
-  const overviewFacts: [string, ReactNode][] = [
-    ["업무목적", resolution.reason || "미입력"],
-    ["계정과목", accountValue],
-    ["거래처", resolution.representativeVendorName || resolution.vendorName || "미입력"],
-    ["실제 지출일", resolution.actualExpenseDate || "미입력"],
-  ];
-
   return (
     <div className={workspace ? "min-h-0 flex-1 overflow-y-auto" : "grid min-h-0 flex-1 bg-[var(--color-sky-wash)]/35 xl:grid-cols-[minmax(0,1fr)_360px]"}>
-      <div className={workspace ? "min-w-0 p-4" : `min-h-0 overflow-y-auto p-4${loadAccountSubjects ? "" : " xl:overflow-hidden"}`}>
+      <div className={workspace ? "min-w-0 p-4" : "min-h-0 overflow-y-auto p-4 xl:overflow-hidden"}>
         <nav aria-label="지출결의서 상세 보기" className="flex flex-wrap gap-2">
           {viewOptions.map((option) => (
             <button
@@ -326,14 +280,19 @@ function ExpenseResolutionDetailWorkspace({
 
         {workspace && activeView === "overview" ? (
           <>
-            <dl className="mt-4 divide-y divide-[var(--color-soft-border)] rounded-xl border border-[var(--color-soft-border)] bg-white px-4 text-sm">
-              {overviewFacts.map(([label, value]) => (
+            <dl className={`mt-4 divide-y divide-[var(--color-soft-border)] ${detailSurface} px-4 text-sm`}>
+              {([
+                ["업무목적", resolution.reason || "미입력"],
+                ["계정과목", accountValue],
+                ["거래처", resolution.representativeVendorName || resolution.vendorName || "미입력"],
+                ["실제 지출일", resolution.actualExpenseDate || "미입력"],
+              ] satisfies [string, ReactNode][]).map(([label, value]) => (
                 <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2 py-2.5" key={label}>
                   <dt className="font-bold">{label}</dt><dd className="break-words">{value}</dd>
                 </div>
               ))}
             </dl>
-            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white px-4 py-3 text-sm">
+            <div className={`mt-3 flex items-center justify-between gap-3 ${detailSurface} px-4 py-3 text-sm`}>
               <span className="truncate font-semibold">{firstAttachment?.fileName ?? (evidenceRows.length ? `증빙자료 ${evidenceRows.length}건` : "첨부된 증빙이 없습니다.")}</span>
               {evidenceRows.length ? (
                 <Button onClick={() => {
@@ -342,7 +301,7 @@ function ExpenseResolutionDetailWorkspace({
                 }} size="sm" type="button" variant="outline">보기</Button>
               ) : null}
             </div>
-            <section aria-label="결의 진행 요약" className="mt-3 rounded-xl border border-[var(--color-soft-border)] bg-white px-4 py-3">
+            <section aria-label="결의 진행 요약" className={`mt-3 ${detailSurface} px-4 py-3`}>
               <h3 className="text-sm font-bold">결재 진행</h3>
               <ExpenseApprovalFlowStrip approvalLine={approvalLine} resolution={resolution} />
             </section>
@@ -377,9 +336,8 @@ function ExpenseResolutionDetailWorkspace({
                 <h3 className="text-base font-black" id="expense-detail-workspace-title">지출내역 <span className="text-sm text-[var(--color-stone)]">({itemCount}건)</span></h3>
                 {onCreateFactConfirmation ? <button className="text-xs font-bold text-[var(--color-deep-cobalt)] underline" onClick={() => onCreateFactConfirmation()} type="button">지출사실확인서 작성</button> : null}
               </div>
-              {isMultipleExpense && loadAccountSubjects ? <div className="mb-2"><InlineFact label="계정과목" value={accountValue} /></div> : null}
               {isMultipleExpense ? (
-                <div className="overflow-x-auto rounded-xl border border-[var(--color-soft-border)] bg-white">
+                <div className={`overflow-x-auto ${detailSurface}`}>
                   <table className={`w-full table-fixed text-left text-xs${workspace ? " min-w-[650px]" : ""}`}>
                     <thead className="bg-[var(--color-cloud-veil)] text-[var(--color-stone)]">
                       <tr>
@@ -427,7 +385,7 @@ function ExpenseResolutionDetailWorkspace({
                   </table>
                 </div>
               ) : (
-                <div className="rounded-xl border border-[var(--color-soft-border)] bg-white p-5">
+                <div className={`${detailSurface} p-5`}>
                   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-soft-border)] pb-4">
                     <div><p className="text-xs font-bold text-[var(--color-stone)]">거래처 · 지출구분</p><p className="mt-1 text-xl font-black">{resolution.vendorName || "거래처 미입력"}</p><p className="mt-1 text-sm text-[var(--color-stone)]">{resolution.expenseType}</p></div>
                     <div className="text-right"><p className="text-xs font-bold text-[var(--color-stone)]">총 결의금액</p><p className="mt-1 text-2xl font-black">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</p><Badge value={resolution.budgetSnapshot.budgetCheckStatus} /></div>
@@ -447,29 +405,12 @@ function ExpenseResolutionDetailWorkspace({
           </>
         ) : null}
 
-        {loadAccountSubjects && (activeView === "overview" || activeView === "expenses") ? (
-          <details
-            className="mt-3 rounded-xl border border-[var(--color-soft-border)] bg-white"
-            id={accountGuideId}
-            onToggle={(event) => {
-              const open = event.currentTarget.open;
-              setAccountGuideOpen(open);
-              if (open) void fetchAccountSubjects();
-            }}
-            open={accountGuideOpen}
-            ref={accountGuide}
-          >
-            <summary className="cursor-pointer rounded-xl px-3 py-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2" ref={accountGuideSummary}>계정과목 안내</summary>
-            {accountGuideOpen ? (
-              <ExpenseAccountSubjectCatalog currentSubject={currentAccountSubject} editAction={accountEditAction} onRetry={() => void fetchAccountSubjects(true)} subjects={accountSubjects} title={accountTitle} />
-            ) : null}
-          </details>
-        ) : null}
+        {activeView === "overview" || activeView === "expenses" ? accountSubjectGuide?.panel : null}
 
         {activeView === "evidence" ? (
           <section className="mt-4" aria-labelledby="expense-evidence-view-title">
             <h3 className="text-base font-black" id="expense-evidence-view-title">증빙자료 <span className="text-sm text-[var(--color-stone)]">({evidenceRows.length}건)</span></h3>
-            <div className="mt-3 overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-white">
+            <div className={`mt-3 overflow-hidden ${detailSurface}`}>
               {evidenceRows.length ? evidenceRows.map((evidence, index) => {
                 const file = resolution.evidenceFiles?.[index];
                 return (
@@ -489,13 +430,13 @@ function ExpenseResolutionDetailWorkspace({
           <section className="mt-4" aria-labelledby="expense-history-view-title">
             <h3 className="text-base font-black" id="expense-history-view-title">처리이력 <span className="text-sm text-[var(--color-stone)]">({timelineItems.length}건)</span></h3>
             <ol className="mt-3 grid gap-2">
-              {timelineItems.length ? timelineItems.map((item) => <li className="grid gap-2 rounded-xl border border-[var(--color-soft-border)] bg-white px-4 py-3 text-sm sm:grid-cols-[145px_1fr]" key={item.id}><time className="font-semibold text-[var(--color-stone)]">{item.actionAt}</time><div><p className="font-bold">{formatHistoryActor(item)} · {item.actionLabel}</p>{item.comment ? <p className="mt-1 text-[var(--color-stone)]">{item.comment}</p> : null}{item.changes ? <ExpenseCorrectionChanges changes={item.changes} /> : null}</div></li>) : <li className="rounded-xl border border-[var(--color-soft-border)] bg-white p-6 text-center text-sm text-[var(--color-stone)]">아직 처리이력이 없습니다.</li>}
+              {timelineItems.length ? timelineItems.map((item) => <li className={`grid gap-2 ${detailSurface} px-4 py-3 text-sm sm:grid-cols-[145px_1fr]`} key={item.id}><time className="font-semibold text-[var(--color-stone)]">{item.actionAt}</time><div><p className="font-bold">{formatHistoryActor(item)} · {item.actionLabel}</p>{item.comment ? <p className="mt-1 text-[var(--color-stone)]">{item.comment}</p> : null}{item.changes ? <ExpenseCorrectionChanges changes={item.changes} /> : null}</div></li>) : <li className={`${detailSurface} p-6 text-center text-sm text-[var(--color-stone)]`}>아직 처리이력이 없습니다.</li>}
             </ol>
           </section>
         ) : null}
       </div>
 
-      <Inspector className={workspace ? "mx-4 mb-4 rounded-xl border border-[var(--color-soft-border)] bg-white p-3" : "min-h-0 overflow-y-auto border-t border-[var(--color-soft-border)] bg-white p-4 xl:border-t-0 xl:border-l"} aria-label="결재 및 예산 판단">
+      <Inspector className={workspace ? `mx-4 mb-4 ${detailSurface} p-3` : "min-h-0 overflow-y-auto border-t border-[var(--color-soft-border)] bg-white p-4 xl:border-t-0 xl:border-l"} aria-label="결재 및 예산 판단">
         {workspace ? <summary className="mb-2 cursor-pointer text-sm font-bold">결재선·예산·지급 정보</summary> : null}
         {workspace ? <p className="mb-3 text-xs font-semibold text-slate-600">{getExpenseApprovalBasisLabel(resolution)}</p> : null}
         {nextAction ? (
@@ -609,6 +550,7 @@ function InspectorRow({ emphasized = false, label, value }: { emphasized?: boole
 export function ExpenseResolutionDetailModal({
   accountingReview = false,
   accountLinkAction,
+  accountSubjectGuide,
   actionError,
   budgetLinkAction,
   budgetDataError,
@@ -616,7 +558,6 @@ export function ExpenseResolutionDetailModal({
   canRequestApproval = true,
   editHref,
   linkedApproval,
-  loadAccountSubjects,
   loadCorrectionOptions,
   onApprove,
   onCancelApproval,
@@ -642,6 +583,7 @@ export function ExpenseResolutionDetailModal({
 }: {
   accountingReview?: boolean;
   accountLinkAction?: ReactNode;
+  accountSubjectGuide?: ExpenseAccountSubjectGuideSlots;
   actionError?: string;
   budgetLinkAction?: ReactNode;
   budgetDataError?: string;
@@ -649,7 +591,6 @@ export function ExpenseResolutionDetailModal({
   canRequestApproval?: boolean;
   editHref?: string;
   linkedApproval?: ApprovalDocumentCandidate;
-  loadAccountSubjects?: () => Promise<ExpenseAccountSubject[]>;
   loadCorrectionOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   onApprove: () => boolean | void | Promise<boolean | void>;
   onCancelApproval?: () => void;
@@ -720,9 +661,9 @@ export function ExpenseResolutionDetailModal({
     onPrintArchive();
   }
 
-  function renderEditAction(label: string, primary = true) {
+  function renderEditAction(label: string) {
     if (editHref) return <a className="inline-flex h-10 items-center justify-center rounded-full border border-[var(--color-soft-border)] bg-white px-4 text-sm font-semibold" href={editHref}>{label}</a>;
-    return onEdit ? <Button className="rounded-full" id={workspace && primary ? "expense-resolution-edit-action" : undefined} onClick={onEdit} type="button" variant="outline">{label}</Button> : null;
+    return onEdit ? <Button className="rounded-full" id={workspace ? "expense-resolution-edit-action" : undefined} onClick={onEdit} variant="outline">{label}</Button> : null;
   }
 
   return (
@@ -787,7 +728,7 @@ export function ExpenseResolutionDetailModal({
           />
         ) : compactExpenseDetailLayoutEnabled ? (
           <ExpenseResolutionDetailWorkspace
-            accountEditAction={renderEditAction("계정과목 변경", false)}
+            accountSubjectGuide={accountSubjectGuide}
             actionError={actionError}
             budgetLinkAction={budgetLinkAction}
             approvalLine={approvalLine}
@@ -799,7 +740,6 @@ export function ExpenseResolutionDetailModal({
             isCorporateCardPayment={isCorporateCardPayment}
             isApprovalActionPending={isApprovalActionPending}
             linkedApproval={linkedApproval}
-            loadAccountSubjects={loadAccountSubjects}
             onApprove={() => { void handleApprove(); }}
             onConfirmVoucher={onConfirmVoucher}
             onCreateFactConfirmation={onCreateFactConfirmation}

@@ -1,12 +1,90 @@
 import { Info } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import type { RegisteredAccountSubject } from "@/features/basic-info/account-subject-data";
 
 export type ExpenseAccountSubject = Pick<RegisteredAccountSubject,
   "aliases" | "code" | "description" | "id" | "isActive" | "name" | "subjectType"
 >;
 
-export function findCurrentExpenseAccountSubject(
+export type ExpenseAccountSubjectGuideSlots = { value: ReactNode; panel: ReactNode };
+
+export function ExpenseAccountSubjectGuide({
+  children,
+  correctedId,
+  loadAccountSubjects,
+  onEdit,
+  title,
+}: {
+  children: (guide?: ExpenseAccountSubjectGuideSlots) => ReactNode;
+  correctedId?: string;
+  loadAccountSubjects?: () => Promise<ExpenseAccountSubject[]>;
+  onEdit?: () => void;
+  title: string;
+}) {
+  const [subjects, setSubjects] = useState<ExpenseAccountSubject[] | null>();
+  const [open, setOpen] = useState(false);
+  const details = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  const id = useId();
+  const request = useRef<"idle" | "loading" | "loaded" | "failed">("idle");
+
+  if (!loadAccountSubjects) return children();
+  const loadSubjects = loadAccountSubjects;
+  const currentSubject = findCurrentExpenseAccountSubject(subjects, title, correctedId);
+
+  async function fetchSubjects(retry = false) {
+    if (request.current !== "idle" && !(retry && request.current === "failed")) return;
+    request.current = "loading";
+    setSubjects(undefined);
+    try {
+      const registered = await loadSubjects();
+      request.current = "loaded";
+      setSubjects(registered);
+    } catch {
+      request.current = "failed";
+      setSubjects(null);
+    }
+  }
+
+  function openGuide() {
+    if (!details.current) return;
+    details.current.open = true;
+    setOpen(true);
+    summary.current?.focus();
+    void fetchSubjects();
+  }
+
+  return children({
+    value: <ExpenseAccountSubjectPreview catalogId={id} catalogOpen={open} currentSubject={currentSubject} onOpen={openGuide} onPreview={() => void fetchSubjects()} title={title} />,
+    panel: (
+      <details
+        className="mt-3 rounded-xl border border-[var(--color-soft-border)] bg-white"
+        id={id}
+        onToggle={(event) => {
+          const expanded = event.currentTarget.open;
+          setOpen(expanded);
+          if (expanded) void fetchSubjects();
+        }}
+        open={open}
+        ref={details}
+      >
+        <summary className="cursor-pointer rounded-xl px-3 py-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2" ref={summary}>계정과목 안내</summary>
+        {open ? (
+          <ExpenseAccountSubjectCatalog
+            currentSubject={currentSubject}
+            editAction={onEdit ? <Button className="rounded-full" onClick={onEdit} type="button" variant="outline">계정과목 변경</Button> : null}
+            onRetry={() => void fetchSubjects(true)}
+            subjects={subjects}
+            title={title}
+          />
+        ) : null}
+      </details>
+    ),
+  });
+}
+
+function findCurrentExpenseAccountSubject(
   subjects: ExpenseAccountSubject[] | null | undefined,
   title: string,
   correctedId?: string,
@@ -20,7 +98,7 @@ export function findCurrentExpenseAccountSubject(
   return byAlias.length === 1 ? byAlias[0] : undefined;
 }
 
-export function ExpenseAccountSubjectPreview({
+function ExpenseAccountSubjectPreview({
   catalogId,
   catalogOpen,
   currentSubject,
@@ -89,7 +167,7 @@ export function ExpenseAccountSubjectPreview({
   );
 }
 
-export function ExpenseAccountSubjectCatalog({
+function ExpenseAccountSubjectCatalog({
   currentSubject,
   editAction,
   onRetry,
