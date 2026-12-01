@@ -4532,7 +4532,9 @@ export function ExpenseResolutionPage({
           onNext={nextResolution ? () => { void openDetailModal(nextResolution.id); } : undefined}
           onOpenEvidence={createEvidenceDownloadUrl ? openDetailEvidence : undefined}
           canRequestApproval={!viewer || (viewer.active && selectedDetail.authorization?.author_user_id === viewer.user_id)}
-          actionError={saveError || selectedBudgetLinkProblem || undefined}
+          actionError={saveError || (selectedBudgetLinkProblem && transitionApproval && selectedDetail.approvalStatus === "작성중" && !selectedDetail.budgetId
+            ? "승인요청 시 결의서 내용에서 공식 예산 연결을 확인해. 직접 연결하거나 예산 외 집행 사유를 입력할 수도 있어."
+            : selectedBudgetLinkProblem) || undefined}
           actionSuccess={actionSuccess?.id === selectedDetail.id ? actionSuccess : undefined}
           accountLinkAction={autoLinkAccounts && !getExpenseAuthorizationReadiness(selectedDetail).ready && canAutoLinkExpenseAccounts(selectedDetail, viewer) ? (
             <Button className="rounded-full" disabled={Boolean(linkingAccountId)} onClick={() => { void linkExpenseAccounts(selectedDetail); }} type="button">

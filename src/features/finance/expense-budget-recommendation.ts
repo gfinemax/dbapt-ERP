@@ -58,22 +58,25 @@ export function recommendExpenseBudget(input: {
   vendorBusinessCategory?: string;
   vendorBusinessType?: string;
   vendorName?: string;
-}): ExpenseBudgetRecommendation | null {
+}, { requireUnambiguous = false } = {}): ExpenseBudgetRecommendation | null {
   const primary = normalize(`${input.itemName ?? ""} ${input.reason ?? ""} ${input.subject ?? ""} ${input.memo ?? ""} ${input.evidenceText ?? ""}`);
   const secondary = normalize(`${input.vendorName ?? ""} ${input.counterparty ?? ""} ${input.vendorBusinessType ?? ""} ${input.vendorBusinessCategory ?? ""}`);
 
-  const primaryMatch = findBestMatch(primary);
+  const primaryMatch = findBestMatch(primary, requireUnambiguous);
   if (primaryMatch) return buildRecommendation(primaryMatch.rule, primaryMatch.keyword, "높음", "품목명·지출사유");
+  if (requireUnambiguous) return null;
   const secondaryMatch = findBestMatch(secondary);
   if (secondaryMatch) return buildRecommendation(secondaryMatch.rule, secondaryMatch.keyword, "보통", "거래처 업태·종목");
   return null;
 }
 
-function findBestMatch(text: string) {
-  return recommendationRules
+function findBestMatch(text: string, requireUnambiguous = false) {
+  const matches = recommendationRules
     .flatMap((rule) => rule.keywords.map((keyword) => ({ keyword, rule, normalizedKeyword: normalize(keyword) })))
     .filter((candidate) => text.includes(candidate.normalizedKeyword))
-    .sort((left, right) => right.normalizedKeyword.length - left.normalizedKeyword.length)[0];
+    .sort((left, right) => right.normalizedKeyword.length - left.normalizedKeyword.length);
+  if (requireUnambiguous && new Set(matches.map(({ rule }) => rule.detailCode)).size !== 1) return undefined;
+  return matches[0];
 }
 
 export function recommendOperatingExpenseDetail(

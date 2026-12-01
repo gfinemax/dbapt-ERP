@@ -23,7 +23,7 @@ import { extractExpenseEvidenceFile } from "@/features/finance/expense-evidence-
 import { extractExpenseEvidenceWithOpenAI } from "@/features/finance/expense-evidence-openai.server";
 import { compressExpenseEvidenceFile } from "@/features/finance/expense-evidence-compression.server";
 import { buildExpenseEvidenceOcrSourcePath, buildExpenseEvidenceStoragePath } from "@/features/finance/expense-evidence-storage";
-import { getExpenseResolutionSnapshotFromSupabase, updateExpenseDisbursementInSupabase, commitExpenseApprovalBatch, commitExpenseCommand, commitExpenseSaveBatch, upsertExpenseResolutionInSupabase, type ExpenseBankDraftReviewContract } from "@/features/finance/expense-resolution-repository";
+import { getExpenseResolutionSnapshotFromSupabase, updateExpenseDisbursementInSupabase, commitExpenseApprovalBatch, commitExpenseCommand, commitExpenseSaveBatch, stripExpenseAuthorization, upsertExpenseResolutionInSupabase, type ExpenseBankDraftReviewContract } from "@/features/finance/expense-resolution-repository";
 import { ApprovalWorkflowError, transitionExpenseApproval, type ApprovalTransitionRequest, type ApprovalTransitionResult, type BatchApprovalTransitionRequest } from "@/features/finance/expense-approval-workflow";
 import { DisbursementWorkflowError, transitionExpenseDisbursement, type DisbursementTransitionRequest, type DisbursementTransitionResult } from "@/features/finance/expense-disbursement-workflow";
 import { validateExpenseResolutionWorkflow } from "@/features/finance/expense-resolution-domain";
@@ -39,7 +39,7 @@ import { getExpenseVoucherSyncTargets } from "@/features/finance/expense-voucher
 import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options.server";
 import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
 
-import { createExpenseBudgetDecisionSnapshot, getExpenseResolutionBudgetLinkError, loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
+import { createExpenseBudgetDecisionSnapshot, getExpenseResolutionBudgetLinkError, loadExpenseResolutionBudgetView, prepareAutomaticExpenseBudgetLink } from "@/features/finance/expense-resolution-budget-view";
 import { bankDraftSubmissionChunkSize, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "@/features/finance/bank-draft-submission";
 import { prepareBankDraftSubmissionsAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 
@@ -701,21 +701,25 @@ async function transitionExpenseApprovalForRecord(
   }
   const settings = batch ? batch.settings : await getExpenseComplianceSettings(actor.organization_id);
   const isFinal = index === current.approvalLine.length - 1;
-  const budgetPeriod = current.budgetSnapshot?.budgetPeriod;
+  const automaticLink = input.command === "REQUEST" && !batch
+    ? await prepareAutomaticExpenseBudgetLink(current, actor.organization_id)
+    : undefined;
+  const approvalResolution = automaticLink ?? current;
+  const budgetPeriod = approvalResolution.budgetSnapshot?.budgetPeriod;
   const needsBudgetDecision = input.command === "REQUEST" || input.command === "APPROVE";
-  const budgetView = needsBudgetDecision && budgetPeriod
+  const budgetView = !automaticLink && needsBudgetDecision && budgetPeriod
     ? await loadExpenseResolutionBudgetView([current], actor.organization_id)
     : undefined;
-  const liveBudgetResolution = budgetView?.resolutions[0] ?? current;
-  const budgetLookupStatus = budgetView?.lookupStatuses[current.id];
+  const liveBudgetResolution = budgetView?.resolutions[0] ?? approvalResolution;
+  const budgetLookupStatus = automaticLink ? "LINKED" : budgetView?.lookupStatuses[current.id];
   const budgetDecision = budgetLookupStatus
     ? createExpenseBudgetDecisionSnapshot(liveBudgetResolution, budgetLookupStatus)
     : undefined;
   if (input.command === "REQUEST" || input.command === "APPROVE" && isFinal) {
-    const budgetLinkError = getExpenseResolutionBudgetLinkError(current, budgetLookupStatus);
+    const budgetLinkError = getExpenseResolutionBudgetLinkError(approvalResolution, budgetLookupStatus);
     if (budgetLinkError) throw new ApprovalWorkflowError(budgetLinkError);
     if (input.command === "REQUEST") {
-      const validation = validateExpenseResolutionWorkflow({ ...current,
+      const validation = validateExpenseResolutionWorkflow({ ...approvalResolution,
         accountAllocationTotal: current.resolutionType === "BATCH" ? undefined : current.accountAllocations?.reduce((sum, line) => sum + (Number(line.amount) || 0), 0),
         evidenceCount: current.evidenceFiles?.length ?? 0,
         invalidItemCount: current.resolutionType === "BATCH" ? undefined : current.singleItems?.filter(item => !item.itemName.trim() || Number(item.quantity) <= 0 || Number(item.unitPrice) < 0).length,
@@ -730,7 +734,7 @@ async function transitionExpenseApprovalForRecord(
     if (current.approvalDocumentId) await assertExpenseRelatedRow("documents", current.approvalDocumentId, actor, "approval");
     await assertBankPostApprovalSources(current, actor.organization_id);
     // The approval command requires the saved governance fields to remain unchanged.
-    const checked = await validateDirectExpenseGovernance(current, settings);
+    const checked = await validateDirectExpenseGovernance(approvalResolution, settings);
     if (current.directExpenseDecision === "REQUIRED" && checked.directExpenseDecision !== "REQUIRED" && !current.approvalDocumentId) {
       throw new ApprovalWorkflowError("저장된 기안 적용 기준이 변경됐습니다. 수정 화면에서 초안을 다시 저장한 뒤 승인요청해주세요.");
     }
@@ -741,20 +745,31 @@ async function transitionExpenseApprovalForRecord(
   }
   // UUID authorizes execution. Legacy labels are used only by the compatibility state calculator.
   const legacyLabel = input.command === "REQUEST" ? current.author : input.command === "CANCEL" ? actor.display_name : current.currentApprover!;
-  const transitioned = transitionExpenseApproval({ actorLabel: legacyLabel, command: input.command, reason: input.reason, resolution: current, settings: settings ?? undefined });
-  const history = transitioned.history.map((item, i) => i < current.history.length ? item : { ...item, actorName: actor.display_name, actorTitle: "" });
-  if (budgetDecision && history[current.history.length]) history[current.history.length] = { ...history[current.history.length], budgetDecision };
+  const transition = { actorLabel: legacyLabel, command: input.command, reason: input.reason, settings: settings ?? undefined };
+  let transitioned = transitionExpenseApproval({ ...transition, resolution: approvalResolution });
+  let savedSource = current;
+  if (automaticLink) {
+    const budgetDraft = await upsertExpenseResolutionInSupabase({ ...automaticLink, authorization: binding }, current, randomUUID());
+    savedSource = stripExpenseAuthorization(budgetDraft);
+    revalidateExpenseApprovalViews();
+    if (budgetDraft.authorization?.version !== binding.version + 1) {
+      throw new ApprovalWorkflowError("예산 연결을 저장했어. 결의서를 새로고침한 뒤 승인요청해줘.");
+    }
+    transitioned = transitionExpenseApproval({ ...transition, resolution: savedSource });
+  }
+  const history = transitioned.history.map((item, i) => i < savedSource.history.length ? item : { ...item, actorName: actor.display_name, actorTitle: "" });
+  if (budgetDecision && history[savedSource.history.length]) history[savedSource.history.length] = { ...history[savedSource.history.length], budgetDecision };
   const payload = {
     command: input.command, after: { ...transitioned, history }, reason: input.reason,
-    expected_binding_version: binding.version,
+    expected_binding_version: automaticLink ? binding.version + 1 : binding.version,
   };
   if (batch) {
     // The batch reports outcomes and refreshes the list. It does not render each saved record.
     return await commitExpenseCommand("APPROVAL", input.resolutionId, current, payload, randomUUID(), { actor, includeAuthorization: false }) as ManagedExpenseResolution;
   }
-  const saved = await commitExpenseCommand("APPROVAL", input.resolutionId, current, payload, randomUUID());
+  const saved = await commitExpenseCommand("APPROVAL", input.resolutionId, savedSource, payload, randomUUID());
   revalidateExpenseApprovalViews();
-  const savedWithCheckedBudget = budgetView
+  const savedWithCheckedBudget = budgetLookupStatus
     ? { ...saved, budgetSnapshot: liveBudgetResolution.budgetSnapshot }
     : saved;
   // Refresh totals after the command updates approval reservations.

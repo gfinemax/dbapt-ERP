@@ -1,8 +1,13 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ access: vi.fn(), actor: vi.fn(), accountSubjects: vi.fn(), commit: vi.fn(), commitBatch: vi.fn(), transition: vi.fn(), settings: vi.fn(), budgets: vi.fn(), bankSources: vi.fn(), prepare: vi.fn() }));
+const mocks = vi.hoisted(() => ({ access: vi.fn(), actor: vi.fn(), accountSubjects: vi.fn(), commit: vi.fn(), commitBatch: vi.fn(), transition: vi.fn(), settings: vi.fn(), budgets: vi.fn(), bankSources: vi.fn(), prepare: vi.fn(), expenseDetails: vi.fn(), saveDraft: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseRecord: mocks.access, requireExpenseFact: mocks.access, requireExpenseActor: mocks.actor }));
 vi.mock("@/features/basic-info/account-subject-repository", () => ({ listAccountSubjectsFromSupabase: mocks.accountSubjects }));
-vi.mock("@/features/finance/expense-resolution-repository", () => ({ commitExpenseCommand: mocks.commit, commitExpenseApprovalBatch: mocks.commitBatch }));
+vi.mock("@/features/finance/expense-resolution-repository", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/features/finance/expense-resolution-repository")>(),
+  commitExpenseCommand: mocks.commit,
+  commitExpenseApprovalBatch: mocks.commitBatch,
+  upsertExpenseResolutionInSupabase: mocks.saveDraft,
+}));
 vi.mock("@/features/finance/expense-approval-workflow", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/features/finance/expense-approval-workflow")>(),
   transitionExpenseApproval: mocks.transition,
@@ -18,6 +23,7 @@ vi.mock("@/features/finance/expense-evidence-ocr.server", () => ({ extractExpens
 vi.mock("@/features/finance/expense-evidence-openai.server", () => ({ extractExpenseEvidenceWithOpenAI: vi.fn() }));
 vi.mock("@/features/finance/expense-evidence-compression.server", () => ({ compressExpenseEvidenceFile: vi.fn() }));
 vi.mock("@/features/finance/budget-profile-repository", () => ({ listExpenseBudgetProfiles: mocks.budgets }));
+vi.mock("@/features/finance/operating-budget-repository", () => ({ listOperatingExpenseDetails: mocks.expenseDetails }));
 vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: mocks.prepare }));
 import { createExpenseApprovalPolicy, seoulToday } from "@/features/approval/approval-effective-policy";
 import { buildExpenseApprovalRoute } from "@/features/finance/expense-approval-routing";
@@ -28,7 +34,7 @@ const request = { resolutionId: "r", actorLabel: "위조된 관리자", command:
 function fixture() { return { actor: { user_id: "actual-user", display_name: "실제 사용자", organization_id: "org", permissions: ["APPROVE"] },
   resolution: { id: "r", author: "작성자", approvalStatus: "승인대기", currentApprover: "이전 이름 담당자", history: [], approvalLine: [{ approver: "이전 이름", role: "담당자", status: "결재대기" }, { approver: "최종", role: "조합장", status: "대기" }] },
   binding: { author_user_id: "author", version: 2, steps: [{ order: 1, approver_user_id: "actual-user", legacy_step: { approver: "이전 이름", order: 1, role: "담당자" } }, { order: 2, approver_user_id: "final", legacy_step: { approver: "최종", order: 2, role: "조합장" } }] } }; }
-beforeEach(() => { vi.clearAllMocks(); mocks.budgets.mockResolvedValue({}); mocks.settings.mockResolvedValue(null); mocks.access.mockResolvedValue(fixture()); mocks.transition.mockReturnValue({ ...fixture().resolution, history: [{ actorName: "old" }] }); mocks.commit.mockResolvedValue({ id: "r" }); });
+beforeEach(() => { vi.clearAllMocks(); mocks.budgets.mockResolvedValue({}); mocks.expenseDetails.mockResolvedValue([]); mocks.settings.mockResolvedValue(null); mocks.access.mockResolvedValue(fixture()); mocks.transition.mockReturnValue({ ...fixture().resolution, history: [{ actorName: "old" }] }); mocks.commit.mockResolvedValue({ id: "r" }); });
 it("reads registered accounts only after checking the viewer's organization", async () => {
   mocks.actor.mockRejectedValueOnce(new Error("지출결의 업무 권한이 없습니다."));
   await expect(loadExpenseAccountSubjectsAction()).rejects.toThrow("지출결의 업무 권한");
@@ -299,6 +305,69 @@ it("uses the live January budget for approval without overwriting the stored sou
   } finally {
     warning.mockRestore();
   }
+});
+
+it.each([
+  { subject: "업무 주차비", autoLinked: true },
+  { subject: "업무 주차비와 사무실 임대료", autoLinked: false },
+])("checks automatic budget linkage for $subject before requesting approval", async ({ subject, autoLinked }) => {
+  const access = fixture();
+  const resolution = expenseResolutionFixture({
+    id: "r",
+    author: "author",
+    expenseKind: "BANK_POST_APPROVAL",
+    actualExpenseDate: "2026-10-30",
+    bankTransactionId: "bank-1",
+    subject,
+    totalPaymentAmount: 4_000,
+    approvalLine: access.resolution.approvalLine.map((step, index) => ({ ...step, order: index + 1, status: "대기" })),
+  });
+  mocks.access.mockResolvedValue({ ...access, actor: { ...access.actor, user_id: "author" }, resolution });
+  mocks.bankSources.mockResolvedValue({ data: [{
+    id: "bank-1", raw_payload: { transaction_date: "2026-10-30" },
+    withdrawal_amount: 4_000, deposit_amount: 0, transaction_kind: "출금",
+  }] });
+  mocks.expenseDetails.mockResolvedValue([{
+    id: "travel-detail", budgetId: "budget-travel", code: "PUBLIC-TRAVEL",
+    name: "여비·교통·주차비", budgetItem: "제세공과금>여비교통비", status: "CONFIRMED",
+  }]);
+  mocks.budgets.mockResolvedValue({
+    [budgetProfilePeriodKey("제세공과금>여비교통비", "2026-10")]: {
+      budgetId: "budget-travel", budgetPeriod: "2026-10", mappingStatus: "CONFIRMED",
+      currentAnnualBudgetAmount: 1_200_000, monthlyBudgetAmount: 100_000, usedAmount: 20_000,
+      reservedAmount: 0, pendingApprovalAmount: 0,
+    },
+  });
+  mocks.saveDraft.mockImplementation(async (draft) => ({
+    ...draft, authorization: { ...access.binding, version: 3 },
+  }));
+  mocks.transition.mockImplementation(({ resolution: current }) => ({
+    ...current, approvalStatus: "승인대기", history: [...current.history, { actorName: "old" }],
+  }));
+  mocks.commit.mockImplementation(async (_command, _id, _expected, payload) => payload.after);
+  const input = { ...request, command: "REQUEST", expectedStatus: "작성중", expectedCurrentApprover: undefined } as const;
+  if (!autoLinked) {
+    await expect(transitionExpenseApprovalAction(input)).rejects.toThrow("공식 예산 세부항목과 귀속월");
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+    return;
+  }
+
+  await transitionExpenseApprovalAction(input);
+
+  const link = { budgetId: "budget-travel", budgetMonth: "2026-10-01", expenseDetailId: "travel-detail" };
+  expect(mocks.expenseDetails).toHaveBeenCalledWith("org", 2026);
+  expect(mocks.saveDraft).toHaveBeenCalledWith(expect.objectContaining(link), resolution, expect.any(String));
+  expect(mocks.commit).toHaveBeenCalledWith("APPROVAL", "r", expect.objectContaining(link), expect.objectContaining({
+    expected_binding_version: 3,
+    after: expect.objectContaining({
+      ...link,
+      history: [expect.objectContaining({ budgetDecision: expect.objectContaining({
+        budgetPeriod: "2026-10", expectedUsedAmount: 24_000, lookupStatus: "LINKED",
+      }) })],
+    }),
+  }), expect.any(String));
+  expect(mocks.commit.mock.calls[0][3].after).not.toHaveProperty("authorization");
 });
 
 it("blocks a new bank post-approval request when only a similar budget name exists", async () => {
