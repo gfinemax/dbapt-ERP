@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createBankDraftBudgetAdjustmentAction, prepareBankDraftSubmissionsAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 import { requestPreparedBankDraftApprovalsAction } from "@/app/finance/expense-resolutions/actions";
-import { bankDraftPreparationSelection, bankDraftSubmissionChunkSize, type BankDraftBudget, type BankDraftBudgetShortage, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
+import { bankDraftPreparationSelection, bankDraftSubmissionChunkSize, type BankDraftBudget, type BankDraftBudgetShortage, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
 import { expenseResolutionHref } from "./expense-entry";
 
 const states = {
@@ -14,6 +14,7 @@ const states = {
   CLASSIFICATION_REVIEW: "공식 예산 후보 여러 개",
   ALLOCATION_REVIEW: "계정 배분 확인 필요",
   BUDGET_SHORTAGE: "예산 조정 필요",
+  BUDGET_EXCLUDED: "이번 반영에서 제외",
   MONTH_REVIEW: "귀속월 마감 확인 필요",
   EVIDENCE_REVIEW: "증빙 정책 확인 필요",
   GOVERNANCE_REVIEW: "승인된 기안 연결 확인 필요",
@@ -31,6 +32,16 @@ export type BankDraftPreparationRow = {
   version: number;
   updatedAt: string;
   budget?: BankDraftBudget | null;
+  reviewDetail?: {
+    amount: number;
+    accountTitle: string;
+    detailName: string;
+    vendor?: string | null;
+    reason?: string | null;
+    bankDescription?: string | null;
+    canExclude: boolean;
+    evidenceCount: number;
+  } | null;
 };
 
 export type BankDraftPreparation = { date: string; rows: BankDraftPreparationRow[]; prepared: number; shortages?: BankDraftBudgetShortage[] };
@@ -44,9 +55,37 @@ function money(amount: number) {
   return `${amount.toLocaleString("ko-KR")}원`;
 }
 
-function BudgetShortageForm({ shortage, busy, onCreate }: {
-  shortage: BankDraftBudgetShortage;
+const reflectedState = { USED: "집행", RESERVED: "예약", PENDING: "반영 대기" };
+
+function BudgetReviewDraft({ row, busy, onToggle }: {
+  row: BankDraftPreparationRow;
   busy: boolean;
+  onToggle: (id: string, exclude: boolean) => void;
+}) {
+  const info = row.reviewDetail;
+  if (!info) return null;
+  const isExcluded = row.state === "BUDGET_EXCLUDED";
+  return <li className="rounded-md border border-slate-200 bg-white p-3">
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <p><Link className="font-semibold text-blue-800 underline" href={expenseResolutionHref({ resolutionId: row.id })} target="_blank" rel="noopener noreferrer">{row.number} {row.subject}</Link> · {row.date} · <strong>{money(info.amount)}</strong></p>
+      {info.canExclude ? <button type="button" className="rounded-md border border-slate-300 px-2 py-1 font-semibold disabled:opacity-50"
+        disabled={busy} aria-label={`${row.number} ${isExcluded ? "다시 포함" : "반영 제외"}`} onClick={() => onToggle(row.id, !isExcluded)}>
+        {isExcluded ? "다시 포함" : "반영 제외"}
+      </button> : null}
+    </div>
+    <p className="mt-1">출금 적요 {info.bankDescription || "미기재"}{info.vendor && info.vendor !== info.bankDescription ? ` · 거래처 ${info.vendor}` : ""}</p>
+    {info.reason ? <p className="mt-1">{info.reason}</p> : null}
+    <p className="mt-1">저장 계정 {info.accountTitle} · 예산 후보 {row.budget?.name} / {info.detailName} · 증빙 {info.evidenceCount}건</p>
+    {info.evidenceCount === 0 ? <p className="text-amber-900">실제 지출 용도를 확인해줘.</p> : null}
+    {isExcluded && row.budget && typeof row.budget.remaining === "number" ? <p className="mt-1 text-slate-700">제외 후 월 예상 잔액 {money(row.budget.remaining)}</p> : null}
+  </li>;
+}
+
+function BudgetShortageForm({ shortage, rows, busy, onToggle, onCreate }: {
+  shortage: BankDraftBudgetShortage;
+  rows: BankDraftPreparationRow[];
+  busy: boolean;
+  onToggle: (id: string, exclude: boolean) => void;
   onCreate: (input: { budgetId: string; month: string; sourceId: string; amount: number; reason: string; authority: string }) => void;
 }) {
   const { budgetId, budgetName, month, amount, sources, adjustmentStatus, adjustmentNumber } = shortage;
@@ -56,6 +95,17 @@ function BudgetShortageForm({ shortage, busy, onCreate }: {
     <p className="mt-1">대상 {shortage.draftCount}건 · 월 한도 {money(shortage.monthlyLimit)} · 반영액 {money(shortage.monthlyLoad)} · 연결 예정 {money(shortage.additional)}</p>
     <p>월 부족 {money(shortage.monthlyShortage)} · 연간 부족 {money(shortage.annualShortage)}
       {shortage.monthlyShortage > 0 && shortage.annualShortage === 0 ? " · 월 한도만 부족" : ""}</p>
+    {rows.some(row => row.reviewDetail?.canExclude) ? <div className="mt-3">
+      <p className="font-semibold">반영 예정 결의서</p>
+      <ul className="mt-1 grid gap-2">{rows.filter(row => row.reviewDetail?.canExclude).map(row => <BudgetReviewDraft key={row.id} row={row} busy={busy} onToggle={onToggle} />)}</ul>
+    </div> : null}
+    {shortage.reflected?.length ? <details className="mt-2">
+      <summary className="cursor-pointer font-semibold">이미 반영된 내역 {shortage.reflected.length}건</summary>
+      <ul className="mt-1 space-y-1">{shortage.reflected.map((entry, index) => <li key={`${entry.id}:${index}`}>
+        {entry.resolutionId ? <Link className="underline" href={expenseResolutionHref({ resolutionId: entry.resolutionId })} target="_blank" rel="noopener noreferrer">{entry.number} {entry.title}</Link> : entry.title}
+        {" · "}{money(entry.amount)}{" · "}{reflectedState[entry.state]}
+      </li>)}</ul>
+    </details> : null}
     {active ? <p className="mt-2">
       {adjustmentStatus === "SUBMITTED" ? "예산 조정 승인대기" : "예산변경 작성중"} · <Link className="font-semibold underline" href="/basic-info/approval#budget-adjustments" target="_blank" rel="noopener noreferrer">{adjustmentNumber} 열기</Link>
     </p> : <>
@@ -83,6 +133,13 @@ function BudgetShortageForm({ shortage, busy, onCreate }: {
   </li>;
 }
 
+type ReviewRange = { from: string; through: string };
+
+function getPreparation(range: ReviewRange, excludedDraftIds: string[], expected?: BankDraftPreparationSelection[]) {
+  if (excludedDraftIds.length) return prepareBankDraftSubmissionsAction(range, expected, undefined, excludedDraftIds);
+  return expected ? prepareBankDraftSubmissionsAction(range, expected) : prepareBankDraftSubmissionsAction(range);
+}
+
 export function BankDraftSubmissionPreparation({ initialRange, initialResult }: { initialRange: { from: string; through: string }; initialResult?: BankDraftPreparation }) {
   const [range, setRange] = useState(initialRange);
   const [result, setResult] = useState(initialResult);
@@ -92,6 +149,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [excluded, setExcluded] = useState<string[]>([]);
+  const [budgetExcluded, setBudgetExcluded] = useState<string[]>([]);
   const [pending, start] = useTransition();
   const running = useRef(false);
   const eligible = result?.rows.filter(row => row.state === "PREPARE") ?? [];
@@ -99,7 +157,8 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
   const approvalTargets = result?.rows.filter(row => row.state === "PREPARE" || row.state === "READY") ?? [];
   const selected = approvalTargets.filter(row => !excluded.includes(row.id));
   const budgetReview = result?.rows.filter(needsBudgetReview) ?? [];
-  const remaining = (result?.rows.length ?? 0) - approvalTargets.length;
+  const excludedRows = result?.rows.filter(row => row.state === "BUDGET_EXCLUDED") ?? [];
+  const remaining = (result?.rows.length ?? 0) - approvalTargets.length - excludedRows.length;
   const showingBudgetOnly = budgetOnly && budgetReview.length > 0;
   const visibleRows = showingBudgetOnly ? budgetReview : result?.rows ?? [];
   const unsubmitted = submission?.outcomes.filter(outcome => !outcome.submitted) ?? [];
@@ -114,7 +173,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
       running.current = true;
       start(async () => {
         try {
-          const refreshed = await prepareBankDraftSubmissionsAction(range);
+          const refreshed = await getPreparation(range, budgetExcluded);
           if (current) setResult(refreshed);
         } catch {
           // Keep the last confirmed preview. The explicit refresh can report the error.
@@ -130,7 +189,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
       window.removeEventListener("focus", refresh);
       window.clearInterval(interval);
     };
-  }, [followingAdjustment, range]);
+  }, [followingAdjustment, range, budgetExcluded]);
 
   function changeRange(name: "from" | "through", value: string) {
     setRange(current => ({ ...current, [name]: value }));
@@ -140,6 +199,26 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
     setError("");
     setNotice("");
     setExcluded([]);
+    setBudgetExcluded([]);
+  }
+
+  function toggleBudgetDraft(id: string, exclude: boolean) {
+    if (running.current) return;
+    const next = exclude ? [...budgetExcluded, id] : budgetExcluded.filter(item => item !== id);
+    running.current = true;
+    setError("");
+    setNotice("");
+    start(async () => {
+      try {
+        const refreshed = await getPreparation(range, next);
+        setBudgetExcluded(next);
+        setResult(refreshed);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "예산 반영 예정액을 다시 확인하지 못했어.");
+      } finally {
+        running.current = false;
+      }
+    });
   }
 
   function createAdjustment(input: Parameters<typeof createBankDraftBudgetAdjustmentAction>[1]) {
@@ -149,9 +228,11 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
     setNotice("");
     start(async () => {
       try {
-        const created = await createBankDraftBudgetAdjustmentAction(range, input);
+        const created = budgetExcluded.length
+          ? await createBankDraftBudgetAdjustmentAction(range, input, budgetExcluded)
+          : await createBankDraftBudgetAdjustmentAction(range, input);
         setNotice(`${created.adjustmentNo} 초안을 저장했어. 결재 설정에서 승인 요청할 수 있어.`);
-        setResult(await prepareBankDraftSubmissionsAction(range));
+        setResult(await getPreparation(range, budgetExcluded));
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "예산변경 초안을 확인하지 못했어.");
       } finally {
@@ -174,7 +255,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
     start(async () => {
       try {
         if (command === "submit" && result) {
-          const prepared = expected.length > 0 ? await prepareBankDraftSubmissionsAction(range, expected) : result;
+          const prepared = expected.length > 0 ? await getPreparation(range, budgetExcluded, expected) : result;
           const readyById = new Map(prepared.rows.filter(row => row.state === "READY").map(row => [row.id, row]));
           const requests = selection.map(row => {
             if (row.state === "READY") return bankDraftPreparationSelection(row, result.date);
@@ -185,12 +266,15 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
           const numbers = new Map(selection.map(row => [row.id, row.number]));
           let outcomes: SubmissionProgress["outcomes"] = [];
           for (let offset = 0; offset < requests.length; offset += bankDraftSubmissionChunkSize) {
-            const batch = await requestPreparedBankDraftApprovalsAction(range, requests.slice(offset, offset + bankDraftSubmissionChunkSize));
+            const chunk = requests.slice(offset, offset + bankDraftSubmissionChunkSize);
+            const batch = budgetExcluded.length
+              ? await requestPreparedBankDraftApprovalsAction(range, chunk, budgetExcluded)
+              : await requestPreparedBankDraftApprovalsAction(range, chunk);
             outcomes = [...outcomes, ...batch.map(outcome => ({ ...outcome, number: numbers.get(outcome.id) ?? outcome.id }))];
             setSubmission({ total: requests.length, outcomes });
           }
         }
-        setResult(await prepareBankDraftSubmissionsAction(range, command === "prepare" ? expected : undefined));
+        setResult(await getPreparation(range, budgetExcluded, command === "prepare" ? expected : undefined));
       } catch (cause) {
         setResult(undefined);
         setError(command === "submit"
@@ -212,7 +296,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
       <button className="rounded-lg border px-4 py-2 font-semibold" disabled={pending} type="submit">준비 대상 확인</button>
     </form>
     {result ? <div className="mt-4 space-y-3">
-      <p role="status" className="text-sm">상신 기준일 {result.date} · 전체 {result.rows.length}건 · 정리 가능 {eligible.length}건 · 준비 완료 {ready.length}건 · 확인 필요 {remaining}건{result.prepared > 0 ? ` · 이번에 ${result.prepared}건 정리` : ""}</p>
+      <p role="status" className="text-sm">상신 기준일 {result.date} · 전체 {result.rows.length}건 · 정리 가능 {eligible.length}건 · 준비 완료 {ready.length}건 · 확인 필요 {remaining}건{excludedRows.length ? ` · 반영 제외 ${excludedRows.length}건` : ""}{result.prepared > 0 ? ` · 이번에 ${result.prepared}건 정리` : ""}</p>
       <div className="flex flex-wrap gap-2">
         {approvalTargets.length > 0 ? <button className="rounded-lg bg-blue-700 px-4 py-2 font-bold text-white" disabled={pending || submitting || selected.length === 0} onClick={() => run("submit")} type="button">{submitting ? "일괄 승인요청 처리 중…" : `${selected.length}건 일괄 승인요청`}</button> : null}
         {eligible.length > 0 ? <button className="rounded-lg border px-4 py-2 font-semibold" disabled={pending || !selected.some(row => row.state === "PREPARE")} onClick={() => run("prepare")} type="button">선택 건 일괄 준비</button> : null}
@@ -233,7 +317,14 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
     {notice ? <p role="status" className="mt-3 text-sm text-blue-900">{notice}</p> : null}
     {shortages.length > 0 ? <section className="mt-4" aria-labelledby="bank-draft-budget-shortages">
       <h3 id="bank-draft-budget-shortages" className="font-bold">예산 조정 필요</h3>
-      <ul className="mt-2 grid gap-2">{shortages.map(shortage => <BudgetShortageForm key={`${shortage.budgetId}:${shortage.month}`} shortage={shortage} busy={pending} onCreate={createAdjustment} />)}</ul>
+      <ul className="mt-2 grid gap-2">{shortages.map(shortage => <BudgetShortageForm key={`${shortage.budgetId}:${shortage.month}`} shortage={shortage}
+        rows={result?.rows.filter(row => row.state === "BUDGET_SHORTAGE" && row.budget?.id === shortage.budgetId && row.budget.month === shortage.month) ?? []}
+        busy={pending} onToggle={toggleBudgetDraft} onCreate={createAdjustment} />)}</ul>
+    </section> : null}
+    {excludedRows.length > 0 ? <section className="mt-4" aria-labelledby="bank-draft-budget-excluded">
+      <h3 id="bank-draft-budget-excluded" className="font-bold">이번 반영에서 제외한 결의서</h3>
+      <p className="mt-1 text-sm">현재 화면의 조회와 상신 대상에 적용돼. 실제 계정과목을 바꾸려면 결의서를 열어 확인해줘.</p>
+      <ul className="mt-2 grid gap-2 text-sm">{excludedRows.map(row => <BudgetReviewDraft key={row.id} row={row} busy={pending} onToggle={toggleBudgetDraft} />)}</ul>
     </section> : null}
     {ready.length > 0 && !pending ? <Link href="/finance/expense-resolutions?scope=mine" className="mt-3 block text-sm font-semibold text-blue-700">내 작성문서 열기</Link> : null}
     {result && result.rows.length > 0 ? <details className="mt-3 rounded-lg border p-3"><summary className="cursor-pointer font-semibold">문서별 준비 상태</summary>

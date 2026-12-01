@@ -54,6 +54,37 @@ it("creates a grouped budget adjustment draft with the entered authority and ref
   expect(submit).not.toHaveBeenCalled();
 });
 
+it("shows the underlying expense and recalculates the shortage when the draft is excluded or restored", async () => {
+  const range = { from: "2026-10-01", through: "2026-10-31" };
+  const draft: BankDraftPreparationRow = {
+    id: "promo", number: "지결-2026-0215", date: "2026-10-09", subject: "부산매직홍보관 사후결의",
+    state: "BUDGET_SHORTAGE", version: 2, updatedAt: "2026-12-02T00:00:00Z",
+    budget: { id: "meeting", name: "업무추진비", month: "2026-10-01", detailId: "detail", remaining: -4_644_790 },
+    reviewDetail: { amount: 5_000_000, accountTitle: "업무추진비", detailName: "업무추진비", bankDescription: "부산매직홍보관", canExclude: true, evidenceCount: 0 },
+  };
+  const initialResult = { date: "2026-12-02", prepared: 0, rows: [draft], shortages: [{
+    budgetId: "meeting", budgetName: "업무추진비", month: "2026-10-01", monthlyLimit: 600_000,
+    monthlyLoad: 244_790, additional: 5_000_000, amount: 4_644_790, monthlyShortage: 4_644_790, annualShortage: 0, draftCount: 1,
+    sources: [], reflected: [{ id: "reflected", title: "이미 반영된 거래", amount: 244_790, state: "PENDING" as const }],
+  }] };
+  prepare.mockResolvedValueOnce({ ...initialResult, shortages: [], rows: [{ ...draft, state: "BUDGET_EXCLUDED", budget: { ...draft.budget, remaining: 355_210 } }] })
+    .mockResolvedValueOnce(initialResult);
+  render(<BankDraftSubmissionPreparation initialRange={range} initialResult={initialResult} />);
+  expect(screen.getByText("출금 적요 부산매직홍보관")).toBeInTheDocument();
+  expect(screen.getByText("이미 반영된 내역 1건")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "지결-2026-0215 반영 제외" }));
+  expect(await screen.findByText("제외 후 월 예상 잔액 355,210원")).toBeInTheDocument();
+  expect(prepare).toHaveBeenNthCalledWith(1, range, undefined, undefined, ["promo"]);
+  expect(screen.queryByText(/부족 4,644,790원/)).not.toBeInTheDocument();
+  const restore = screen.getByRole("button", { name: "지결-2026-0215 다시 포함" });
+  await waitFor(() => expect(restore).toBeEnabled());
+  fireEvent.click(restore);
+  expect(await screen.findByText(/업무추진비 · 2026-10 · 부족 4,644,790원/)).toBeInTheDocument();
+  expect(prepare).toHaveBeenNthCalledWith(2, range);
+  expect(createAdjustment).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
+});
+
 it("submits only ready documents in bounded groups and reports the remaining validation failure", async () => {
   const range = { from: "2026-01-01", through: "2026-10-31" };
   const date = "2026-11-29";

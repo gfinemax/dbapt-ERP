@@ -38,6 +38,7 @@ export type BankDraftBudgetShortage = {
   adjustmentId?: string | null;
   adjustmentNumber?: string | null;
   adjustmentStatus?: "DRAFT" | "SUBMITTED" | "REJECTED" | null;
+  reflected?: { id: string; resolutionId?: string | null; number?: string | null; title: string; amount: number; state: "USED" | "RESERVED" | "PENDING" }[];
   sources: {
     id: string;
     name: string;

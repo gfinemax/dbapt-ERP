@@ -843,6 +843,7 @@ function revalidateExpenseApprovalViews() {
 export async function requestPreparedBankDraftApprovalsAction(
   range: { from: string; through: string },
   expected: BankDraftPreparationSelection[],
+  excludedDraftIds?: string[],
 ): Promise<BankDraftSubmissionOutcome[]> {
   const actor = await requireExpenseActor("ADMIN");
   if (actor.display_name.trim() !== "오학동") throw new Error("연결된 작성자 오학동 계정에서 승인요청해줘.");
@@ -851,7 +852,9 @@ export async function requestPreparedBankDraftApprovalsAction(
     throw new Error("승인요청 대상을 다시 조회해줘.");
   }
 
-  const preview = await prepareBankDraftSubmissionsAction(range);
+  const preview = excludedDraftIds?.length
+    ? await prepareBankDraftSubmissionsAction(range, undefined, undefined, excludedDraftIds)
+    : await prepareBankDraftSubmissionsAction(range);
   const rowsById = new Map(preview.rows.map(row => [row.id, row]));
   const settings = await getExpenseComplianceSettings(actor.organization_id);
   const changedMessage = "준비 상태나 문서가 바뀌었어. 준비 대상을 다시 확인해줘.";

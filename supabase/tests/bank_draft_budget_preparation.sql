@@ -80,6 +80,30 @@ begin
   if exists(select 1 from finance.expense_workflow_audit_logs where resolution_id in (first_draft,second_draft)) then
     raise exception 'Preview wrote audit history';
   end if;
+  preview:=finance.prepare_bank_draft_budget_workflow(org,writer,month_start,month_end,null,null,array[first_draft]);
+  if preview#>>'{rows,0,state}' is distinct from 'BUDGET_EXCLUDED'
+    or preview#>>'{rows,1,state}' is distinct from 'BUDGET_SHORTAGE'
+    or (preview#>>'{shortages,0,amount}')::numeric is distinct from 86270
+    or (preview#>>'{shortages,0,reflected,0,amount}')::numeric is distinct from 183900 then
+    raise exception 'The exclusion did not preserve reflected commitments or remove only the selected proposal: %',preview;
+  end if;
+  preview:=finance.prepare_bank_draft_budget_workflow(org,writer,month_start,month_end,null,null,array[first_draft,second_draft,pending_draft]);
+  if (preview#>>'{shortages,0,amount}')::numeric is distinct from 83900
+    or (preview#>>'{shortages,0,draftCount}')::integer is distinct from 0
+    or exists(select 1 from finance.expense_workflow_audit_logs where resolution_id in (first_draft,second_draft)) then
+    raise exception 'Removing all proposals hid the existing deficit or wrote audit history: %',preview;
+  end if;
+  begin
+    perform finance.create_bank_draft_budget_adjustment(org,writer,month_start,month_end,budget,month_start,reserve,116270,
+      'Old amount','Fixture budget authority',array[first_draft]);
+    raise exception 'An adjustment accepted the pre-exclusion shortage';
+  exception when others then if sqlerrm not like '%부족액 또는 차감 가능 잔액%' then raise; end if; end;
+  adjustment:=finance.create_bank_draft_budget_adjustment(org,writer,month_start,month_end,budget,month_start,reserve,86270,
+    'Selected communications deficit','Fixture budget authority',array[first_draft]);
+  if adjustment->>'status' is distinct from 'DRAFT' or (adjustment->>'amount')::numeric is distinct from 86270 then
+    raise exception 'The adjustment could not use the reviewed amount';
+  end if;
+  perform approval.budget_governance_command(org,writer,'CANCEL_ADJUSTMENT',jsonb_build_object('id',adjustment->>'id'));
   adjustment:=finance.create_bank_draft_budget_adjustment(org,writer,month_start,month_end,budget,month_start,reserve,116270,
     'Communications deficit','Fixture budget authority');
   if adjustment->>'status' is distinct from 'DRAFT'
@@ -98,6 +122,10 @@ begin
     'budgetMonth',r#>>'{budget,month}','detailId',r#>>'{budget,detailId}')) into expected
     from jsonb_array_elements(preview->'rows') r;
   begin
+    perform finance.prepare_bank_draft_budget_workflow(org,writer,month_start,month_end,expected,null,array[first_draft]);
+    raise exception 'An excluded draft could be prepared';
+  exception when others then if sqlerrm not like '%변경됐어%' then raise; end if; end;
+  begin
     perform finance.prepare_bank_draft_budget_workflow(org,writer,month_start,month_end,jsonb_set(expected,'{1,version}','0'));
     raise exception 'A stale selection was written';
   exception when others then if sqlerrm not like '%변경됐어%' then raise; end if; end;
@@ -112,6 +140,11 @@ begin
     or (select count(*) from finance.expense_workflow_audit_logs where resolution_id in (first_draft,second_draft)
       and action='AUTH:BUDGET_PREPARE')<>2 then
     raise exception 'Preparation changed workflow state or counted the linked drafts twice: %',preview;
+  end if;
+  preview:=finance.prepare_bank_draft_budget_workflow(org,writer,month_start,month_end,null,null,array[first_draft]);
+  if preview#>>'{rows,0,state}' is distinct from 'READY'
+    or preview#>>'{rows,0,reviewDetail,canExclude}' is distinct from 'false' then
+    raise exception 'A linked draft could be excluded from the reflected budget';
   end if;
 
   for item in select id,resolution_data from finance.expense_resolutions where id in (first_draft,second_draft)

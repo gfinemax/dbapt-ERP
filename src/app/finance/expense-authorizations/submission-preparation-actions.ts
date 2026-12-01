@@ -10,6 +10,7 @@ export async function prepareBankDraftSubmissionsAction(
   range: { from: string; through: string },
   expected?: BankDraftPreparationSelection[],
   only?: string,
+  excludedDraftIds?: string[],
 ): Promise<BankDraftPreparation> {
   const actor = await requireExpenseActor("ADMIN");
   if (!isIsoDay(range.from) || !isIsoDay(range.through) || range.from > range.through) {
@@ -22,6 +23,7 @@ export async function prepareBankDraftSubmissionsAction(
     p_through: range.through,
     p_expected: expected ?? null,
     p_only: only ?? null,
+    ...(excludedDraftIds?.length ? { p_excluded: excludedDraftIds } : {}),
   });
   if (error) throw new Error(error.message);
   if (expected) {
@@ -34,6 +36,7 @@ export async function prepareBankDraftSubmissionsAction(
 export async function createBankDraftBudgetAdjustmentAction(
   range: { from: string; through: string },
   input: { budgetId: string; month: string; sourceId: string; amount: number; reason: string; authority: string },
+  excludedDraftIds?: string[],
 ): Promise<{ adjustmentNo: string }> {
   const actor = await requireExpenseActor("ADMIN");
   if (!isIsoDay(range.from) || !isIsoDay(range.through) || range.from > range.through
@@ -45,6 +48,7 @@ export async function createBankDraftBudgetAdjustmentAction(
     p_org: actor.organization_id, p_actor: actor.user_id, p_from: range.from, p_through: range.through,
     p_budget: input.budgetId, p_month: input.month, p_source: input.sourceId, p_amount: input.amount,
     p_reason: input.reason.trim(), p_authority: input.authority.trim(),
+    ...(excludedDraftIds?.length ? { p_excluded: excludedDraftIds } : {}),
   });
   if (error) throw new Error(error.message);
   revalidatePath("/basic-info/approval");
