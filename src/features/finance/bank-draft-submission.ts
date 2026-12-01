@@ -11,7 +11,51 @@ export type BankDraftPreparationSelection = {
   version: number;
   updatedAt: string;
   referenceDate: string;
+  budgetId?: string;
+  budgetMonth?: string;
+  detailId?: string;
 };
+
+export type BankDraftBudget = {
+  id: string;
+  name: string;
+  month: string;
+  detailId: string;
+  remaining: number;
+};
+
+export type BankDraftBudgetShortage = {
+  budgetId: string;
+  budgetName: string;
+  month: string;
+  amount: number;
+  monthlyShortage: number;
+  annualShortage: number;
+  monthlyLimit: number;
+  monthlyLoad: number;
+  additional: number;
+  draftCount: number;
+  adjustmentId?: string | null;
+  adjustmentNumber?: string | null;
+  adjustmentStatus?: "DRAFT" | "SUBMITTED" | "REJECTED" | null;
+  sources: {
+    id: string;
+    name: string;
+    type: "RESERVE_USE" | "TRANSFER";
+    monthlyAvailable: number;
+    annualAvailable: number;
+  }[];
+};
+
+export function bankDraftPreparationSelection(
+  row: { id: string; version: number; updatedAt: string; budget?: BankDraftBudget | null },
+  referenceDate: string,
+): BankDraftPreparationSelection {
+  return {
+    id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate,
+    ...(row.budget ? { budgetId: row.budget.id, budgetMonth: row.budget.month, detailId: row.budget.detailId } : {}),
+  };
+}
 
 export type BankDraftSubmissionOutcome =
   | { id: string; submitted: true }

@@ -726,7 +726,7 @@ export function formatHistoryActor(item: ExpenseResolutionHistoryItem) {
 }
 
 function getBudgetCheckStatus(remainingBudgetAmount: number, budgetUsageRate: number): BudgetCheckStatus {
-  if (remainingBudgetAmount < 0 || budgetUsageRate >= 100) {
+  if (remainingBudgetAmount < 0) {
     return "예산초과";
   }
   if (budgetUsageRate >= 80) {
@@ -2593,6 +2593,10 @@ export function ExpenseResolutionPage({
   const selectedBudgetLinkProblem = selectedDetail && ["작성중", "반려"].includes(selectedDetail.approvalStatus)
     ? getBudgetLinkProblem(selectedDetail) || (saveError.includes(expenseBudgetLinkMessage) ? expenseBudgetLinkMessage : undefined)
     : undefined;
+  const selectedPreparationHref = selectedDetail?.expenseKind === "BANK_POST_APPROVAL"
+    && selectedDetail.approvalStatus === "작성중" && selectedDetail.actualExpenseDate && canPrepareBankDraftSubmissions(viewer)
+    ? `/finance/expense-authorizations?month=${encodeURIComponent(selectedDetail.actualExpenseDate.slice(0, 7))}#bank-draft-preparation-title`
+    : undefined;
   const formBudgetSnapshot = createBudgetSnapshot(
     formState.budgetItem,
     formTotalAmount,
@@ -4362,14 +4366,12 @@ export function ExpenseResolutionPage({
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-black tracking-tight sm:text-3xl">지출결의서 관리</h1>
           <div className="flex flex-wrap items-center gap-2">
+            {canPrepareBankDraftSubmissions(viewer) ? <Link className="flex h-9 items-center rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold" href="/finance/expense-authorizations#bank-draft-preparation-title">상신 준비</Link> : null}
             <details className="group relative">
               <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
                 더보기 <ChevronDown aria-hidden="true" className="size-4" />
               </summary>
               <div className="absolute right-0 z-20 mt-1 grid w-56 gap-1 rounded-xl border border-[var(--color-soft-border)] bg-white p-2 text-sm shadow-md">
-                {canPrepareBankDraftSubmissions(viewer) ? (
-                  <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-authorizations#bank-draft-preparation-title">통장 선출금 초안 상신 준비</Link>
-                ) : null}
                 <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-resolutions/bank-draft-manifest">통장거래 작성 예정표</Link>
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50 disabled:opacity-50" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={openExcelImportModal} type="button">엑셀 가져오기</button>
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50" onClick={() => setIsOperatingBudgetPrintOpen(true)} type="button">운영비 예산표 출력</button>
@@ -4532,7 +4534,9 @@ export function ExpenseResolutionPage({
           onNext={nextResolution ? () => { void openDetailModal(nextResolution.id); } : undefined}
           onOpenEvidence={createEvidenceDownloadUrl ? openDetailEvidence : undefined}
           canRequestApproval={!viewer || (viewer.active && selectedDetail.authorization?.author_user_id === viewer.user_id)}
-          actionError={saveError || (selectedBudgetLinkProblem && transitionApproval && selectedDetail.approvalStatus === "작성중" && !selectedDetail.budgetId
+          actionError={saveError || (selectedBudgetLinkProblem && selectedPreparationHref
+            ? "상신 준비에서 공식 예산과 귀속월을 확인해. 예산이 부족하면 같은 화면에서 조정안을 만들 수 있어."
+            : selectedBudgetLinkProblem && transitionApproval && selectedDetail.approvalStatus === "작성중" && !selectedDetail.budgetId
             ? "승인요청 시 결의서 내용에서 공식 예산 연결을 확인해. 직접 연결하거나 예산 외 집행 사유를 입력할 수도 있어."
             : selectedBudgetLinkProblem) || undefined}
           actionSuccess={actionSuccess?.id === selectedDetail.id ? actionSuccess : undefined}
@@ -4541,7 +4545,13 @@ export function ExpenseResolutionPage({
               {linkingAccountId === selectedDetail.id ? "계정 연결 중…" : "계정 자동 연결"}
             </Button>
           ) : undefined}
-          budgetLinkAction={selectedBudgetLinkProblem && canEditResolution(selectedDetail) ? <Button className="mt-2" onClick={() => { void openEditWorkspace(selectedDetail, true); }} size="sm" type="button" variant="outline">예산 연결·사유 입력</Button> : undefined}
+          budgetLinkAction={selectedBudgetLinkProblem && canEditResolution(selectedDetail) ? <div className="mt-2 flex flex-wrap items-center gap-2">
+            {selectedPreparationHref ? <Link
+              className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-sm font-semibold text-slate-900"
+              href={selectedPreparationHref}
+            >상신 준비에서 확인</Link> : null}
+            <Button onClick={() => { void openEditWorkspace(selectedDetail, true); }} size="sm" type="button" variant="outline">예산 연결·사유 입력</Button>
+          </div> : undefined}
           budgetDataError={budgetDataError}
           canApprove={isCurrentUserApprover(selectedDetail, viewer)}
           loadCorrectionOptions={canAmendSelectedReview ? loadAccountingReviewOptions : viewer?.permissions.includes("ADMIN") ? loadCorrectionOptions : undefined}

@@ -40,7 +40,7 @@ import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-res
 import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
 
 import { createExpenseBudgetDecisionSnapshot, getExpenseResolutionBudgetLinkError, loadExpenseResolutionBudgetView, prepareAutomaticExpenseBudgetLink } from "@/features/finance/expense-resolution-budget-view";
-import { bankDraftSubmissionChunkSize, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "@/features/finance/bank-draft-submission";
+import { bankDraftPreparationSelection, bankDraftSubmissionChunkSize, canPrepareBankDraftSubmissions, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "@/features/finance/bank-draft-submission";
 import { prepareBankDraftSubmissionsAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 
 const expenseEvidenceBucket = "expense-evidence";
@@ -540,6 +540,17 @@ export async function saveExpenseResolutionAction(resolution: ManagedExpenseReso
       console.warn("[expense-save] Draft saved; automatic account link failed", error);
     }
   }
+  if (usesBankDraftBudgetPreparation(saved, actor) && !saved.budgetId && saved.authorization?.author_user_id === actor.user_id) {
+    try {
+      const prepared = await prepareBankDraftBudget(saved);
+      if (prepared?.state === "READY") {
+        const current = await requireExpenseRecord(saved.id, false, actor);
+        saved = { ...current.resolution, authorization: current.binding };
+      }
+    } catch (error) {
+      console.warn("[expense-save] Draft saved; automatic budget preparation failed", error);
+    }
+  }
   revalidatePath("/finance/expense-resolutions");
   revalidatePath("/finance/exp");
   revalidatePath("/finance/approval-inbox");
@@ -653,7 +664,44 @@ export async function saveExpenseComplianceSettingsAction(organizationId: string
 }
 
 export async function transitionExpenseApprovalAction(input: ApprovalTransitionRequest) {
-  return transitionExpenseApprovalForRecord(input, await requireExpenseRecord(input.resolutionId));
+  let access = await requireExpenseRecord(input.resolutionId);
+  const { resolution, actor, binding } = access;
+  if (input.command === "REQUEST" && usesBankDraftBudgetPreparation(resolution, actor)
+    && binding?.author_user_id === actor.user_id && input.expectedAuthorizationVersion === binding.version
+    && input.expectedStatus === resolution.approvalStatus && input.expectedCurrentApprover === resolution.currentApprover) {
+    const prepared = await prepareBankDraftBudget(resolution);
+    if (prepared?.state === "BUDGET_SHORTAGE") {
+      throw new ApprovalWorkflowError("월 또는 연간 예산이 부족해. 상신 준비에서 예산 조정 상태를 확인해줘.");
+    }
+    if (prepared?.state !== "READY") {
+      throw new ApprovalWorkflowError("상신 준비에서 공식 예산, 통장 원본과 결재 조건을 확인해줘.");
+    }
+    if (prepared.version !== binding.version) {
+      access = await requireExpenseRecord(input.resolutionId, false, actor);
+      if (access.binding?.version !== prepared.version || access.updatedAt !== prepared.updatedAt) {
+        throw new ApprovalWorkflowError("상신 준비 이후 결의서가 변경됐어. 다시 조회해줘.");
+      }
+      input = { ...input, expectedAuthorizationVersion: prepared.version };
+    }
+  }
+  return transitionExpenseApprovalForRecord(input, access);
+}
+
+function usesBankDraftBudgetPreparation(resolution: ManagedExpenseResolution, actor: Awaited<ReturnType<typeof requireExpenseActor>>) {
+  return canPrepareBankDraftSubmissions(actor) && resolution.approvalStatus === "작성중"
+    && resolution.expenseKind === "BANK_POST_APPROVAL" && resolution.resolutionType === "SINGLE"
+    && Boolean(resolution.actualExpenseDate) && !resolution.approvalDocumentId && !resolution.budgetOverReason?.trim()
+    && resolution.approvalPolicy?.kind !== "HISTORICAL";
+}
+
+async function prepareBankDraftBudget(resolution: ManagedExpenseResolution) {
+  if (!resolution.actualExpenseDate) return;
+  const range = { from: resolution.actualExpenseDate, through: resolution.actualExpenseDate };
+  const preview = await prepareBankDraftSubmissionsAction(range, undefined, resolution.id);
+  const draft = preview.rows[0];
+  if (draft?.state !== "PREPARE") return draft;
+  const prepared = await prepareBankDraftSubmissionsAction(range, [bankDraftPreparationSelection(draft, preview.date)], resolution.id);
+  return prepared.rows[0];
 }
 
 export async function transitionExpenseApprovalResultAction(input: ApprovalTransitionRequest): Promise<ApprovalTransitionResult> {
@@ -661,6 +709,7 @@ export async function transitionExpenseApprovalResultAction(input: ApprovalTrans
     return { ok: true, data: await transitionExpenseApprovalAction(input) };
   } catch (error) {
     if (error instanceof ApprovalWorkflowError) return { ok: false, error: error.message };
+    if (error instanceof Error && error.message.startsWith("월 또는 연간 예산이 부족해.")) return { ok: false, error: error.message };
     console.error("[expense-approval] Server action failed", error);
     return { ok: false, error: "결재 상태를 변경하지 못했습니다. 새로고침 후 다시 시도해주세요." };
   }

@@ -205,7 +205,7 @@ export default async function Page() {
           </tr>)}</tbody></table></div>}
         </section>
 
-        <section className="grid gap-5 lg:grid-cols-[420px_1fr]">
+        <section id="budget-adjustments" className="scroll-mt-6 grid gap-5 lg:grid-cols-[420px_1fr]">
           <form action={createBudgetAdjustmentAction} className="space-y-3 rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
             <h2 className="text-lg font-bold">예산변경 작성</h2><p className="text-sm text-[var(--color-stone)]">부족예산을 자동 전용하지 않아. 근거를 남겨 작성하고 별도 승인 후 반영해.</p>
             <label className="block text-sm font-semibold">변경 유형<select className={input} name="adjustmentType"><option value="TRANSFER">타 예산 전용</option><option value="RESERVE_USE">예비비 사용</option><option value="SUPPLEMENT">추가경정 증액</option><option value="REDUCTION">예산 감액</option></select></label>

@@ -4,9 +4,10 @@ import { BankDraftSubmissionPreparation, type BankDraftPreparationRow } from "./
 
 const prepare = vi.hoisted(() => vi.fn());
 const submit = vi.hoisted(() => vi.fn());
-vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare }));
+const createAdjustment = vi.hoisted(() => vi.fn());
+vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare, createBankDraftBudgetAdjustmentAction: createAdjustment }));
 vi.mock("@/app/finance/expense-resolutions/actions", () => ({ requestPreparedBankDraftApprovalsAction: submit }));
-beforeEach(() => { prepare.mockReset(); submit.mockReset(); });
+beforeEach(() => { prepare.mockReset(); submit.mockReset(); createAdjustment.mockReset(); });
 
 it("previews first and applies only the eligible drafts from the verified day and versions", async () => {
   const range = { from: "2026-01-01", through: "2026-10-31" };
@@ -16,9 +17,9 @@ it("previews first and applies only the eligible drafts from the verified day an
     .mockResolvedValueOnce({ date: "2026-11-29", rows: [{ ...eligible, state: "READY" }, blocked], prepared: 1 });
   render(<BankDraftSubmissionPreparation initialRange={range} />);
 
-  expect(screen.queryByRole("button", { name: /결재선 적용/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "선택 건 일괄 준비" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "준비 대상 확인" }));
-  const applyRoute = await screen.findByRole("button", { name: "1건 결재선 적용" });
+  const applyRoute = await screen.findByRole("button", { name: "선택 건 일괄 준비" });
   await waitFor(() => expect(applyRoute).toBeEnabled());
   fireEvent.click(applyRoute);
   await waitFor(() => expect(prepare).toHaveBeenNthCalledWith(2, range, [{
@@ -26,6 +27,30 @@ it("previews first and applies only the eligible drafts from the verified day an
   }]));
   expect(await screen.findByRole("link", { name: "내 작성문서 열기" })).toHaveAttribute("href", "/finance/expense-resolutions?scope=mine");
   expect(screen.getByRole("status")).toHaveTextContent("확인 필요 1건");
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it("creates a grouped budget adjustment draft with the entered authority and refreshes its status", async () => {
+  const range = { from: "2026-10-01", through: "2026-10-31" };
+  const shortage = {
+    budgetId: "telecom", budgetName: "통신비", month: "2026-10-01", monthlyLimit: 100_000, monthlyLoad: 183_900,
+    additional: 32_370, amount: 116_270, monthlyShortage: 116_270, annualShortage: 0, draftCount: 1,
+    sources: [{ id: "reserve", name: "예비비", type: "RESERVE_USE" as const, monthlyAvailable: 300_000, annualAvailable: 3_600_000 }],
+  };
+  const initialResult = { date: "2026-12-02", prepared: 0, rows: [], shortages: [shortage] };
+  prepare.mockResolvedValueOnce({ ...initialResult, shortages: [{ ...shortage, adjustmentStatus: "DRAFT", adjustmentNumber: "예변-001" }] });
+  createAdjustment.mockResolvedValueOnce({ adjustmentNo: "예변-001" });
+  render(<BankDraftSubmissionPreparation initialRange={range} initialResult={initialResult} />);
+  expect(screen.getByText(/통신비 · 2026-10 · 부족 116,270원/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("예산변경 초안 만들기"));
+  fireEvent.change(screen.getByLabelText("차감 예산"), { target: { value: "reserve" } });
+  fireEvent.change(screen.getByLabelText("승인 근거"), { target: { value: "운영비 예비비 의결 1호" } });
+  fireEvent.click(screen.getByRole("button", { name: "예산변경 초안 저장" }));
+  expect(await screen.findByRole("link", { name: "예변-001 열기" })).toHaveAttribute("href", "/basic-info/approval#budget-adjustments");
+  expect(createAdjustment).toHaveBeenCalledExactlyOnceWith(range, {
+    budgetId: "telecom", month: "2026-10-01", sourceId: "reserve", amount: 116_270,
+    reason: "2026-10 통신비 부족분 보강", authority: "운영비 예비비 의결 1호",
+  });
   expect(submit).not.toHaveBeenCalled();
 });
 

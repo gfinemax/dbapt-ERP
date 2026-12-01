@@ -28,7 +28,7 @@ export function refreshOpenExpenseResolutionBudgetSnapshots(
       ...resolution,
       budgetSnapshot: {
         ...profile,
-        budgetCheckStatus: remainingBudgetAmount < 0 || budgetUsageRate >= 100 ? "예산초과" : budgetUsageRate >= 80 ? "주의" : "정상",
+        budgetCheckStatus: remainingBudgetAmount < 0 ? "예산초과" : budgetUsageRate >= 80 ? "주의" : "정상",
         budgetPeriod: stored.budgetPeriod,
         budgetUsageRate,
         currentRequestAmount: resolution.totalPaymentAmount,
