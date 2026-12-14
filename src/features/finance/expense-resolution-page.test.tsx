@@ -442,7 +442,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(detail.getByText("결재선·예산·지급 정보"));
     const detailApproval = within(detail.getByRole("region", { name: "결재선" }));
     expect(Boolean(detailApproval.queryAllByText("장현제").length)).toBe(showDirector);
-    expect(detailApproval.getByText(`문서 표시 · ${showDirector ? 2 : 1}명`)).toBeInTheDocument();
+    expect(detailApproval.getAllByRole("listitem")).toHaveLength(showDirector ? 3 : 2);
     if (!showDirector) expect(detailApproval.getByText(/저장된 결재선이 기준일과 맞지 않습니다/)).toBeInTheDocument();
     fireEvent.click(detail.getByRole("button", { name: "인쇄하기" }));
     fireEvent.click(detail.getByRole("menuitem", { name: "A4 출력 미리보기" }));
@@ -453,6 +453,29 @@ describe("ExpenseResolutionPage", () => {
     expect(approvalBox.getByText("안동연")).toBeInTheDocument();
     expect(approvalBox.getByText("06.30 10:00")).toBeInTheDocument();
     expect(resolution.approvalLine.map((step) => step.order)).toEqual([1, 2]);
+  });
+
+  it("shows the author first and each actual approval once in ascending order", async () => {
+    vi.useRealTimers();
+    const route = buildExpenseApprovalRoute("SECRETARY_CHAIR", "2026-07-01");
+    const resolution = expenseResolutionFixture({
+      author: "오학동 사무국장", approvalStatus: "승인대기", approvalParticipants: route.participants,
+      currentApprover: "안동연 최종결재",
+      approvalLine: [
+        { ...route.approvalLine[1], status: "결재대기" },
+        { ...route.approvalLine[0], status: "승인완료" },
+      ],
+    });
+    render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
+    fireEvent.click(screen.getByRole("button", { name: /상세보기$/ }));
+    fireEvent.click(await screen.findByText("결재선·예산·지급 정보"));
+    const rows = within(screen.getByRole("list", { name: "결재 진행 순서" })).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent("오학동사무국장작성작성완료");
+    expect(rows[1]).toHaveTextContent("장현제이사회계검토승인완료");
+    expect(rows[2]).toHaveTextContent("안동연조합장최종결재결재대기");
+    expect(rows[2]).toHaveAttribute("aria-current", "step");
+    expect(resolution.approvalLine.map(step => step.order)).toEqual([2, 1]);
   });
 
   it("keeps June authorship in basic information and leaves an unconfirmed A4 basis explicit", () => {

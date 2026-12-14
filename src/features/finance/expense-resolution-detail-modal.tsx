@@ -116,6 +116,50 @@ function FactField({ className = "", label, onChange, type = "text", value }: { 
 type ExpenseDetailView = "evidence" | "history" | "overview" | "expenses";
 const compactExpenseDetailLayoutEnabled = true;
 
+function ExpenseApprovalTimeline({ approvalLine, resolution }: { approvalLine: ApprovalStep[]; resolution: ManagedExpenseResolution }) {
+  const participants = getDocumentApprovalParticipants(resolution);
+  const author = participants.find(person => person.action === "작성");
+  const steps = [
+    { name: author?.name ?? resolution.author, title: author?.title, action: "작성", status: resolution.approvalStatus === "작성중" ? "초안" : "작성완료" },
+    ...approvalLine.map(step => {
+      const person = participants.find(person => person.approvalOrder === step.order && person.name === step.approver);
+      return { name: step.approver, title: person?.title, action: person?.action ?? step.role, status: step.status };
+    }),
+  ];
+  const notes = participants.filter(person => person.action === "규정상 생략" || person.action === "후열·보고");
+
+  return (
+    <>
+      <ol aria-label="결재 진행 순서" className="mt-3">
+        {steps.map(({ name, title, action, status }, index) => {
+          const current = status === "결재대기" && resolution.approvalStatus === "승인대기";
+          const complete = status === "승인완료" || status === "작성완료";
+          const rejected = status === "반려";
+          const tone = complete ? "bg-emerald-100 text-emerald-800" : rejected ? "bg-red-100 text-red-800"
+            : status === "대기" || status === "결재대기" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600";
+          return (
+            <li aria-current={current ? "step" : undefined} key={index}
+              className={`relative grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-2.5 ${current ? "bg-blue-50 ring-1 ring-inset ring-blue-200" : ""}`}>
+              {index < steps.length - 1 && <span aria-hidden="true" className="absolute left-[19px] top-1/2 h-1/2 w-0.5 bg-slate-200" />}
+              {index > 0 && <span aria-hidden="true" className="absolute left-[19px] top-0 h-1/2 w-0.5 bg-slate-200" />}
+              <span className={`relative z-10 grid size-6 place-items-center rounded-full text-xs font-bold ${current ? "bg-blue-600 text-white" : tone}`}>{index + 1}</span>
+              <div className="break-words">
+                <strong className="text-sm">{name}</strong>
+                {title && title !== action && <span className="ml-1 text-xs text-[var(--color-stone)]">{title}</span>}
+                <p className={`text-xs ${current ? "font-bold text-blue-800" : "text-[var(--color-stone)]"}`}>{action}</p>
+              </div>
+              <span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-bold ${tone}`}>{status}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {notes.map(person => (
+        <p className="mt-1 px-2 text-xs text-[var(--color-stone)]" key={person.name}>{person.name} {person.title} · {person.action} (승인 대상 제외)</p>
+      ))}
+    </>
+  );
+}
+
 function ExpenseApprovalFlowStrip({ approvalLine, resolution }: { approvalLine: ApprovalStep[]; resolution: ManagedExpenseResolution }) {
   const previewRoute = getExpenseApprovalPreviewRoute(resolution);
   const approvalComplete = resolution.approvalStatus === "승인완료";
@@ -233,7 +277,6 @@ function ExpenseResolutionDetailWorkspace({
   const bankPost = resolution.expenseKind === "BANK_POST_APPROVAL";
   const withdrawalCount = resolution.bankTransactions?.length || Number(Boolean(resolution.bankTransactionId));
   const withdrawalStatus = withdrawalCount ? `기존 출금 연결됨 · ${withdrawalCount}건` : "출금 원본 연결 필요";
-  const documentApprovalParticipants = getDocumentApprovalParticipants(resolution);
   const usageRate = Number.isFinite(budget.budgetUsageRate) ? Math.max(0, budget.budgetUsageRate) : 0;
   const hasRelatedInformation = Boolean(resolution.relatedContract || resolution.relatedMeeting || resolution.voucherNo);
   const nextAction = resolution.approvalStatus !== "승인완료"
@@ -451,31 +494,8 @@ function ExpenseResolutionDetailWorkspace({
         ) : null}
         <section aria-labelledby="approval-inspector-title">
           <h3 className="text-base font-black" id="approval-inspector-title">{workspace ? "결재선" : "결재 진행"}</h3>
-          {(previewRoute || resolution.approvalParticipants?.length) && documentApprovalParticipants.length ? (
-            <div className="mt-3 rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)]/45 p-3">
-              <p className="text-xs font-black text-[var(--color-stone)]">문서 표시 · {documentApprovalParticipants.length}명</p>
-              <ol className="mt-2 grid gap-2">
-                {documentApprovalParticipants.map((participant) => (
-                  <li className="grid grid-cols-[1fr_auto] items-center gap-2 text-xs" key={participant.name}>
-                    <span><strong className="text-sm">{participant.name}</strong><span className="ml-1 text-[var(--color-stone)]">{participant.title}</span></span>
-                    <span className="rounded-full border border-[var(--color-soft-border)] bg-white px-2 py-1 font-bold">{participant.action} · {participant.statusLabel}</span>
-                  </li>
-                ))}
-              </ol>
-              <p className="mt-2 text-[11px] leading-4 text-[var(--color-stone)]">생략·작성·후열 표시는 승인 서명으로 계산하지 않아.</p>
-            </div>
-          ) : null}
-          <p className="mt-3 text-xs font-black text-[var(--color-stone)]">실제 로그인 결재 · {approvalLine.length}명</p>
           {pendingRouteNeedsRefresh && previewRoute ? <p className="mt-1 text-xs font-semibold text-amber-900">수정 후 결재선 · {previewRoute.approvalLine.map(step => `${step.approver} ${step.role}`).join(" → ")}</p> : null}
-          <ol className="mt-3 grid gap-2">
-            {approvalLine.map((step, index) => (
-              <li className="grid grid-cols-[24px_1fr_auto] items-center gap-2 text-sm" key={step.order}>
-                <span className={`flex size-5 items-center justify-center rounded-full border-2 text-[10px] font-black ${step.status === "결재대기" ? "border-[var(--color-deep-cobalt)] text-[var(--color-deep-cobalt)]" : step.status === "승인완료" ? "border-green-600 bg-green-600 text-white" : "border-[var(--color-soft-border)] text-[var(--color-stone)]"}`}>{index + 1}</span>
-                <span><strong>{step.approver}</strong><span className="ml-2 text-xs text-[var(--color-stone)]">{step.role}</span></span>
-                <Badge value={step.status} />
-              </li>
-            ))}
-          </ol>
+          <ExpenseApprovalTimeline approvalLine={resolution.approvalStatus === "작성중" && previewRoute ? previewRoute.approvalLine : approvalLine} resolution={resolution} />
           <div className="mt-3 rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)]/55 p-3">
             {approvalLineNeedsReview && !pendingRouteNeedsRefresh ? (
               <p className="text-xs font-semibold leading-5 text-amber-900">저장된 결재선이 기준일과 맞지 않습니다. 원문 결재일과 결재선을 확인해 주세요.</p>
@@ -624,7 +644,7 @@ export function ExpenseResolutionDetailModal({
   const evidenceRows = getEvidenceRows(resolution);
   const bankPost = resolution.expenseKind === "BANK_POST_APPROVAL";
   const isCorporateCardPayment = normalizeExpenseTiming(resolution) === "REIMBURSEMENT" && resolution.expenseBurdenType === "CORPORATE_CARD";
-  const approvalLine = getDisplayApprovalLine(resolution);
+  const approvalLine = getDisplayApprovalLine(resolution).sort((a, b) => a.order - b.order);
   const approvalLineNeedsReview = approvalLine.length !== resolution.approvalLine.length || Boolean(getLegacyPendingExpenseApprovalRoute(resolution));
   const canApprove = hasApprovalPermission && !approvalLineNeedsReview;
   const authorization = getExpenseAuthorizationReadiness(resolution);
