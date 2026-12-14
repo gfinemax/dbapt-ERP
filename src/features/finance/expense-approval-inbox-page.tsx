@@ -4,7 +4,7 @@ import { canAmendExpenseAccountingReview, canApproveExpense, canEditExpense } fr
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { Search, X } from "lucide-react";
 import { inboxFilters, type InboxDateSort, type InboxPagination } from "./expense-inbox-list";
-import { Fragment, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { type ReactNode, Fragment, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -26,8 +26,36 @@ const ExpenseResolutionPrintPreviewModal = dynamic(
 
 const ExpenseResolutionDetailModal = dynamic(
   () => import("./expense-resolution-detail-modal").then((module) => module.ExpenseResolutionDetailModal),
-  { ssr: false },
+  {
+    ssr: false,
+    loading: () => (
+      <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/25" role="status">
+        <p className="rounded-xl bg-white px-6 py-4 text-sm font-semibold shadow-lg">결의서 상세를 불러오는 중…</p>
+      </div>
+    ),
+  },
 );
+
+function DetailCell({ href, onOpen, primary, className = "", children }: {
+  href: string;
+  onOpen: () => void;
+  primary?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <td className={`relative cursor-pointer px-4 py-4 ${className}`} onClick={event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      onOpen();
+    }}>
+      <a href={href} tabIndex={primary ? 0 : -1} aria-haspopup="dialog"
+        className="block after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-blue-600">
+        {children}
+      </a>
+    </td>
+  );
+}
 
 function Badge({ value }: { value: string }) {
   const classes: Record<string, string> = {
@@ -395,15 +423,13 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
               {sortedFiltered.map((resolution) => {
                 const canApprove = !processing && !!viewer && canApproveExpense(resolution, viewer);
 
+                const detail = {
+                  href: "/approval/inbox?" + new URLSearchParams({ type: "expense", id: resolution.id }),
+                  onOpen: () => setSelectedDetailId(resolution.id),
+                };
+
                   return (
-                    <tr
-                      className="bg-white/70 hover:bg-blue-50/70 [&>td:not(:first-child):not(:last-child)]:cursor-pointer"
-                      key={resolution.id}
-                      onClick={(event) => {
-                        if (event.target instanceof Element && event.target.closest("td:first-child, td:last-child, button, input, a")) return;
-                        setSelectedDetailId(resolution.id);
-                      }}
-                    >
+                    <tr className="bg-white/70 hover:bg-blue-50/70 focus-within:bg-blue-50/70" key={resolution.id}>
                       <td className="px-3 py-4 text-center">
                         <input
                           aria-label={`${resolution.resolutionNo} 일괄 선택`}
@@ -414,22 +440,22 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                           type="checkbox"
                         />
                       </td>
-                      <td className="px-4 py-4 font-bold text-[var(--color-deep-cobalt)]">{resolution.resolutionNo}</td>
-                      <td className="px-4 py-4 text-[var(--color-stone)]">{resolution.createdAt}</td>
-                      <td className="px-4 py-4 text-[var(--color-stone)]">{resolution.actualExpenseDate ?? "미입력"}</td>
-                      <td className="px-4 py-4">{resolution.author}</td>
-                      <td className="px-4 py-4 font-semibold">{resolution.vendorName}</td>
-                      <td className="px-4 py-4">{resolution.expenseType}</td>
-                      <td className="px-4 py-4 text-right font-bold">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</td>
-                      <td className="px-4 py-4 text-[var(--color-stone)]">{resolution.currentApprover ?? "없음"}</td>
-                      <td className="px-4 py-4">
+                      <DetailCell {...detail} primary className="font-bold text-[var(--color-deep-cobalt)]">{resolution.resolutionNo}</DetailCell>
+                      <DetailCell {...detail} className="text-[var(--color-stone)]">{resolution.createdAt}</DetailCell>
+                      <DetailCell {...detail} className="text-[var(--color-stone)]">{resolution.actualExpenseDate ?? "미입력"}</DetailCell>
+                      <DetailCell {...detail}>{resolution.author}</DetailCell>
+                      <DetailCell {...detail} className="font-semibold">{resolution.vendorName}</DetailCell>
+                      <DetailCell {...detail}>{resolution.expenseType}</DetailCell>
+                      <DetailCell {...detail} className="text-right font-bold">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</DetailCell>
+                      <DetailCell {...detail} className="text-[var(--color-stone)]">{resolution.currentApprover ?? "없음"}</DetailCell>
+                      <DetailCell {...detail}>
                         <Badge value={resolution.approvalStatus} />
                         {resolution.evidenceStatus === "NONE" ? <p className="mt-1 rounded bg-red-50 px-2 py-1 text-xs font-bold text-red-700">증빙 없음 · 추가 확인 필수</p> : resolution.evidenceStatus === "DEFICIENT" ? <p className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs font-bold text-amber-800">증빙불비</p> : null}
                         {resolution.rejectionReason ? <p className="mt-1 text-xs text-[var(--color-tangerine)]">{resolution.rejectionReason}</p> : null}
-                      </td>
-                      <td className="px-4 py-4">
+                      </DetailCell>
+                      <DetailCell {...detail}>
                         <Badge value={resolution.paymentStatus} />
-                      </td>
+                      </DetailCell>
                       <td className="px-4 py-4">
                         <div className="flex flex-wrap gap-1.5">
                           <button

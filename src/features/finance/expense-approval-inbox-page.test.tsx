@@ -29,7 +29,9 @@ describe("ExpenseApprovalInboxPage", () => {
     const cells = table.getAllByRole("cell");
     expect(cells).toHaveLength(12);
     for (const cell of cells.slice(1, -1)) {
-      fireEvent.click(cell.querySelector("span") ?? cell);
+      const link = within(cell).getByRole("link");
+      expect(link).toHaveAttribute("href", "/approval/inbox?type=expense&id=row-click");
+      fireEvent.click(link.querySelector("span") ?? link);
       expect(await screen.findByRole("heading", { name: "지출결의서 상세" })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
     }
