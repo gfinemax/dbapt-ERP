@@ -73,6 +73,24 @@ export async function waitForExpensePrintLayout(printDocument: Document, printWi
   }
 }
 
+export function formatWonInWords(amount: number) {
+  if (!Number.isSafeInteger(amount) || amount < 0) return "";
+  if (!amount) return "금 영 원정";
+
+  const groups = [];
+  for (let value = amount, unit = 0; value > 0; value = Math.floor(value / 10000), unit++) {
+    const group = value % 10000;
+    if (!group) continue;
+    let words = "";
+    for (let place = 3; place >= 0; place--) {
+      const digit = Math.floor(group / 10 ** place) % 10;
+      if (digit) words += "영일이삼사오육칠팔구"[digit] + ["", "십", "백", "천"][place];
+    }
+    groups.unshift(words + ["", "만", "억", "조"][unit]);
+  }
+  return `금 ${groups.join("")} 원정`;
+}
+
 export function getExpensePrintAmountSummary(input: {
   actualUsedAmount?: number;
   advancePaidAmount?: number;
@@ -496,15 +514,15 @@ export function ExpenseResolutionPrintPreviewModal({
 
             <section className="expense-resolution-print-section mt-4">
               <h4 className="mb-2 text-[15px] font-bold">핵심 결의정보</h4>
-              <div className="grid grid-cols-2 border-y border-solid border-[#9ca3af]">
+              <div className="expense-print-fields grid grid-cols-2">
                 <PrintCell label="결의서번호" value={resolution.resolutionNo} />
-                <PrintCell className="border-r-0" label="작성일" value={resolution.createdAt} />
+                <PrintCell end label="작성일" value={resolution.createdAt} />
                 {isBatchResolution ? <PrintCell label="프로젝트명" value={<span className={resolution.projectName.trim() ? "" : warningTextClass}>{resolution.projectName.trim() || "프로젝트 미입력"}</span>} wide /> : null}
                 <PrintCell label="건명" value={subject} wide />
                 <PrintCell label="거래처" value={<span className={vendorMissing ? warningTextClass : ""}>{resolution.vendorName || "거래처 미입력"}</span>} />
-                <PrintCell className="border-r-0" label="예산항목" value={resolution.budgetItem || "-"} />
+                <PrintCell end label="예산항목" value={resolution.budgetItem || "-"} />
                 <PrintCell label="작성자" value={getExpensePrintPersonName(resolution.author)} />
-                <PrintCell className="border-r-0" label="지출일" value={resolution.plannedPaymentDate || resolution.actualExpenseDate || "-"} />
+                <PrintCell end label="지출일" value={resolution.plannedPaymentDate || resolution.actualExpenseDate || "-"} />
                 {resolution.expenseKind === "PERSONAL_REIMBURSEMENT" ? <PrintCell label="정산정보" value={`${resolution.settlementRecipient ?? resolution.advancePayer ?? "-"} · ${resolution.settlementStatus}`} wide /> : null}
               </div>
             </section>
@@ -518,10 +536,12 @@ export function ExpenseResolutionPrintPreviewModal({
                       <p className="mt-1 text-right text-xl font-black tracking-tight">{formatExpenseResolutionAmount(item.value)}</p>
                     </div>
                   ))}
+                  <p className="col-span-3 text-center text-base font-bold">총 지출액 {formatWonInWords(printAmountSummary.primaryValue)}</p>
                 </div>
-              ) : <div className="flex items-center justify-between gap-4">
-                <p className="text-[17px] font-bold">{printAmountSummary.primaryLabel}</p>
-                <p className="text-[25px] font-black tracking-tight">{formatExpenseResolutionAmount(printAmountSummary.primaryValue)}</p>
+              ) : <div className="flex items-center gap-5">
+                <p className="shrink-0 text-[17px] font-bold">{printAmountSummary.primaryLabel}</p>
+                <p className="text-[19px] font-black">{formatWonInWords(printAmountSummary.primaryValue)}</p>
+                <p className="ml-auto whitespace-nowrap text-[25px] font-black tracking-tight">₩{printAmountSummary.primaryValue.toLocaleString("ko-KR")}</p>
               </div>}
             </section>
 
@@ -672,7 +692,7 @@ function ExpensePrintReasonEvidence({
   return (
     <section className="expense-resolution-print-reason expense-resolution-print-section mt-4">
       <h4 className="mb-1.5 text-[15px] font-bold">지출사유 및 증빙</h4>
-      <div className="border-y border-solid border-[#9ca3af]">
+      <div className="expense-print-fields">
         <PrintCell label="업무목적" value={<span className={`whitespace-pre-wrap ${resolution.reason.trim() ? "" : warningTextClass}`}>{reasonText}</span>} wide />
         {allocationNotes.map((note) => <PrintCell key={note.id} label="계정별 적요" value={note.text} wide />)}
         {postApprovalReason ? <PrintCell label="사후결의 사유" value={postApprovalReason} wide /> : null}
@@ -746,8 +766,8 @@ function ExpensePrintItemsTable({
   const pageVatAmount = items.reduce((sum, item) => sum + toNumber(item.vatAmount), 0);
   const pageTotalAmount = items.reduce((sum, item) => sum + item.totalAmount, 0);
   return (
-    <div className="overflow-x-auto border-y border-[var(--color-soft-border)] [border-bottom-style:dashed] [border-top-style:dashed]">
-      <table className="w-full table-fixed border-collapse text-[13px]">
+    <div className="overflow-x-auto">
+      <table className="expense-print-table w-full table-fixed border-collapse text-[13px]">
         <colgroup>
           <col className="w-[13%]" />
           <col className="w-[18%]" />
@@ -756,31 +776,31 @@ function ExpensePrintItemsTable({
           <col className="w-[9%]" />
           <col className="w-[13%]" />
         </colgroup>
-        <thead className="border-y border-solid border-[#9ca3af] bg-[var(--color-cloud-veil)]">
+        <thead>
           <tr>
             {["지출일", "거래처", "내역", "공급가액", "부가세", "합계"].map((label) => (
-              <th className="border-b border-r border-[var(--color-soft-border)] px-1 py-1 text-center text-[12px] [border-bottom-style:dashed] last:border-r-0" key={label}>{label}</th>
+              <th className="px-1 py-1 text-center text-[12px]" key={label}>{label}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {items.map((item) => (
-            <tr className="expense-resolution-print-item-row text-center text-[var(--color-stone)]" key={item.id}>
-              <td className="whitespace-nowrap border-b border-r border-[var(--color-soft-border)] px-1 py-1 [border-bottom-style:dashed]">{item.expenseDate || "-"}</td>
-              <td className="border-b border-r border-[var(--color-soft-border)] px-1 py-1 font-semibold [border-bottom-style:dashed]">{item.vendorName || "거래처 미입력"}</td>
-              <td className="whitespace-pre-wrap break-words border-b border-r border-[var(--color-soft-border)] px-1.5 py-1 text-left leading-snug [border-bottom-style:dashed]">{item.description || "-"}</td>
-              <td className="whitespace-nowrap border-b border-r border-[var(--color-soft-border)] px-1 py-1 text-[12px] [border-bottom-style:dashed]">{formatExpenseResolutionAmount(toNumber(item.supplyAmount))}</td>
-              <td className="whitespace-nowrap border-b border-r border-[var(--color-soft-border)] px-1 py-1 text-[12px] [border-bottom-style:dashed]">{formatExpenseResolutionAmount(toNumber(item.vatAmount))}</td>
-              <td className="whitespace-nowrap border-b border-[var(--color-soft-border)] px-1 py-1 text-[12px] font-bold [border-bottom-style:dashed]">{formatExpenseResolutionAmount(item.totalAmount)}</td>
+            <tr className="expense-resolution-print-item-row text-center" key={item.id}>
+              <td className="whitespace-nowrap px-1 py-1">{item.expenseDate || "-"}</td>
+              <td className="break-words px-1 py-1 font-semibold">{item.vendorName || "거래처 미입력"}</td>
+              <td className="whitespace-pre-wrap break-words px-1.5 py-1 text-left leading-snug">{item.description || "-"}</td>
+              <td className="px-1 py-1 text-[12px]">{formatExpenseResolutionAmount(toNumber(item.supplyAmount))}</td>
+              <td className="px-1 py-1 text-[12px]">{formatExpenseResolutionAmount(toNumber(item.vatAmount))}</td>
+              <td className="px-1 py-1 text-[12px] font-bold">{formatExpenseResolutionAmount(item.totalAmount)}</td>
             </tr>
           ))}
         </tbody>
-        <tfoot className="border-y border-solid border-[#9ca3af] bg-[var(--color-cloud-veil)] text-center font-bold">
+        <tfoot className="text-center font-bold">
           <tr>
             <td className="px-2 py-[4.5px]" colSpan={3}>{totalLabel}</td>
-            <td className="px-2 py-[4.5px] whitespace-nowrap">{formatExpenseResolutionAmount(totals?.supplyAmount ?? pageSupplyAmount)}</td>
-            <td className="px-2 py-[4.5px] whitespace-nowrap">{formatExpenseResolutionAmount(totals?.vatAmount ?? pageVatAmount)}</td>
-            <td className="px-2 py-[4.5px] whitespace-nowrap">{formatExpenseResolutionAmount(totals?.totalAmount ?? pageTotalAmount)}</td>
+            <td className="px-1 py-[4.5px]">{formatExpenseResolutionAmount(totals?.supplyAmount ?? pageSupplyAmount)}</td>
+            <td className="px-1 py-[4.5px]">{formatExpenseResolutionAmount(totals?.vatAmount ?? pageVatAmount)}</td>
+            <td className="px-1 py-[4.5px]">{formatExpenseResolutionAmount(totals?.totalAmount ?? pageTotalAmount)}</td>
           </tr>
         </tfoot>
       </table>
@@ -788,11 +808,11 @@ function ExpensePrintItemsTable({
   );
 }
 
-function PrintCell({ className = "", label, value, valueClassName = "", wide }: { className?: string; label: string; value: ReactNode; valueClassName?: string; wide?: boolean }) {
+function PrintCell({ label, value, wide, end }: { label: string; value: ReactNode; wide?: boolean; end?: boolean }) {
   return (
-    <div className={`grid min-h-[7mm] grid-cols-[26mm_1fr] border-b border-r border-[var(--color-soft-border)] last:border-r-0 ${wide ? "col-span-2 border-r-0" : ""} ${className}`}>
-      <span className="flex items-center bg-[var(--color-cloud-veil)] px-2 py-1.5 text-[13px] font-bold text-[var(--color-stone)]">{label}</span>
-      <span className={`flex min-w-0 items-center justify-center whitespace-normal break-words px-2.5 py-1.5 text-center text-[13px] font-semibold text-[var(--color-stone)] ${valueClassName}`}>{value}</span>
+    <div className={`grid min-h-[7mm] grid-cols-[26mm_1fr] ${wide ? "col-span-2" : end ? "" : "expense-print-pair"}`}>
+      <span className="flex items-center justify-center px-1 py-1.5 text-center text-[13px] font-bold">{label}</span>
+      <span className="flex min-w-0 items-center break-words px-2.5 py-1.5 text-left text-[13px]">{value}</span>
     </div>
   );
 }

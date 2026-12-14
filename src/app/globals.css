@@ -177,6 +177,37 @@
   page-break-inside: avoid;
 }
 
+/* Keep the three content tables open at the sides, including on continuation pages. */
+.expense-print-fields,
+.expense-print-table {
+  --rule: 1px solid #41454b;
+  border-top: var(--rule);
+  color: #17191d;
+  print-color-adjust: exact;
+}
+
+.expense-print-fields > div,
+.expense-print-table :is(th, td) {
+  border-bottom: var(--rule);
+}
+
+.expense-print-fields > .expense-print-pair,
+.expense-print-fields > div > span:first-child,
+.expense-print-table :is(th, td):not(:last-child) {
+  border-right: var(--rule);
+}
+
+.expense-print-fields > div > span:first-child,
+.expense-print-table :is(thead, tfoot) {
+  background-color: #eceef1;
+}
+
+.expense-print-table :is(tbody, tfoot) td:nth-last-child(-n+3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .expense-resolution-print-items {
   break-inside: auto;
   page-break-inside: auto;

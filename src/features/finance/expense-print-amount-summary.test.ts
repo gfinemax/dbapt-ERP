@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { getExpensePrintAmountSummary } from "./expense-resolution-print-preview";
+import { formatWonInWords, getExpensePrintAmountSummary } from "./expense-resolution-print-preview";
 
 describe("expense print amount summary", () => {
+  it.each([
+    [0, "금 영 원정"],
+    [1000, "금 일천 원정"],
+    [39000, "금 삼만구천 원정"],
+    [100010001, "금 일억일만일 원정"],
+    [1000000000001, "금 일조일 원정"],
+    [1.5, ""],
+    [Number.MAX_SAFE_INTEGER + 1, ""],
+  ] as const)("prints %s won without dropping units", (value, expected) => {
+    expect(formatWonInWords(value)).toBe(expected);
+  });
+
   it("uses the approval amount for an advance resolution", () => {
     expect(getExpensePrintAmountSummary({ timing: "ADVANCE", totalPaymentAmount: 5000 })).toMatchObject({
       items: [],

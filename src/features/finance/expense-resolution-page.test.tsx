@@ -1915,11 +1915,11 @@ describe("ExpenseResolutionPage", () => {
     expect(within(printDialog).getByRole("heading", { name: "지출결의서" })).toHaveClass("text-[35px]");
     const coreInfoHeading = within(printDialog).getByRole("heading", { name: "핵심 결의정보" });
     expect(coreInfoHeading).toHaveClass("text-[15px]");
-    expect(coreInfoHeading.nextElementSibling).toHaveClass("border-y", "border-solid", "border-[#9ca3af]");
+    expect(coreInfoHeading.nextElementSibling).toHaveClass("expense-print-fields");
     expect(coreInfoHeading.nextElementSibling).not.toHaveClass("border");
     const coreInfoTable = coreInfoHeading.nextElementSibling as HTMLElement;
     expect(within(coreInfoTable).getByText("거래처").parentElement).not.toHaveClass("col-span-2");
-    expect(within(coreInfoTable).getByText("예산항목").parentElement).toHaveClass("border-r-0");
+    expect(within(coreInfoTable).getByText("예산항목").parentElement).not.toHaveClass("expense-print-pair");
     expect(within(coreInfoTable).getByText("예산항목").parentElement).not.toHaveClass("col-span-2");
     expect(within(printDialog).queryByRole("heading", { name: "결의 및 지출 정보" })).not.toBeInTheDocument();
     expect(within(printDialog).queryByRole("heading", { name: "결의 기본정보" })).not.toBeInTheDocument();
@@ -1930,13 +1930,9 @@ describe("ExpenseResolutionPage", () => {
     const expenseItemsHeading = within(printDialog).getByRole("heading", { name: "세부 지출내역" });
     expect(expenseItemsHeading).toHaveClass("text-[15px]");
     const expenseItemsTable = expenseItemsHeading.closest("section")?.querySelector("table");
-    expect(expenseItemsTable).toHaveClass("text-[13px]");
-    expect(expenseItemsTable?.parentElement).toHaveClass("border-y");
-    expect(expenseItemsTable?.parentElement).not.toHaveClass("border");
-    expect(expenseItemsTable?.parentElement).toHaveClass("[border-bottom-style:dashed]", "[border-top-style:dashed]");
+    expect(expenseItemsTable).toHaveClass("expense-print-table", "text-[13px]");
     expect(within(expenseItemsTable as HTMLTableElement).getByRole("columnheader", { name: "거래처" })).toHaveClass("text-center");
     expect(within(expenseItemsTable as HTMLTableElement).getByRole("columnheader", { name: "거래처" })).toHaveClass("px-1", "py-1", "text-[12px]");
-    expect(within(expenseItemsTable as HTMLTableElement).getByRole("columnheader", { name: "거래처" })).toHaveClass("[border-bottom-style:dashed]");
     expect(expenseItemsTable?.querySelectorAll("col")).toHaveLength(6);
     expect(expenseItemsTable?.querySelectorAll("col")[1]).toHaveClass("w-[18%]");
     expect(expenseItemsTable?.querySelectorAll("col")[2]).toHaveClass("w-[34%]");
@@ -1946,8 +1942,7 @@ describe("ExpenseResolutionPage", () => {
       expect(cell).toHaveClass("text-[12px]");
     }
     expect(expenseItemsTable?.querySelector("tbody tr[aria-hidden='true']")).not.toBeInTheDocument();
-    expect(expenseItemsTable?.querySelector("thead")).toHaveClass("border-y", "border-solid", "border-[#9ca3af]");
-    expect(expenseItemsTable?.querySelector("tfoot")).toHaveClass("border-y", "border-solid", "border-[#9ca3af]", "text-center");
+    expect(expenseItemsTable?.querySelector("tfoot")).toHaveClass("text-center", "font-bold");
     expect(within(printDialog).queryByRole("heading", { name: "예산 확인" })).not.toBeInTheDocument();
     const approvalHeading = within(printDialog).getByRole("heading", { name: "결재선" });
     const approvalTable = approvalHeading.closest("section")?.querySelector("table");
@@ -1966,15 +1961,15 @@ describe("ExpenseResolutionPage", () => {
     expect(within(printDialog).getByText("총 결의금액")).toHaveClass("text-[17px]", "font-bold");
     expect(within(printDialog).getByText("총 결의금액")).not.toHaveClass("text-[var(--color-stone)]");
     const evidenceHeading = within(printDialog).getByRole("heading", { name: "지출사유 및 증빙" });
-    expect(evidenceHeading.nextElementSibling).toHaveClass("border-y", "border-solid", "border-[#9ca3af]");
+    expect(evidenceHeading.nextElementSibling).toHaveClass("expense-print-fields");
     expect(evidenceHeading.nextElementSibling).not.toHaveClass("border");
     const evidenceLabel = within(printDialog).getByText("증빙·확인근거");
     expect(evidenceLabel).toHaveClass("text-[13px]");
     expect(evidenceLabel.nextElementSibling).toHaveClass("text-[13px]");
     expect(within(printDialog).getByText("작성자").parentElement).toHaveTextContent("작성자오학동");
     expect(within(printDialog).getByText("작성자")).toHaveClass("text-[13px]");
-    expect(within(printDialog).getByText("작성자").parentElement?.lastElementChild).toHaveClass("text-[13px]", "text-[var(--color-stone)]");
-    expect(within(printDialog).getByText("작성자").parentElement?.lastElementChild).toHaveClass("justify-center", "text-center");
+    expect(within(printDialog).getByText("작성자").parentElement?.lastElementChild).toHaveClass("text-[13px]", "text-left");
+    expect(within(coreInfoTable).getByText("작성자").parentElement).toHaveClass("expense-print-pair");
     expect(within(printDialog).getByText("작성자").parentElement).not.toHaveTextContent("사무장");
     expect(within(printDialog).queryByRole("heading", { name: "증빙 요약" })).not.toBeInTheDocument();
     expect(within(printDialog).queryByText("작성방식")).not.toBeInTheDocument();
