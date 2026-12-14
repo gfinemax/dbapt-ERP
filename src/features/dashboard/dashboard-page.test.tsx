@@ -8,12 +8,15 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 describe("DashboardPage", () => {
   it("streams the member count independently and links to registered members", async () => {
-    const count = Promise.withResolvers<number>();
-    await act(async () => { render(<DashboardPage dashboardStats={buildDashboardStats(count.promise, 23)} />); });
+    const count = Promise.withResolvers<Response>();
+    const fetchCount = vi.spyOn(globalThis, "fetch").mockReturnValueOnce(count.promise);
+    await act(async () => { render(<DashboardPage liveMembers dashboardStats={buildDashboardStats(null, 23)} />); });
+    expect(fetchCount).toHaveBeenCalledTimes(1);
+    fetchCount.mockRestore();
     const card = screen.getByRole("link", { name: /등기조합원.*조회 중/ });
     expect(card).toHaveAttribute("href", "/members?tier=등기조합원");
     expect(screen.getByText("23건")).toBeVisible();
-    await act(async () => { count.resolve(91); });
+    await act(async () => { count.resolve(Response.json({count:91})); });
     expect(within(card).getByText("91명")).toBeVisible();
   });
   it("renders the ERP shell and first dashboard modules", () => {
@@ -137,7 +140,10 @@ describe("DashboardPage", () => {
     });
     expect(screen.getByText(/잔액 확인 1\/2/)).toBeVisible();
     expect(screen.getByText(/증빙 없음·불비 1건/)).toBeVisible();
+    const stage = within(screen.getByText("승인완료 1건").closest("details")!);
+    expect(stage.queryByRole("link", {hidden:true})).toBeNull();
     fireEvent.click(screen.getByText("승인완료 1건"));
+    await stage.findByRole("link");
     expect(
       within(screen.getByText("승인완료 1건").closest("details")!).getByRole("link").getAttribute("href"),
     ).toContain("page=2&transactionId=b");

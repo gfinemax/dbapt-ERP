@@ -15,7 +15,8 @@ import {
 } from "lucide-react";
 import { CashFlow, Balances } from "./cash-flow";
 import type { CashSource } from "./cash-flow-repository";
-import { Suspense, use, useEffect, useId, useState } from "react";
+import { createContext, type ReactNode, Suspense, use, useEffect, useId, useState } from "react";
+import { useMemberCount } from "./use-member-count";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { expenseApprovalChangedEvent } from "@/features/finance/expense-approval-notifications";
@@ -279,6 +280,7 @@ function ApprovalAlerts({ data }: { data: ApprovalSource }) {
 }
 
 type DashboardPageProps = {
+  liveMembers?: boolean;
   today?: string;
   cash?: CashSource;
   work?: WorkList | Promise<WorkList>;
@@ -290,6 +292,7 @@ type DashboardPageProps = {
 };
 
 export function DashboardPage({
+  liveMembers = false,
   work = { rows: [], unavailable: [] },
   today = "",
   cash,
@@ -302,19 +305,27 @@ export function DashboardPage({
   const router = useRouter();
   const [hidden, setHidden] = useState<string[]>([]);
   useEffect(() => {
-    const refresh = () => router.refresh();
+    let lastRefresh = Date.now();
+    const refresh = () => {
+      lastRefresh = Date.now();
+      router.refresh();
+    };
+    const onFocus = () => {
+      if (Date.now() - lastRefresh >= 15_000) refresh();
+    };
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") refresh();
     }, 300_000);
-    window.addEventListener("focus", refresh);
+    window.addEventListener("focus", onFocus);
     window.addEventListener(expenseApprovalChangedEvent, refresh);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener(expenseApprovalChangedEvent, refresh);
     };
   }, [router]);
   return (
+    <MemberProvider enabled={liveMembers}>
     <ErpShell logoutAction={logoutAction} userLabel={userLabel}>
       <div className="@container mx-auto flex max-w-[1640px] flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
@@ -470,16 +481,26 @@ export function DashboardPage({
         </section>
       </div>
     </ErpShell>
+    </MemberProvider>
   );
 }
 
+const MemberContext = createContext<string | undefined>(undefined);
+
+function MemberProvider({enabled, children}: {enabled: boolean; children: ReactNode}) {
+  const value = useMemberCount(enabled);
+  return <MemberContext.Provider value={value}>{children}</MemberContext.Provider>;
+}
+
 function MemberValue({stat, status = false}: {stat: DashboardStat; status?: boolean}) {
-  let value = stat.value;
-  if (stat.kind === "count" && stat.memberCount) {
-    const count = use(stat.memberCount);
-    value = count === undefined ? "조회 불가" : count.toLocaleString("ko-KR") + "명";
-  }
-  return status && value !== "조회 불가" ? "인원 조회됨" : value;
+  const value = use(MemberContext) ?? stat.value;
+  return status && value.endsWith("명") ? "인원 조회됨" : value;
+}
+
+function ExpenseCount({stat}: {stat?: DashboardStat}) {
+  if (stat?.kind !== "count" || !stat.expenseCount) return stat?.value;
+  const count = use(stat.expenseCount);
+  return count === null ? "조회 불가" : count.toLocaleString("ko-KR") + "건";
 }
 
 function Integration({
@@ -577,7 +598,7 @@ function DashboardKpiSummary({ dashboardStats }: { dashboardStats: DashboardStat
         <span className="text-xs">
           {expense?.label}{" "}
           <Link className="font-bold text-blue-700" href="/approval/inbox?type=expense">
-            {expense?.value}
+            <Suspense fallback="조회 중…"><ExpenseCount stat={expense} /></Suspense>
           </Link>
         </span>
         <span className="ml-auto text-xs text-slate-500">5분마다 갱신</span>
@@ -588,23 +609,23 @@ function DashboardKpiSummary({ dashboardStats }: { dashboardStats: DashboardStat
           .map((stat) => {
             const meeting = stat.kind === "deadline";
             const Icon = meeting ? CalendarDays : Users;
-            return (
-              <a
-                key={stat.label}
-                href={meeting ? undefined : "/members?tier=등기조합원"}
-                className="flex flex-col justify-center gap-2 rounded-xl border border-slate-200 p-3"
-              >
+            const className = "flex flex-col justify-center gap-2 rounded-xl border border-slate-200 p-3";
+            const content = (
+              <>
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Icon className="text-blue-600" size={18} />
                   {stat.label}
                 </div>
                 <b className="text-xl">
-                  {meeting ? stat.value : <Suspense fallback="조회 중…"><MemberValue stat={stat} /></Suspense>}
+                  {meeting ? stat.value : <MemberValue stat={stat} />}
                 </b>
                 <span className="text-xs text-slate-500">
                   {meeting ? "2026년 · 예시 일정" : stat.description}
                 </span>
-              </a>
+              </>
+            );
+            return meeting ? <div key={stat.label} className={className}>{content}</div> : (
+              <Link key={stat.label} href="/members?tier=등기조합원" className={className}>{content}</Link>
             );
           })}
         {dashboardStats.filter(isPercentStat).map((stat) => (

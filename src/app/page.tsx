@@ -8,7 +8,6 @@ import { loadFinanceWork } from "@/features/dashboard/today-work-repository";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { dashboardRates } from "@/features/dashboard/dashboard-rate-repository";
 import { buildDashboardStats } from "@/features/dashboard/dashboard-data";
-import { registeredMemberCount } from "@/lib/peopleon/registered-member-count";
 import { loadInboxSummary } from "@/features/finance/finance-navigation-badges";
 import { buildApprovalDashboard } from "@/features/approval/approval-dashboard";
 import { getApprovalBudgetSummary, listDashboardDocuments } from "@/features/approval/approval-repository";
@@ -48,8 +47,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const inbox = measureServerRead("dashboard-inbox", () => loadInboxSummary(member));
   const approvalBudget = measureServerRead("dashboard-budget", getApprovalBudgetSummary).catch(() => null);
   const rates = dashboardRates(member, approvalBudget);
-  const members = measureServerRead("dashboard-members", registeredMemberCount);
-  const dashboardStats = inbox.then(counts => buildDashboardStats(members, counts.expense, rates));
+  const dashboardStats = buildDashboardStats(null, inbox.then(counts => counts.expense), rates);
 
   const approvalDashboard = Promise.all([
     measureServerRead("dashboard-documents", listDashboardDocuments).catch(() => null),
@@ -72,6 +70,8 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
         <DashboardApprovalCount accountKey={member.organization_id + ":" + member.user_id} count={inbox.then(summary => summary.all)} />
       </Suspense>
       <DashboardPage
+        key={member.organization_id + ":" + member.user_id}
+        liveMembers
         work={work}
         today={today}
         cash={cash}

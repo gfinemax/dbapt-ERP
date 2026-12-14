@@ -3,6 +3,10 @@ import { bankTransactionPageSize } from "@/features/finance/bank-transaction-rep
 import { koreaDate } from "@/features/finance/reimbursement-domain";
 import type { CashRow } from "./cash-flow";
 
+const transactionDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
 async function readAccounts(org: string) {
   const { data, error, count } = await expenseDb()
     .schema("finance")
@@ -95,7 +99,7 @@ async function readRows(org: string, year: number) {
       const stages = results[index];
       for (const row of batch) {
         const id = String(row.source_record_id);
-        const date = koreaDate(new Date(row.transacted_at));
+        const date = transactionDay.format(new Date(row.transacted_at));
         dayIndex = date === previousDay ? dayIndex + 1 : 0;
         previousDay = date;
         const income = Number(row.deposit_amount ?? 0);

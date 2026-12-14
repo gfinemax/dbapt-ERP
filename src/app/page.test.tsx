@@ -1,5 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET } from "./api/dashboard/registered-members/route";
+vi.mock("next/cache", () => ({ unstable_cache: (load: unknown) => load }));
 import Home from "./page";
 import { listDashboardDocuments } from "@/features/approval/approval-repository";
 
@@ -38,8 +40,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("home route", () => {
+  afterEach(() => vi.unstubAllGlobals());
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("fetch", vi.fn(GET));
     vi.mocked(reimbursementIdentity).mockResolvedValue({
       active: true,
       display_name: "운영 관리자",
@@ -62,7 +66,9 @@ describe("home route", () => {
       rows: [],
     });
 
-    await act(async () => { render(await Home()); });
+    const page = await Home();
+    expect(fetchPeopleOnMembersTable).not.toHaveBeenCalled();
+    await act(async () => { render(page); });
 
     expect(fetchPeopleOnMembersTable).toHaveBeenCalledWith({
       page: "1",
@@ -103,5 +109,11 @@ describe("home route", () => {
     expect(screen.getAllByText("로그인 필요").length).toBeGreaterThan(0);
     expect(fetchPeopleOnMembersTable).not.toHaveBeenCalled();
     expect(listDashboardDocuments).not.toHaveBeenCalled();
+  });
+
+  it("does not expose the aggregate to anonymous requests", async () => {
+    vi.mocked(reimbursementIdentity).mockResolvedValueOnce(null);
+    expect((await GET()).status).toBe(401);
+    expect(fetchPeopleOnMembersTable).not.toHaveBeenCalled();
   });
 });

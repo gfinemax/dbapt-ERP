@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useMemo, useState } from "react";
 import { Landmark } from "lucide-react";
 import { expenseResolutionHref } from "@/features/finance/expense-entry";
 import type { CashSource } from "./cash-flow-repository";
@@ -43,6 +43,7 @@ export function periods(rows: CashRow[], year: number, mode: Mode, month: number
 }
 
 function Processing({ rows }: { rows: CashRow[] }) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const groups = new Map<string, CashRow[]>();
   function add(label: string, row: CashRow) {
     if (!groups.has(label)) groups.set(label, []);
@@ -57,14 +58,17 @@ function Processing({ rows }: { rows: CashRow[] }) {
     <div className="mt-2 max-h-60 divide-y divide-slate-100 overflow-auto text-sm">
       {!rows.length && <p className="py-3 text-slate-500">등록된 거래가 없습니다.</p>}
       {Array.from(groups, ([label, items]) => (
-        <details key={label}>
+        <details key={label} onToggle={event => {
+          const open = event.currentTarget.open;
+          setExpanded(previous => ({ ...previous, [label]: open }));
+        }}>
           <summary className="cursor-pointer py-2 font-semibold">
             <span className={label === "전표완료" ? "text-emerald-700" : "text-blue-700"}>
               {label} {items.length}건
             </span>
             <span className="float-right">{won(items.reduce((n, r) => n + r.income + r.expense, 0))}</span>
           </summary>
-          {items.map((row) => (
+          {expanded[label] && items.map((row) => (
             <a
               key={row.id}
               className="flex justify-between gap-2 bg-slate-50 p-2 text-xs hover:underline"
@@ -101,7 +105,7 @@ export function CashFlow({ source }: { source: CashSource }) {
   const [mode, setMode] = useState<Mode>("월별");
   const [month, setMonth] = useState(Number(result?.rows[0]?.date.slice(5, 7) || 1));
   const [selected, select] = useState<number | null>(null);
-  const points = periods(result?.rows ?? [], source.year, mode, month);
+  const points = useMemo(() => periods(result?.rows ?? [], source.year, mode, month), [result, source.year, mode, month]);
   const active =
     points[
       selected ??
