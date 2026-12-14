@@ -3,6 +3,19 @@ import { describe, expect, it, vi } from "vitest";
 import { fetchPeopleOnMembersTable, mapPeopleOnMemberRow } from "./members-table";
 
 describe("peopleON members table client", () => {
+  it("allows a slow snapshot and does not report missing totals as zero", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const result = await fetchPeopleOnMembersTable({}, {
+        env: { PEOPLEON_MEMBERS_API_KEY: "test" },
+        fetcher: async () => ({ok:true, status:200, json:async()=>({rows:[],pagination:{page:1}})}),
+      });
+      expect(timeout).toHaveBeenCalledWith(15_000);
+      expect(result?.pagination).toBeUndefined();
+    } finally {
+      timeout.mockRestore();
+    }
+  });
   it("maps peopleON table rows into ERP member rows", () => {
     expect(
       mapPeopleOnMemberRow({

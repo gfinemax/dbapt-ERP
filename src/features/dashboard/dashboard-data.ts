@@ -12,6 +12,7 @@ type DashboardBaseStat = {
 export type DashboardStat =
   | (DashboardBaseStat & {
       kind: "count" | "deadline";
+      memberCount?: Promise<number | undefined>;
     })
   | (DashboardBaseStat & {
       kind: "percent";
@@ -92,7 +93,7 @@ export const dashboardStats: DashboardStat[] = [
 ];
 
 export function buildDashboardStats(
-  registeredMemberCount: number | null = null,
+  registeredMemberCount: number | null | Promise<number | undefined> = null,
   expensePending: number | null = null,
   rates?: Rates,
 ): DashboardStat[] {
@@ -107,6 +108,7 @@ export function buildDashboardStats(
       return { ...stat, value: `${expensePending.toLocaleString("ko-KR")}건` };
     }
     if (stat.kind === "count" && stat.label === "등기조합원") {
+      if (registeredMemberCount instanceof Promise) return { ...stat, memberCount: registeredMemberCount };
       return { ...stat, value: count === null ? "조회 불가" : `${count.toLocaleString()}명` };
     }
     return stat;

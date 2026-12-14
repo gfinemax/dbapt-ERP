@@ -7,6 +7,15 @@ import { DashboardPage } from "./dashboard-page";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 describe("DashboardPage", () => {
+  it("streams the member count independently and links to registered members", async () => {
+    const count = Promise.withResolvers<number>();
+    await act(async () => { render(<DashboardPage dashboardStats={buildDashboardStats(count.promise, 23)} />); });
+    const card = screen.getByRole("link", { name: /등기조합원.*조회 중/ });
+    expect(card).toHaveAttribute("href", "/members?tier=등기조합원");
+    expect(screen.getByText("23건")).toBeVisible();
+    await act(async () => { count.resolve(91); });
+    expect(within(card).getByText("91명")).toBeVisible();
+  });
   it("renders the ERP shell and first dashboard modules", () => {
     render(<DashboardPage />);
 

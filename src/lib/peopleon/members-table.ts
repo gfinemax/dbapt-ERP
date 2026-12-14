@@ -29,13 +29,14 @@ type PeopleOnClientOptions = {
 type PeopleOnMemberRow = Record<string, unknown>;
 
 const DEFAULT_MEMBERS_TABLE_URL = "http://localhost:3001/api/members/table";
-const DEFAULT_MEMBERS_TABLE_TIMEOUT_MS = 2_000;
+// peopleON builds a unified snapshot even for a single-row count request.
+const DEFAULT_MEMBERS_TABLE_TIMEOUT_MS = 15_000;
 const passthroughParams = ["q", "page", "pageSize", "sort", "order", "role", "tier", "status", "rel", "tag"];
 
 function membersTableTimeoutMs(options: PeopleOnClientOptions, env: Record<string, string | undefined>) {
   const configured = options.timeoutMs ?? Number(env.PEOPLEON_MEMBERS_TIMEOUT_MS);
   return Number.isFinite(configured)
-    ? Math.min(Math.max(Math.trunc(configured), 250), 10_000)
+    ? Math.min(Math.max(Math.trunc(configured), 250), 20_000)
     : DEFAULT_MEMBERS_TABLE_TIMEOUT_MS;
 }
 
@@ -67,6 +68,7 @@ export function mapPeopleOnMemberRow(row: PeopleOnMemberRow): Member {
   const contractStatus = readStatus(readString(row, ["contractStatus", "contract_status", "contract"]), ["정상", "검토"], "검토");
 
   return {
+    source: "peopleON",
     address: readString(row, ["address", "address_legal", "addr"], "주소 미지정"),
     contractStatus,
     documentStatus,
@@ -153,7 +155,8 @@ function mapPeopleOnPagination(value: unknown): PeopleOnMembersPagination | unde
   const source = value as PeopleOnMemberRow;
   const page = readNumber(source, ["page"], 1);
   const pageSize = readNumber(source, ["pageSize", "page_size"], 50);
-  const totalCount = readNumber(source, ["totalCount", "total_count", "total"], 0);
+  const totalCount = readNumber(source, ["totalCount", "total_count", "total"], NaN);
+  if (!Number.isSafeInteger(totalCount) || totalCount < 0) return undefined;
   const totalPages = readNumber(source, ["totalPages", "total_pages"], Math.max(1, Math.ceil(totalCount / pageSize)));
 
   return {
@@ -171,7 +174,7 @@ export async function fetchPeopleOnMembersTable(
   options: PeopleOnClientOptions = {},
 ): Promise<PeopleOnMembersTableResponse | null> {
   const env = options.env ?? process.env;
-  const apiKey = env.PEOPLEON_MEMBERS_API_KEY ?? env.PEOPLEON_API_KEY;
+  const apiKey = (env.PEOPLEON_MEMBERS_API_KEY ?? env.PEOPLEON_API_KEY)?.trim();
 
   if (!apiKey) {
     return null;
@@ -181,6 +184,7 @@ export async function fetchPeopleOnMembersTable(
   const url = buildPeopleOnUrl(env.PEOPLEON_MEMBERS_TABLE_URL ?? DEFAULT_MEMBERS_TABLE_URL, params);
   const response = await fetcher(url, {
     cache: "no-store",
+    redirect: "error",
     headers: {
       "X-API-Key": apiKey,
     },

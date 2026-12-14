@@ -48,8 +48,8 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const inbox = measureServerRead("dashboard-inbox", () => loadInboxSummary(member));
   const approvalBudget = measureServerRead("dashboard-budget", getApprovalBudgetSummary).catch(() => null);
   const rates = dashboardRates(member, approvalBudget);
-  const dashboardStats = Promise.all([measureServerRead("dashboard-members", registeredMemberCount), inbox])
-    .then(([members, counts]) => buildDashboardStats(members, counts.expense, rates));
+  const members = measureServerRead("dashboard-members", registeredMemberCount);
+  const dashboardStats = inbox.then(counts => buildDashboardStats(members, counts.expense, rates));
 
   const approvalDashboard = Promise.all([
     measureServerRead("dashboard-documents", listDashboardDocuments).catch(() => null),

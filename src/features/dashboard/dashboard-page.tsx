@@ -473,6 +473,15 @@ export function DashboardPage({
   );
 }
 
+function MemberValue({stat, status = false}: {stat: DashboardStat; status?: boolean}) {
+  let value = stat.value;
+  if (stat.kind === "count" && stat.memberCount) {
+    const count = use(stat.memberCount);
+    value = count === undefined ? "조회 불가" : count.toLocaleString("ko-KR") + "명";
+  }
+  return status && value !== "조회 불가" ? "인원 조회됨" : value;
+}
+
 function Integration({
   stats,
   source,
@@ -481,8 +490,10 @@ function Integration({
   source: string;
 }) {
   const values = Array.isArray(stats) ? stats : use(stats);
-  if (source === "peopleON")
-    return values.find((s) => s.label === "등기조합원")?.value === "조회 불가" ? "조회 불가" : "인원 조회됨";
+  if (source === "peopleON") {
+    const members = values.find((s) => s.label === "등기조합원");
+    return members ? <MemberValue stat={members} status /> : "조회 불가";
+  }
   const land = values.find((s) => s.kind === "percent" && s.source === "land");
   if (source !== "db-landon" || land?.kind !== "percent") return "미확인";
   const rate = "then" in land.rate ? use(land.rate) : land.rate;
@@ -580,14 +591,16 @@ function DashboardKpiSummary({ dashboardStats }: { dashboardStats: DashboardStat
             return (
               <a
                 key={stat.label}
-                href={meeting ? undefined : "/members"}
+                href={meeting ? undefined : "/members?tier=등기조합원"}
                 className="flex flex-col justify-center gap-2 rounded-xl border border-slate-200 p-3"
               >
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Icon className="text-blue-600" size={18} />
                   {stat.label}
                 </div>
-                <b className="text-xl">{stat.value}</b>
+                <b className="text-xl">
+                  {meeting ? stat.value : <Suspense fallback="조회 중…"><MemberValue stat={stat} /></Suspense>}
+                </b>
                 <span className="text-xs text-slate-500">
                   {meeting ? "2026년 · 예시 일정" : stat.description}
                 </span>

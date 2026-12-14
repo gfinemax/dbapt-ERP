@@ -50,6 +50,7 @@ function MultiValueCell({ className = "", value }: { className?: string; value: 
 }
 
 type MemberListPageProps = {
+  userLabel?: string;
   initialMembers?: Member[];
   pagination?: PeopleOnMembersPagination;
   query?: PeopleOnMembersTableParams;
@@ -174,9 +175,9 @@ function MemberPagination({ pagination, query }: { pagination: PeopleOnMembersPa
   );
 }
 
-export function MemberListPage({ initialMembers = members, pagination, query }: MemberListPageProps) {
+export function MemberListPage({ initialMembers = members, pagination, query, userLabel }: MemberListPageProps) {
   return (
-    <ErpShell activeLabel="조합원관리">
+    <ErpShell activeLabel="조합원관리" userLabel={userLabel}>
       <div className="mx-auto flex max-w-[1480px] flex-col gap-6">
         <section className="flex flex-col gap-4 rounded-[28px] border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5 lg:flex-row lg:items-end lg:justify-between lg:p-7">
           <div>
@@ -252,21 +253,24 @@ export function MemberListPage({ initialMembers = members, pagination, query }: 
                     <MultiValueCell className="text-[var(--color-stone)]" value={member.phone} />
                     <td className={`${bodyCellClass} text-[var(--color-stone)]`}>{member.unit}</td>
                     <td className={bodyCellClass}>
-                      <StatusBadge value={member.contractStatus} />
+                      {member.source === "peopleON" ? "—" : <StatusBadge value={member.contractStatus} />}
                     </td>
                     <td className={bodyCellClass}>
-                      <StatusBadge value={member.paymentStatus} />
+                      {member.source === "peopleON" ? "—" : <StatusBadge value={member.paymentStatus} />}
                     </td>
                     <td className={bodyCellClass}>
-                      <StatusBadge value={member.documentStatus} />
+                      {member.source === "peopleON" ? "—" : <StatusBadge value={member.documentStatus} />}
                     </td>
                     <td className={bodyCellClass}>
                       <StatusBadge value={member.integrationStatus} />
                     </td>
                     <td className={`${bodyCellClass} text-right`}>
-                      <a className="whitespace-nowrap font-semibold text-[var(--color-deep-cobalt)]" href={`/members/${member.id}`}>
+                      {member.source === "peopleON" ? <details>
+                        <summary className="cursor-pointer font-semibold text-blue-700">보기</summary>
+                        <p className="mt-2 max-w-60 whitespace-normal">{member.address}</p>
+                      </details> : <a className="whitespace-nowrap font-semibold text-[var(--color-deep-cobalt)]" href={`/members/${member.id}`}>
                         보기
-                      </a>
+                      </a>}
                     </td>
                   </tr>
                 ))}

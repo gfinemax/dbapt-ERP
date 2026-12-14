@@ -4,6 +4,7 @@ export type DocumentStatus = "완료" | "미비" | "검토";
 export type IntegrationStatus = "정상" | "충돌";
 
 export type Member = {
+  source?: "peopleON";
   id: string;
   memberNo: string;
   name: string;
