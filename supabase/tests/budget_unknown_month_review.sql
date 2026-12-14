@@ -12,7 +12,8 @@ begin
  values(resolution,org,'UNKNOWN-MONTH','Staff','승인완료','지급전',80000,'{"budgetItem":"Office"}','Unknown use month');
  select x into data from jsonb_array_elements(finance.reimbursement_budget_rows(org,march)) x where x->>'id'=office::text;
  if (data->>'unresolved_count')::integer<>2 or (data->>'unresolved_unknown_month_count')::integer<>2 then raise exception 'TEST: unknown sources disappeared or prior-year manual leaked: %',data; end if;
- if (data->>'annual_used_amount')::numeric<>0 or (data->>'resolution_amount')::numeric<>0 then raise exception 'TEST: unknown amount assigned to guessed month'; end if;
+ if (data->>'annual_used_amount')::numeric<>90000 then raise exception 'TEST: only the manual amount with a known year should count toward annual capacity'; end if;
+ if (data->>'manual_amount')::numeric<>0 or (data->>'resolution_amount')::numeric<>0 then raise exception 'TEST: unknown amount assigned to guessed month'; end if;
  select x into data from jsonb_array_elements(finance.reimbursement_budget_rows(org,march)) x where x->>'id'=travel::text;
  if (data->>'unresolved_count')::integer<>0 then raise exception 'TEST: identified Office sources blocked Travel'; end if;
  update finance.expense_resolutions set actual_expense_date=april+1 where id=resolution;
