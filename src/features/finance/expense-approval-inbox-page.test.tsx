@@ -14,6 +14,33 @@ describe("ExpenseApprovalInboxPage", () => {
     navigation.refresh.mockReset();
   });
 
+  it("opens details from every data cell while leaving selection and rejection independent", async () => {
+    const row = expenseResolutionFixture({
+      id: "row-click", resolutionNo: "지결-2026-0029", approvalStatus: "승인대기",
+      author: "작성자", vendorName: "거래처", actualExpenseDate: "2026-01-26", currentApprover: "조합장",
+      approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } },
+      ] },
+    });
+    render(<ExpenseApprovalInboxPage initialResolutions={[row]}
+      viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE"], active: true }} />);
+    const table = within(screen.getByRole("table", { name: "결재함 목록" }));
+    const cells = table.getAllByRole("cell");
+    expect(cells).toHaveLength(12);
+    for (const cell of cells.slice(1, -1)) {
+      fireEvent.click(cell.querySelector("span") ?? cell);
+      expect(await screen.findByRole("heading", { name: "지출결의서 상세" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
+    }
+    const checkbox = table.getByRole("checkbox");
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+    fireEvent.click(table.getByRole("button", { name: "반려" }));
+    expect(screen.getByRole("textbox", { name: "반려사유" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "지출결의서 상세" })).toBeNull();
+  });
+
   it("limits selection to visible documents and preserves the global pending count", () => {
     const documents = Array.from({ length: 31 }, (_, i) => expenseResolutionFixture({
       id: "pending-" + i, resolutionNo: "R-" + i, approvalStatus: "승인대기",

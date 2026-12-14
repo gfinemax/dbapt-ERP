@@ -396,7 +396,14 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                 const canApprove = !processing && !!viewer && canApproveExpense(resolution, viewer);
 
                   return (
-                    <tr className="bg-white/70" key={resolution.id}>
+                    <tr
+                      className="bg-white/70 hover:bg-blue-50/70 [&>td:not(:first-child):not(:last-child)]:cursor-pointer"
+                      key={resolution.id}
+                      onClick={(event) => {
+                        if (event.target instanceof Element && event.target.closest("td:first-child, td:last-child, button, input, a")) return;
+                        setSelectedDetailId(resolution.id);
+                      }}
+                    >
                       <td className="px-3 py-4 text-center">
                         <input
                           aria-label={`${resolution.resolutionNo} 일괄 선택`}
