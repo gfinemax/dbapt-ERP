@@ -14,17 +14,19 @@ const pending = rows.slice(0, 43);
 describe("expense inbox paging", () => {
   it("keeps totals global and a linked document outside the selectable page", () => {
     const result = inboxPage(rows, pending, { page: "2", id: "0" });
-    expect(result.ids).toEqual(pending.slice(30).map(row => row.id));
+    expect(result.ids).toEqual(pending.slice(15, 28).map(row => row.id));
     expect(result.detailId).toBe("0");
     expect(result.summary).toEqual({ myPendingCount: 43, waitingAmount: 4300, completedCount: 4, rejectedCount: 1 });
   });
 
   it("keeps document navigation aligned when approval removes a pending row at a page boundary", () => {
     const first = inboxPage(rows, pending, {});
-    expect(first.nextId).toBe("30");
-    expect(first.nextPending).toEqual({ id: "30", page: 1 });
-    expect(inboxPage(rows, pending, { page: "2" }).previousId).toBe("29");
-    expect(inboxPage(rows, pending, { filter: "전체" }).nextPending).toEqual({ id: "30", page: 2 });
+    expect(first.sort).toEqual({ key: "actualExpenseDate", direction: "asc" });
+    expect(first.ids.slice(0, 4)).toEqual(["0", "28", "1", "29"]);
+    expect(first.nextId).toBe("15");
+    expect(first.nextPending).toEqual({ id: "15", page: 1 });
+    expect(inboxPage(rows, pending, { page: "2" }).previousId).toBe("42");
+    expect(inboxPage(rows, pending, { filter: "전체" }).nextPending).toEqual({ id: "11", page: 2 });
   });
 
   it("filters before slicing and keeps missing dates last", () => {

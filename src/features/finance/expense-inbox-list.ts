@@ -1,7 +1,18 @@
 export type InboxDateSort = {
   direction: "asc" | "desc";
   key: "createdAt" | "actualExpenseDate";
-} | null;
+};
+
+export const defaultInboxSort: InboxDateSort = { key: "actualExpenseDate", direction: "asc" };
+
+export function compareInboxDates(sort: InboxDateSort) {
+  type Dates = Pick<InboxIndexRow, InboxDateSort["key"]>;
+  return (a: Dates, b: Dates) => {
+    const left = a[sort.key], right = b[sort.key];
+    if (!left || !right) return Number(Boolean(right)) - Number(Boolean(left));
+    return sort.direction === "asc" ? left.localeCompare(right) : right.localeCompare(left);
+  };
+}
 
 export type InboxQuery = { filter?: string; q?: string; sort?: string; page?: string; id?: string };
 export const inboxFilters = ["전체", "내 결재대기", "결재완료", "반려", "지급대기"];
@@ -24,7 +35,7 @@ export function inboxPage(index: InboxIndexRow[], pending: { id: string; totalPa
   const search = typeof query.q === "string" ? query.q.trim().toLowerCase() : "";
   const [key, direction] = String(query.sort).split(".");
   const sort: InboxDateSort = (key === "createdAt" || key === "actualExpenseDate") &&
-    (direction === "asc" || direction === "desc") ? { key, direction } : null;
+    (direction === "asc" || direction === "desc") ? { key, direction } : defaultInboxSort;
   const mine = new Set(pending.map(row => row.id));
   const matches = index.filter(row => {
     if (filter === "내 결재대기" && !mine.has(row.id)) return false;
@@ -34,11 +45,7 @@ export function inboxPage(index: InboxIndexRow[], pending: { id: string; totalPa
     return !search || [row.resolutionNo, row.subject, row.author, row.representativeVendorName, row.currentApprover]
       .join(" ").toLowerCase().includes(search);
   });
-  if (sort) matches.sort((a, b) => {
-    const left = a[sort.key], right = b[sort.key];
-    if (!left || !right) return Number(Boolean(right)) - Number(Boolean(left));
-    return sort.direction === "asc" ? left.localeCompare(right) : right.localeCompare(left);
-  });
+  matches.sort(compareInboxDates(sort));
   const size = 30;
   const pages = Math.max(1, Math.ceil(matches.length / size));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(query.page)) || 1));

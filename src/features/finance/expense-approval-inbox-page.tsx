@@ -4,7 +4,7 @@ import { canAmendExpenseAccountingReview, canApproveExpense, canEditExpense } fr
 import type { ReimbursementMember } from "./reimbursement-domain";
 import styles from "./expense-approval-inbox.module.css";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
-import { inboxFilters, type InboxDateSort, type InboxPagination } from "./expense-inbox-list";
+import { compareInboxDates, defaultInboxSort, inboxFilters, type InboxDateSort, type InboxPagination } from "./expense-inbox-list";
 import { type ReactNode, Fragment, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -92,13 +92,13 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
   const [processing, setProcessing] = useState(false);
   const [filter, setFilter] = useState(pagination?.filter ?? "내 결재대기");
   const [search, setSearch] = useState(pagination?.search ?? "");
-  const [dateSort, setDateSort] = useState<InboxDateSort>(pagination?.sort ?? null);
+  const [dateSort, setDateSort] = useState<InboxDateSort>(pagination?.sort ?? defaultInboxSort);
   const [navigating, startNavigation] = useTransition();
   const navigate = useCallback((page: number, status = filter, sort = dateSort, id?: string) => {
     const params = new URLSearchParams({ type: "expense", filter: status, page: String(page) });
     if (id) params.set("id", id);
     if (search) params.set("q", search);
-    if (sort) params.set("sort", sort.key + "." + sort.direction);
+    params.set("sort", sort.key + "." + sort.direction);
     startNavigation(() => router.replace("/approval/inbox?" + params, { scroll: false }));
   }, [dateSort, filter, router, search]);
   useEffect(() => {
@@ -144,14 +144,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       (filter === "지급대기" && r.approvalStatus === "승인완료" && ["지급전", "지급대기"].includes(r.paymentStatus));
     return matchesStatus && (pagination || [r.resolutionNo, r.subject, r.author, r.representativeVendorName, r.currentApprover].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   });
-  const sortedFiltered = !pagination && dateSort ? [...filtered].sort((left, right) => {
-    const leftDate = left[dateSort.key];
-    const rightDate = right[dateSort.key];
-    if (!leftDate && !rightDate) return 0;
-    if (!leftDate) return 1;
-    if (!rightDate) return -1;
-    return dateSort.direction === "asc" ? leftDate.localeCompare(rightDate) : rightDate.localeCompare(leftDate);
-  }) : filtered;
+  const sortedFiltered = pagination ? filtered : filtered.sort(compareInboxDates(dateSort));
 
   const detailIndex = sortedFiltered.findIndex(row => row.id === selectedDetailId);
   const previousId = sortedFiltered[detailIndex - 1]?.id ?? pagination?.previousId;
@@ -170,15 +163,15 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
     }
   }
 
-  function toggleDateSort(key: NonNullable<InboxDateSort>["key"]) {
-    if (pagination) return navigate(1, filter, { key, direction: dateSort?.key === key && dateSort.direction === "desc" ? "asc" : "desc" });
-    setDateSort((current) => current?.key === key
+  function toggleDateSort(key: InboxDateSort["key"]) {
+    if (pagination) return navigate(1, filter, { key, direction: dateSort.key === key && dateSort.direction === "desc" ? "asc" : "desc" });
+    setDateSort((current) => current.key === key
       ? { key, direction: current.direction === "desc" ? "asc" : "desc" }
       : { key, direction: "desc" });
   }
 
-  function sortIndicator(key: NonNullable<InboxDateSort>["key"]) {
-    if (dateSort?.key !== key) return "↕";
+  function sortIndicator(key: InboxDateSort["key"]) {
+    if (dateSort.key !== key) return "↕";
     return dateSort.direction === "desc" ? "↓" : "↑";
   }
 
@@ -396,12 +389,12 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                 <tr>
                   <th className="px-3 py-3 text-center"><span className="sr-only">일괄 선택</span></th>
                   <th className="px-4 py-3 text-center">결의서번호</th>
-                  <th aria-sort={dateSort?.key === "createdAt" ? dateSort.direction === "asc" ? "ascending" : "descending" : "none"} className="px-4 py-3 text-center">
+                  <th aria-sort={dateSort.key === "createdAt" ? dateSort.direction === "asc" ? "ascending" : "descending" : "none"} className="px-4 py-3 text-center">
                     <button aria-label="작성일 정렬" className="inline-flex items-center gap-1 font-semibold hover:text-[var(--color-deep-cobalt)]" onClick={() => toggleDateSort("createdAt")} type="button">
                       작성일 <span aria-hidden="true">{sortIndicator("createdAt")}</span>
                     </button>
                   </th>
-                  <th aria-sort={dateSort?.key === "actualExpenseDate" ? dateSort.direction === "asc" ? "ascending" : "descending" : "none"} className="px-4 py-3 text-center">
+                  <th aria-sort={dateSort.key === "actualExpenseDate" ? dateSort.direction === "asc" ? "ascending" : "descending" : "none"} className="px-4 py-3 text-center">
                     <button aria-label="거래일 정렬" className="inline-flex items-center gap-1 font-semibold hover:text-[var(--color-deep-cobalt)]" onClick={() => toggleDateSort("actualExpenseDate")} type="button">
                       거래일 <span aria-hidden="true">{sortIndicator("actualExpenseDate")}</span>
                     </button>
