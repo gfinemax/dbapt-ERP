@@ -8,10 +8,12 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 403 });
   }
 
+  const interactive = request.headers.get("accept") === "application/json";
   const response = new NextResponse(null, {
-    status: 303,
-    headers: { Location: "/", "Cache-Control": "no-store" },
+    status: interactive ? 204 : 303,
+    headers: { "Cache-Control": "no-store" },
   });
+  if (!interactive) response.headers.set("Location", "/");
   response.cookies.delete(reimbursementCookie);
   return response;
 }

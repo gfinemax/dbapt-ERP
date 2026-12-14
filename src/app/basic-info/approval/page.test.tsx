@@ -24,7 +24,7 @@ describe("결재 설정 로그인 표시", () => {
   it("기존 로그인 계정과 공통 로그아웃을 표시한다", async () => {
     auth.identity.mockResolvedValue({ display_name: "오학동" });
 
-    expect((await Page()).props).toMatchObject({
+    expect((await Page()).props.children.props).toMatchObject({
       userLabel: "오학동",
       logoutAction: auth.logout,
     });
@@ -33,7 +33,7 @@ describe("결재 설정 로그인 표시", () => {
   it("세션이 없을 때 공통 로그인 안내를 사용한다", async () => {
     auth.identity.mockResolvedValue(null);
 
-    expect((await Page()).props).toMatchObject({
+    expect((await Page()).props.children.props).toMatchObject({
       userLabel: undefined,
       logoutAction: undefined,
     });

@@ -14,7 +14,6 @@ import { getApprovalBudgetSummary, listDashboardDocuments } from "@/features/app
 import { ErpShell } from "@/components/erp-shell";
 import { reimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
-import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -78,7 +77,6 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
         approvalBudget={approvalBudget}
         approvalDashboard={approvalDashboard.then(({ cards, alerts, documentsUnavailable }) => ({ cards, alerts, documentsUnavailable }))}
         dashboardStats={dashboardStats}
-        logoutAction={reimbursementLogout}
         userLabel={member.display_name}
       />
     </>

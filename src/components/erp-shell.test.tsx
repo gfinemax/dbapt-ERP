@@ -34,6 +34,38 @@ describe("ErpShell", () => {
     expect(form).toHaveAttribute("action", "/api/auth/logout");
   });
 
+  it("shows progress immediately, ignores duplicate submissions and lets the user retry", async () => {
+    const first = Promise.withResolvers<Response>();
+    const fallback = vi.fn();
+    const request = vi.spyOn(globalThis, "fetch")
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error("network"));
+    try {
+      await renderShell(<ErpShell userLabel="테스트 사용자" logoutAction={fallback}><p>업무</p></ErpShell>);
+      const button = screen.getByRole("button", { name: "로그아웃" });
+      expect(button).toHaveTextContent("나가기");
+      fireEvent.click(button);
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute("aria-busy", "true");
+      expect(button).toHaveTextContent("나가는 중");
+      fireEvent.submit(button.closest("form")!);
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({
+        method: "POST", headers: { Accept: "application/json" }, credentials: "same-origin",
+      }));
+      expect(fallback).not.toHaveBeenCalled();
+      first.resolve(new Response(null, { status: 403 }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("다시 시도");
+      expect(button).toBeEnabled();
+      fireEvent.click(button);
+      await screen.findByRole("alert");
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(button).toBeEnabled();
+    } finally {
+      request.mockRestore();
+    }
+  });
+
   it("highlights the explicitly selected approval detail menu", async () => {
     await renderShell(<ErpShell activeDetailLabel="새 기안" activeLabel="기안·결재"><p>새 기안 작성</p></ErpShell>);
     const detailMenu = screen.getByRole("navigation", { name: "기안·결재 상세 메뉴" });

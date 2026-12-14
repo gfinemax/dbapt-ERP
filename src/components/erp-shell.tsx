@@ -15,7 +15,6 @@ import {
   FilePenLine,
   FileText,
   Home,
-  LogOut,
   Map,
   ReceiptText,
   Search,
@@ -27,6 +26,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Fragment, useState } from "react";
 import { useFinanceBadges } from "./finance-navigation-badges-client";
+import { LogoutButton } from "./logout-button";
 import {
   financeWorkspaceMenus,
   normalizeFinanceDetailLabel,
@@ -308,7 +308,7 @@ export function ErpShell({ approvalCount, activeDetailLabel, activeLabel = "대�
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <a className="hidden items-center gap-1.5 rounded-full border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] px-3 py-2 text-sm font-semibold text-[var(--color-stone)] lg:flex" href="#">
                 <BookOpen className="size-4" />
                 도움말
@@ -332,13 +332,7 @@ export function ErpShell({ approvalCount, activeDetailLabel, activeLabel = "대�
                   {userLabel}
                 </div>
               )}
-              {userLabel !== "로그인 필요" ? (
-                <form action={logoutAction ?? "/api/auth/logout"} method={logoutAction ? undefined : "post"}>
-                  <button aria-label="로그아웃" type="submit" className="flex size-9 items-center justify-center rounded-full border border-[var(--color-soft-border)]">
-                    <LogOut aria-hidden="true" className="size-4" />
-                  </button>
-                </form>
-              ) : null}
+              {userLabel !== "로그인 필요" && <LogoutButton fallbackAction={logoutAction} />}
             </div>
           </div>
         </header>
