@@ -1890,6 +1890,32 @@ export function getDocumentApprovalParticipants(resolution: ManagedExpenseResolu
   });
 }
 
+export function getExpenseApprovalTimeline(resolution: ManagedExpenseResolution, approvalLine: ApprovalStep[]) {
+  const participants = getDocumentApprovalParticipants(resolution);
+  const author = participants.find(person => person.action === "작성");
+  const approvals = approvalLine.map((step, index) => {
+    const person = participants.find(person => person.approvalOrder === step.order && person.name === step.approver);
+    const current = step.status === "결재대기" && resolution.approvalStatus === "승인대기";
+    const upcoming = !current && (step.status === "대기" || step.status === "결재대기");
+    return {
+      number: index + 2, name: step.approver, title: person?.title, action: person?.action ?? step.role,
+      status: step.status, current, upcoming,
+    };
+  });
+  const steps = [
+    ...approvals.filter(step => step.current),
+    ...approvals.filter(step => !step.current && !step.upcoming).reverse(),
+    ...approvals.filter(step => step.upcoming),
+    {
+      number: 1, name: author?.name ?? resolution.author, title: author?.title, action: "작성",
+      status: resolution.approvalStatus === "작성중" ? "초안" : "작성완료", current: false, upcoming: false,
+    },
+  ];
+  const completed = steps.filter(step => step.status === "승인완료" || step.status === "작성완료").length;
+  const notes = participants.filter(person => person.action === "규정상 생략" || person.action === "후열·보고");
+  return { steps, completed, notes };
+}
+
 function getDocumentApprovalStatus(step: ApprovalStep) {
   return ["대기", "결재대기"].includes(step.status) ? "서명란" : step.status;
 }

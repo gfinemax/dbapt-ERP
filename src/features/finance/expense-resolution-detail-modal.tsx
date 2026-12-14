@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, X } from "lucide-react";
+import { ChevronDown, ChevronRight, MoreHorizontal, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -23,7 +23,7 @@ import {
   formatHistoryActor,
   getBudgetOverLabel,
   getDisplayApprovalLine,
-  getDocumentApprovalParticipants,
+  getExpenseApprovalTimeline,
   getEvidenceRows,
   getExpenseAuthorizationReadiness,
   getExpenseTimingLabel,
@@ -117,28 +117,7 @@ type ExpenseDetailView = "evidence" | "history" | "overview" | "expenses";
 const compactExpenseDetailLayoutEnabled = true;
 
 function ExpenseApprovalTimeline({ approvalLine, resolution }: { approvalLine: ApprovalStep[]; resolution: ManagedExpenseResolution }) {
-  const participants = getDocumentApprovalParticipants(resolution);
-  const author = participants.find(person => person.action === "작성");
-  const approvals = approvalLine.map((step, index) => {
-    const person = participants.find(person => person.approvalOrder === step.order && person.name === step.approver);
-    const current = step.status === "결재대기" && resolution.approvalStatus === "승인대기";
-    const upcoming = !current && (step.status === "대기" || step.status === "결재대기");
-    return {
-      number: index + 2, name: step.approver, title: person?.title, action: person?.action ?? step.role,
-      status: step.status, current, upcoming,
-    };
-  });
-  const steps = [
-    ...approvals.filter(step => step.current),
-    ...approvals.filter(step => !step.current && !step.upcoming).reverse(),
-    ...approvals.filter(step => step.upcoming),
-    {
-      number: 1, name: author?.name ?? resolution.author, title: author?.title, action: "작성",
-      status: resolution.approvalStatus === "작성중" ? "초안" : "작성완료", current: false, upcoming: false,
-    },
-  ];
-  const completed = steps.filter(step => step.status === "승인완료" || step.status === "작성완료").length;
-  const notes = participants.filter(person => person.action === "규정상 생략" || person.action === "후열·보고");
+  const { steps, completed, notes } = getExpenseApprovalTimeline(resolution, approvalLine);
 
   return (
     <>
@@ -155,8 +134,7 @@ function ExpenseApprovalTimeline({ approvalLine, resolution }: { approvalLine: A
           return (
             <li aria-current={current ? "step" : undefined} key={number}
               className={`relative grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-2.5 ${current ? "bg-blue-50 ring-1 ring-inset ring-blue-200" : upcoming ? "text-slate-500" : ""}`}>
-              {index < steps.length - 1 && <span aria-hidden="true" className="absolute left-[19px] top-1/2 h-1/2 w-0.5 bg-slate-200" />}
-              {index > 0 && <span aria-hidden="true" className="absolute left-[19px] top-0 h-1/2 w-0.5 bg-slate-200" />}
+              <span aria-hidden="true" className={`absolute left-[19px] w-0.5 bg-slate-200 ${index ? "top-0" : "top-1/2"} ${index === steps.length - 1 ? "bottom-1/2" : "bottom-0"}`} />
               <span className={`relative z-10 grid size-6 place-items-center rounded-full text-xs font-bold ${current ? "bg-blue-600 text-white" : tone}`}>{number}</span>
               <div className="break-words">
                 <strong className="text-sm">{name}</strong>
@@ -599,7 +577,7 @@ export function ExpenseResolutionDetailModal({
   onEdit,
   onCreateVoucher,
   onOpenEvidence,
-  documentPosition,
+  documentNavigation,
   onPrevious,
   onNext,
   onPrintArchive,
@@ -635,7 +613,7 @@ export function ExpenseResolutionDetailModal({
   onEdit?: () => void;
   onCreateVoucher?: () => void;
   onOpenEvidence?: (storagePath: string) => Promise<void>;
-  documentPosition?: string;
+  documentNavigation?: ReactNode;
   onPrevious?: () => void;
   onNext?: () => void;
   onPrintArchive: () => void;
@@ -747,11 +725,7 @@ export function ExpenseResolutionDetailModal({
             <p className="text-xl font-black">총 {formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            {documentPosition && <nav aria-label="결의서 이동" className="flex items-center gap-1">
-              <span aria-live="polite" className="mr-1 text-sm font-semibold tabular-nums text-slate-600">{documentPosition}</span>
-              <Button aria-label="이전 결의서" disabled={!onPrevious || isApprovalActionPending || isCorrectionOpen} onClick={onPrevious} size="sm" variant="outline"><ChevronLeft className="size-4" /></Button>
-              <Button aria-label="다음 결의서" disabled={!onNext || isApprovalActionPending || isCorrectionOpen} onClick={onNext} size="sm" variant="outline"><ChevronRight className="size-4" /></Button>
-            </nav>}
+            {!isCorrectionOpen && documentNavigation}
             <button aria-label="상세 닫기" className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)]" onClick={onClose} type="button">
               <X className="size-4" />
             </button>

@@ -3,7 +3,7 @@
 import { canAmendExpenseAccountingReview, canApproveExpense, canEditExpense } from "./expense-access-model";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import styles from "./expense-approval-inbox.module.css";
-import { Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { inboxFilters, type InboxDateSort, type InboxPagination } from "./expense-inbox-list";
 import { type ReactNode, Fragment, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -504,9 +504,13 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
           key={selectedDetail.id}
           accountingReview={canAmendSelectedReview}
           actionError={rejectTarget ? undefined : workflowError}
-          documentPosition={position}
-          onPrevious={previousId && !processing && !navigating ? () => openDetail(previousId) : undefined}
-          onNext={nextId && !processing && !navigating ? () => openDetail(nextId) : undefined}
+          documentNavigation={position && (
+            <nav aria-label="결의서 이동" className="flex items-center gap-1">
+              <span aria-live="polite" className="mr-1 text-sm font-semibold tabular-nums text-slate-600">{position}</span>
+              <Button aria-label="이전 결의서" disabled={!previousId || processing || navigating} onClick={() => openDetail(previousId)} size="sm" variant="outline"><ChevronLeft className="size-4" /></Button>
+              <Button aria-label="다음 결의서" disabled={!nextId || processing || navigating} onClick={() => openDetail(nextId)} size="sm" variant="outline"><ChevronRight className="size-4" /></Button>
+            </nav>
+          )}
           actionSuccess={lastProcessed && actionSuccess ? {
             label: actionSuccess.label,
             href: expenseResolutionHref({ scope: "processed", resolutionId: lastProcessed.id }),
