@@ -82,14 +82,24 @@ it("expands five tasks at a time and can reset before or after the last batch", 
   expect(visible()).toBe(5);
 });
 
-it.each([3, 25])("collapses the list while keeping the total and shortcuts available (%i tasks)", count => {
+it.each([3, 25])("collapses the list while keeping the total and toggle available (%i tasks)", count => {
   const inbox = Array.from({ length: count }, (_, i) => task("small:" + i, "small"));
   render(<TodayWorkTable work={{ rows: todayWork(viewer, [], inbox, null, []), unavailable: [] }} />);
   if (count > 5) fireEvent.click(screen.getByRole("button", { name: /더보기/ }));
   fireEvent.click(screen.getByRole("button", { name: "목록 접기", expanded: true }));
   expect(screen.queryByRole("table")).toBeNull();
   expect(screen.getByText("총 " + count + "건")).toBeVisible();
-  expect(screen.getByRole("link", { name: "기안 작성" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "목록 펼치기" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "목록 펼치기", expanded: false }));
   expect(screen.getAllByRole("link", { name: "확인하기" })).toHaveLength(Math.min(count, 5));
+});
+
+it("filters overdue work without counting the same task twice in the total", () => {
+  const rows = todayWork(viewer,[doc],[],payment,[],"2026-12-15");
+  render(<TodayWorkTable work={{rows, unavailable:[]}} today="2026-12-15"/>);
+  for (const name of ["내 결재 0","집행 1","확인 필요 1","기한 초과 1"]) {
+    fireEvent.click(screen.getByRole("button",{name}));
+    expect(screen.queryAllByRole("link",{name:"결의서 작성"})).toHaveLength(name.endsWith("0")?0:1);
+    expect(screen.getByText("총 1건")).toBeVisible();
+  }
 });

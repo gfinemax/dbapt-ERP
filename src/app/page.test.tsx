@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "./page";
 import { listDashboardDocuments } from "@/features/approval/approval-repository";
 
+vi.mock("@/features/dashboard/cash-flow-repository", () => ({dashboardCash: () => undefined}));
 vi.mock("@/features/finance/reimbursement-repository", () => ({
   reimbursementDb: () => ({ schema: () => ({ rpc: async () => ({ data: {
     assessments: [{ status: "ACTIVE", due_date: "2020-01-01", assessed_amount: 100, satisfied_amount: 25 }],

@@ -1,3 +1,5 @@
+import { dashboardCash } from "@/features/dashboard/cash-flow-repository";
+import { koreaDate } from "@/features/finance/reimbursement-domain";
 import { Suspense } from "react";
 import { DashboardApprovalCount } from "@/components/dashboard-approval-count";
 import { measureServerRead } from "@/lib/measure-server-read";
@@ -17,7 +19,7 @@ import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams?: Promise<{ year?: string }> } = {}) {
   let member;
   let authenticationError;
   try {
@@ -40,6 +42,9 @@ export default async function Home() {
     );
   }
 
+  const today = koreaDate();
+  const year = Number((await searchParams)?.year);
+  const cash = dashboardCash(Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : Number(today.slice(0, 4)));
   const inbox = measureServerRead("dashboard-inbox", () => loadInboxSummary(member));
   const approvalBudget = measureServerRead("dashboard-budget", getApprovalBudgetSummary).catch(() => null);
   const rates = dashboardRates(member, approvalBudget);
@@ -68,6 +73,8 @@ export default async function Home() {
       </Suspense>
       <DashboardPage
         work={work}
+        today={today}
+        cash={cash}
         approvalBudget={approvalBudget}
         approvalDashboard={approvalDashboard.then(({ cards, alerts, documentsUnavailable }) => ({ cards, alerts, documentsUnavailable }))}
         dashboardStats={dashboardStats}

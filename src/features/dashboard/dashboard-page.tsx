@@ -1,68 +1,38 @@
 "use client";
-
 import {
   ArrowUpRight,
-  CheckCircle2,
   ChevronDown,
-  Clock3,
-  DatabaseZap,
   Download,
-  ExternalLink,
-  Landmark,
-  MoreVertical,
-  Settings2,
+  FileText,
+  Gavel,
+  Coins,
+  ShieldCheck,
+  ChevronRight,
   TriangleAlert,
-  X,
+  FilePenLine,
+  CalendarDays,
+  Users,
 } from "lucide-react";
+import { CashFlow, Balances } from "./cash-flow";
+import type { CashSource } from "./cash-flow-repository";
 import { Suspense, use, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { expenseApprovalChangedEvent } from "@/features/finance/expense-approval-notifications";
 
 import { ErpShell } from "@/components/erp-shell";
-import { Button } from "@/components/ui/button";
+
 import type { buildApprovalDashboard } from "@/features/approval/approval-dashboard";
-import { formatMeasure } from "./dashboard-rates";
+import { budgetRate, formatMeasure } from "./dashboard-rates";
 import type { WorkList } from "./today-work";
 import type { ApprovalBudgetSummary } from "@/features/approval/approval-repository";
 import {
-  cashFlowWidget,
-  dashboardActivity,
   dashboardModules,
-  dashboardTasks,
-  dashboardWarnings,
   buildDashboardStats,
-  depositBalanceWidget,
   integrationStatuses,
   type DashboardStat,
-  type CashFlowViewMode,
   type Tone,
 } from "./dashboard-data";
-
-const toneClasses: Record<Tone, string> = {
-  blue: "bg-[var(--color-morning-tint)] text-[var(--color-deep-cobalt)]",
-  orange: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
-  purple: "bg-[var(--color-lilac-mist)] text-[var(--color-amethyst)]",
-  mustard: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
-  green: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
-  neutral: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
-};
-
-const statusClasses = {
-  정상: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
-  지연: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
-  확인: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
-};
-
-const cashFlowChartKeys: Record<
-  CashFlowViewMode,
-  keyof typeof cashFlowWidget.chart
-> = {
-  일별: "daily",
-  월별: "monthly",
-  분기별: "quarterly",
-};
-
 const ringClasses: Record<Tone, string> = {
   blue: "text-[var(--color-deep-cobalt)]",
   orange: "text-[var(--color-tangerine)]",
@@ -72,36 +42,7 @@ const ringClasses: Record<Tone, string> = {
   neutral: "text-[var(--color-stone)]",
 };
 
-const dashboardClockFormatter = new Intl.DateTimeFormat("ko-KR", {
-  day: "2-digit",
-  hour: "2-digit",
-  hour12: false,
-  minute: "2-digit",
-  month: "2-digit",
-  second: "2-digit",
-  timeZone: "Asia/Seoul",
-  weekday: "short",
-  year: "numeric",
-});
-
-function formatDashboardClock(date: Date) {
-  const parts = Object.fromEntries(
-    dashboardClockFormatter
-      .formatToParts(date)
-      .filter((part) => part.type !== "literal")
-      .map((part) => [part.type, part.value]),
-  );
-
-  return {
-    date: `${parts.year}.${parts.month}.${parts.day}`,
-    dateTime: `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`,
-    weekday: parts.weekday,
-  };
-}
-
-function isPercentStat(
-  stat: DashboardStat,
-): stat is Extract<DashboardStat, { kind: "percent" }> {
+function isPercentStat(stat: DashboardStat): stat is Extract<DashboardStat, { kind: "percent" }> {
   return stat.kind === "percent";
 }
 
@@ -109,122 +50,171 @@ type ApprovalData = Omit<ReturnType<typeof buildApprovalDashboard>, "tasks">;
 type ApprovalSource = ApprovalData | Promise<ApprovalData>;
 
 function ApprovalOverview({ data }: { data: ApprovalSource }) {
-  const approvalDashboard = "then" in data ? use(data) : data;
-  return <>
-    <section
-      aria-label="기안·결재 업무 요약"
-      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-    >
-      {approvalDashboard.cards.map((card) => (
-        <Link
-          className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5 shadow-[var(--shadow-air)] transition hover:-translate-y-0.5"
-          href={card.href}
-          key={card.label}
-        >
-          <p className="text-sm font-bold text-[var(--color-stone)]">
-            {card.label}
-          </p>
-          <p className="mt-2 text-3xl font-bold">{card.count === null ? "조회 불가" : `${card.count.toLocaleString("ko-KR")}건`}</p>
-          <p className="mt-2 text-xs text-[var(--color-deep-cobalt)]">
-            {card.note}
-          </p>
-        </Link>
-      ))}
+  const dashboard = "then" in data ? use(data) : data;
+  const icons = [FileText, Gavel, Coins, ShieldCheck];
+  const colors = [
+    "bg-blue-50 text-blue-700",
+    "bg-purple-50 text-purple-700",
+    "bg-emerald-50 text-emerald-700",
+    "bg-amber-50 text-amber-700",
+  ];
+  return (
+    <section aria-label="기안·결재 업무 요약" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {dashboard.cards.map((card, i) => {
+        const Icon = icons[i];
+        return (
+          <Link
+            key={card.label}
+            href={card.href}
+            title={card.note}
+            className={
+              "flex items-center gap-3 rounded-2xl border bg-white p-3 hover:border-blue-500 lg:p-4 " +
+              (i ? "border-slate-200" : "border-blue-500 text-blue-700")
+            }
+          >
+            <span className={"hidden rounded-xl p-3 sm:block " + colors[i]}>
+              <Icon size={22} />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-slate-800">{card.label}</p>
+              <p className="text-2xl font-bold">
+                {card.count === null ? "조회 불가" : card.count.toLocaleString("ko-KR") + "건"}
+              </p>
+            </div>
+            <ChevronRight className="ml-auto hidden size-4 text-slate-400 lg:block" />
+          </Link>
+        );
+      })}
     </section>
-  </>;
+  );
 }
 
 const workBatchSize = 5;
 
-export function TodayWorkTable({ work }: { work: WorkList | Promise<WorkList> }) {
-  const { rows, unavailable } = "then" in work ? use(work) : work;
+export function TodayWorkTable({ work, today = "" }: { today?: string; work: WorkList | Promise<WorkList> }) {
+  const { rows: all, unavailable } = "then" in work ? use(work) : work;
   const [limit, setLimit] = useState(workBatchSize);
+  const [tab, setTab] = useState("전체");
+  const filter = (label: string) =>
+    all.filter(
+      (row) =>
+        label === "전체" ||
+        (label === "확인 필요" && row.attention) ||
+        row.group === label ||
+        (label === "기한 초과" && row.due && row.due < today),
+    );
+  const rows = filter(tab);
   const listId = useId();
   const expanded = limit > 0;
   return (
-    <section aria-label="오늘의 업무 목록" className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
+    <section
+      aria-label="오늘의 업무 목록"
+      className="min-w-0 rounded-2xl border border-[var(--color-soft-border)] bg-white p-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-xl font-bold">오늘의 업무 <span className="text-[var(--color-deep-cobalt)]">{unavailable.length ? "조회된 " : "총 "}{rows.length.toLocaleString("ko-KR")}건</span></h2>
-            <button type="button" aria-expanded={expanded} aria-controls={listId}
-              onClick={() => setLimit(expanded ? 0 : workBatchSize)}
-              className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-              {expanded ? "목록 접기" : "목록 펼치기"}
-              <ChevronDown aria-hidden="true" className={expanded ? "size-4 rotate-180" : "size-4"} />
-            </button>
-          </div>
-          <p hidden={!expanded} className="text-sm text-[var(--color-stone)]">
-            내가 처리할 업무를 먼저 표시하고, 기한이 지난 건은 긴급으로 표시합니다.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
-            href="/approval/new"
-          >
-            기안 작성
-          </Link>
-          <Link
-            className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
-            href="/approval/new?type=EXPENSE"
-          >
-            지출품의 작성
-          </Link>
-          <Link
-            className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
-            href="/finance/exp"
-          >
-            지출결의서 작성
-          </Link>
-          <Link
-            className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
-            href="/approval/small-expense"
-          >
-            소액경비 등록
-          </Link>
-        </div>
+        <h2 className="text-lg font-bold">
+          오늘의 업무{" "}
+          <span className="text-[var(--color-deep-cobalt)]">
+            {unavailable.length ? "조회된 " : "총 "}
+            {all.length.toLocaleString("ko-KR")}건
+          </span>
+        </h2>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setLimit(expanded ? 0 : workBatchSize)}
+          className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+        >
+          {expanded ? "목록 접기" : "목록 펼치기"}
+          <ChevronDown aria-hidden="true" className={expanded ? "size-4 rotate-180" : "size-4"} />
+        </button>
       </div>
-      {unavailable.length > 0 && <p role="alert" className="mt-3 text-sm text-amber-800">{unavailable.join(", ")} 자료를 불러오지 못했습니다.</p>}
+      {unavailable.length > 0 && (
+        <p role="alert" className="mt-3 text-sm text-amber-800">
+          {unavailable.join(", ")} 자료를 불러오지 못했습니다.
+        </p>
+      )}
       <div id={listId} hidden={!expanded}>
-        {!rows.length ? (unavailable.length ? null : (
-          <p className="mt-4 rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm text-[var(--color-stone)]">
-            현재 처리할 업무가 없습니다.
-          </p>
-        )) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[920px] text-left text-sm">
-              <thead>
+        <div className="mt-2 flex flex-wrap gap-x-3 border-b border-slate-100">
+          {["전체", "내 결재", "의결", "집행", "확인 필요", "기한 초과"].map((label) => (
+            <button
+              key={label}
+              aria-pressed={tab === label}
+              className="shrink-0 border-b-2 border-transparent px-1 py-2 text-xs font-semibold aria-pressed:border-blue-600 aria-pressed:text-blue-700"
+              onClick={() => {
+                setTab(label);
+                setLimit(workBatchSize);
+              }}
+            >
+              {label} {filter(label).length}
+            </button>
+          ))}
+        </div>
+        {!rows.length ? (
+          unavailable.length ? null : (
+            <p className="mt-4 rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm text-[var(--color-stone)]">
+              현재 처리할 업무가 없습니다.
+            </p>
+          )
+        ) : (
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-left text-[13px] whitespace-nowrap @max-[660px]:block">
+              <thead className="@max-[660px]:sr-only">
                 <tr className="text-xs text-[var(--color-stone)]">
-                  {[
-                    "우선순위",
-                    "문서명",
-                    "문서번호",
-                    "현재 상태",
-                    "금액",
-                    "처리기한",
-                    "담당자",
-                    "실행",
-                  ].map((label) => (
-                    <th className="px-3 py-2" key={label}>
+                  {["우선순위", "문서명", "현재 상태", "금액", "처리기한", "실행"].map((label) => (
+                    <th
+                      className={"bg-slate-50 px-2 py-2 " + (label === "금액" ? "text-right" : "")}
+                      key={label}
+                    >
                       {label}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--color-soft-border)]">
-                {rows.slice(0, limit).map(row => (
-                  <tr key={row.key}>
-                    <td className="px-3 py-3">
-                      <span className={`rounded-full px-2 py-1 text-xs font-bold ${row.priority === "긴급" ? "bg-red-100 text-red-800" : row.priority === "주의" ? "bg-amber-100 text-amber-900" : "bg-slate-100"}`}>{row.priority}</span>
+              <tbody className="@max-[660px]:block divide-y divide-[var(--color-soft-border)]">
+                {rows.slice(0, limit).map((row) => (
+                  <tr
+                    key={row.key}
+                    className="@max-[660px]:grid @max-[660px]:grid-cols-[auto_1fr_auto] @max-[660px]:items-center @max-[660px]:py-2 @max-[660px]:[&>td]:p-1"
+                  >
+                    <td className="px-2 py-3">
+                      <span
+                        className={`rounded-full px-2 py-1 text-xs font-bold ${row.priority === "긴급" ? "bg-red-100 text-red-800" : row.priority === "주의" ? "bg-amber-100 text-amber-900" : "bg-slate-100"}`}
+                      >
+                        {row.priority}
+                      </span>
                     </td>
-                    <td className="px-3 py-3 font-bold">{row.title}</td>
-                    <td className="px-3 py-3">{row.number || "—"}</td>
-                    <td className="px-3 py-3">{row.status}</td>
-                    <td className="px-3 py-3">{row.amount.toLocaleString("ko-KR")}원</td>
-                    <td className="px-3 py-3">{row.due || "—"}</td>
-                    <td className="px-3 py-3">{row.owner}</td>
-                    <td className="px-3 py-3"><Link prefetch={false} className="font-bold text-[var(--color-deep-cobalt)]" href={row.href}>{row.action}</Link></td>
+                    <td className="w-full max-w-0 px-2 py-3 @max-[660px]:col-span-2 @max-[660px]:max-w-full @max-[660px]:min-w-0">
+                      <details>
+                        <summary className="cursor-pointer truncate font-bold" title={row.title}>
+                          {row.title}
+                        </summary>
+                        <p className="mt-1 whitespace-normal">
+                          {row.title} · {row.number} · {row.owner}
+                        </p>
+                      </details>
+                    </td>
+
+                    <td className="px-2 py-3 @max-[660px]:col-span-2 @max-[660px]:text-slate-500">
+                      <span className="rounded-md bg-blue-50 text-xs px-1.5 py-1 text-blue-800">
+                        {row.status}
+                      </span>
+                    </td>
+                    <td className="px-2 py-3 text-right tabular-nums">
+                      {row.amount.toLocaleString("ko-KR")}원
+                    </td>
+                    <td className="px-2 py-3 @max-[660px]:col-span-2">{row.due || "—"}</td>
+
+                    <td className="px-2 py-3">
+                      <Link
+                        prefetch={false}
+                        className="font-bold text-[var(--color-deep-cobalt)]"
+                        href={row.href}
+                      >
+                        {row.action}
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -232,16 +222,22 @@ export function TodayWorkTable({ work }: { work: WorkList | Promise<WorkList> })
           </div>
         )}
         {rows.length > workBatchSize && (
-          <div className="mt-4 flex gap-2">
+          <div className="mt-2 flex gap-2">
             {limit < rows.length && (
-              <button type="button" className="flex-1 rounded-xl bg-slate-50 py-3 text-sm font-semibold hover:bg-slate-100"
-                onClick={() => setLimit(current => current + workBatchSize)}>
+              <button
+                type="button"
+                className="flex-1 rounded-xl bg-slate-50 py-3 text-sm font-semibold hover:bg-slate-100"
+                onClick={() => setLimit((current) => current + workBatchSize)}
+              >
                 더보기 ({limit}/{rows.length})
               </button>
             )}
             {limit > workBatchSize && (
-              <button type="button" className="grow rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50"
-                onClick={() => setLimit(workBatchSize)}>
+              <button
+                type="button"
+                className="grow rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50"
+                onClick={() => setLimit(workBatchSize)}
+              >
                 처음 {workBatchSize}건만 보기
               </button>
             )}
@@ -253,46 +249,38 @@ export function TodayWorkTable({ work }: { work: WorkList | Promise<WorkList> })
 }
 
 function ApprovalAlerts({ data }: { data: ApprovalSource }) {
-  const approvalDashboard = "then" in data ? use(data) : data;
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {approvalDashboard.alerts.length
-        ? approvalDashboard.alerts.map((warning) => (
-            <Link
-              className="rounded-xl border border-[var(--color-soft-border)] bg-white p-4"
-              href={warning.href}
-              key={`${warning.documentId}-${warning.label}`}
-            >
-              <span
-                className={`mb-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${warning.severity === "긴급" ? toneClasses.orange : toneClasses.mustard}`}
-              >
-                {warning.severity} · {warning.label}
-              </span>
-              <p className="text-sm leading-6 text-[var(--color-stone)]">
-                {warning.detail}
-              </p>
-            </Link>
-          ))
-        : dashboardWarnings.map((warning) => (
-            <article
-              className="rounded-xl border border-[var(--color-soft-border)] bg-white p-4"
-              key={warning.title}
-            >
-              <span
-                className={`mb-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${toneClasses[warning.tone]}`}
-              >
-                {warning.title}
-              </span>
-              <p className="text-sm leading-6 text-[var(--color-stone)]">
-                {warning.detail}
-              </p>
-            </article>
-          ))}
-    </div>
-  );
+  const { alerts, documentsUnavailable } = "then" in data ? use(data) : data;
+  if (documentsUnavailable) return <p className="text-sm">기안 경고 조회 불가</p>;
+  if (!alerts.length) return <p className="text-sm text-slate-500">주의할 기안이 없습니다.</p>;
+  const groups = new Map<string, typeof alerts>();
+  for (const alert of alerts) {
+    if (!groups.has(alert.label)) groups.set(alert.label, []);
+    groups.get(alert.label)!.push(alert);
+  }
+  return Array.from(groups, ([label, items]) => (
+    <details key={label} className="rounded-xl border border-slate-200 p-3 text-sm">
+      <summary className="cursor-pointer font-semibold">
+        {label}{" "}
+        <span className={items[0].severity === "긴급" ? "text-red-700" : "text-amber-700"}>
+          {items.length}건
+        </span>
+      </summary>
+      {items.map((item) => (
+        <Link
+          key={item.documentId}
+          className="mt-2 block text-xs text-blue-700 hover:underline"
+          href={item.href}
+        >
+          {item.title} · {item.detail} ↗
+        </Link>
+      ))}
+    </details>
+  ));
 }
 
 type DashboardPageProps = {
+  today?: string;
+  cash?: CashSource;
   work?: WorkList | Promise<WorkList>;
   approvalBudget?: ApprovalBudgetSummary | Promise<ApprovalBudgetSummary | null>;
   approvalDashboard?: ApprovalSource;
@@ -303,13 +291,16 @@ type DashboardPageProps = {
 
 export function DashboardPage({
   work = { rows: [], unavailable: [] },
-  approvalBudget = { approved: 0, available: 0, executed: 0, reserved: 0 },
+  today = "",
+  cash,
+  approvalBudget,
   approvalDashboard = { cards: [], alerts: [], documentsUnavailable: false },
   dashboardStats: stats = buildDashboardStats(),
   logoutAction,
   userLabel = "로그인 필요",
 }: DashboardPageProps = {}) {
   const router = useRouter();
+  const [hidden, setHidden] = useState<string[]>([]);
   useEffect(() => {
     const refresh = () => router.refresh();
     const timer = window.setInterval(() => {
@@ -323,221 +314,179 @@ export function DashboardPage({
       window.removeEventListener(expenseApprovalChangedEvent, refresh);
     };
   }, [router]);
-  const [isPeriodModalOpen, setIsPeriodModalOpen] = useState(false);
-
-
   return (
     <ErpShell logoutAction={logoutAction} userLabel={userLabel}>
-      <div className="mx-auto flex max-w-[1480px] flex-col gap-6">
-        <section className="flex flex-col gap-4 rounded-[28px] border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5 shadow-[var(--shadow-air)] lg:flex-row lg:items-end lg:justify-between lg:p-7">
-          <div className="max-w-3xl">
-            <p className="mb-3 inline-flex rounded-full bg-[var(--color-morning-tint)] px-3 py-1 text-xs font-semibold text-[var(--color-deep-cobalt)]">
-              ERP Core + 읽기 중심 연동 대시보드
-            </p>
-            <h1 className="text-3xl font-bold tracking-normal sm:text-4xl">
-              대방동 지역주택조합 ERP
-            </h1>
-            <p className="mt-3 text-base leading-7 text-[var(--color-stone)]">
-              조합원, 총회, 토지, 수지분석 현황을 한 화면에서 확인하고 외부
-              모듈의 연동 상태를 추적합니다.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]"
-              size="lg"
+      <div className="@container mx-auto flex max-w-[1640px] flex-col gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold">
+            업무 대시보드{" "}
+            <span className="ml-2 text-sm font-medium text-slate-500">{today.replaceAll("-", ".")}</span>
+          </h1>
+          <div className="flex gap-2 text-sm font-semibold">
+            <Link
+              href="/finance/reports"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2"
             >
-              <Download className="size-4" />
-              보고서 내보내기
-            </Button>
-            <Button className="rounded-full" size="lg" variant="outline">
-              연동 설정
-              <ArrowUpRight className="size-4" />
-            </Button>
+              <Download size={16} />
+              보고서
+            </Link>
+            <Link
+              className="rounded-xl bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+              href="/approval/new"
+            >
+              <span aria-hidden="true">＋ </span>기안 작성
+            </Link>
           </div>
-        </section>
-
-        <Suspense fallback={<div role="status" className="rounded-2xl bg-white p-5">운영 지표를 불러오는 중…</div>}>
-          <DashboardMetrics stats={stats} />
-        </Suspense>
-
-        <Suspense fallback={<div role="status" className="min-h-80 rounded-2xl bg-white p-5">결재 문서를 불러오는 중…</div>}>
+        </header>
+        <Suspense fallback={<div role="status">결재 문서를 불러오는 중…</div>}>
           <ApprovalOverview data={approvalDashboard} />
         </Suspense>
-
-        <Suspense fallback={<div role="status" className="rounded-2xl bg-white p-5">오늘의 업무를 불러오는 중…</div>}>
-          <TodayWorkTable work={work} />
-        </Suspense>
-
-        <CashFlowProcessingWidget
-          onOpenSettings={() => setIsPeriodModalOpen(true)}
-        />
-        <Suspense fallback={<div role="status" className="rounded-2xl bg-white p-5">예산 현황을 불러오는 중…</div>}>
-          <DashboardBudget summary={approvalBudget} />
-        </Suspense>
-        <DepositBalanceWidget />
-
-        <section className="grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
-          <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-bold">주의 필요</h2>
-                <p className="text-sm text-[var(--color-stone)]">
-                  오늘 바로 확인해야 할 운영 리스크입니다.
-                </p>
-              </div>
-              <TriangleAlert className="size-5 text-[var(--color-tangerine)]" />
-            </div>
-            <Suspense fallback={<p role="status">주의 항목을 확인하는 중…</p>}>
+        <div className="grid grid-cols-1 gap-4 @min-[990px]:grid-cols-[minmax(0,1fr)_minmax(270px,29%)]">
+          <Suspense fallback={<div role="status">오늘의 업무를 불러오는 중…</div>}>
+            <TodayWorkTable work={work} today={today} />
+          </Suspense>
+          <aside className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              <TriangleAlert className="text-amber-600" size={18} />
+              주의 필요
+            </h2>
+            <Suspense fallback="조회 중…">
               <ApprovalAlerts data={approvalDashboard} />
             </Suspense>
-          </div>
-
-          <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-bold">연동 상태</h2>
-                <p className="text-sm text-[var(--color-stone)]">
-                  5개 외부 모듈의 읽기 연동 기준입니다.
-                </p>
-              </div>
-              <DatabaseZap className="size-5 text-[var(--color-deep-cobalt)]" />
-            </div>
-            <div className="space-y-3">
-              {integrationStatuses.map((item) => (
-                <div
-                  className="flex items-center justify-between gap-3 rounded-xl bg-white px-4 py-3"
-                  key={item.source}
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">
-                      {item.source}
-                    </p>
-                    <p className="text-xs text-[var(--color-fog)]">
-                      {item.module} · {item.lastSync}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${statusClasses[item.status]}`}
+            <h2 className="mt-2 border-t border-slate-100 pt-3 font-bold">빠른 작성</h2>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                ["지출품의", "/approval/new?type=EXPENSE"],
+                ["지출결의서", "/finance/exp"],
+                ["소액경비", "/approval/small-expense"],
+              ].map(([label, href], i) => {
+                const Icon = [FilePenLine, FileText, Coins][i];
+                return (
+                  <Link
+                    key={label}
+                    href={href}
+                    className="flex flex-col items-center gap-2 rounded-xl bg-blue-50 py-3 text-xs font-semibold hover:bg-blue-100"
                   >
-                    {item.source === "db-landon" ? <Suspense fallback="조회 중"><RateSummary stats={stats} label="토지 확보율" status /></Suspense> : item.status}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="grid gap-6 xl:grid-cols-[1fr_360px]">
-          <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
-            <div className="mb-4">
-              <h2 className="text-xl font-bold">모듈 요약</h2>
-              <p className="text-sm text-[var(--color-stone)]">
-                기존 앱은 전문 모듈로 유지하고 ERP에서 상태를 관제합니다.
-              </p>
-            </div>
-            <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-              {dashboardModules.map((module) => (
-                <article
-                  className="group rounded-2xl border border-[var(--color-soft-border)] bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-air)]"
-                  key={module.name}
-                >
-                  <div className="mb-5 flex items-start justify-between gap-3">
-                    <span
-                      className={`rounded-2xl px-3 py-2 text-xs font-bold ${toneClasses[module.tone]}`}
-                    >
-                      {module.source}
-                    </span>
-                    <ExternalLink className="size-4 text-[var(--color-fog)] transition group-hover:text-[var(--color-midnight-ink)]" />
-                  </div>
-                  <h3 className="text-lg font-bold">{module.name}</h3>
-                  <p className="mt-2 min-h-12 text-sm leading-6 text-[var(--color-stone)]">
-                    {module.description}
-                  </p>
-                  <p className="mt-4 text-sm font-semibold text-[var(--color-midnight-ink)]">
-                    {module.metric === "지출결의 승인대기" ? <ExpensePendingLink stats={stats} />
-                      : ["납부율", "토지 확보율"].includes(module.metric)
-                        ? <Suspense fallback={module.metric}><RateSummary stats={stats} label={module.metric} /></Suspense>
-                        : module.metric}
-                  </p>
-                </article>
-              ))}
-            </div>
-          </div>
-
-          <aside className="grid gap-6">
-            <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
-              <h2 className="text-xl font-bold">기타 업무 안내</h2>
-              <div className="mt-4 space-y-3">
-                {dashboardTasks.map((task) => (
-                  <div className="rounded-xl bg-white p-4" key={task.title}>
-                    <p className="text-sm font-semibold">{task.title}</p>
-                    <p className="mt-1 text-xs text-[var(--color-stone)]">
-                      {task.description === "지출결의 승인대기" ? <ExpensePendingLink stats={stats} /> : task.description}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
-              <h2 className="text-xl font-bold">최근 변경 이력</h2>
-              <div className="mt-4 space-y-4">
-                {dashboardActivity.map((activity) => (
-                  <div
-                    className="flex gap-3"
-                    key={`${activity.time}-${activity.text}`}
-                  >
-                    <div className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-morning-tint)]">
-                      {activity.text.includes("지연") ? (
-                        <Clock3 className="size-3.5 text-[var(--color-tangerine)]" />
-                      ) : (
-                        <CheckCircle2 className="size-3.5 text-[var(--color-deep-cobalt)]" />
-                      )}
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold text-[var(--color-fog)]">
-                        {activity.time}
-                      </p>
-                      <p className="text-sm leading-6 text-[var(--color-stone)]">
-                        {activity.text}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    <Icon className="text-blue-600" size={20} />
+                    {label}
+                  </Link>
+                );
+              })}
             </div>
           </aside>
+        </div>
+        <Suspense fallback={<div role="status">운영 지표를 불러오는 중…</div>}>
+          <DashboardMetrics stats={stats} />
+        </Suspense>
+        <section id="cash" className="scroll-mt-36">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-xl font-bold">자금·예산 현황</h2>
+            <details className="relative text-sm">
+              <summary className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold">
+                위젯 설정
+              </summary>
+              <div className="absolute right-0 z-10 mt-1 grid w-44 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
+                {["입출금·전표", "올해 예산", "등록 계좌 잔액"].map((label) => (
+                  <label key={label} className="flex gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!hidden.includes(label)}
+                      onChange={() =>
+                        setHidden((old) =>
+                          old.includes(label) ? old.filter((x) => x !== label) : [...old, label],
+                        )
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </details>
+          </div>
+          <div
+            className={
+              "grid min-w-0 grid-cols-1 gap-4 " +
+              (!hidden.includes("입출금·전표") && hidden.length < 2
+                ? "@min-[900px]:grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)]"
+                : "")
+            }
+          >
+            {!hidden.includes("입출금·전표") && (
+              <Suspense fallback="은행 거래 조회 중…">
+                {cash ? <CashFlow key={cash.year} source={cash} /> : <p>거래 미연동</p>}
+              </Suspense>
+            )}
+            <div className="flex min-w-0 flex-col gap-4">
+              {!hidden.includes("올해 예산") && (
+                <Suspense fallback="예산 조회 중…">
+                  {approvalBudget && <DashboardBudget summary={approvalBudget} />}
+                </Suspense>
+              )}
+              {!hidden.includes("등록 계좌 잔액") && (
+                <Suspense fallback="계좌 조회 중…">
+                  {cash ? <Balances source={cash} /> : <p>계좌 미연동</p>}
+                </Suspense>
+              )}
+            </div>
+          </div>
+        </section>
+        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h2 className="font-bold">모듈 바로가기</h2>
+          <div className="my-3 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+            {dashboardModules.map((module) => {
+              const href: string | undefined = (
+                {
+                  peopleON: "/members",
+                  "ERP Core": "/finance/workspace",
+                  "db-landon": "https://db-landon.vercel.app/dashboard/home",
+                } as Record<string, string>
+              )[module.source];
+              return (
+                <a
+                  key={module.name}
+                  href={href}
+                  title={module.description}
+                  className="rounded-xl bg-slate-50 p-3 text-sm hover:bg-blue-50"
+                >
+                  <h3 className="font-semibold">{module.name}</h3>
+                  <span className="text-xs text-slate-500">
+                    {module.source} {href ? "↗" : "· 미연결"}
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-3 text-xs text-slate-600">
+            <h2 className="font-bold">연동 상태</h2>
+            {integrationStatuses.map((item) => (
+              <span key={item.source}>
+                {item.source} ·{" "}
+                <Suspense fallback="조회 중">
+                  <Integration stats={stats} source={item.source} />
+                </Suspense>
+              </span>
+            ))}
+          </div>
         </section>
       </div>
-
-      {isPeriodModalOpen ? (
-        <PeriodSettingsDialog onClose={() => setIsPeriodModalOpen(false)} />
-      ) : null}
     </ErpShell>
   );
 }
 
-function RateSummary({ stats, label, status = false }: {
-  stats: DashboardStat[] | Promise<DashboardStat[]>; label: string; status?: boolean;
+function Integration({
+  stats,
+  source,
+}: {
+  stats: NonNullable<DashboardPageProps["dashboardStats"]>;
+  source: string;
 }) {
   const values = Array.isArray(stats) ? stats : use(stats);
-  const stat = values.find(item => item.label === label);
-  if (stat?.kind !== "percent") return null;
-  const rate = "then" in stat.rate ? use(stat.rate) : stat.rate;
-  if (status) return rate.percent === null ? rate.reason : "정상";
-  return <Link className="hover:underline" href={stat.href}>{label} {rate.percent === null ? rate.reason : rate.percent.toFixed(1) + "%"}</Link>;
-}
-
-function ExpensePendingValue({ stats }: { stats: DashboardStat[] | Promise<DashboardStat[]> }) {
-  const values = Array.isArray(stats) ? stats : use(stats);
-  return values.find(stat => stat.label === "지출결의 승인대기")?.value ?? "조회 불가";
-}
-
-function ExpensePendingLink({ stats }: { stats: DashboardStat[] | Promise<DashboardStat[]> }) {
-  return <Link href="/approval/inbox?type=expense" className="hover:underline">
-    지출결의 승인대기 <Suspense fallback="…"><ExpensePendingValue stats={stats} /></Suspense>
-  </Link>;
+  if (source === "peopleON")
+    return values.find((s) => s.label === "등기조합원")?.value === "조회 불가" ? "조회 불가" : "인원 조회됨";
+  const land = values.find((s) => s.kind === "percent" && s.source === "land");
+  if (source !== "db-landon" || land?.kind !== "percent") return "미확인";
+  const rate = "then" in land.rate ? use(land.rate) : land.rate;
+  return rate.percent === null ? rate.reason : "면적 조회됨";
 }
 
 function DashboardMetrics({ stats }: { stats: DashboardStat[] | Promise<DashboardStat[]> }) {
@@ -546,115 +495,107 @@ function DashboardMetrics({ stats }: { stats: DashboardStat[] | Promise<Dashboar
 
 function DashboardBudget({ summary }: { summary: NonNullable<DashboardPageProps["approvalBudget"]> }) {
   const approvalBudget = "then" in summary ? use(summary) : summary;
-  if (!approvalBudget) return <p className="rounded-xl bg-white p-4 text-sm">예산 현황을 확인할 수 없습니다.</p>;
-  return <>
-  <section className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
-    <div className="flex items-center justify-between">
-      <div>
-        <h2 className="text-xl font-bold">예산 현황</h2>
-        <p className="text-sm text-[var(--color-stone)]">
-          집행예정액은 실제 집행액과 분리해 표시해.
-        </p>
-      </div>
-      <Link
-        className="text-sm font-bold text-[var(--color-deep-cobalt)]"
-        href="/approval?view=execution"
-      >
-        구성 문서 보기
-      </Link>
-    </div>
-    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {[
-        ["편성예산", approvalBudget.approved],
-        ["실제 집행액", approvalBudget.executed],
-        ["승인된 집행예정액", approvalBudget.reserved],
-        [approvalBudget.unresolvedCount ? "귀속 확인분 잔액" : "실질 사용 가능액", approvalBudget.available],
-      ].map(([label, amount]) => (
-        <div
-          className="rounded-xl bg-[var(--color-cloud-veil)] p-4"
-          key={String(label)}
-        >
-          <p className="text-xs font-bold text-[var(--color-stone)]">
-            {label}
-          </p>
-          <p className="mt-1 text-lg font-bold">
-            {Number(amount).toLocaleString("ko-KR")}원
-          </p>
+  if (!approvalBudget)
+    return <p className="rounded-xl bg-white p-4 text-sm">예산 현황을 확인할 수 없습니다.</p>;
+  const rate = budgetRate(approvalBudget);
+  return (
+    <>
+      <section className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-bold">올해 예산</h2>
+            <p className="text-sm text-[var(--color-stone)]">실제 집행률</p>
+          </div>
+          <Link
+            className="text-sm font-bold text-[var(--color-deep-cobalt)]"
+            href="/finance/reimbursements?tab=budgets"
+          >
+            예산 상세 ↗
+          </Link>
         </div>
-      ))}
-    </div>
-  </section>
-  {!!approvalBudget.unresolvedCount&&<p className="rounded-xl bg-amber-50 p-4 text-sm">예산 귀속 확인 필요 {approvalBudget.unresolvedCount}건 · 집행액과 잔액은 확인된 내역 기준이야. <Link className="underline" href="/finance/reimbursements?tab=budgets">월 예산·마감에서 확인</Link></p>}
-  </>;
+        <p className="text-2xl font-bold text-blue-700">
+          {rate.percent === null ? rate.reason : rate.percent.toFixed(1) + "%"}
+        </p>
+        <div className="my-3 h-2 rounded-full bg-slate-100">
+          <div
+            className="h-full rounded-full bg-blue-600"
+            style={{ width: Math.min(100, rate.percent ?? 0) + "%" }}
+          />
+        </div>
+        <div className="grid gap-2">
+          {[
+            ["편성예산", approvalBudget.approved],
+            ["실제 집행액", approvalBudget.executed],
+            ["승인된 집행예정액", approvalBudget.reserved],
+            [
+              approvalBudget.unresolvedCount ? "귀속 확인분 잔액" : "실질 사용 가능액",
+              approvalBudget.available,
+            ],
+          ].map(([label, amount]) => (
+            <div
+              className="flex flex-wrap items-center justify-between gap-1 rounded-lg p-2 last:bg-blue-50 last:text-blue-700"
+              key={String(label)}
+            >
+              <p className="text-xs font-bold text-[var(--color-stone)]">{label}</p>
+              <p className="text-sm font-bold">{Number(amount).toLocaleString("ko-KR")}원</p>
+            </div>
+          ))}
+        </div>
+        <Link className="text-xs text-blue-700" href="/approval?view=execution">
+          구성 문서 보기 ↗
+        </Link>
+      </section>
+      {!!approvalBudget.unresolvedCount && (
+        <p className="rounded-xl bg-amber-50 p-4 text-sm">
+          예산 귀속 확인 필요 {approvalBudget.unresolvedCount}건 · 집행액과 잔액은 확인된 내역 기준입니다.{" "}
+          <Link className="underline" href="/finance/reimbursements?tab=budgets">
+            월 예산·마감에서 확인
+          </Link>
+        </p>
+      )}
+    </>
+  );
 }
 
-function DashboardKpiSummary({
-  dashboardStats,
-}: {
-  dashboardStats: DashboardStat[];
-}) {
-  const percentStats = dashboardStats.filter(isPercentStat);
-  const tableStats = dashboardStats.filter((stat) => !isPercentStat(stat));
-
+function DashboardKpiSummary({ dashboardStats }: { dashboardStats: DashboardStat[] }) {
+  const expense = dashboardStats.find((stat) => stat.label === "지출결의 승인대기");
   return (
-    <section
-      aria-label="핵심 운영 지표"
-      className="grid gap-4 rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-4 shadow-[var(--shadow-air)] 2xl:grid-cols-[minmax(330px,0.8fr)_1.2fr]"
-    >
-      <div className="min-w-0">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-base font-bold">핵심 운영 지표</h2>
-          <span className="rounded-full bg-[var(--color-cloud-veil)] px-2.5 py-1 text-xs font-semibold text-[var(--color-stone)]">
-            5분마다 갱신
-          </span>
-        </div>
-        <div className="overflow-hidden rounded-lg border border-[var(--color-soft-border)]">
-          <table
-            aria-label="핵심 운영 지표 요약"
-            className="w-full table-fixed text-left text-sm"
-          >
-            <thead className="bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
-              <tr>
-                <th className="px-3 py-2 font-bold" scope="col">
-                  지표
-                </th>
-                <th className="px-3 py-2 font-bold" scope="col">
-                  값
-                </th>
-                <th className="px-3 py-2 font-bold" scope="col">
-                  기준
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--color-soft-border)] bg-white">
-              {tableStats.map((stat) => (
-                <tr key={stat.label}>
-                  <th
-                    className="px-3 py-2 text-xs font-bold text-[var(--color-stone)]"
-                    scope="row"
-                  >
-                    {stat.label}
-                  </th>
-                  <td className="px-3 py-2 text-lg font-bold tracking-normal">
-                    {stat.label === "지출결의 승인대기" ? <Link href="/approval/inbox?type=expense" className="hover:underline">{stat.value}</Link> : stat.value}
-                  </td>
-                  <td className="truncate px-3 py-2 text-xs font-semibold">
-                    <span
-                      className={`rounded-full px-2 py-1 ${toneClasses[stat.tone]}`}
-                    >
-                      {stat.description}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+    <section aria-label="핵심 운영 지표" className="rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <h2 className="font-bold">핵심 운영 지표</h2>
+        <span className="text-xs">
+          {expense?.label}{" "}
+          <Link className="font-bold text-blue-700" href="/approval/inbox?type=expense">
+            {expense?.value}
+          </Link>
+        </span>
+        <span className="ml-auto text-xs text-slate-500">5분마다 갱신</span>
       </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        {percentStats.map((stat) => (
-          <Suspense key={stat.label} fallback={<div role="status" className="rounded-xl border p-3 text-sm">{stat.label} 조회 중…</div>}>
+      <div className="grid grid-cols-2 gap-2 @min-[880px]:grid-cols-5">
+        {dashboardStats
+          .filter((stat) => !isPercentStat(stat) && stat !== expense)
+          .map((stat) => {
+            const meeting = stat.kind === "deadline";
+            const Icon = meeting ? CalendarDays : Users;
+            return (
+              <a
+                key={stat.label}
+                href={meeting ? undefined : "/members"}
+                className="flex flex-col justify-center gap-2 rounded-xl border border-slate-200 p-3"
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <Icon className="text-blue-600" size={18} />
+                  {stat.label}
+                </div>
+                <b className="text-xl">{stat.value}</b>
+                <span className="text-xs text-slate-500">
+                  {meeting ? "2026년 · 예시 일정" : stat.description}
+                </span>
+              </a>
+            );
+          })}
+        {dashboardStats.filter(isPercentStat).map((stat) => (
+          <Suspense key={stat.label} fallback={<div>{stat.label} 조회 중…</div>}>
             <CircularKpi stat={stat} />
           </Suspense>
         ))}
@@ -663,11 +604,7 @@ function DashboardKpiSummary({
   );
 }
 
-function CircularKpi({
-  stat,
-}: {
-  stat: Extract<DashboardStat, { kind: "percent" }>;
-}) {
+function CircularKpi({ stat }: { stat: Extract<DashboardStat, { kind: "percent" }> }) {
   const radius = 31;
   const circumference = 2 * Math.PI * radius;
   const rate = "then" in stat.rate ? use(stat.rate) : stat.rate;
@@ -677,365 +614,78 @@ function CircularKpi({
   const area = stat.source === "land";
 
   return (
-    <Link href={stat.href} target={area ? "_blank" : undefined} rel={area ? "noopener noreferrer" : undefined}
-      className="flex min-w-0 flex-col items-center gap-1 rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-3 hover:border-[var(--color-deep-cobalt)] focus-visible:outline-2">
-      <div className="flex w-full items-center justify-between gap-1">
-        <span className="whitespace-nowrap text-sm font-bold">{stat.label}</span>
-        <ArrowUpRight className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
-      </div>
-      <div
-        aria-label={percent === null ? undefined : stat.label + " " + value}
-        aria-valuemax={percent === null ? undefined : Math.max(100, percent)}
-        aria-valuemin={percent === null ? undefined : 0}
-        aria-valuenow={percent ?? undefined}
-        className={`relative size-20 ${ringClasses[stat.tone]}`}
-        role={percent === null ? undefined : "progressbar"}
+    <div className="min-w-0 rounded-xl border border-slate-200 p-2">
+      <Link
+        href={stat.href}
+        target={area ? "_blank" : undefined}
+        rel={area ? "noopener noreferrer" : undefined}
+        className="flex min-w-0 flex-col items-center gap-1 hover:text-blue-700 focus-visible:outline-2"
       >
-        <svg
-          aria-hidden="true"
-          className="size-20 -rotate-90"
-          viewBox="0 0 80 80"
+        <div className="flex w-full items-center justify-between gap-1">
+          <span className="whitespace-nowrap text-sm font-bold">{stat.label}</span>
+          <ArrowUpRight className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
+        </div>
+        <div
+          aria-label={percent === null ? undefined : stat.label + " " + value}
+          aria-valuemax={percent === null ? undefined : Math.max(100, percent)}
+          aria-valuemin={percent === null ? undefined : 0}
+          aria-valuenow={percent ?? undefined}
+          className={`relative size-16 ${ringClasses[stat.tone]}`}
+          role={percent === null ? undefined : "progressbar"}
         >
-          <circle
-            className="stroke-[var(--color-cloud-veil)]"
-            cx="40"
-            cy="40"
-            fill="none"
-            r={radius}
-            strokeWidth="8"
-          />
-          <circle
-            cx="40"
-            cy="40"
-            fill="none"
-            r={radius}
-            stroke="currentColor"
-            strokeDasharray={circumference}
-            strokeDashoffset={progressOffset}
-            strokeLinecap={percent ? "round" : "butt"}
-            strokeWidth="8"
-          />
-        </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-[var(--color-midnight-ink)]">
-          {value}
-        </span>
-      </div>
-      <p className="text-center text-xs break-keep text-[var(--color-stone)]">{stat.description}</p>
+          <svg aria-hidden="true" className="size-16 -rotate-90" viewBox="0 0 80 80">
+            <circle
+              className="stroke-[var(--color-cloud-veil)]"
+              cx="40"
+              cy="40"
+              fill="none"
+              r={radius}
+              strokeWidth="8"
+            />
+            <circle
+              cx="40"
+              cy="40"
+              fill="none"
+              r={radius}
+              stroke="currentColor"
+              strokeDasharray={circumference}
+              strokeDashoffset={progressOffset}
+              strokeLinecap={percent ? "round" : "butt"}
+              strokeWidth="8"
+            />
+          </svg>
+          <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-[var(--color-midnight-ink)]">
+            {value}
+          </span>
+        </div>
+        <p className="text-center text-xs break-keep text-[var(--color-stone)]">{stat.description}</p>
+      </Link>
       {rate.percent === null ? (
         <p className="my-auto py-3 text-sm font-semibold text-slate-600">{rate.reason}</p>
       ) : (
-        <div className="mt-1 w-full space-y-1 border-t border-slate-100 pt-2 text-xs tabular-nums" data-rate={stat.source}>
-          {[rate.used, rate.total, rate.total - rate.used].map((amount, index) => (
-            <div key={index} className="flex flex-wrap justify-between gap-x-1">
-              <span className="whitespace-nowrap text-slate-600">{index === 2 && amount < 0 ? "초과" : stat.fields[index]}</span>
-              <span className="ml-auto whitespace-nowrap font-semibold">{formatMeasure(Math.abs(amount), area)}</span>
-            </div>
-          ))}
-          {rate.note && <p className="break-keep text-amber-800">{rate.note}</p>}
-        </div>
-      )}
-    </Link>
-  );
-}
-
-function CashFlowProcessingWidget({
-  onOpenSettings,
-}: {
-  onOpenSettings: () => void;
-}) {
-  const [selectedViewMode, setSelectedViewMode] =
-    useState<CashFlowViewMode>("월별");
-  const [currentDateTime, setCurrentDateTime] = useState(() => new Date());
-  const clock = formatDashboardClock(currentDateTime);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setCurrentDateTime(new Date()), 1000);
-
-    return () => window.clearInterval(timer);
-  }, []);
-  const selectedPoints =
-    cashFlowWidget.chart[cashFlowChartKeys[selectedViewMode]];
-  const maxAmount = Math.max(
-    ...selectedPoints.flatMap((point) => [point.income, point.expense]),
-    1,
-  );
-
-  return (
-    <section className="overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)]">
-      <div className="flex flex-col gap-3 border-b border-[var(--color-soft-border)] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <p className="text-xl font-bold">
-            {clock.date} <span className="text-sm">({clock.weekday})</span>
-          </p>
-          <h2 className="mt-3 text-lg font-bold">{cashFlowWidget.title}</h2>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-stone)]">
-          <span>조회기준일시 : {clock.dateTime}</span>
-          <Button className="rounded-full" size="sm" variant="outline">
-            위젯설정
-          </Button>
-          <MoreVertical className="size-5 text-[var(--color-fog)]" />
-        </div>
-      </div>
-
-      <div className="grid lg:grid-cols-[1.6fr_0.9fr]">
-        <div className="border-b border-[var(--color-soft-border)] p-5 lg:border-b-0 lg:border-r">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-2 text-xs">
-              <Legend color="bg-[#ef3f6b]" label="수입" value="102,753천원" />
-              <Legend color="bg-[#2878e5]" label="지출" value="20,238천원" />
-              <Legend
-                color="bg-[var(--color-green-ink)]"
-                label="순증감"
-                value="82,515천원"
-              />
-            </div>
-            <div className="flex overflow-hidden rounded-md border border-[var(--color-soft-border)] bg-white">
-              {cashFlowWidget.viewModes.map((mode) => (
-                <button
-                  aria-pressed={mode === selectedViewMode}
-                  className={`min-h-8 px-3 text-xs font-bold ${mode === selectedViewMode ? "bg-[var(--color-morning-tint)] text-[var(--color-deep-cobalt)]" : "text-[var(--color-stone)]"}`}
-                  key={mode}
-                  onClick={() => setSelectedViewMode(mode)}
-                  type="button"
-                >
-                  {mode}
-                </button>
-              ))}
-              <button
-                aria-label="조회기간 설정"
-                className="min-h-8 border-l border-[var(--color-soft-border)] px-3 text-[var(--color-deep-cobalt)]"
-                onClick={onOpenSettings}
-                type="button"
-              >
-                <Settings2 className="size-4" />
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-10 h-56">
-            <div className="flex h-full items-end justify-between gap-4 border-b border-[var(--color-soft-border)] px-2">
-              {selectedPoints.map((point) => {
-                const incomeHeight = Math.max(
-                  (point.income / maxAmount) * 170,
-                  point.income > 0 ? 24 : 0,
-                );
-                const expenseHeight = Math.max(
-                  (point.expense / maxAmount) * 170,
-                  point.expense > 0 ? 18 : 0,
-                );
-                return (
-                  <div
-                    className="flex h-full min-w-16 flex-1 flex-col justify-end"
-                    key={point.label}
-                  >
-                    <div className="flex h-44 items-end justify-center gap-1 border-l border-[var(--color-soft-border)]">
-                      <div
-                        className="w-5 bg-[#ef3f6b]"
-                        style={{ height: `${incomeHeight}px` }}
-                      />
-                      <div
-                        className="w-8 bg-[#2878e5]"
-                        style={{ height: `${expenseHeight}px` }}
-                      />
-                    </div>
-                    <p className="mt-2 text-center text-xs font-semibold text-[var(--color-stone)]">
-                      {point.label}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5">
-          <p className="text-xs font-bold text-[var(--color-fog)]">
-            {cashFlowWidget.periodLabel}
-          </p>
-          <div className="mt-4 space-y-5">
-            {cashFlowWidget.statusGroups.map((group) => (
-              <div
-                className="border-b border-[var(--color-soft-border)] pb-4 last:border-b-0 last:pb-0"
-                key={group.title}
-              >
-                <h3
-                  className={`border-l-2 pl-3 text-sm font-bold ${group.tone === "income" ? "border-[#ef3f6b] text-[#e3234f]" : "border-[#2878e5] text-[#1160ce]"}`}
-                >
-                  {group.title}
-                </h3>
-                <div className="mt-3 space-y-2">
-                  {group.items.map((item) => (
-                    <div
-                      className="grid grid-cols-[1fr_auto_auto] items-center gap-3 text-xs"
-                      key={`${group.title}-${item.label}`}
-                    >
-                      <span className="font-semibold">{item.label}</span>
-                      <span className="text-right text-[var(--color-stone)]">
-                        {item.amount}
-                      </span>
-                      <span className="text-right font-semibold text-[var(--color-deep-cobalt)]">
-                        {item.status} {item.countLabel}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function DepositBalanceWidget() {
-  return (
-    <section className="grid min-h-28 overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] sm:grid-cols-[280px_1fr_auto]">
-      <div className="border-b border-[var(--color-soft-border)] px-5 py-5 sm:border-b-0 sm:border-r">
-        <h2 className="text-sm font-bold">{depositBalanceWidget.title}</h2>
-        <p className="mt-3 text-lg font-bold text-[var(--color-deep-cobalt)]">
-          {depositBalanceWidget.totalAmount}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-8 px-5 py-5">
-        {depositBalanceWidget.accounts.map((account) => (
-          <div
-            className="flex min-w-52 items-center gap-4"
-            key={account.bankName}
-          >
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--color-morning-tint)] text-[var(--color-deep-cobalt)]">
-              <Landmark className="size-6" />
-            </div>
-            <div>
-              <p className="text-xs text-[var(--color-stone)]">
-                {account.bankName}
-              </p>
-              <p className="mt-1 text-sm font-bold">{account.amount}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="flex items-start justify-end px-4 py-5 text-[var(--color-fog)]">
-        <MoreVertical className="size-5" />
-      </div>
-    </section>
-  );
-}
-
-function Legend({
-  color,
-  label,
-  value,
-}: {
-  color: string;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className={`size-2.5 ${color}`} />
-      <span className="font-semibold">{label}</span>
-      <span className="text-[var(--color-stone)]">{value}</span>
-    </div>
-  );
-}
-
-function PeriodSettingsDialog({ onClose }: { onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 px-4">
-      <section
-        aria-label="조회기간 설정"
-        aria-modal="true"
-        className="w-full max-w-2xl overflow-hidden rounded-lg bg-white shadow-[0_24px_80px_rgba(16,20,24,0.28)]"
-        role="dialog"
-      >
-        <div className="flex items-center justify-between bg-[#4b5968] px-5 py-4 text-white">
-          <h2 className="text-base font-bold">조회기간 설정</h2>
-          <button aria-label="닫기" onClick={onClose} type="button">
-            <X className="size-5" />
-          </button>
-        </div>
-        <div className="p-5">
-          <div className="flex flex-col gap-3 bg-[#f4f4f5] p-4 sm:flex-row sm:items-center">
-            <span className="text-sm font-bold">기준연도</span>
-            <div className="flex items-center rounded-md border border-[var(--color-soft-border)] bg-white">
-              <button
-                className="px-3 py-1 text-lg text-[var(--color-stone)]"
-                type="button"
-              >
-                ‹
-              </button>
-              <span className="px-4 text-sm font-bold">2026</span>
-              <button
-                className="px-3 py-1 text-lg text-[var(--color-stone)]"
-                type="button"
-              >
-                ›
-              </button>
-            </div>
-            <span className="text-sm font-bold">
-              {cashFlowWidget.periodRange}
-            </span>
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
-            {[
-              "1년",
-              "상반기",
-              "하반기",
-              "분기별",
-              "1/4분기",
-              "2/4분기",
-              "3/4분기",
-              "4/4분기",
-            ].map((label) => (
-              <button
-                className={`min-h-11 border border-[var(--color-soft-border)] text-sm font-bold ${label === "1년" ? "bg-[var(--color-deep-cobalt)] text-white" : "bg-white text-[var(--color-stone)]"}`}
-                key={label}
-                type="button"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-7">
-            <p className="text-sm font-bold">
-              대시보드 조회 기준을 설정합니다.
-            </p>
-            <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-              {[
-                "세금계산서 등",
-                "거래명세표",
-                "은행/카드 거래내역",
-                "전표 처리일 기준",
-              ].map((label) => (
-                <label className="flex items-center gap-2" key={label}>
-                  <input
-                    defaultChecked={label === "은행/카드 거래내역"}
-                    type="radio"
-                    name="dashboard-period-source"
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-5 flex justify-center gap-2 border-t border-[var(--color-soft-border)] pt-4">
-            <Button
-              className="bg-[var(--color-deep-cobalt)] text-white hover:bg-[var(--color-midnight-ink)]"
-              size="sm"
+        <>
+          {rate.note && <p className="break-keep text-xs text-amber-800">{rate.note}</p>}
+          <details open={rate.percent > 100}>
+            <summary className="cursor-pointer text-center text-xs text-blue-700">산출 내역</summary>
+            <a
+              href={stat.href}
+              className="block mt-1 w-full space-y-1 border-t border-slate-100 pt-2 text-xs tabular-nums"
+              data-rate={stat.source}
             >
-              적용
-            </Button>
-            <Button onClick={onClose} size="sm" variant="outline">
-              취소
-            </Button>
-          </div>
-        </div>
-      </section>
+              {[rate.used, rate.total, rate.total - rate.used].map((amount, index) => (
+                <div key={index} className="flex flex-wrap justify-between gap-x-1">
+                  <span className="whitespace-nowrap text-slate-600">
+                    {index === 2 && amount < 0 ? "초과" : stat.fields[index]}
+                  </span>
+                  <span className="ml-auto whitespace-nowrap font-semibold">
+                    {formatMeasure(Math.abs(amount), area)}
+                  </span>
+                </div>
+              ))}
+            </a>
+          </details>
+        </>
+      )}
     </div>
   );
 }

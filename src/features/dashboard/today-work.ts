@@ -1,4 +1,4 @@
-import type { DashboardDocument } from "@/features/approval/approval-dashboard";
+import { matchesApprovalView, approvalViews, type DashboardDocument } from "@/features/approval/approval-dashboard";
 import type { InboxTask } from "@/features/approval/unified-inbox-model";
 import { expenseResolutionHref } from "@/features/finance/expense-entry";
 import { paymentRows } from "@/features/finance/fund-payment-domain";
@@ -8,6 +8,8 @@ import { koreaDate, type ReimbursementMember } from "@/features/finance/reimburs
 export type WorkRow = {
   key: string; title: string; number?: string; amount: number; due?: string;
   status: string; action: string; href: string; owner: string;
+  attention?: boolean;
+  group?: "내 결재" | "의결" | "집행" | "확인 필요";
   priority: "긴급" | "주의" | "일반";
 };
 export type WorkList = { rows: WorkRow[]; unavailable: string[] };
@@ -28,7 +30,7 @@ export function todayWork(
   function add(row: Omit<WorkRow, "priority">, mine: boolean, urgent = false, warning = false) {
     if (rows.has(row.key)) return;
     const priority = urgent || (row.due && row.due < today) ? "긴급" : warning ? "주의" : "일반";
-    rows.set(row.key, { ...row, priority, mine });
+    rows.set(row.key, { group: warning ? "확인 필요" : "집행", ...row, priority, mine });
   }
 
   const labels = {
@@ -39,7 +41,7 @@ export function todayWork(
   for (const task of inbox) {
     const doc = task.kind === "general" ? byId.get(task.key.slice("general:".length)) : undefined;
     const [status, action] = labels[task.kind];
-    add({ key: task.key, title: task.title, number: task.number, amount: task.amount, href: task.href,
+    add({ group: "내 결재", attention: doc && matchesApprovalView(doc,approvalViews.attention), key: task.key, title: task.title, number: task.number, amount: task.amount, href: task.href,
       due: doc?.paymentDueDate || doc?.desiredExecutionDate || task.due,
       status, action, owner: viewer.display_name }, true, doc?.isUrgent || doc?.isOutOfBudget);
   }
@@ -89,14 +91,14 @@ export function todayWork(
     const key = "general:" + doc.id;
     if (rows.has(key) || ["WITHDRAWN", "CANCELLED"].includes(doc.approvalStatus) ||
         ["PAID", "VOUCHER_POSTED", "CLOSED"].includes(doc.executionStatus)) continue;
-    const base = { key, title: doc.title, number: doc.documentNo, amount: doc.amount,
+    const base = { key, attention: matchesApprovalView(doc,approvalViews.attention), title: doc.title, number: doc.documentNo, amount: doc.amount,
       href: "/approval/" + doc.id, due: doc.paymentDueDate || doc.desiredExecutionDate };
     const urgent = doc.isUrgent || doc.isOutOfBudget;
     if (["REJECTED", "REVISION_REQUESTED"].includes(doc.approvalStatus)) {
       if (doc.canResubmit) add({ ...base, status: "반려·보완", action: "수정·재상신", owner: viewer.display_name }, true, urgent, true);
     } else if (["REQUIRED", "SCHEDULED", "DEFERRED"].includes(doc.meetingStatus)) {
       const connect = doc.meetingStatus === "REQUIRED";
-      add({ ...base, status: connect ? "안건 미연결" : doc.meetingStatus === "DEFERRED" ? "의결 보류" : "의결 대기",
+      add({ ...base, group: "의결", status: connect ? "안건 미연결" : doc.meetingStatus === "DEFERRED" ? "의결 보류" : "의결 대기",
         action: admin && connect ? "안건 연결" : "안건 확인", owner: "의결 담당" }, admin, urgent, true);
     } else if (doc.approvalStatus === "APPROVED" && !doc.expenseResolutionId && !handedOff.has(doc.id)
         && ["BUDGET_RESERVED", "EXECUTION_READY"].includes(doc.executionStatus) && doc.meetingStatus !== "REJECTED") {

@@ -3,6 +3,7 @@ import type { ApprovalDocument } from "./approval-domain";
 export type ApprovalDashboardRole =
   "DRAFTER" | "APPROVER" | "CHAIR" | "ACCOUNTING" | "AUDITOR";
 export type ApprovalAlert = {
+  title?: string;
   documentId: string;
   href: string;
   label: string;
@@ -94,6 +95,7 @@ export function buildApprovalDashboard(
     )
       alerts.push({
         detail: `지급예정일 ${document.paymentDueDate} 경과`,
+        title: document.title,
         documentId: document.id,
         href,
         label: "지급예정일 경과",
@@ -102,6 +104,7 @@ export function buildApprovalDashboard(
     if (document.isOutOfBudget)
       alerts.push({
         detail: "예산 변경 또는 필요한 의결 전 집행 차단",
+        title: document.title,
         documentId: document.id,
         href,
         label: "예산 초과",
@@ -113,6 +116,7 @@ export function buildApprovalDashboard(
     )
       alerts.push({
         detail: "필요한 회의 안건이 연결되지 않음",
+        title: document.title,
         documentId: document.id,
         href,
         label: "의결 없이 집행 시도",
@@ -121,6 +125,7 @@ export function buildApprovalDashboard(
     if (missingEvidence(document))
       alerts.push({
         detail: "집행 전 증빙을 등록해야 함",
+        title: document.title,
         documentId: document.id,
         href,
         label: "증빙 누락",
@@ -129,6 +134,7 @@ export function buildApprovalDashboard(
     if (document.approvalStatus === "REJECTED")
       alerts.push({
         detail: "반려 후 수정·재상신이 필요함",
+        title: document.title,
         documentId: document.id,
         href,
         label: "반려 후 미수정",
