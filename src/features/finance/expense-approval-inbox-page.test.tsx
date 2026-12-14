@@ -43,6 +43,40 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(screen.queryByRole("heading", { name: "지출결의서 상세" })).toBeNull();
   });
 
+  it("keeps a single decision bar, navigates and advances only after a successful approval", async () => {
+    const documents = ["A", "B"].map(id => expenseResolutionFixture({
+      id, resolutionNo: "DOC-" + id, approvalStatus: "승인대기", evidenceFiles: [],
+      approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } },
+      ] },
+    }));
+    const transition = vi.fn().mockResolvedValueOnce({ ok: false, error: "저장 실패" })
+      .mockResolvedValueOnce({ ok: true, data: { ...documents[0], approvalStatus: "승인완료", currentApprover: undefined } });
+    render(<ExpenseApprovalInboxPage initialDetailId="A" initialResolutions={documents} transitionApproval={transition}
+      viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE"], active: true }} />);
+    const detail = () => within(screen.getByRole("dialog", { name: "지출결의서 상세" }));
+    await screen.findByRole("dialog", { name: "지출결의서 상세" });
+    expect(detail().getByRole("progressbar")).toHaveAttribute("value", "1");
+    expect(detail().getByRole("group", { name: "결재 처리" })).toHaveTextContent("증빙 미첨부");
+    expect(detail().getByRole("button", { name: "이전 결의서" })).toBeDisabled();
+    fireEvent.click(detail().getByRole("button", { name: "다음 결의서" }));
+    expect(detail().getByText("DOC-B")).toBeInTheDocument();
+    fireEvent.click(detail().getByRole("button", { name: "이전 결의서" }));
+    fireEvent.click(detail().getByRole("button", { name: "반려" }));
+    fireEvent.click(screen.getByRole("button", { name: "증빙자료를 첨부해 주세요." }));
+    expect(screen.getByLabelText("반려사유")).toHaveValue("증빙자료를 첨부해 주세요.");
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    fireEvent.click(detail().getByRole("button", { name: "승인" }));
+    expect(await detail().findByText("저장 실패")).toBeInTheDocument();
+    expect(detail().getByText("DOC-A")).toBeInTheDocument();
+    fireEvent.click(detail().getByRole("button", { name: "승인" }));
+    await waitFor(() => expect(detail().getByText("DOC-B")).toBeInTheDocument());
+    expect(detail().getByRole("button", { name: "다음 결의서" })).toBeDisabled();
+    expect(transition).toHaveBeenCalledTimes(2);
+    expect(transition).toHaveBeenLastCalledWith(expect.objectContaining({ resolutionId: "A" }));
+  });
+
   it("limits selection to visible documents and preserves the global pending count", () => {
     const documents = Array.from({ length: 31 }, (_, i) => expenseResolutionFixture({
       id: "pending-" + i, resolutionNo: "R-" + i, approvalStatus: "승인대기",

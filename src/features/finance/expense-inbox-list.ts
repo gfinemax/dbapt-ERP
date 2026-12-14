@@ -42,9 +42,17 @@ export function inboxPage(index: InboxIndexRow[], pending: { id: string; totalPa
   const size = 30;
   const pages = Math.max(1, Math.ceil(matches.length / size));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(query.page)) || 1));
-  const ids = matches.slice((page - 1) * size, page * size).map(row => row.id);
+  const offset = (page - 1) * size;
+  const nextPendingIndex = matches.findIndex((row, index) => index >= page * size && mine.has(row.id));
+  const ids = matches.slice(offset, page * size).map(row => row.id);
   const detailId = query.id && !ids.includes(query.id) && index.some(row => row.id === query.id) ? query.id : undefined;
   return {
+    offset, previousId: matches[offset - 1]?.id, nextId: matches[page * size]?.id,
+    nextPending: nextPendingIndex < 0 ? undefined : {
+      id: matches[nextPendingIndex].id,
+      // Approval removes one preceding row from the pending list.
+      page: Math.floor((nextPendingIndex - (filter === "내 결재대기" ? 1 : 0)) / size) + 1,
+    },
     ids, detailId, page, pages, total: matches.length, filter, sort, search: typeof query.q === "string" ? query.q : "",
     summary: {
       myPendingCount: pending.length,

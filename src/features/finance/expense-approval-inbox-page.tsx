@@ -98,8 +98,9 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
   const [search, setSearch] = useState(pagination?.search ?? "");
   const [dateSort, setDateSort] = useState<InboxDateSort>(pagination?.sort ?? null);
   const [navigating, startNavigation] = useTransition();
-  const navigate = useCallback((page: number, status = filter, sort = dateSort) => {
+  const navigate = useCallback((page: number, status = filter, sort = dateSort, id?: string) => {
     const params = new URLSearchParams({ type: "expense", filter: status, page: String(page) });
+    if (id) params.set("id", id);
     if (search) params.set("q", search);
     if (sort) params.set("sort", sort.key + "." + sort.direction);
     startNavigation(() => router.replace("/approval/inbox?" + params, { scroll: false }));
@@ -157,6 +158,23 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
     return dateSort.direction === "asc" ? leftDate.localeCompare(rightDate) : rightDate.localeCompare(leftDate);
   }) : filtered;
 
+  const detailIndex = sortedFiltered.findIndex(row => row.id === selectedDetailId);
+  const previousId = sortedFiltered[detailIndex - 1]?.id ?? pagination?.previousId;
+  const nextId = sortedFiltered[detailIndex + 1]?.id ?? pagination?.nextId;
+  const position = detailIndex < 0 ? undefined
+    : `${(pagination?.offset ?? 0) + detailIndex + 1} / ${pagination?.total ?? sortedFiltered.length}`;
+
+  function openDetail(id: string) {
+    if (busy.current || navigating) return;
+    setWorkflowError("");
+    setActionSuccess(undefined);
+    if (pagination && !pagination.ids.includes(id)) {
+      navigate(pagination.page + (id === pagination.previousId ? -1 : 1), filter, dateSort, id);
+    } else {
+      setSelectedDetailId(id);
+    }
+  }
+
   function toggleDateSort(key: NonNullable<InboxDateSort>["key"]) {
     if (pagination) return navigate(1, filter, { key, direction: dateSort?.key === key && dateSort.direction === "desc" ? "asc" : "desc" });
     setDateSort((current) => current?.key === key
@@ -187,10 +205,15 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
       const transitioned = result.data;
       setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
       setSelectedIds((current) => current.filter((id) => id !== transitioned.id));
-      setSelectedDetailId(transitioned.id);
-      setActionSuccess({ label: command === "APPROVE" ? "승인했어." : "반려했어.", resolution: transitioned });
+      const advance = command === "APPROVE" && selectedDetailId === resolution.id && detailIndex >= 0;
+      const next = advance ? sortedFiltered.slice(detailIndex + 1).find(row => canApproveExpense(row, viewer)) : undefined;
+      const laterPage = advance && !next ? pagination?.nextPending : undefined;
+      setSelectedDetailId(next?.id ?? transitioned.id);
+      const label = next ? `${resolution.resolutionNo} 승인 완료 · 다음 결재 문서를 열었습니다.` : command === "APPROVE" ? "승인했어." : "반려했어.";
+      setActionSuccess({ label, resolution: transitioned });
       notifyExpenseApprovalChanged();
-      router.refresh();
+      if (laterPage) navigate(laterPage.page, filter, dateSort, laterPage.id);
+      else router.refresh();
       return true;
     } catch {
       setWorkflowError("결재 상태를 변경하지 못했습니다. 새로고침 후 다시 시도해주세요.");
@@ -291,11 +314,13 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
   }
 
   function openRejectModal(id: string) {
+    setWorkflowError("");
     setRejectTargetId(id);
     setRejectionReason("");
   }
 
   function closeRejectModal() {
+    setWorkflowError("");
     setRejectTargetId(null);
     setRejectionReason("");
   }
@@ -314,7 +339,7 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
   return (
     <Container {...(embedded ? {} : { userLabel: currentApproverLabel, activeDetailLabel: "지출 승인함", activeLabel: "회계·자금", activeWorkspaceLabel: "전표·증빙" })}>
       {dataLoadError ? <div className="mx-auto mb-4 max-w-[1480px] rounded-xl border border-[var(--color-tangerine)]/30 bg-[var(--color-sunset-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">{dataLoadError}</div> : null}
-      {workflowError ? <div className="mx-auto mb-4 max-w-[1480px] rounded-xl border border-[var(--color-tangerine)]/30 bg-[var(--color-sunset-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">{workflowError}</div> : null}
+      {workflowError && !selectedDetail && !rejectTarget ? <div className="mx-auto mb-4 max-w-[1480px] rounded-xl border border-[var(--color-tangerine)]/30 bg-[var(--color-sunset-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">{workflowError}</div> : null}
       <div className={styles.workspace}>
         {!embedded && <h1 className="text-2xl font-bold">지출결의 승인</h1>}
         <section aria-label="지출결의 현황" className={styles.summary}>
@@ -398,11 +423,11 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
               </thead>
               <tbody className="divide-y divide-[var(--color-soft-border)]">
               {sortedFiltered.map((resolution) => {
-                const canApprove = !processing && !!viewer && canApproveExpense(resolution, viewer);
+                const canApprove = !!viewer && canApproveExpense(resolution, viewer);
 
                 const detail = {
                   href: "/approval/inbox?" + new URLSearchParams({ type: "expense", id: resolution.id }),
-                  onOpen: () => setSelectedDetailId(resolution.id),
+                  onOpen: () => openDetail(resolution.id),
                 };
 
                   return (
@@ -412,7 +437,7 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                           aria-label={`${resolution.resolutionNo} 일괄 선택`}
                           checked={selectedIds.includes(resolution.id)}
                           className="size-4 accent-slate-900"
-                          disabled={!canApprove}
+                          disabled={!canApprove || processing || navigating}
                           onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, resolution.id] : current.filter((id) => id !== resolution.id))}
                           type="checkbox"
                         />
@@ -437,14 +462,15 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                         <div className={styles.actions}>
                           <button
                             className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-stone)]"
-                            onClick={() => setSelectedDetailId(resolution.id)}
+                            onClick={() => openDetail(resolution.id)}
                             type="button"
                           >
                             상세보기
                           </button>
+                          {canApprove && <>
                           <button
                             className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-deep-cobalt)] disabled:cursor-not-allowed disabled:opacity-40"
-                            disabled={!canApprove}
+                            disabled={processing || navigating}
                             onClick={() => approveResolution(resolution.id)}
                             type="button"
                           >
@@ -452,12 +478,13 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                           </button>
                           <button
                             className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-tangerine)] disabled:cursor-not-allowed disabled:opacity-40"
-                            disabled={!canApprove}
+                            disabled={processing || navigating}
                             onClick={() => openRejectModal(resolution.id)}
                             type="button"
                           >
                             반려
                           </button>
+                          </>}
                         </div>
                       </td>
                     </tr>
@@ -476,18 +503,21 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
         <ExpenseResolutionDetailModal
           key={selectedDetail.id}
           accountingReview={canAmendSelectedReview}
-          actionError={workflowError}
-          actionSuccess={lastProcessed?.id === selectedDetail.id && actionSuccess ? {
+          actionError={rejectTarget ? undefined : workflowError}
+          documentPosition={position}
+          onPrevious={previousId && !processing && !navigating ? () => openDetail(previousId) : undefined}
+          onNext={nextId && !processing && !navigating ? () => openDetail(nextId) : undefined}
+          actionSuccess={lastProcessed && actionSuccess ? {
             label: actionSuccess.label,
-            href: expenseResolutionHref({ scope: "processed", resolutionId: selectedDetail.id }),
+            href: expenseResolutionHref({ scope: "processed", resolutionId: lastProcessed.id }),
           } : undefined}
           budgetDataError={budgetDataError}
-          canApprove={!processing && !!viewer && canApproveExpense(selectedDetail, viewer)}
+          canApprove={!navigating && !!viewer && canApproveExpense(selectedDetail, viewer)}
           editHref={viewer && canEditExpense(selectedDetail, viewer)
             ? expenseResolutionHref({ resolutionId: selectedDetail.id, mode: "edit" })
             : undefined}
           onApprove={() => approveResolution(selectedDetail.id)}
-          onClose={() => setSelectedDetailId(null)}
+          onClose={() => { if (!busy.current && !navigating) { setWorkflowError(""); setSelectedDetailId(null); } }}
           loadCorrectionOptions={canAmendSelectedReview ? loadAccountingReviewOptions : undefined}
           onCorrect={amendAccountingReview && canAmendSelectedReview ? async input => {
             const saved = await amendAccountingReview(input);
@@ -516,7 +546,9 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
 
       {rejectTarget ? (
         <RejectReasonModal
-          onCancel={closeRejectModal}
+          error={workflowError}
+          processing={processing}
+          onCancel={() => { if (!processing) closeRejectModal(); }}
           onChange={setRejectionReason}
           onSubmit={rejectResolution}
           reason={rejectionReason}
@@ -549,12 +581,16 @@ function firstDayOfNextMonth(month: string) {
 }
 
 function RejectReasonModal({
+  error,
+  processing,
   onCancel,
   onChange,
   onSubmit,
   reason,
   resolutionNo,
 }: {
+  error: string;
+  processing: boolean;
   onCancel: () => void;
   onChange: (value: string) => void;
   onSubmit: () => void;
@@ -566,7 +602,7 @@ function RejectReasonModal({
       <section
         aria-labelledby="reject-reason-title"
         aria-modal="true"
-        className="w-full max-w-lg rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] shadow-[0_24px_80px_rgba(16,20,24,0.22)]"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] shadow-[0_24px_80px_rgba(16,20,24,0.22)]"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
       >
@@ -582,11 +618,20 @@ function RejectReasonModal({
           </button>
         </div>
         <div className="p-6">
+          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="자주 쓰는 반려 사유">
+            {["증빙자료를 첨부해 주세요.", "결의금액을 확인해 주세요.", "예산항목을 확인해 주세요."].map(text => (
+              <button key={text} type="button" disabled={processing || reason.includes(text)}
+                className="rounded-full border px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                onClick={() => onChange([reason.trim(), text].filter(Boolean).join("\n"))}>{text}</button>
+            ))}
+          </div>
+          {error && <p className="mb-2 text-sm text-red-700" role="alert">{error}</p>}
           <label className="grid gap-2 text-sm font-semibold">
             <span>반려사유</span>
             <textarea
               className="min-h-28 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm"
               onChange={(event) => onChange(event.target.value)}
+              disabled={processing}
               value={reason}
             />
           </label>
@@ -595,7 +640,7 @@ function RejectReasonModal({
           <Button className="rounded-full" onClick={onCancel} variant="outline">
             취소
           </Button>
-          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={!reason.trim()} onClick={onSubmit}>
+          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={processing || !reason.trim()} onClick={onSubmit}>
             반려 처리
           </Button>
         </div>

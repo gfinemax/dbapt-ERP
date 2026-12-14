@@ -19,6 +19,14 @@ describe("expense inbox paging", () => {
     expect(result.summary).toEqual({ myPendingCount: 43, waitingAmount: 4300, completedCount: 4, rejectedCount: 1 });
   });
 
+  it("keeps document navigation aligned when approval removes a pending row at a page boundary", () => {
+    const first = inboxPage(rows, pending, {});
+    expect(first.nextId).toBe("30");
+    expect(first.nextPending).toEqual({ id: "30", page: 1 });
+    expect(inboxPage(rows, pending, { page: "2" }).previousId).toBe("29");
+    expect(inboxPage(rows, pending, { filter: "전체" }).nextPending).toEqual({ id: "30", page: 2 });
+  });
+
   it("filters before slicing and keeps missing dates last", () => {
     const result = inboxPage(rows, pending, { filter: "전체", q: " abc ", sort: "actualExpenseDate.desc", page: "8" });
     expect(result.total).toBe(14);
