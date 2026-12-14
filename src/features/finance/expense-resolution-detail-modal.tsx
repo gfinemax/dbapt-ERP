@@ -119,30 +119,40 @@ const compactExpenseDetailLayoutEnabled = true;
 function ExpenseApprovalTimeline({ approvalLine, resolution }: { approvalLine: ApprovalStep[]; resolution: ManagedExpenseResolution }) {
   const participants = getDocumentApprovalParticipants(resolution);
   const author = participants.find(person => person.action === "작성");
+  const approvals = approvalLine.map((step, index) => {
+    const person = participants.find(person => person.approvalOrder === step.order && person.name === step.approver);
+    const current = step.status === "결재대기" && resolution.approvalStatus === "승인대기";
+    const upcoming = !current && (step.status === "대기" || step.status === "결재대기");
+    return {
+      number: index + 2, name: step.approver, title: person?.title, action: person?.action ?? step.role,
+      status: step.status, current, upcoming,
+    };
+  });
   const steps = [
-    { name: author?.name ?? resolution.author, title: author?.title, action: "작성", status: resolution.approvalStatus === "작성중" ? "초안" : "작성완료" },
-    ...approvalLine.map(step => {
-      const person = participants.find(person => person.approvalOrder === step.order && person.name === step.approver);
-      return { name: step.approver, title: person?.title, action: person?.action ?? step.role, status: step.status };
-    }),
+    ...approvals.filter(step => step.current),
+    ...approvals.filter(step => !step.current && !step.upcoming).reverse(),
+    ...approvals.filter(step => step.upcoming),
+    {
+      number: 1, name: author?.name ?? resolution.author, title: author?.title, action: "작성",
+      status: resolution.approvalStatus === "작성중" ? "초안" : "작성완료", current: false, upcoming: false,
+    },
   ];
   const notes = participants.filter(person => person.action === "규정상 생략" || person.action === "후열·보고");
 
   return (
     <>
       <ol aria-label="결재 진행 순서" className="mt-3">
-        {steps.map(({ name, title, action, status }, index) => {
-          const current = status === "결재대기" && resolution.approvalStatus === "승인대기";
+        {steps.map(({ number, name, title, action, status, current, upcoming }, index) => {
           const complete = status === "승인완료" || status === "작성완료";
           const rejected = status === "반려";
           const tone = complete ? "bg-emerald-100 text-emerald-800" : rejected ? "bg-red-100 text-red-800"
-            : status === "대기" || status === "결재대기" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600";
+            : current ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600";
           return (
-            <li aria-current={current ? "step" : undefined} key={index}
-              className={`relative grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-2.5 ${current ? "bg-blue-50 ring-1 ring-inset ring-blue-200" : ""}`}>
+            <li aria-current={current ? "step" : undefined} key={number}
+              className={`relative grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-2.5 ${current ? "bg-blue-50 ring-1 ring-inset ring-blue-200" : upcoming ? "text-slate-500" : ""}`}>
               {index < steps.length - 1 && <span aria-hidden="true" className="absolute left-[19px] top-1/2 h-1/2 w-0.5 bg-slate-200" />}
               {index > 0 && <span aria-hidden="true" className="absolute left-[19px] top-0 h-1/2 w-0.5 bg-slate-200" />}
-              <span className={`relative z-10 grid size-6 place-items-center rounded-full text-xs font-bold ${current ? "bg-blue-600 text-white" : tone}`}>{index + 1}</span>
+              <span className={`relative z-10 grid size-6 place-items-center rounded-full text-xs font-bold ${current ? "bg-blue-600 text-white" : tone}`}>{number}</span>
               <div className="break-words">
                 <strong className="text-sm">{name}</strong>
                 {title && title !== action && <span className="ml-1 text-xs text-[var(--color-stone)]">{title}</span>}

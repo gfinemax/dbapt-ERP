@@ -455,15 +455,19 @@ describe("ExpenseResolutionPage", () => {
     expect(resolution.approvalLine.map((step) => step.order)).toEqual([1, 2]);
   });
 
-  it("shows the author first and each actual approval once in ascending order", async () => {
+  it.each([
+    { first: "승인완료", last: "결재대기", expected: ["3안동연조합장최종결재결재대기", "2장현제이사회계검토승인완료"] },
+    { first: "결재대기", last: "대기", expected: ["2장현제이사회계검토결재대기", "3안동연조합장최종결재대기"] },
+    { first: "승인완료", last: "승인완료", expected: ["3안동연조합장최종결재승인완료", "2장현제이사회계검토승인완료"] },
+  ] as const)("shows current approval first, history newest first and author last ($first / $last)", async ({ first, last, expected }) => {
     vi.useRealTimers();
     const route = buildExpenseApprovalRoute("SECRETARY_CHAIR", "2026-07-01");
     const resolution = expenseResolutionFixture({
-      author: "오학동 사무국장", approvalStatus: "승인대기", approvalParticipants: route.participants,
-      currentApprover: "안동연 최종결재",
+      author: "오학동 사무국장", approvalStatus: last === "승인완료" ? "승인완료" : "승인대기", approvalParticipants: route.participants,
+      currentApprover: first === "결재대기" ? "장현제 회계검토" : last === "결재대기" ? "안동연 최종결재" : undefined,
       approvalLine: [
-        { ...route.approvalLine[1], status: "결재대기" },
-        { ...route.approvalLine[0], status: "승인완료" },
+        { ...route.approvalLine[1], status: last },
+        { ...route.approvalLine[0], status: first },
       ],
     });
     render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
@@ -471,10 +475,8 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(await screen.findByText("결재선·예산·지급 정보"));
     const rows = within(screen.getByRole("list", { name: "결재 진행 순서" })).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent("오학동사무국장작성작성완료");
-    expect(rows[1]).toHaveTextContent("장현제이사회계검토승인완료");
-    expect(rows[2]).toHaveTextContent("안동연조합장최종결재결재대기");
-    expect(rows[2]).toHaveAttribute("aria-current", "step");
+    expect(rows.map(row => row.textContent)).toEqual([...expected, "1오학동사무국장작성작성완료"]);
+    expect(rows.filter(row => row.getAttribute("aria-current") === "step")).toEqual(last === "승인완료" ? [] : [rows[0]]);
     expect(resolution.approvalLine.map(step => step.order)).toEqual([2, 1]);
   });
 
