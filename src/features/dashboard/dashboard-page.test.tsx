@@ -19,7 +19,11 @@ describe("DashboardPage", () => {
   });
 
   it("renders a compact KPI panel with circular progress indicators", () => {
-    render(<DashboardPage />);
+    render(<DashboardPage dashboardStats={buildDashboardStats(85, null, {
+      collection: { percent: 82.4, total: 100000, used: 82400 },
+      budget: { percent: 64.8, total: 200000, used: 129600 },
+      land: { percent: 71.2, total: 10000, used: 7120 },
+    })} />);
 
     const kpiPanel = screen.getByRole("region", { name: "핵심 운영 지표" });
 
@@ -32,7 +36,25 @@ describe("DashboardPage", () => {
     expect(within(kpiPanel).getByRole("progressbar", { name: "납부율 82.4%" })).toHaveAttribute("aria-valuenow", "82.4");
     expect(within(kpiPanel).getByRole("progressbar", { name: "예산 집행률 64.8%" })).toHaveAttribute("aria-valuenow", "64.8");
     expect(within(kpiPanel).getByRole("progressbar", { name: "토지 확보율 71.2%" })).toHaveAttribute("aria-valuenow", "71.2");
+    expect(within(kpiPanel).getByText("17,600원").closest("a")).toHaveAttribute("href", "/finance/collections");
+    expect(within(kpiPanel).getByText("70,400원").closest("a")).toHaveAttribute("href", "/finance/reimbursements?tab=budgets");
+    expect(within(kpiPanel).getByText("2,880㎡").closest("a")).toHaveAttribute("href", "https://db-landon.vercel.app/dashboard/home");
     expect(within(kpiPanel).getByRole("table", { name: "핵심 운영 지표 요약" })).toBeInTheDocument();
+  });
+
+  it("distinguishes an absent integration, zero collections and overruns", () => {
+    render(<DashboardPage dashboardStats={buildDashboardStats(85, 0, {
+      collection: { percent: 0, total: 4576052940, used: 0, note: "조합원 단위 인정 211건 제외" },
+      budget: { percent: 110, total: 1000, used: 1100 },
+      land: { percent: null, reason: "미연동" },
+    })} />);
+    const panel = within(screen.getByRole("region", { name: "핵심 운영 지표" }));
+    expect(panel.getByRole("progressbar", { name: "납부율 0.0%" })).toBeVisible();
+    expect(panel.getByText("조합원 단위 인정 211건 제외")).toBeVisible();
+    expect(panel.getByText("초과")).toBeVisible();
+    expect(panel.getByText("100원")).toBeVisible();
+    expect(panel.getByText("미연동")).toBeVisible();
+    expect(panel.getAllByRole("progressbar")).toHaveLength(2);
   });
 
   it("renders the registered member count supplied by the route", () => {

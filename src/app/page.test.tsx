@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "./page";
 import { listDashboardDocuments } from "@/features/approval/approval-repository";
 
+vi.mock("@/features/finance/reimbursement-repository", () => ({
+  reimbursementDb: () => ({ schema: () => ({ rpc: async () => ({ data: {
+    assessments: [{ status: "ACTIVE", due_date: "2020-01-01", assessed_amount: 100, satisfied_amount: 25 }],
+  } }) }) }),
+}));
 vi.mock("@/features/dashboard/today-work-repository", () => ({
   loadFinanceWork: vi.fn(async () => ({ payments: null, resolutions: [], unavailable: [] })),
 }));
@@ -69,6 +74,8 @@ describe("home route", () => {
     expect(within(kpiPanel).getByText("등기조합원")).toBeInTheDocument();
     expect(within(kpiPanel).getByRole("link", { name: "17건" })).toHaveAttribute("href", "/approval/inbox?type=expense");
     expect(screen.getByRole("link", { name: /내 결재 대기 23건/ })).toHaveAttribute("href", "/approval/inbox?type=all");
+    expect(within(kpiPanel).getByRole("progressbar", { name: "납부율 25.0%" })).toBeVisible();
+    expect(within(kpiPanel).getByText("편성예산 없음")).toBeVisible();
     expect(within(kpiPanel).getByText("85명")).toBeInTheDocument();
     expect(screen.getByText("운영 관리자")).toBeInTheDocument();
   });

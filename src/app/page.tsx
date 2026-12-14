@@ -4,6 +4,7 @@ import { measureServerRead } from "@/lib/measure-server-read";
 import { todayWork } from "@/features/dashboard/today-work";
 import { loadFinanceWork } from "@/features/dashboard/today-work-repository";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
+import { dashboardRates } from "@/features/dashboard/dashboard-rate-repository";
 import { buildDashboardStats } from "@/features/dashboard/dashboard-data";
 import { registeredMemberCount } from "@/lib/peopleon/registered-member-count";
 import { loadInboxSummary } from "@/features/finance/finance-navigation-badges";
@@ -40,9 +41,11 @@ export default async function Home() {
   }
 
   const inbox = measureServerRead("dashboard-inbox", () => loadInboxSummary(member));
-  const dashboardStats = Promise.all([measureServerRead("dashboard-members", registeredMemberCount), inbox])
-    .then(([members, counts]) => buildDashboardStats(members, counts.expense));
   const approvalBudget = measureServerRead("dashboard-budget", getApprovalBudgetSummary).catch(() => null);
+  const rates = dashboardRates(member, approvalBudget);
+  const dashboardStats = Promise.all([measureServerRead("dashboard-members", registeredMemberCount), inbox])
+    .then(([members, counts]) => buildDashboardStats(members, counts.expense, rates));
+
   const approvalDashboard = Promise.all([
     measureServerRead("dashboard-documents", listDashboardDocuments).catch(() => null),
     inbox,

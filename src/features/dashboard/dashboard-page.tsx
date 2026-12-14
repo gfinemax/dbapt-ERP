@@ -22,6 +22,7 @@ import { expenseApprovalChangedEvent } from "@/features/finance/expense-approval
 import { ErpShell } from "@/components/erp-shell";
 import { Button } from "@/components/ui/button";
 import type { buildApprovalDashboard } from "@/features/approval/approval-dashboard";
+import { formatMeasure } from "./dashboard-rates";
 import type { WorkList } from "./today-work";
 import type { ApprovalBudgetSummary } from "@/features/approval/approval-repository";
 import {
@@ -311,9 +312,13 @@ export function DashboardPage({
   const router = useRouter();
   useEffect(() => {
     const refresh = () => router.refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, 300_000);
     window.addEventListener("focus", refresh);
     window.addEventListener(expenseApprovalChangedEvent, refresh);
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       window.removeEventListener(expenseApprovalChangedEvent, refresh);
     };
@@ -415,7 +420,7 @@ export function DashboardPage({
                   <span
                     className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${statusClasses[item.status]}`}
                   >
-                    {item.status}
+                    {item.source === "db-landon" ? <Suspense fallback="조회 중"><RateSummary stats={stats} label="토지 확보율" status /></Suspense> : item.status}
                   </span>
                 </div>
               ))}
@@ -450,7 +455,10 @@ export function DashboardPage({
                     {module.description}
                   </p>
                   <p className="mt-4 text-sm font-semibold text-[var(--color-midnight-ink)]">
-                    {module.metric === "지출결의 승인대기" ? <ExpensePendingLink stats={stats} /> : module.metric}
+                    {module.metric === "지출결의 승인대기" ? <ExpensePendingLink stats={stats} />
+                      : ["납부율", "토지 확보율"].includes(module.metric)
+                        ? <Suspense fallback={module.metric}><RateSummary stats={stats} label={module.metric} /></Suspense>
+                        : module.metric}
                   </p>
                 </article>
               ))}
@@ -508,6 +516,17 @@ export function DashboardPage({
       ) : null}
     </ErpShell>
   );
+}
+
+function RateSummary({ stats, label, status = false }: {
+  stats: DashboardStat[] | Promise<DashboardStat[]>; label: string; status?: boolean;
+}) {
+  const values = Array.isArray(stats) ? stats : use(stats);
+  const stat = values.find(item => item.label === label);
+  if (stat?.kind !== "percent") return null;
+  const rate = "then" in stat.rate ? use(stat.rate) : stat.rate;
+  if (status) return rate.percent === null ? rate.reason : "정상";
+  return <Link className="hover:underline" href={stat.href}>{label} {rate.percent === null ? rate.reason : rate.percent.toFixed(1) + "%"}</Link>;
 }
 
 function ExpensePendingValue({ stats }: { stats: DashboardStat[] | Promise<DashboardStat[]> }) {
@@ -580,13 +599,13 @@ function DashboardKpiSummary({
   return (
     <section
       aria-label="핵심 운영 지표"
-      className="grid gap-4 rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-4 shadow-[var(--shadow-air)] xl:grid-cols-[minmax(320px,0.85fr)_1.15fr]"
+      className="grid gap-4 rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-4 shadow-[var(--shadow-air)] 2xl:grid-cols-[minmax(330px,0.8fr)_1.2fr]"
     >
       <div className="min-w-0">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-base font-bold">핵심 운영 지표</h2>
           <span className="rounded-full bg-[var(--color-cloud-veil)] px-2.5 py-1 text-xs font-semibold text-[var(--color-stone)]">
-            실시간 요약
+            5분마다 갱신
           </span>
         </div>
         <div className="overflow-hidden rounded-lg border border-[var(--color-soft-border)]">
@@ -635,7 +654,9 @@ function DashboardKpiSummary({
 
       <div className="grid gap-3 sm:grid-cols-3">
         {percentStats.map((stat) => (
-          <CircularKpi key={stat.label} stat={stat} />
+          <Suspense key={stat.label} fallback={<div role="status" className="rounded-xl border p-3 text-sm">{stat.label} 조회 중…</div>}>
+            <CircularKpi stat={stat} />
+          </Suspense>
         ))}
       </div>
     </section>
@@ -649,17 +670,26 @@ function CircularKpi({
 }) {
   const radius = 31;
   const circumference = 2 * Math.PI * radius;
-  const progressOffset = circumference - (stat.percent / 100) * circumference;
+  const rate = "then" in stat.rate ? use(stat.rate) : stat.rate;
+  const percent = rate.percent;
+  const value = percent === null ? "—" : percent.toFixed(1) + "%";
+  const progressOffset = circumference * (1 - Math.min(100, percent ?? 0) / 100);
+  const area = stat.source === "land";
 
   return (
-    <article className="grid min-h-28 grid-cols-[82px_1fr] items-center gap-3 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-3">
+    <Link href={stat.href} target={area ? "_blank" : undefined} rel={area ? "noopener noreferrer" : undefined}
+      className="flex min-w-0 flex-col items-center gap-1 rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-3 hover:border-[var(--color-deep-cobalt)] focus-visible:outline-2">
+      <div className="flex w-full items-center justify-between gap-1">
+        <span className="whitespace-nowrap text-sm font-bold">{stat.label}</span>
+        <ArrowUpRight className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
+      </div>
       <div
-        aria-label={`${stat.label} ${stat.value}`}
-        aria-valuemax={100}
-        aria-valuemin={0}
-        aria-valuenow={stat.percent}
+        aria-label={percent === null ? undefined : stat.label + " " + value}
+        aria-valuemax={percent === null ? undefined : Math.max(100, percent)}
+        aria-valuemin={percent === null ? undefined : 0}
+        aria-valuenow={percent ?? undefined}
         className={`relative size-20 ${ringClasses[stat.tone]}`}
-        role="progressbar"
+        role={percent === null ? undefined : "progressbar"}
       >
         <svg
           aria-hidden="true"
@@ -682,21 +712,29 @@ function CircularKpi({
             stroke="currentColor"
             strokeDasharray={circumference}
             strokeDashoffset={progressOffset}
-            strokeLinecap="round"
+            strokeLinecap={percent ? "round" : "butt"}
             strokeWidth="8"
           />
         </svg>
         <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-[var(--color-midnight-ink)]">
-          {stat.value}
+          {value}
         </span>
       </div>
-      <div className="min-w-0">
-        <p className="text-sm font-bold">{stat.label}</p>
-        <p className="mt-1 text-xs leading-5 text-[var(--color-stone)]">
-          {stat.description}
-        </p>
-      </div>
-    </article>
+      <p className="text-center text-xs break-keep text-[var(--color-stone)]">{stat.description}</p>
+      {rate.percent === null ? (
+        <p className="my-auto py-3 text-sm font-semibold text-slate-600">{rate.reason}</p>
+      ) : (
+        <div className="mt-1 w-full space-y-1 border-t border-slate-100 pt-2 text-xs tabular-nums" data-rate={stat.source}>
+          {[rate.used, rate.total, rate.total - rate.used].map((amount, index) => (
+            <div key={index} className="flex flex-wrap justify-between gap-x-1">
+              <span className="whitespace-nowrap text-slate-600">{index === 2 && amount < 0 ? "초과" : stat.fields[index]}</span>
+              <span className="ml-auto whitespace-nowrap font-semibold">{formatMeasure(Math.abs(amount), area)}</span>
+            </div>
+          ))}
+          {rate.note && <p className="break-keep text-amber-800">{rate.note}</p>}
+        </div>
+      )}
+    </Link>
   );
 }
 

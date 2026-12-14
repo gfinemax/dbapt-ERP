@@ -1,3 +1,5 @@
+import { disconnected, type Rates } from "./dashboard-rates";
+
 export type Tone = "blue" | "orange" | "purple" | "mustard" | "green" | "neutral";
 
 type DashboardBaseStat = {
@@ -13,7 +15,10 @@ export type DashboardStat =
     })
   | (DashboardBaseStat & {
       kind: "percent";
-      percent: number;
+      source: keyof Rates;
+      rate: Rates[keyof Rates];
+      href: string;
+      fields: [string, string, string];
     });
 
 export type DashboardModule = {
@@ -170,26 +175,35 @@ export const dashboardStats: DashboardStat[] = [
   },
   {
     label: "납부율",
-    value: "82.4%",
-    description: "분담금 납부 완료 비율",
+    value: "—",
+    description: "납기 도래분 · 부과별 배정액",
     kind: "percent",
-    percent: 82.4,
+    source: "collection",
+    fields: ["납부", "부과", "미납"],
+    href: "/finance/collections",
+    rate: disconnected,
     tone: "green",
   },
   {
     label: "예산 집행률",
-    value: "64.8%",
-    description: "승인 지출 기준",
+    value: "—",
+    description: "연간 실제 집행 기준",
     kind: "percent",
-    percent: 64.8,
+    source: "budget",
+    fields: ["집행", "편성", "미집행"],
+    href: "/finance/reimbursements?tab=budgets",
+    rate: disconnected,
     tone: "mustard",
   },
   {
     label: "토지 확보율",
-    value: "71.2%",
-    description: "db-landon 필지 기준",
+    value: "—",
+    description: "국공유지 확보 가정",
     kind: "percent",
-    percent: 71.2,
+    source: "land",
+    fields: ["확보 추정", "대상", "미확보"],
+    href: "https://db-landon.vercel.app/dashboard/home",
+    rate: disconnected,
     tone: "orange",
   },
   {
@@ -201,10 +215,11 @@ export const dashboardStats: DashboardStat[] = [
   },
 ];
 
-export function buildDashboardStats(registeredMemberCount: number | null | undefined = 85, expensePending: number | null = null): DashboardStat[] {
+export function buildDashboardStats(registeredMemberCount: number | null | undefined = 85, expensePending: number | null = null, rates?: Rates): DashboardStat[] {
   const count = typeof registeredMemberCount === "number" && Number.isFinite(registeredMemberCount) ? registeredMemberCount : 85;
 
   return dashboardStats.map(stat => {
+    if (stat.kind === "percent" && rates) return { ...stat, rate: rates[stat.source] };
     if (stat.label === "지출결의 승인대기" && expensePending !== null) {
       return { ...stat, value: `${expensePending.toLocaleString("ko-KR")}건` };
     }
@@ -220,7 +235,7 @@ export const dashboardModules: DashboardModule[] = [
     name: "조합원관리",
     source: "peopleON",
     description: "조합원 원장, 권리, 납부, 정산 상태를 확인합니다.",
-    metric: "미납 38건",
+    metric: "납부율",
     tone: "blue",
   },
   {
@@ -241,7 +256,7 @@ export const dashboardModules: DashboardModule[] = [
     name: "토지관리",
     source: "db-landon",
     description: "필지, 소유자, 계약 상태와 확보율을 추적합니다.",
-    metric: "확보율 71.2%",
+    metric: "토지 확보율",
     tone: "orange",
   },
   {
@@ -280,8 +295,8 @@ export const integrationStatuses: IntegrationStatus[] = [
   {
     source: "db-landon",
     module: "토지관리",
-    status: "지연",
-    lastSync: "2시간 전",
+    status: "확인",
+    lastSync: "면적 집계",
     read: "가능",
     write: "보류",
   },
@@ -305,19 +320,9 @@ export const integrationStatuses: IntegrationStatus[] = [
 
 export const dashboardWarnings: DashboardWarning[] = [
   {
-    title: "미납 38건",
-    detail: "납부 안내 발송 대상입니다.",
-    tone: "orange",
-  },
-  {
     title: "서류 미비 12건",
     detail: "조합원 상세에서 보완 요청이 필요합니다.",
     tone: "mustard",
-  },
-  {
-    title: "토지 협의 지연 4필지",
-    detail: "최근 업데이트가 7일 이상 없습니다.",
-    tone: "orange",
   },
   {
     title: "총회 위임장 부족",
@@ -330,10 +335,6 @@ export const dashboardTasks: DashboardTask[] = [
   {
     title: "조합원 등록 검토",
     description: "검토중 상태 7건",
-  },
-  {
-    title: "미납 안내 발송",
-    description: "SMS 발송 대상 38명",
   },
   {
     title: "지출결의 승인 검토",
@@ -361,9 +362,5 @@ export const dashboardActivity: DashboardActivity[] = [
   {
     time: "13:55",
     text: "업무대행비 지출 요청 1건이 승인 대기로 등록되었습니다.",
-  },
-  {
-    time: "13:40",
-    text: "db-landon 토지 확보율 동기화가 지연되었습니다.",
   },
 ];
