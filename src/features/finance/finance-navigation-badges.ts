@@ -1,8 +1,18 @@
+import { canApproveExpense } from "./expense-access-model";
+import { listExpenseApprovalInboxCandidatesFromSupabase } from "./expense-resolution-repository";
 import { loadFinanceReadiness } from "./finance-readiness";
 import { requireReimbursementIdentity } from "./reimbursement-auth";
 import { reimbursementDb } from "./reimbursement-repository";
 
 export type FinanceNavigationBadges = Record<string, number>;
+
+export async function loadExpenseApprovalCount(): Promise<{ accountKey: string; count: number } | null> {
+  const viewer = await requireReimbursementIdentity();
+  const accountKey = `${viewer.organization_id}:${viewer.user_id}`;
+  if (!viewer.active || !viewer.permissions.some(permission => ["ADMIN", "APPROVE", "PAY"].includes(permission))) return { accountKey, count: 0 };
+  const candidates = await listExpenseApprovalInboxCandidatesFromSupabase(viewer);
+  return candidates ? { accountKey, count: candidates.filter(resolution => canApproveExpense(resolution, viewer)).length } : null;
+}
 
 type FinanceNavigationBadgeSnapshot = {
   advance_settlement_open: number;

@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import { ErpShell } from "@/components/erp-shell";
 import { Button } from "@/components/ui/button";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
+import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import type { ApprovalTransitionRequest, ApprovalTransitionResult, BatchApprovalTransitionRequest } from "./expense-approval-workflow";
@@ -145,6 +146,7 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
       setSelectedIds((current) => current.filter((id) => id !== transitioned.id));
       setSelectedDetailId(transitioned.id);
       setActionSuccess({ label: command === "APPROVE" ? "승인했어." : "반려했어.", resolution: transitioned });
+      notifyExpenseApprovalChanged();
       router.refresh();
       return true;
     } catch {
@@ -197,6 +199,7 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
       setSelectedIds([]);
       setBatchOpen(false);
       setActionSuccess({ label: `${transitioned.length}건을 승인했어.` });
+      notifyExpenseApprovalChanged();
       router.refresh();
     } catch {
       setWorkflowError("일괄 결재를 처리하지 못했습니다. 새로고침 후 다시 시도해주세요.");

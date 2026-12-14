@@ -11,6 +11,7 @@ import { createExpenseApprovalPolicy, isDirector, type ExpenseApprovalPolicy, ty
 import { canAmendExpenseAccountingReview, canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
 import { ExpenseAccountSubjectGuide, type ExpenseAccountSubject } from "./expense-account-subject-guide";
 import { canAutoLinkExpenseAccounts, type ExpenseAccountLinkResult } from "./expense-account-auto-link";
+import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
 import { canCorrectExpense, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { getBudgetOverageAmount, getExpensePurposeDraft, getExpenseSubjectPresentation, getResolutionAccountTitle, getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
@@ -3947,6 +3948,7 @@ export function ExpenseResolutionPage({
           return false;
         }
         savedResolution = result.data;
+        notifyExpenseApprovalChanged();
       }
       retainActionResult(savedResolution, mode === "draft" ? "임시저장했어." : "승인요청을 보냈어.");
       savingResolution.current = false;
@@ -4004,6 +4006,7 @@ export function ExpenseResolutionPage({
       retainActionResult(result.data, labels[command], command === "APPROVE" || command === "REJECT"
         ? expenseResolutionHref({ scope: "processed", resolutionId: result.data.id })
         : undefined);
+      if (transitionApproval) notifyExpenseApprovalChanged();
       return true;
     } catch (error) {
       setSaveError(getApprovalTransitionErrorMessage(error));

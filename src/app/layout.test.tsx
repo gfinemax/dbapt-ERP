@@ -1,12 +1,13 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ pathname: "/", identity: vi.fn(), load: vi.fn(), save: vi.fn(), badges: vi.fn() }));
+const mocks = vi.hoisted(() => ({ pathname: "/", identity: vi.fn(), load: vi.fn(), save: vi.fn(), badges: vi.fn(), approvals: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
 vi.mock("@/features/finance/reimbursement-auth", () => ({ reimbursementIdentity: mocks.identity }));
 vi.mock("@/app/finance/quick-menu/actions", () => ({ loadQuickMenuPreferencesAction: mocks.load, saveQuickMenuPreferencesAction: mocks.save }));
-vi.mock("@/app/finance/navigation/actions", () => ({ loadFinanceNavigationBadgesAction: mocks.badges }));
+vi.mock("@/app/finance/navigation/actions", () => ({ loadFinanceNavigationBadgesAction: mocks.badges, loadExpenseApprovalCountAction: mocks.approvals }));
 import RootLayout from "./layout";
 import { ErpShell } from "@/components/erp-shell";
+import { notifyExpenseApprovalChanged } from "@/features/finance/expense-approval-notifications";
 async function pageBody(label = "페이지 본문") {
   const layout = await RootLayout({ children: <p>{label}</p> });
   return layout.props.children.props.children;
@@ -22,6 +23,7 @@ describe("global favorites layout", () => {
     mocks.load.mockReset().mockResolvedValue({ authenticated: true, menuIds: null, revision: 0 });
     mocks.save.mockReset();
     mocks.badges.mockReset().mockResolvedValue({});
+    mocks.approvals.mockReset().mockResolvedValue(null);
   });
   it.each(["/", "/finance/expense-resolutions", "/finance", "/approval/new", "/members", "/basic-info", "/hr-payroll"])("shows one favorites bar on %s without requiring an ERP shell", async (path) => {
     mocks.pathname = path;
@@ -63,6 +65,24 @@ describe("global favorites layout", () => {
     expect(screen.getAllByRole("navigation", { name: "즐겨찾기 바로가기" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "즐겨찾기 편집" })).toBeVisible();
   });
+  it("shows the current approval count on the inbox shortcut and refreshes it after a decision", async () => {
+    mocks.approvals.mockResolvedValueOnce({ accountKey: "org:actor", count: 49 }).mockResolvedValueOnce({ accountKey: "org:actor", count: 0 });
+    render(await pageBody());
+    const inboxLink = screen.getByRole("link", { name: "즐겨찾기 결재함" });
+    expect(inboxLink).toHaveAttribute("href", "/approval/inbox?type=expense");
+    await waitFor(() => expect(inboxLink).toHaveAccessibleDescription("결재함 대기 49건"));
+    notifyExpenseApprovalChanged();
+    await waitFor(() => expect(inboxLink).not.toHaveAccessibleDescription());
+    expect(mocks.approvals).toHaveBeenCalledTimes(2);
+  });
+  it("does not show counts returned for a different account", async () => {
+    mocks.approvals.mockResolvedValueOnce({ accountKey: "org:actor", count: 49 }).mockResolvedValueOnce({ accountKey: "org:other", count: 4 });
+    render(await pageBody());
+    const inboxLink = screen.getByRole("link", { name: "즐겨찾기 결재함" });
+    await waitFor(() => expect(inboxLink).toHaveAccessibleDescription("결재함 대기 49건"));
+    notifyExpenseApprovalChanged();
+    await waitFor(() => expect(inboxLink).not.toHaveAccessibleDescription());
+  });
   it("keeps default links available on login screens and on authentication lookup failure", async () => {
     mocks.identity.mockRejectedValueOnce(new Error("offline"));
     mocks.load.mockResolvedValueOnce({ authenticated: false, menuIds: null, revision: 0 });
@@ -70,5 +90,6 @@ describe("global favorites layout", () => {
     await loaded();
     expect(screen.getByRole("link", { name: "즐겨찾기 전표" })).toBeVisible();
     expect(mocks.badges).not.toHaveBeenCalled();
+    expect(mocks.approvals).not.toHaveBeenCalled();
   });
 });

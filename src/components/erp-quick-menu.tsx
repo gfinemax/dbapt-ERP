@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Settings, Star } from "lucide-react";
 import { loadQuickMenuPreferencesAction, saveQuickMenuPreferencesAction } from "@/app/finance/quick-menu/actions";
 import { defaultQuickMenuIds, quickMenuEntries as entries, validQuickMenuIds, type QuickMenuId } from "@/features/finance/erp-quick-menu-catalog";
@@ -33,6 +33,7 @@ function readIds(raw: string | null): QuickMenuId[] {
 type Props = { badges?: Record<string, number> };
 export function ErpQuickMenu({ badges = {} }: Props) {
   const name = "즐겨찾기";
+  const badgeIdPrefix = useId();
   const raw = useSyncExternalStore(subscribe, snapshot, () => null);
   const [remoteIds, setRemoteIds] = useState<QuickMenuId[] | null>(null);
   const ids = remoteIds ?? readIds(raw);
@@ -83,9 +84,17 @@ export function ErpQuickMenu({ badges = {} }: Props) {
     const entry = entries.find((item) => item.id === id)!;
     const Icon = menuIcon(id);
     const count = "badgeLabel" in entry ? badges[entry.badgeLabel] ?? 0 : 0;
+    const badgeId = count > 0 ? `${badgeIdPrefix}-${id}` : undefined;
     const className = "min-h-10 shrink-0 items-center gap-2 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-xs font-semibold text-[var(--color-stone)] hover:border-[var(--color-deep-cobalt)] hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 " + (index >= 4 && !showAll ? "hidden md:inline-flex" : "inline-flex");
-    const content = <><Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--color-deep-cobalt)]" /><span className="min-w-0 flex-1 whitespace-nowrap">{entry.label}</span>{count > 0 ? <span aria-label={entry.label + " 대기 " + count + "건"} className="ml-1 min-w-5 rounded-full bg-amber-100 px-1.5 py-0.5 text-center text-[10px] font-bold text-amber-900">{count}</span> : null}</>;
-    return "href" in entry ? <a aria-label={name + " " + entry.label} className={className} href={entry.href} key={id}>{content}</a> : <button aria-label={name + " " + entry.label} title="지원하지 않는 바로가기입니다" disabled className={className} key={id} type="button">{content}</button>;
+    const content = <>
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--color-deep-cobalt)]" />
+      <span className="min-w-0 flex-1 whitespace-nowrap">{entry.label}</span>
+      {badgeId ? <>
+        <span aria-hidden="true" className="ml-1 min-w-5 rounded-full bg-amber-100 px-1.5 py-0.5 text-center text-[10px] font-bold text-amber-900">{count}</span>
+        <span id={badgeId} className="sr-only">{entry.label} 대기 {count}건</span>
+      </> : null}
+    </>;
+    return "href" in entry ? <a aria-label={name + " " + entry.label} aria-describedby={badgeId} className={className} href={entry.href} key={id}>{content}</a> : <button aria-label={name + " " + entry.label} title="지원하지 않는 바로가기입니다" disabled className={className} key={id} type="button">{content}</button>;
   });
   return <section aria-label={name} className="px-4 py-2 sm:px-6 lg:px-8">
     <div className="flex h-12 items-center gap-2">

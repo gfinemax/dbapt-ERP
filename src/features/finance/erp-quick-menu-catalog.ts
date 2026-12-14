@@ -1,7 +1,7 @@
 export const quickMenuEntries = [
   { id: "resolution-list", label: "지출결의서", href: "/finance/expense-resolutions" },
   { id: "vouchers", label: "전표", href: "/finance" },
-  { id: "approval-inbox", label: "결재함", href: "/approval/inbox?type=expense" },
+  { id: "approval-inbox", label: "결재함", href: "/approval/inbox?type=expense", badgeLabel: "결재함" },
   { id: "budget", label: "예산", href: "/finance/reimbursements?tab=budgets" },
   { id: "members", label: "조합원 등록", href: "/members" },
   { id: "collections", label: "분담금 수납처리", href: "/finance/collections", badgeLabel: "분담금 수납관리" },
