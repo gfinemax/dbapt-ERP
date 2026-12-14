@@ -18,10 +18,9 @@ import Link from "next/link";
 
 import { ErpShell } from "@/components/erp-shell";
 import { Button } from "@/components/ui/button";
-import { buildApprovalDashboard } from "@/features/approval/approval-dashboard";
+import type { buildApprovalDashboard } from "@/features/approval/approval-dashboard";
 import {
   approvalStatusLabels,
-  type ApprovalDocument,
 } from "@/features/approval/approval-domain";
 import type { ApprovalBudgetSummary } from "@/features/approval/approval-repository";
 import {
@@ -106,7 +105,7 @@ function isPercentStat(
 
 type DashboardPageProps = {
   approvalBudget?: ApprovalBudgetSummary;
-  approvalDocuments?: ApprovalDocument[];
+  approvalDashboard?: ReturnType<typeof buildApprovalDashboard>;
   dashboardStats?: DashboardStat[];
   logoutAction?: () => Promise<void>;
   userLabel?: string;
@@ -114,13 +113,13 @@ type DashboardPageProps = {
 
 export function DashboardPage({
   approvalBudget = { approved: 0, available: 0, executed: 0, reserved: 0 },
-  approvalDocuments = [],
+  approvalDashboard = { cards: [], tasks: [], alerts: [] },
   dashboardStats: stats = buildDashboardStats(),
   logoutAction,
   userLabel = "로그인 필요",
 }: DashboardPageProps = {}) {
   const [isPeriodModalOpen, setIsPeriodModalOpen] = useState(false);
-  const approvalDashboard = buildApprovalDashboard(approvalDocuments);
+
 
   return (
     <ErpShell logoutAction={logoutAction} userLabel={userLabel}>

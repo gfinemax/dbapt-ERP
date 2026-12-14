@@ -1,16 +1,37 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { inboxPage } from "./expense-inbox-list";
 import { ExpenseApprovalInboxPage } from "./expense-approval-inbox-page";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
 
-const navigation = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
 
 describe("ExpenseApprovalInboxPage", () => {
   beforeEach(() => {
     navigation.push.mockReset();
     navigation.refresh.mockReset();
+  });
+
+  it("limits selection to visible documents and preserves the global pending count", () => {
+    const documents = Array.from({ length: 31 }, (_, i) => expenseResolutionFixture({
+      id: "pending-" + i, resolutionNo: "R-" + i, approvalStatus: "승인대기",
+      approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } },
+      ] },
+    }));
+    const pagination = inboxPage(documents, documents, { page: "2", id: documents[0].id });
+    render(<ExpenseApprovalInboxPage pagination={pagination} initialResolutions={[documents[30], documents[0]]}
+      viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE"], active: true }}
+      transitionBatchApproval={vi.fn()} />);
+    expect(screen.getByText("31건")).toBeInTheDocument();
+    expect(screen.queryByLabelText("R-0 일괄 선택")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "이 페이지 내 결재대기 1건 선택" }));
+    expect(screen.getByLabelText("R-30 일괄 선택")).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "이전" }));
+    expect(navigation.replace).toHaveBeenCalledWith(expect.stringContaining("page=1"), { scroll: false });
   });
 
   it("renders an empty approval inbox without sample resolutions", () => {

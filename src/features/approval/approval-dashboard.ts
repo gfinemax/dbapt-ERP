@@ -10,8 +10,17 @@ export type ApprovalAlert = {
   detail: string;
 };
 
+export type DashboardDocument = Pick<ApprovalDocument,
+  "id" | "documentNo" | "title" | "amount" | "approvalStatus" | "executionStatus" |
+  "meetingStatus" | "drafterLabel" | "paymentDueDate" | "desiredExecutionDate" |
+  "expenseResolutionId" | "isUrgent" | "isOutOfBudget" | "evidenceKind"
+> & {
+  approvalSteps: Pick<ApprovalDocument["approvalSteps"][number], "status" | "approverLabel">[];
+  attachments?: { id: string }[];
+};
+
 export function buildApprovalDashboard(
-  documents: ApprovalDocument[],
+  documents: DashboardDocument[],
   actorLabel?: string,
   roles: ApprovalDashboardRole[] = ["DRAFTER", "APPROVER", "ACCOUNTING"],
 ) {
@@ -117,6 +126,7 @@ export function buildApprovalDashboard(
         severity: "주의",
       });
   }
+  const actionable = new Set([...pendingMine, ...meetingPending, ...executionPending, ...attention]);
   return {
     cards: [
       {
@@ -144,15 +154,7 @@ export function buildApprovalDashboard(
         note: "보완·연결 누락",
       },
     ],
-    tasks: visible
-      .filter(
-        (document) =>
-          pendingMine.includes(document) ||
-          meetingPending.includes(document) ||
-          executionPending.includes(document) ||
-          attention.includes(document),
-      )
-      .slice(0, 8),
+    tasks: visible.filter(document => actionable.has(document)).slice(0, 8),
     alerts: [
       ...new Map(
         alerts.map((alert) => [`${alert.documentId}-${alert.label}`, alert]),

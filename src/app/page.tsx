@@ -1,7 +1,8 @@
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { buildDashboardStats } from "@/features/dashboard/dashboard-data";
-import { fetchPeopleOnMembersTable } from "@/lib/peopleon/members-table";
-import { getApprovalBudgetSummary, listApprovalDocuments } from "@/features/approval/approval-repository";
+import { registeredMemberCount } from "@/lib/peopleon/registered-member-count";
+import { buildApprovalDashboard } from "@/features/approval/approval-dashboard";
+import { getApprovalBudgetSummary, listDashboardDocuments } from "@/features/approval/approval-repository";
 import { ErpShell } from "@/components/erp-shell";
 import { reimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
@@ -32,13 +33,9 @@ export default async function Home() {
     );
   }
 
-  const [peopleOnMembers, approvalDocuments, approvalBudget] = await Promise.all([
-    fetchPeopleOnMembersTable({
-      page: "1",
-      pageSize: "1",
-      tier: "등기조합원",
-    }).catch(() => null),
-    listApprovalDocuments().catch(() => []),
+  const [memberCount, approvalDocuments, approvalBudget] = await Promise.all([
+    registeredMemberCount(),
+    listDashboardDocuments().catch(() => []),
     getApprovalBudgetSummary().catch(() => ({
       approved: 0,
       available: 0,
@@ -50,8 +47,8 @@ export default async function Home() {
   return (
     <DashboardPage
       approvalBudget={approvalBudget}
-      approvalDocuments={approvalDocuments}
-      dashboardStats={buildDashboardStats(peopleOnMembers?.pagination?.totalCount)}
+      approvalDashboard={buildApprovalDashboard(approvalDocuments)}
+      dashboardStats={buildDashboardStats(memberCount)}
       logoutAction={reimbursementLogout}
       userLabel={member.display_name}
     />

@@ -6,8 +6,8 @@ const mocks = vi.hoisted(() => ({ budgetView: vi.fn(), candidates: vi.fn(), iden
 vi.mock("@/components/erp-shell", () => ({ ErpShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("@/features/finance/reimbursement-auth", () => ({ requireReimbursementIdentity: mocks.identity }));
 vi.mock("@/features/finance/reimbursement-login", () => ({ ReimbursementLogin: () => <p>로그인 필요</p> }));
-vi.mock("@/features/approval/approval-repository", () => ({ listApprovalDocuments: mocks.documents }));
-vi.mock("@/features/finance/expense-resolution-repository", () => ({ listExpenseApprovalInboxCandidatesFromSupabase: mocks.candidates, listExpenseResolutionsFromSupabase: mocks.resolutions }));
+vi.mock("@/features/approval/approval-repository", () => ({ listInboxDocuments: mocks.documents }));
+vi.mock("@/features/finance/expense-resolution-repository", () => ({ listExpenseApprovalInboxCandidatesFromSupabase: mocks.candidates, loadExpenseInboxPage: mocks.resolutions }));
 vi.mock("@/features/finance/expense-resolution-budget-view", () => ({ loadExpenseResolutionBudgetView: mocks.budgetView }));
 vi.mock("@/features/approval/small-expense-repository", () => ({ loadSmallExpenseWorkspace: mocks.workspace }));
 vi.mock("@/features/approval/small-expense-inbox", () => ({ loadSmallExpenseInbox: mocks.small }));
@@ -24,7 +24,7 @@ vi.mock("@/app/finance/expense-resolutions/actions", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.identity.mockResolvedValue({ user_id: "chair", organization_id: "org", display_name: "조합장", permissions: ["APPROVE"], active: true });
-  mocks.candidates.mockResolvedValue([]); mocks.documents.mockResolvedValue([]); mocks.resolutions.mockResolvedValue([]); mocks.small.mockResolvedValue([]);
+  mocks.candidates.mockResolvedValue([]); mocks.documents.mockResolvedValue([]); mocks.resolutions.mockResolvedValue({ rows: [] }); mocks.small.mockResolvedValue([]);
   mocks.budgetView.mockImplementation(async (resolutions) => ({ budgetProfiles: {}, lookupStatuses: {}, resolutions }));
 });
 describe("통합 결재함", () => {
@@ -54,7 +54,7 @@ describe("통합 결재함", () => {
   it("지출 결재함에도 공식 예산으로 보정한 결의서를 전달한다", async () => {
     const raw = { id: "original-1", approvalLine: [], approvalStatus: "작성중", budgetSnapshot: { budgetPeriod: "2026-01", monthlyBudgetAmount: 0 } };
     const enriched = { ...raw, budgetSnapshot: { ...raw.budgetSnapshot, monthlyBudgetAmount: 650000 } };
-    mocks.resolutions.mockResolvedValue([raw]);
+    mocks.resolutions.mockResolvedValue({ rows: [raw] });
     mocks.budgetView.mockResolvedValue({ budgetProfiles: {}, lookupStatuses: { "original-1": "LINKED" }, resolutions: [enriched] });
     render(await Page({ searchParams: Promise.resolve({ type: "expense", id: "original-1" }) }));
     expect(mocks.budgetView).toHaveBeenCalledWith([raw], "org");

@@ -184,7 +184,15 @@ export async function addMeetingRule(input: {
   if (error) throw new Error(`의결규칙을 저장하지 못했어: ${error.message}`);
 }
 
-export async function listApprovalBudgets(organizationId?: string, budgetPeriod?: string): Promise<ApprovalBudgetOption[]> {
+export async function periodBudgetTotals(organizationId: string, period: string) {
+  const { data, error } = await client().schema("finance").rpc("reimbursement_budget_rows", {
+    p_org: organizationId, p_month: period + "-01",
+  });
+  if (error || !Array.isArray(data)) throw new Error("예산 사용액 집계 실패");
+  return data as ReimbursementBudget[];
+}
+
+export async function listApprovalBudgets(organizationId?: string, budgetPeriod?: string, periodOnly = false): Promise<ApprovalBudgetOption[]> {
   const api = client();
   const now = new Date();
   const requestedPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(budgetPeriod ?? "")
@@ -199,19 +207,24 @@ export async function listApprovalBudgets(organizationId?: string, budgetPeriod?
     .order("fiscal_year", { ascending: false })
     .order("budget_item");
   if (organizationId) query = query.eq("organization_id", organizationId);
-  const { data, error } = await query;
+  const scoped = periodOnly && !!organizationId;
+  if (scoped) query = query.eq("fiscal_year", currentYear);
+  const [{ data, error }, scopedTotals] = await Promise.all([
+    query,
+    scoped ? periodBudgetTotals(organizationId, currentMonthStart.slice(0, 7)) : undefined,
+  ]);
   if (error) throw new Error(`예산을 불러오지 못했어: ${error.message}`);
   const budgetIds=(data??[]).map((row)=>row.id);
-  const detailResult=budgetIds.length?await api.schema("finance").from("expense_detail_items").select("id,budget_id,code,group_name,name,status,policy_note,quick_expense_eligible").in("budget_id",budgetIds).eq("is_active",true).order("sort_order"):{data:[],error:null};
+  const detailResult=!scoped && budgetIds.length?await api.schema("finance").from("expense_detail_items").select("id,budget_id,code,group_name,name,status,policy_note,quick_expense_eligible").in("budget_id",budgetIds).eq("is_active",true).order("sort_order"):{data:[],error:null};
   if(detailResult.error) throw new Error(`예산 세부항목을 불러오지 못했어: ${detailResult.error.message}`);
   const detailsByBudget=new Map<string,OperatingExpenseDetail[]>();
   const budgetItemById=new Map((data??[]).map((row)=>[row.id,row.budget_item]));
   for(const detail of detailResult.data??[]){const budgetItem=budgetItemById.get(detail.budget_id);if(!budgetItem)continue;const mapped={id:detail.id,code:detail.code,groupName:detail.group_name,name:detail.name,status:detail.status as BudgetMappingStatus,policyNote:detail.policy_note||undefined,quickExpenseEligible:detail.quick_expense_eligible,budgetItem};detailsByBudget.set(detail.budget_id,[...(detailsByBudget.get(detail.budget_id)??[]),mapped]);}
-  const totals=await api.schema("finance").rpc("unified_budget_totals",{p_month:currentMonthStart.slice(0,10)});
+  const totals=scopedTotals ? { data: scopedTotals, error: null } : await api.schema("finance").rpc("unified_budget_totals",{p_month:currentMonthStart.slice(0,10)});
   if(totals.error) throw new Error(`예산 사용액 집계 실패: ${totals.error.message}`);
-  const budgetTotals=(totals.data??[]) as ReimbursementBudget[];
+  const budgetTotals = new Map(((totals.data ?? []) as ReimbursementBudget[]).map(row => [row.id, row]));
   return (data ?? []).map((row) => {
-    const total=budgetTotals.find(t=>t.id===row.id);
+    const total=budgetTotals.get(row.id);
     if(!total) throw new Error("예산 집계 결과가 누락됐습니다. 다시 조회해주세요.");
     const current=row.fiscal_year===currentYear;
     const reservedAmount=current?Number(total.reserved_amount):0;

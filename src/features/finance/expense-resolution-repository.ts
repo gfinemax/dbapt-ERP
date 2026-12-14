@@ -1,3 +1,5 @@
+import { inboxPage, type InboxIndexRow, type InboxQuery } from "./expense-inbox-list";
+import { canApproveExpense } from "./expense-access-model";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { expenseBinding, isMissingExpenseBinding, requireExpenseActor, requireExpenseRecord } from "./expense-authorization";
 import type { ExpenseAuthorization } from "./expense-authorization";
@@ -23,6 +25,7 @@ export type ExpenseBankDraftReviewContract = {
 };
 
 type ExpenseResolutionRow = {
+  binding?: ExpenseAuthorization | null;
   resolution_data: ManagedExpenseResolution;
   my_decisions?: { created_at: string; outcome: string; step: string | null }[];
 };
@@ -251,19 +254,62 @@ export async function listExpenseApprovalInboxCandidatesFromSupabase(
   const supabase = getSupabaseServerClient();
   if (!supabase) return null;
 
-  const { data, error } = await supabase
-    .schema(expenseResolutionRepositorySchema)
-    .from("expense_resolutions")
-    .select(expenseResolutionSelect)
-    .eq("organization_id", actor.organization_id)
-    .eq("approval_status", "승인대기")
-    .is("deleted_at", null)
-    .order("updated_at", { ascending: false });
-  if (error) throw new Error(`Failed to list pending expense approvals: ${error.message}`);
+  const candidates: ManagedExpenseResolution[] = [];
+  const size = 200;
+  for (let from = 0; ; from += size) {
+    const { data, error } = await supabase.schema("finance").from("expense_resolutions")
+      .select("resolution_data,binding:expense_authorization_bindings!inner(author_user_id,steps,version)")
+      .eq("organization_id", actor.organization_id).eq("binding.organization_id", actor.organization_id)
+      .contains("binding.steps", JSON.stringify([{ approver_user_id: actor.user_id }]))
+      .eq("approval_status", "승인대기").is("deleted_at", null)
+      .order("updated_at", { ascending: false }).order("id").range(from, from + size - 1);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) candidates.push({ ...row.resolution_data, authorization: row.binding });
+    if (!data || data.length < size) return candidates;
+  }
+}
 
-  const sourceRows = (data ?? []) as ExpenseResolutionRow[];
-  if (!sourceRows.length) return [];
-  return hydrateExpenseAuthorizationRows(supabase, actor, sourceRows);
+export async function loadExpenseInboxPage(actor: ReimbursementMember, query: InboxQuery) {
+  const supabase = getSupabaseServerClient();
+  if (!supabase) throw new Error("지출결의 저장소 연결이 필요해.");
+  const documents = () => supabase.schema("finance").from("expense_resolutions");
+  async function loadIndex() {
+    const index: InboxIndexRow[] = [];
+    const size = 500;
+    for (let from = 0; ; from += size) {
+      const { data, error } = await documents()
+        .select(`id,approvalStatus:approval_status,paymentStatus:payment_status,resolutionNo:resolution_no,
+          subject,author:author_label,currentApprover:current_approver_label,
+          representativeVendorName:resolution_data->>representativeVendorName,
+          createdAt:resolution_data->>createdAt,actualExpenseDate:resolution_data->>actualExpenseDate`)
+        .eq("organization_id", actor.organization_id).is("deleted_at", null)
+        .order("updated_at", { ascending: false }).order("id").range(from, from + size - 1);
+      if (error) throw new Error(error.message);
+      index.push(...(data ?? []));
+      if (!data || data.length < size) return index;
+    }
+  }
+  const [index, candidates] = await Promise.all([loadIndex(), listExpenseApprovalInboxCandidatesFromSupabase(actor)]);
+  if (!candidates) throw new Error("지출결의 저장소 연결이 필요해.");
+  const pagination = inboxPage(index, candidates.filter(row => canApproveExpense(row, actor)), query);
+  const ids = pagination.detailId ? [...pagination.ids, pagination.detailId] : pagination.ids;
+  if (!ids.length) return { rows: [], pagination };
+  // Pending candidates already contain their snapshots. Re-read bindings during
+  // hydration, and only retrieve missing snapshots for other tabs or deep links.
+  const snapshots = new Map(candidates.map(row => [row.id, row]));
+  const missing = ids.filter(id => !snapshots.has(id));
+  if (missing.length) {
+    const { data, error } = await documents().select(expenseResolutionSelect)
+      .eq("organization_id", actor.organization_id).is("deleted_at", null).in("id", missing);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) snapshots.set(row.resolution_data.id, row.resolution_data);
+  }
+  const pageRows = ids.flatMap(id => {
+    const resolution = snapshots.get(id);
+    return resolution ? [{ resolution_data: resolution }] : [];
+  });
+  const rows = pageRows.length ? await hydrateExpenseResolutionRows(supabase, actor, pageRows) : [];
+  return { rows, pagination };
 }
 
 export async function listExpenseResolutionPageFromSupabase(
@@ -278,21 +324,21 @@ export async function listExpenseResolutionPageFromSupabase(
   const mine = request.scope === "mine";
   const processed = request.scope === "processed";
   const submittedOnly = mine && request.submittedOnly === true;
-  const authoredSelection = `${expenseResolutionSelect},author_binding:expense_authorization_bindings!inner()`;
+  const listSelection = `${expenseResolutionSelect},binding:expense_authorization_bindings${mine ? "!inner" : ""}(author_user_id,steps,version)`;
   const selection = submittedOnly
-    ? `${authoredSelection},submission:expense_workflow_audit_logs()`
-    : mine ? authoredSelection : processed
-      ? `${expenseResolutionSelect},my_decisions:expense_workflow_audit_logs!inner(created_at,outcome:after_data->>approvalStatus,step:before_data->>currentApprover)`
-      : expenseResolutionSelect;
+    ? `${listSelection},submission:expense_workflow_audit_logs()`
+    : processed
+      ? `${listSelection},my_decisions:expense_workflow_audit_logs!inner(created_at,outcome:after_data->>approvalStatus,step:before_data->>currentApprover)`
+      : listSelection;
   let query = supabase
     .schema(expenseResolutionRepositorySchema)
     .from("expense_resolutions")
     .select(selection, { count: "exact" })
+    .eq("binding.organization_id", actor.organization_id)
     .eq("organization_id", actor.organization_id)
     .is("deleted_at", null);
   if (mine) {
-    query = query.eq("author_binding.organization_id", actor.organization_id)
-      .eq("author_binding.author_user_id", actor.user_id);
+    query = query.eq("binding.author_user_id", actor.user_id);
   }
   if (submittedOnly) {
     // Older documents may have a saved request before UUID-based approval audits existed.
@@ -333,7 +379,9 @@ export async function listExpenseResolutionPageFromSupabase(
       .lt("actual_expense_date", `${nextFinanceMonth(request.month)}-01`);
   }
   if (request.scope === "actionable") {
-    query = query.or("approval_status.in.(작성중,반려,승인대기),and(approval_status.eq.승인완료,payment_status.in.(지급대기,부분지급))");
+    query = actor.permissions.some(permission => permission === "PAY" || permission === "ADMIN")
+      ? query.or("approval_status.in.(작성중,반려,승인대기),and(approval_status.eq.승인완료,payment_status.in.(지급대기,부분지급))")
+      : query.in("approval_status", ["작성중", "반려", "승인대기"]);
   }
   const orderedQuery = request.sort === "expense_date_asc"
     ? query
@@ -363,15 +411,18 @@ export async function listExpenseResolutionPageFromSupabase(
   let total: number;
   let myDecisions: ExpenseResolutionListPage["myDecisions"];
   if (request.scope === "actionable") {
-    const matches: ManagedExpenseResolution[] = [];
+    items = [];
+    total = 0;
     const batchSize = 150;
     for (let from = 0; ; from += batchSize) {
       const { candidates, count } = await readRange(from, batchSize);
-      matches.push(...candidates.filter((resolution) => isActionableExpenseResolution(resolution, actor)));
+      for (const resolution of candidates) {
+        if (!isActionableExpenseResolution(resolution, actor)) continue;
+        if (total >= offset && items.length < request.pageSize) items.push(resolution);
+        total++;
+      }
       if (candidates.length < batchSize || from + batchSize >= count) break;
     }
-    total = matches.length;
-    items = matches.slice(offset, offset + request.pageSize);
   } else {
     const { candidates, count, rows } = await readRange(offset, request.pageSize);
     items = candidates;
@@ -515,50 +566,17 @@ async function hydrateExpenseResolutionListRows(
   sourceRows: ExpenseResolutionRow[],
 ) {
   const resolutionIds = sourceRows.map((row) => row.resolution_data.id);
-  const [
-    { data: bindingRows, error: bindingError },
-    { data: workflowData, error: workflowError },
-  ] = await Promise.all([
-    supabase.schema("finance").from("expense_authorization_bindings")
-      .select("resolution_id,author_user_id,steps,version")
-      .eq("organization_id", actor.organization_id)
-      .in("resolution_id", resolutionIds),
-    supabase.schema("finance").from("workflow_transactions")
-      .select("id,source_id")
-      .eq("organization_id", actor.organization_id)
-      .eq("source_kind", "RESOLUTION")
-      .in("source_id", resolutionIds),
-  ]);
-  if (bindingError && !isMissingExpenseBinding(bindingError)) throw new Error("지출결의 계정 연결을 확인하지 못했습니다.");
+  const { data: workflowData, error: workflowError } = await supabase.schema("finance").from("workflow_transactions")
+    .select("id,source_id")
+    .eq("organization_id", actor.organization_id)
+    .eq("source_kind", "RESOLUTION")
+    .in("source_id", resolutionIds);
   if (workflowError) throw new Error(`Failed to list integrated expense links: ${workflowError.message}`);
-  const bindingMap = new Map(((bindingRows ?? []) as (ExpenseAuthorization & { resolution_id: string })[]).map(binding => [binding.resolution_id, binding]));
   const workflowMap = new Map(((workflowData ?? []) as { id: string; source_id: string }[]).map(item => [item.source_id, item.id]));
   return sourceRows.map((row) => ({
     ...row.resolution_data,
-    authorization: bindingMap.get(row.resolution_data.id) ?? null,
+    authorization: row.binding ?? null,
     workflowTransactionId: workflowMap.get(row.resolution_data.id),
-  }));
-}
-
-async function hydrateExpenseAuthorizationRows(
-  supabase: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
-  actor: ReimbursementMember,
-  sourceRows: ExpenseResolutionRow[],
-) {
-  const resolutionIds = sourceRows.map((row) => row.resolution_data.id);
-  const { data: bindingRows, error: bindingError } = await supabase.schema("finance")
-    .from("expense_authorization_bindings")
-    .select("resolution_id,author_user_id,steps,version")
-    .eq("organization_id", actor.organization_id)
-    .in("resolution_id", resolutionIds);
-  if (bindingError && !isMissingExpenseBinding(bindingError)) {
-    throw new Error("지출결의 계정 연결을 확인하지 못했습니다.");
-  }
-  const bindingMap = new Map(((bindingRows ?? []) as (ExpenseAuthorization & { resolution_id: string })[])
-    .map((binding) => [binding.resolution_id, binding]));
-  return sourceRows.map((row) => ({
-    ...row.resolution_data,
-    authorization: bindingMap.get(row.resolution_data.id) ?? null,
   }));
 }
 

@@ -25,7 +25,7 @@ function toBudgetProfile(budget: Awaited<ReturnType<typeof listApprovalBudgets>>
 export async function listExpenseBudgetProfiles(organizationId?: string, requestedPeriods: string[] = []): Promise<Record<string, BudgetProfile>> {
   const currentPeriod = new Intl.DateTimeFormat("en-CA", { month: "2-digit", timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
   const periods = Array.from(new Set([currentPeriod, ...requestedPeriods.filter((period) => /^\d{4}-(0[1-9]|1[0-2])$/.test(period))]));
-  const budgetSets = await Promise.all(periods.map(async (period) => ({ budgets: await listApprovalBudgets(organizationId, period), period })));
+  const budgetSets = await Promise.all(periods.map(async (period) => ({ budgets: await listApprovalBudgets(organizationId, period, true), period })));
   const profiles: Record<string, BudgetProfile> = {};
 
   for (const { budgets, period } of budgetSets) {

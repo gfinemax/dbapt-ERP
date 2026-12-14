@@ -1,5 +1,5 @@
 import { requireApprovalActor, requireApprovalRecord, commitApprovalCommand, missingApprovalBinding, type ApprovalAuthorization, type ApprovalCommandContext } from "./approval-authorization";
-import { listApprovalBudgets } from "./approval-settings-repository";
+import { periodBudgetTotals } from "./approval-settings-repository";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   meetingStatusForAmount,
@@ -211,6 +211,47 @@ function hydrate(
       status: item.status,
     })),
   };
+}
+
+// Keep the dashboard and inbox off the full document/audit/contract path.
+export async function listDashboardDocuments() {
+  const actor = await requireApprovalActor();
+  const rows = [];
+  const size = 500;
+  for (let from = 0; ; from += size) {
+    const { data, error } = await requireClient().schema("approval").from("documents")
+      .select(`id,documentNo:document_no,title,amount,approvalStatus:approval_status,
+        executionStatus:execution_status,meetingStatus:meeting_status,drafterLabel:drafter_label,
+        paymentDueDate:payment_due_date,desiredExecutionDate:desired_execution_date,
+        expenseResolutionId:expense_resolution_id,isUrgent:is_urgent,isOutOfBudget:is_out_of_budget,
+        evidenceKind:evidence_kind,approvalSteps:approval_steps(status,approverLabel:approver_label),attachments(id)`)
+      .eq("organization_id", actor.organization_id).is("deleted_at", null)
+      .order("updated_at", { ascending: false }).order("id")
+      .order("step_order", { referencedTable: "approvalSteps" })
+      .limit(1, { referencedTable: "attachments" }).range(from, from + size - 1);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) rows.push({ ...row, amount: Number(row.amount) });
+    if (!data || data.length < size) return rows;
+  }
+}
+
+export async function listInboxDocuments() {
+  const actor = await requireApprovalActor();
+  const rows = [];
+  const size = 500;
+  for (let from = 0; ; from += size) {
+    const { data, error } = await requireClient().schema("approval").from("documents")
+      .select(`id,title,amount,documentType:document_type,approvalStatus:approval_status,
+        approvalSteps:approval_steps(status,order:step_order),
+        authorization:document_authorization_bindings!inner(drafter_user_id,steps,version)`)
+      .eq("organization_id", actor.organization_id).eq("authorization.organization_id", actor.organization_id)
+      .is("deleted_at", null).in("approval_status", ["SUBMITTED", "IN_REVIEW"])
+      .order("updated_at", { ascending: false }).order("id")
+      .order("step_order", { referencedTable: "approvalSteps" }).range(from, from + size - 1);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) rows.push({ ...row, amount: Number(row.amount), authorization: row.authorization as unknown as ApprovalAuthorization });
+    if (!data || data.length < size) return rows;
+  }
 }
 
 export async function listApprovalDocuments(organizationId?: string, documentId?: string): Promise<ApprovalDocument[]> {
@@ -730,11 +771,13 @@ export type ApprovalBudgetSummary = {
 };
 export async function getApprovalBudgetSummary(): Promise<ApprovalBudgetSummary> {
   const actor=await requireApprovalActor();
-  const rows=await listApprovalBudgets(actor.organization_id);
-  const year=Number(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric"}).format(new Date()));
-  const budgets=rows.filter(b=>b.fiscalYear===year);
-  const approved=budgets.reduce((s,b)=>s+b.approvedAmount,0);
-  const executed=budgets.reduce((s,b)=>s+b.executedAmount,0);
-  const reserved=budgets.reduce((s,b)=>s+(b.annualReservedAmount??0),0);
-  return {approved,executed,reserved,available:approved-executed-reserved,unresolvedCount:Math.max(0,...budgets.map(b=>b.unresolvedCount??0))};
+  const period = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit",
+  }).format(new Date());
+  const budgets = await periodBudgetTotals(actor.organization_id, period);
+  const approved = budgets.reduce((sum, row) => sum + Number(row.approved_amount), 0);
+  const executed = budgets.reduce((sum, row) => sum + Number(row.annual_used_amount ?? 0), 0);
+  const reserved = budgets.reduce((sum, row) => sum + Number(row.annual_reserved_amount ?? 0), 0);
+  const unresolvedCount = Math.max(0, ...budgets.map(row => Number(row.unresolved_count ?? 0)));
+  return { approved, executed, reserved, available: approved - executed - reserved, unresolvedCount };
 }

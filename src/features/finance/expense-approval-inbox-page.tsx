@@ -3,7 +3,8 @@
 import { canAmendExpenseAccountingReview, canApproveExpense, canEditExpense } from "./expense-access-model";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { Search, X } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { inboxFilters, type InboxDateSort, type InboxPagination } from "./expense-inbox-list";
+import { Fragment, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -43,17 +44,15 @@ function Badge({ value }: { value: string }) {
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${classes[value] ?? classes.작성중}`}>{value}</span>;
 }
 
-type InboxDateSort = {
-  direction: "asc" | "desc";
-  key: "createdAt" | "actualExpenseDate";
-} | null;
 
-export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, transitionDisbursement, embedded = false, initialDetailId }: {
+
+export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, transitionDisbursement, embedded = false, initialDetailId }: {
   amendAccountingReview?: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
   loadAccountingReviewOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   budgetDataError?: string;
   createEvidenceDownloadUrl?: (storagePath: string) => Promise<string>;
   embedded?: boolean;
+  pagination?: InboxPagination;
   initialDetailId?: string;
   viewer?: ReimbursementMember;
   dataLoadError?: string;
@@ -66,9 +65,22 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
   const router = useRouter();
   const busy = useRef(false);
   const [processing, setProcessing] = useState(false);
-  const [filter, setFilter] = useState("내 결재대기");
-  const [search, setSearch] = useState("");
-  const [dateSort, setDateSort] = useState<InboxDateSort>(null);
+  const [filter, setFilter] = useState(pagination?.filter ?? "내 결재대기");
+  const [search, setSearch] = useState(pagination?.search ?? "");
+  const [dateSort, setDateSort] = useState<InboxDateSort>(pagination?.sort ?? null);
+  const [navigating, startNavigation] = useTransition();
+  const navigate = useCallback((page: number, status = filter, sort = dateSort) => {
+    const params = new URLSearchParams({ type: "expense", filter: status, page: String(page) });
+    if (search) params.set("q", search);
+    if (sort) params.set("sort", sort.key + "." + sort.direction);
+    startNavigation(() => router.replace("/approval/inbox?" + params, { scroll: false }));
+  }, [dateSort, filter, router, search]);
+  useEffect(() => {
+    if (!pagination || search === pagination.search) return;
+    const timer = setTimeout(() => navigate(1), 350);
+    return () => clearTimeout(timer);
+  }, [search, pagination, navigate]);
+
   const [resolutions, setResolutions] = useState<ManagedExpenseResolution[]>(() => initialResolutions ?? []);
   const [previousInitialResolutions, setPreviousInitialResolutions] = useState(initialResolutions);
   if (initialResolutions !== previousInitialResolutions) {
@@ -92,21 +104,22 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
   const printPreviewTarget = printPreviewTargetId ? resolutions.find((resolution) => resolution.id === printPreviewTargetId) : undefined;
   const rejectTarget = rejectTargetId ? resolutions.find((resolution) => resolution.id === rejectTargetId) : undefined;
 
-  const myPending = resolutions.filter(r => viewer && canApproveExpense(r, viewer));
+  const listed = pagination ? resolutions.filter(row => pagination.ids.includes(row.id)) : resolutions;
+  const myPending = listed.filter(r => viewer && canApproveExpense(r, viewer));
   const selectedPending = myPending.filter((resolution) => selectedIds.includes(resolution.id));
-  const summary = {
+  const summary = pagination?.summary ?? {
     myPendingCount: myPending.length,
     completedCount: resolutions.filter(r => r.approvalStatus === "승인완료").length,
     rejectedCount: resolutions.filter(r => r.approvalStatus === "반려").length,
     waitingAmount: myPending.reduce((sum, r) => sum + r.totalPaymentAmount, 0),
   };
-  const filtered = resolutions.filter(r => {
+  const filtered = listed.filter(r => {
     const matchesStatus = filter === "전체" || (filter === "내 결재대기" && !!viewer && canApproveExpense(r, viewer)) ||
       (filter === "결재완료" && r.approvalStatus === "승인완료") || (filter === "반려" && r.approvalStatus === "반려") ||
       (filter === "지급대기" && r.approvalStatus === "승인완료" && ["지급전", "지급대기"].includes(r.paymentStatus));
-    return matchesStatus && [r.resolutionNo, r.subject, r.author, r.representativeVendorName, r.currentApprover].join(" ").toLowerCase().includes(search.trim().toLowerCase());
+    return matchesStatus && (pagination || [r.resolutionNo, r.subject, r.author, r.representativeVendorName, r.currentApprover].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   });
-  const sortedFiltered = dateSort ? [...filtered].sort((left, right) => {
+  const sortedFiltered = !pagination && dateSort ? [...filtered].sort((left, right) => {
     const leftDate = left[dateSort.key];
     const rightDate = right[dateSort.key];
     if (!leftDate && !rightDate) return 0;
@@ -116,6 +129,7 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
   }) : filtered;
 
   function toggleDateSort(key: NonNullable<InboxDateSort>["key"]) {
+    if (pagination) return navigate(1, filter, { key, direction: dateSort?.key === key && dateSort.direction === "desc" ? "asc" : "desc" });
     setDateSort((current) => current?.key === key
       ? { key, direction: current.direction === "desc" ? "asc" : "desc" }
       : { key, direction: "desc" });
@@ -311,10 +325,10 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
                 <p className="mt-1 text-sm text-blue-800">선택한 문서는 한 번에 검증하고, 한 건이라도 조건이 다르면 모두 처리하지 않아.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button className="rounded-full border border-blue-300 bg-white px-3 py-2 text-sm font-semibold text-blue-900" onClick={() => setSelectedIds(selectedIds.length === myPending.length ? [] : myPending.map((resolution) => resolution.id))} type="button">
-                  {selectedIds.length === myPending.length ? "선택 해제" : `내 결재대기 ${myPending.length}건 선택`}
+                <button className="rounded-full border border-blue-300 bg-white px-3 py-2 text-sm font-semibold text-blue-900" onClick={() => setSelectedIds(selectedPending.length === myPending.length ? [] : myPending.map((resolution) => resolution.id))} type="button">
+                  {selectedPending.length === myPending.length ? "선택 해제" : `${pagination ? "이 페이지 " : ""}내 결재대기 ${myPending.length}건 선택`}
                 </button>
-                <button className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" disabled={!selectedPending.length || processing || !transitionBatchApproval} onClick={openBatchApproval} type="button">
+                <button className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" disabled={!selectedPending.length || processing || navigating || !transitionBatchApproval} onClick={openBatchApproval} type="button">
                   선택 {selectedPending.length}건 일괄 승인
                 </button>
               </div>
@@ -323,15 +337,15 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
             <div className="flex min-w-0 items-center gap-2 rounded-full border border-[var(--color-soft-border)] bg-white px-4 py-2.5 text-sm text-[var(--color-fog)] xl:w-[430px]">
               <Search className="size-4 shrink-0" />
-              <input aria-label="지출결의 검색" className="min-w-0 flex-1 text-slate-900 outline-none" placeholder="결의서번호, 작성자, 거래처 검색" value={search} onChange={e => setSearch(e.target.value)} />
+              <input aria-label="지출결의 검색" className="min-w-0 flex-1 text-slate-900 outline-none" placeholder="결의서번호, 작성자, 거래처 검색" value={search} onChange={e => { setSearch(e.target.value); if (pagination) setSelectedIds([]); }} />
             </div>
             <div className="flex flex-wrap gap-2">
-              {["전체", "내 결재대기", "결재완료", "반려", "지급대기"].map((label) => (
+              {inboxFilters.map((label) => (
                 <button
                   className={`rounded-full border px-3 py-2 text-sm font-semibold ${filter === label ? "bg-slate-900 text-white" : "bg-white text-slate-600"}`}
                   key={label}
                   aria-pressed={filter === label}
-                  onClick={() => setFilter(label)}
+                  onClick={() => pagination ? navigate(1, label) : setFilter(label)}
                   type="button"
                 >
                   {label}
@@ -345,6 +359,11 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
         <section className="overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)]">
           <div className="border-b border-[var(--color-soft-border)] p-4">
             <h2 className="text-lg font-bold">결재함 목록</h2>
+            {pagination && <nav aria-label="결재함 페이지" className="mt-2 flex items-center gap-4 text-sm">
+              <button type="button" disabled={processing || navigating || pagination.page <= 1} className="disabled:opacity-40" onClick={() => navigate(pagination.page - 1)}>이전</button>
+              <span aria-live="polite">{navigating ? "조회 중…" : `총 ${pagination.total}건 · ${pagination.page} / ${pagination.pages} 페이지`}</span>
+              <button type="button" disabled={processing || navigating || pagination.page >= pagination.pages} className="disabled:opacity-40" onClick={() => navigate(pagination.page + 1)}>다음</button>
+            </nav>}
           </div>
           <div className="overflow-x-auto">
             <table aria-label="결재함 목록" className="w-full min-w-[1320px] border-collapse text-left text-sm">
