@@ -3,6 +3,7 @@
 import {
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   DatabaseZap,
   Download,
@@ -13,7 +14,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { Suspense, use, useEffect, useState } from "react";
+import { Suspense, use, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { expenseApprovalChangedEvent } from "@/features/finance/expense-approval-notifications";
@@ -132,15 +133,27 @@ function ApprovalOverview({ data }: { data: ApprovalSource }) {
   </>;
 }
 
+const workBatchSize = 5;
+
 export function TodayWorkTable({ work }: { work: WorkList | Promise<WorkList> }) {
   const { rows, unavailable } = "then" in work ? use(work) : work;
-  const [limit, setLimit] = useState(8);
+  const [limit, setLimit] = useState(workBatchSize);
+  const listId = useId();
+  const expanded = limit > 0;
   return (
     <section aria-label="오늘의 업무 목록" className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">오늘의 업무 <span className="text-[var(--color-deep-cobalt)]">{unavailable.length ? "조회된 " : "총 "}{rows.length.toLocaleString("ko-KR")}건</span></h2>
-          <p className="text-sm text-[var(--color-stone)]">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-xl font-bold">오늘의 업무 <span className="text-[var(--color-deep-cobalt)]">{unavailable.length ? "조회된 " : "총 "}{rows.length.toLocaleString("ko-KR")}건</span></h2>
+            <button type="button" aria-expanded={expanded} aria-controls={listId}
+              onClick={() => setLimit(expanded ? 0 : workBatchSize)}
+              className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+              {expanded ? "목록 접기" : "목록 펼치기"}
+              <ChevronDown aria-hidden="true" className={expanded ? "size-4 rotate-180" : "size-4"} />
+            </button>
+          </div>
+          <p hidden={!expanded} className="text-sm text-[var(--color-stone)]">
             내가 처리할 업무를 먼저 표시하고, 기한이 지난 건은 긴급으로 표시합니다.
           </p>
         </div>
@@ -172,54 +185,68 @@ export function TodayWorkTable({ work }: { work: WorkList | Promise<WorkList> })
         </div>
       </div>
       {unavailable.length > 0 && <p role="alert" className="mt-3 text-sm text-amber-800">{unavailable.join(", ")} 자료를 불러오지 못했습니다.</p>}
-      {!rows.length ? (unavailable.length ? null : (
-        <p className="mt-4 rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm text-[var(--color-stone)]">
-          현재 처리할 업무가 없습니다.
-        </p>
-      )) : (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[920px] text-left text-sm">
-            <thead>
-              <tr className="text-xs text-[var(--color-stone)]">
-                {[
-                  "우선순위",
-                  "문서명",
-                  "문서번호",
-                  "현재 상태",
-                  "금액",
-                  "처리기한",
-                  "담당자",
-                  "실행",
-                ].map((label) => (
-                  <th className="px-3 py-2" key={label}>
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--color-soft-border)]">
-              {rows.slice(0, limit).map(row => (
-                <tr key={row.key}>
-                  <td className="px-3 py-3">
-                    <span className={`rounded-full px-2 py-1 text-xs font-bold ${row.priority === "긴급" ? "bg-red-100 text-red-800" : row.priority === "주의" ? "bg-amber-100 text-amber-900" : "bg-slate-100"}`}>{row.priority}</span>
-                  </td>
-                  <td className="px-3 py-3 font-bold">{row.title}</td>
-                  <td className="px-3 py-3">{row.number || "—"}</td>
-                  <td className="px-3 py-3">{row.status}</td>
-                  <td className="px-3 py-3">{row.amount.toLocaleString("ko-KR")}원</td>
-                  <td className="px-3 py-3">{row.due || "—"}</td>
-                  <td className="px-3 py-3">{row.owner}</td>
-                  <td className="px-3 py-3"><Link prefetch={false} className="font-bold text-[var(--color-deep-cobalt)]" href={row.href}>{row.action}</Link></td>
+      <div id={listId} hidden={!expanded}>
+        {!rows.length ? (unavailable.length ? null : (
+          <p className="mt-4 rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm text-[var(--color-stone)]">
+            현재 처리할 업무가 없습니다.
+          </p>
+        )) : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[920px] text-left text-sm">
+              <thead>
+                <tr className="text-xs text-[var(--color-stone)]">
+                  {[
+                    "우선순위",
+                    "문서명",
+                    "문서번호",
+                    "현재 상태",
+                    "금액",
+                    "처리기한",
+                    "담당자",
+                    "실행",
+                  ].map((label) => (
+                    <th className="px-3 py-2" key={label}>
+                      {label}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {rows.length > 8 && <button type="button" className="mt-4 w-full rounded-xl bg-slate-50 py-3 text-sm font-semibold"
-        onClick={() => setLimit(limit >= rows.length ? 8 : limit + 8)}>
-        {limit >= rows.length ? "접기" : `더보기 (${limit}/${rows.length})`}
-      </button>}
+              </thead>
+              <tbody className="divide-y divide-[var(--color-soft-border)]">
+                {rows.slice(0, limit).map(row => (
+                  <tr key={row.key}>
+                    <td className="px-3 py-3">
+                      <span className={`rounded-full px-2 py-1 text-xs font-bold ${row.priority === "긴급" ? "bg-red-100 text-red-800" : row.priority === "주의" ? "bg-amber-100 text-amber-900" : "bg-slate-100"}`}>{row.priority}</span>
+                    </td>
+                    <td className="px-3 py-3 font-bold">{row.title}</td>
+                    <td className="px-3 py-3">{row.number || "—"}</td>
+                    <td className="px-3 py-3">{row.status}</td>
+                    <td className="px-3 py-3">{row.amount.toLocaleString("ko-KR")}원</td>
+                    <td className="px-3 py-3">{row.due || "—"}</td>
+                    <td className="px-3 py-3">{row.owner}</td>
+                    <td className="px-3 py-3"><Link prefetch={false} className="font-bold text-[var(--color-deep-cobalt)]" href={row.href}>{row.action}</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {rows.length > workBatchSize && (
+          <div className="mt-4 flex gap-2">
+            {limit < rows.length && (
+              <button type="button" className="flex-1 rounded-xl bg-slate-50 py-3 text-sm font-semibold hover:bg-slate-100"
+                onClick={() => setLimit(current => current + workBatchSize)}>
+                더보기 ({limit}/{rows.length})
+              </button>
+            )}
+            {limit > workBatchSize && (
+              <button type="button" className="grow rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50"
+                onClick={() => setLimit(workBatchSize)}>
+                처음 {workBatchSize}건만 보기
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

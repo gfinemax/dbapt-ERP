@@ -62,14 +62,34 @@ it("only offers resubmission to the bound author and keeps meeting actions disti
   expect(todayWork(viewer, [{ ...doc, meetingStatus: "REQUIRED" }], [], null, [])[0].action).toBe("안건 연결");
 });
 
-it("shows a partial result warning and expands beyond eight items", () => {
-  const inbox = Array.from({ length: 10 }, (_, i) => task("small:" + i, "small"));
+it("expands five tasks at a time and can reset before or after the last batch", () => {
+  const inbox = Array.from({ length: 12 }, (_, i) => task("small:" + i, "small"));
   render(<TodayWorkTable work={{ rows: todayWork(viewer, [], inbox, null, []), unavailable: ["기안"] }} />);
   expect(screen.getByRole("alert")).toHaveTextContent("기안");
-  expect(screen.getByText("조회된 10건")).toBeVisible();
-  expect(screen.queryByText("small:9")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "더보기 (8/10)" }));
-  expect(screen.getByText("small:9")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "접기" }));
-  expect(screen.queryByText("small:9")).toBeNull();
+  expect(screen.getByText("조회된 12건")).toBeVisible();
+  const visible = () => screen.getAllByRole("link", { name: "확인하기" }).length;
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  expect(visible()).toBe(5);
+  click("더보기 (5/12)");
+  expect(visible()).toBe(10);
+  click("처음 5건만 보기");
+  expect(visible()).toBe(5);
+  click("더보기 (5/12)");
+  click("더보기 (10/12)");
+  expect(visible()).toBe(12);
+  expect(screen.queryByRole("button", { name: /더보기/ })).toBeNull();
+  click("처음 5건만 보기");
+  expect(visible()).toBe(5);
+});
+
+it.each([3, 25])("collapses the list while keeping the total and shortcuts available (%i tasks)", count => {
+  const inbox = Array.from({ length: count }, (_, i) => task("small:" + i, "small"));
+  render(<TodayWorkTable work={{ rows: todayWork(viewer, [], inbox, null, []), unavailable: [] }} />);
+  if (count > 5) fireEvent.click(screen.getByRole("button", { name: /더보기/ }));
+  fireEvent.click(screen.getByRole("button", { name: "목록 접기", expanded: true }));
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.getByText("총 " + count + "건")).toBeVisible();
+  expect(screen.getByRole("link", { name: "기안 작성" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "목록 펼치기", expanded: false }));
+  expect(screen.getAllByRole("link", { name: "확인하기" })).toHaveLength(Math.min(count, 5));
 });
