@@ -70,9 +70,10 @@ function Badge({ value }: { value: string }) {
 
 
 
-export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, transitionDisbursement, embedded = false, initialDetailId }: {
+export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, transitionDisbursement, embedded = false, initialDetailId }: {
   amendAccountingReview?: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
   loadAccountingReviewOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
+  budgets?: import("./expense-approval-review").InboxBudgets;
   budgetDataError?: string;
   createEvidenceDownloadUrl?: (storagePath: string) => Promise<string>;
   embedded?: boolean;
@@ -496,6 +497,8 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
       {selectedDetail ? (
         <ExpenseApprovalReview
           key={selectedDetail.id}
+          // A locally updated document already has a newer snapshot than the initial read.
+          budgets={initialResolutions?.includes(selectedDetail) ? budgets : undefined}
           autoAdvance={autoAdvance}
           setAutoAdvance={setAutoAdvance}
           processing={processing || navigating}

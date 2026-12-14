@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import Page from "./page";
-const mocks = vi.hoisted(() => ({ budgetView: vi.fn(), candidates: vi.fn(), identity: vi.fn(), documents: vi.fn(), resolutions: vi.fn(), small: vi.fn(), workspace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ review: vi.fn(), budgetView: vi.fn(), candidates: vi.fn(), identity: vi.fn(), documents: vi.fn(), resolutions: vi.fn(), small: vi.fn(), workspace: vi.fn() }));
 vi.mock("@/components/erp-shell", () => ({ ErpShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("@/features/finance/reimbursement-auth", () => ({ requireReimbursementIdentity: mocks.identity }));
 vi.mock("@/features/finance/reimbursement-login", () => ({ ReimbursementLogin: () => <p>로그인 필요</p> }));
@@ -12,7 +12,12 @@ vi.mock("@/features/finance/expense-resolution-budget-view", () => ({ loadExpens
 vi.mock("@/features/approval/small-expense-repository", () => ({ loadSmallExpenseWorkspace: mocks.workspace }));
 vi.mock("@/features/approval/small-expense-inbox", () => ({ loadSmallExpenseInbox: mocks.small }));
 vi.mock("@/features/approval/small-expense-page", () => ({ SmallExpensePage: ({ mode }: { mode: string }) => <p>소액 화면 {mode}</p> }));
-vi.mock("@/features/finance/expense-approval-inbox-page", () => ({ ExpenseApprovalInboxPage: ({ initialDetailId, initialResolutions }: { initialDetailId: string; initialResolutions: Array<{ budgetSnapshot?: { monthlyBudgetAmount?: number }; id: string }> }) => <div><p>결의 상세 {initialDetailId}</p><p>월 예산 {initialResolutions.find((item) => item.id === initialDetailId)?.budgetSnapshot?.monthlyBudgetAmount ?? "-"}</p></div> }));
+vi.mock("@/features/finance/expense-approval-inbox-page", () => ({
+  ExpenseApprovalInboxPage: ({ initialDetailId, budgets }: { initialDetailId?: string; budgets: import("@/features/finance/expense-approval-review").InboxBudgets }) => {
+    mocks.review(budgets);
+    return <p>결의 상세 {initialDetailId}</p>;
+  },
+}));
 vi.mock("@/app/finance/expense-resolutions/actions", () => ({
   amendExpenseAccountingReviewAction: vi.fn(),
   createExpenseEvidenceDownloadUrlAction: vi.fn(),
@@ -51,6 +56,14 @@ describe("통합 결재함", () => {
     expect(mocks.resolutions).not.toHaveBeenCalled();
     expect(mocks.budgetView).not.toHaveBeenCalled();
   });
+  it("공식 예산 대기 중에도 목록을 전달하고 조회 실패를 구분한다", async () => {
+    let fail!: (reason: Error) => void;
+    mocks.budgetView.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    render(await Page({ searchParams: Promise.resolve({ type: "expense" }) }));
+    const budgets = mocks.review.mock.calls.at(-1)?.[0];
+    fail(new Error("offline"));
+    await expect(budgets).resolves.toMatchObject({ snapshots: {}, error: expect.stringContaining("공식 예산") });
+  });
   it("지출 결재함에도 공식 예산으로 보정한 결의서를 전달한다", async () => {
     const raw = { id: "original-1", approvalLine: [], approvalStatus: "작성중", budgetSnapshot: { budgetPeriod: "2026-01", monthlyBudgetAmount: 0 } };
     const enriched = { ...raw, budgetSnapshot: { ...raw.budgetSnapshot, monthlyBudgetAmount: 650000 } };
@@ -58,7 +71,7 @@ describe("통합 결재함", () => {
     mocks.budgetView.mockResolvedValue({ budgetProfiles: {}, lookupStatuses: { "original-1": "LINKED" }, resolutions: [enriched] });
     render(await Page({ searchParams: Promise.resolve({ type: "expense", id: "original-1" }) }));
     expect(mocks.budgetView).toHaveBeenCalledWith([raw], "org");
-    expect(screen.getByText("월 예산 650000")).toBeInTheDocument();
+    await expect(mocks.review.mock.calls.at(-1)?.[0]).resolves.toMatchObject({ snapshots: { "original-1": enriched.budgetSnapshot } });
   });
   it("소액 확인 화면은 지정 월의 같은 원본을 review 모드로 연다", async () => {
     mocks.workspace.mockResolvedValue({ rows: [] });

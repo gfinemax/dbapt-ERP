@@ -13,7 +13,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Suspense, use, useEffect, useState } from "react";
 import Link from "next/link";
 
 import { ErpShell } from "@/components/erp-shell";
@@ -104,9 +104,9 @@ function isPercentStat(
 }
 
 type DashboardPageProps = {
-  approvalBudget?: ApprovalBudgetSummary;
+  approvalBudget?: ApprovalBudgetSummary | Promise<ApprovalBudgetSummary | null>;
   approvalDashboard?: ReturnType<typeof buildApprovalDashboard>;
-  dashboardStats?: DashboardStat[];
+  dashboardStats?: DashboardStat[] | Promise<DashboardStat[]>;
   logoutAction?: () => Promise<void>;
   userLabel?: string;
 };
@@ -152,7 +152,9 @@ export function DashboardPage({
           </div>
         </section>
 
-        <DashboardKpiSummary dashboardStats={stats} />
+        <Suspense fallback={<div role="status" className="rounded-2xl bg-white p-5">운영 지표를 불러오는 중…</div>}>
+          <DashboardMetrics stats={stats} />
+        </Suspense>
 
         <section
           aria-label="기안·결재 업무 요약"
@@ -302,43 +304,9 @@ export function DashboardPage({
         <CashFlowProcessingWidget
           onOpenSettings={() => setIsPeriodModalOpen(true)}
         />
-        <section className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-xl font-bold">예산 현황</h2>
-              <p className="text-sm text-[var(--color-stone)]">
-                집행예정액은 실제 집행액과 분리해 표시해.
-              </p>
-            </div>
-            <Link
-              className="text-sm font-bold text-[var(--color-deep-cobalt)]"
-              href="/approval?view=execution"
-            >
-              구성 문서 보기
-            </Link>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              ["편성예산", approvalBudget.approved],
-              ["실제 집행액", approvalBudget.executed],
-              ["승인된 집행예정액", approvalBudget.reserved],
-              [approvalBudget.unresolvedCount ? "귀속 확인분 잔액" : "실질 사용 가능액", approvalBudget.available],
-            ].map(([label, amount]) => (
-              <div
-                className="rounded-xl bg-[var(--color-cloud-veil)] p-4"
-                key={String(label)}
-              >
-                <p className="text-xs font-bold text-[var(--color-stone)]">
-                  {label}
-                </p>
-                <p className="mt-1 text-lg font-bold">
-                  {Number(amount).toLocaleString("ko-KR")}원
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-        {!!approvalBudget.unresolvedCount&&<p className="rounded-xl bg-amber-50 p-4 text-sm">예산 귀속 확인 필요 {approvalBudget.unresolvedCount}건 · 집행액과 잔액은 확인된 내역 기준이야. <Link className="underline" href="/finance/reimbursements?tab=budgets">월 예산·마감에서 확인</Link></p>}
+        <Suspense fallback={<div role="status" className="rounded-2xl bg-white p-5">예산 현황을 불러오는 중…</div>}>
+          <DashboardBudget summary={approvalBudget} />
+        </Suspense>
         <DepositBalanceWidget />
 
         <section className="grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
@@ -508,6 +476,54 @@ export function DashboardPage({
       ) : null}
     </ErpShell>
   );
+}
+
+function DashboardMetrics({ stats }: { stats: DashboardStat[] | Promise<DashboardStat[]> }) {
+  return <DashboardKpiSummary dashboardStats={Array.isArray(stats) ? stats : use(stats)} />;
+}
+
+function DashboardBudget({ summary }: { summary: NonNullable<DashboardPageProps["approvalBudget"]> }) {
+  const approvalBudget = "then" in summary ? use(summary) : summary;
+  if (!approvalBudget) return <p className="rounded-xl bg-white p-4 text-sm">예산 현황을 확인할 수 없습니다.</p>;
+  return <>
+  <section className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
+    <div className="flex items-center justify-between">
+      <div>
+        <h2 className="text-xl font-bold">예산 현황</h2>
+        <p className="text-sm text-[var(--color-stone)]">
+          집행예정액은 실제 집행액과 분리해 표시해.
+        </p>
+      </div>
+      <Link
+        className="text-sm font-bold text-[var(--color-deep-cobalt)]"
+        href="/approval?view=execution"
+      >
+        구성 문서 보기
+      </Link>
+    </div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {[
+        ["편성예산", approvalBudget.approved],
+        ["실제 집행액", approvalBudget.executed],
+        ["승인된 집행예정액", approvalBudget.reserved],
+        [approvalBudget.unresolvedCount ? "귀속 확인분 잔액" : "실질 사용 가능액", approvalBudget.available],
+      ].map(([label, amount]) => (
+        <div
+          className="rounded-xl bg-[var(--color-cloud-veil)] p-4"
+          key={String(label)}
+        >
+          <p className="text-xs font-bold text-[var(--color-stone)]">
+            {label}
+          </p>
+          <p className="mt-1 text-lg font-bold">
+            {Number(amount).toLocaleString("ko-KR")}원
+          </p>
+        </div>
+      ))}
+    </div>
+  </section>
+  {!!approvalBudget.unresolvedCount&&<p className="rounded-xl bg-amber-50 p-4 text-sm">예산 귀속 확인 필요 {approvalBudget.unresolvedCount}건 · 집행액과 잔액은 확인된 내역 기준이야. <Link className="underline" href="/finance/reimbursements?tab=budgets">월 예산·마감에서 확인</Link></p>}
+  </>;
 }
 
 function DashboardKpiSummary({

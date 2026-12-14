@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "./page";
 import { fetchPeopleOnMembersTable } from "@/lib/peopleon/members-table";
@@ -44,7 +44,7 @@ describe("home route", () => {
       rows: [],
     });
 
-    render(await Home());
+    await act(async () => { render(await Home()); });
 
     expect(fetchPeopleOnMembersTable).toHaveBeenCalledWith({
       page: "1",
@@ -52,7 +52,7 @@ describe("home route", () => {
       tier: "등기조합원",
     });
 
-    const kpiPanel = screen.getByRole("region", { name: "핵심 운영 지표" });
+    const kpiPanel = await screen.findByRole("region", { name: "핵심 운영 지표" });
 
     expect(within(kpiPanel).getByText("등기조합원")).toBeInTheDocument();
     expect(within(kpiPanel).getByText("85명")).toBeInTheDocument();

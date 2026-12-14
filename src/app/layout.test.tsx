@@ -8,9 +8,11 @@ vi.mock("@/app/finance/navigation/actions", () => ({ loadFinanceNavigationBadges
 import RootLayout from "./layout";
 import { ErpShell } from "@/components/erp-shell";
 import { notifyExpenseApprovalChanged } from "@/features/finance/expense-approval-notifications";
-async function pageBody(label = "페이지 본문") {
+async function pageBody(label: React.ReactNode = "페이지 본문") {
   const layout = await RootLayout({ children: <p>{label}</p> });
-  return layout.props.children.props.children;
+  // Resolve the async server component before mounting the client tree in jsdom.
+  const [boundary, body] = layout.props.children.props.children;
+  return <>{await boundary.props.children.type()}{body}</>;
 }
 async function loaded() {
   await waitFor(() => expect(screen.queryByText("설정을 불러오는 중입니다.")).not.toBeInTheDocument());
@@ -58,8 +60,7 @@ describe("global favorites layout", () => {
     expect(screen.queryByRole("link", { name: "즐겨찾기 전표" })).not.toBeInTheDocument();
   });
   it("remains visible with a collapsed sidebar and avoids rendering twice", async () => {
-    const layout = await RootLayout({ children: <ErpShell activeLabel="회계·자금"><p>본문</p></ErpShell> });
-    render(layout.props.children.props.children);
+    render(await pageBody(<ErpShell activeLabel="회계·자금">본문</ErpShell>));
     await loaded();
     fireEvent.click(screen.getByRole("button", { name: "사이드바 닫기" }));
     expect(screen.getAllByRole("navigation", { name: "즐겨찾기 바로가기" })).toHaveLength(1);

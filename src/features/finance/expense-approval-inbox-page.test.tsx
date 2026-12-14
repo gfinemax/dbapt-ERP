@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { inboxPage } from "./expense-inbox-list";
 import { ExpenseApprovalInboxPage } from "./expense-approval-inbox-page";
@@ -12,6 +12,28 @@ describe("ExpenseApprovalInboxPage", () => {
   beforeEach(() => {
     navigation.push.mockReset();
     navigation.refresh.mockReset();
+  });
+
+  it("shows the list before the official budget arrives and then opens the updated detail", async () => {
+    const row = expenseResolutionFixture({ id: "pending-budget", approvalStatus: "승인대기",
+      approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } },
+      ] },
+    });
+    let finish!: (value: Awaited<import("./expense-approval-review").InboxBudgets>) => void;
+    const budgets: import("./expense-approval-review").InboxBudgets = new Promise(resolve => { finish = resolve; });
+    await act(async () => {
+      render(<ExpenseApprovalInboxPage initialResolutions={[row]} initialDetailId={row.id} budgets={budgets}
+        viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE"], active: true }} />);
+    });
+    expect(screen.getByRole("table", { name: "결재함 목록" })).toBeVisible();
+    expect(await screen.findByText("공식 예산을 확인하는 중…")).toBeVisible();
+    await act(async () => {
+      finish({ snapshots: { [row.id]: { ...row.budgetSnapshot, budgetCheckStatus: "주의" } } });
+    });
+    expect(await screen.findByRole("heading", { name: "지출결의서 상세" })).toBeVisible();
+    expect(screen.getByText("예산 주의")).toBeVisible();
   });
 
   it("opens details from every data cell while leaving selection and rejection independent", async () => {

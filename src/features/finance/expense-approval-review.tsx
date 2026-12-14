@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, CircleAlert, CircleCheck, ChevronDown, LoaderCircle, Undo2, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { Suspense, use, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
 import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
@@ -84,7 +84,36 @@ function DecisionStatus({ resolution, budgetDataError }: Pick<ReviewProps, "reso
   </div>;
 }
 
-export function ExpenseApprovalReview(props: ReviewProps) {
+export type InboxBudgets = Promise<{
+  snapshots: Record<string, ManagedExpenseResolution["budgetSnapshot"]>;
+  error?: string;
+}>;
+
+type BudgetReviewProps = ReviewProps & { budgets?: InboxBudgets };
+
+export function ExpenseApprovalReview(props: BudgetReviewProps) {
+  return <Suspense fallback={
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/25">
+      <div className="rounded-xl bg-white p-5 shadow-lg">
+        <span role="status">공식 예산을 확인하는 중…</span>
+        <button type="button" className="ml-4 rounded-lg border px-3 py-2" onClick={props.onClose}>닫기</button>
+      </div>
+    </div>
+  }>
+    <BudgetReview {...props} />
+  </Suspense>;
+}
+
+function BudgetReview({ budgets, ...props }: BudgetReviewProps) {
+  const result = budgets ? use(budgets) : undefined;
+  const snapshot = result?.snapshots[props.resolution.id];
+  return <ReviewContent {...props}
+    resolution={snapshot ? { ...props.resolution, budgetSnapshot: snapshot } : props.resolution}
+    budgetDataError={result?.error ?? props.budgetDataError}
+  />;
+}
+
+function ReviewContent(props: ReviewProps) {
   const { resolution, processing, actionSuccess, onClose, onCorrect, createEvidenceDownloadUrl } = props;
   const [scope, setScope] = useState<PrintScope>();
   const [full, setFull] = useState(false);
