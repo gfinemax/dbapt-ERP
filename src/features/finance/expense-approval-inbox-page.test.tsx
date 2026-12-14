@@ -63,6 +63,15 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(navigation.replace).toHaveBeenCalledWith(expect.stringContaining("page=1"), { scroll: false });
   });
 
+  it("keeps the embedded inbox compact when only one page is available", () => {
+    render(<ExpenseApprovalInboxPage embedded pagination={inboxPage([], [], {})} />);
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.getByRole("region", { name: "지출결의 현황" })).toBeInTheDocument();
+    expect(screen.getByText("총 0건")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "다음" })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("해당 상태의 결의서가 없습니다.");
+  });
+
   it("renders an empty approval inbox without sample resolutions", () => {
     render(<ExpenseApprovalInboxPage />);
 

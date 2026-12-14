@@ -1,0 +1,147 @@
+.workspace {
+  container: inbox / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: 1480px;
+  margin-inline: auto;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 1.45fr 1fr 1fr;
+  padding: 14px 0;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.summary > div {
+  padding-inline: clamp(14px, 2cqw, 28px);
+  border-inline-start: 1px solid #e2e8f0;
+  min-width: 0;
+}
+
+.summary > div:first-child { border: 0; }
+.summary p { color: #475569; font-size: 13px; font-weight: 600; }
+.summary strong {
+  display: block;
+  font-size: clamp(18px, 2cqw, 23px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.summary > div:nth-child(-n+2) strong { color: #1747b8; }
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.toolbar label { max-width: 340px; }
+.batch { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.list {
+  width: 100%;
+  text-align: left;
+  table-layout: fixed;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.list th, .list td { padding: 10px 5px; }
+.list th { text-align: left; white-space: nowrap; }
+.list th:first-child { width: 38px; }
+.list th:nth-child(2) { width: 122px; }
+.list th:nth-child(3), .list th:nth-child(4) { width: 91px; }
+.list th:nth-child(5) { width: 64px; }
+.list th:nth-child(7) { width: 84px; }
+.list th:nth-child(8) { width: 122px; text-align: right; }
+.list th:nth-child(9) { width: 116px; }
+.list :is(th,td):nth-child(9) { padding-left: 14px; }
+.list th:nth-child(10), .list th:nth-child(11) { width: 78px; }
+.list th:last-child { width: 171px; text-align: center; }
+.list td:nth-child(8) { font-size: 14px; }
+.list td:nth-child(8) a { white-space: nowrap; }
+.list td:first-child input { vertical-align: middle; cursor: pointer; }
+.list td:first-child input:disabled { cursor: default; }
+.list tbody tr:last-child { border-bottom: none; }
+.list td a:hover { color: #1d4ed8; }
+.actions { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.actions button:not(:disabled):hover { border-color: currentColor; }
+.actions button:nth-child(2):enabled { background: #eaf2ff; color: #1747b8; border-color: #bfd5fb; }
+.actions button:last-child:enabled { color: #b42318; }
+
+/* Switch according to available workspace width, including sidebar and browser zoom. */
+@container inbox (width < 1140px) {
+  .list, .list thead, .list tbody { display: block; }
+  .list thead tr { display: flex; gap: 12px; padding-inline: 14px; }
+  .list th:not([aria-sort]) { display: none; }
+  .list th[aria-sort] { width: auto; padding: 8px 0; }
+  .list tbody tr {
+    display: grid;
+    grid-template-columns: 32px 114px minmax(68px,1.5fr) minmax(115px,1fr) minmax(118px,1fr) 76px 70px 167px;
+    grid-template-areas:
+      "pick vendor vendor created author amount amount actions"
+      "pick number kind traded approver state payment actions";
+    align-items: center;
+    padding: 8px;
+  }
+  .list td { min-width: 0; padding: 3px 5px; }
+  .list td:first-child { grid-area: pick; }
+  .list td:nth-child(2) { grid-area: number; }
+  .list td:nth-child(3) { grid-area: created; }
+  .list td:nth-child(4) { grid-area: traded; }
+  .list td:nth-child(5) { grid-area: author; }
+  .list td:nth-child(6) { grid-area: vendor; font-size: 14px; }
+  .list td:nth-child(7) { grid-area: kind; color: #475569; }
+  .list td:nth-child(8) { grid-area: amount; }
+  .list td:nth-child(9) { grid-area: approver; padding-left: 5px; }
+  .list td:nth-child(10) { grid-area: state; text-align: right; }
+  .list td:nth-child(11) { grid-area: payment; text-align: right; }
+  .list td:last-child { grid-area: actions; }
+  .list td:nth-child(3) a::before { content: "작성 "; }
+  .list td:nth-child(4) a::before { content: "거래 "; }
+  .list td:nth-child(5) a::before { content: "작성자 "; color: #64748b; }
+  .list td:nth-child(9) a::before { content: "결재자 "; color: #64748b; }
+}
+
+@container inbox (width < 790px) {
+  .toolbar { align-items: stretch; flex-direction: column-reverse; padding: 10px 12px; }
+  .toolbar label { max-width: none; }
+  .list tbody tr {
+    grid-template-columns: 30px 1fr 1fr;
+    grid-template-areas:
+      "pick vendor amount"
+      "pick number kind"
+      "pick created traded"
+      "pick author approver"
+      "pick state payment"
+      "pick actions actions";
+    padding: 10px 8px;
+  }
+  .list td:first-child { align-self: start; }
+  .list td:nth-child(10) { text-align: left; }
+  .list td:is(:nth-child(4),:nth-child(7),:nth-child(9)) { text-align: right; }
+  .actions { gap: 8px; margin-top: 4px; }
+  .actions button { min-height: 36px; flex: 1; }
+}
+
+@container inbox (width < 600px) {
+  .workspace { gap: 8px; }
+  .toolbar { gap: 6px; }
+  .batch { flex-wrap: nowrap; gap: 4px; }
+  .batch button { padding: 7px 6px; word-break: keep-all; }
+  .summary { grid-template-columns: 2fr 3fr; row-gap: 6px; padding: 8px 0; }
+  .summary > div:nth-child(3) { border: none; }
+  .summary p { font-size: 12px; }
+  .summary strong { font-size: 16px; }
+  .toolbar button, .toolbar a { padding: 7px 5px; font-size: 12px; }
+  .list td { font-size: 12px; padding-inline: 3px; }
+  .list td:nth-child(8) a { white-space: normal; }
+  .list td:first-child { padding-top: 6px; }
+}

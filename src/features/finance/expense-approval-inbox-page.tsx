@@ -2,6 +2,7 @@
 
 import { canAmendExpenseAccountingReview, canApproveExpense, canEditExpense } from "./expense-access-model";
 import type { ReimbursementMember } from "./reimbursement-domain";
+import styles from "./expense-approval-inbox.module.css";
 import { Search, X } from "lucide-react";
 import { inboxFilters, type InboxDateSort, type InboxPagination } from "./expense-inbox-list";
 import { type ReactNode, Fragment, useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -44,7 +45,7 @@ function DetailCell({ href, onOpen, primary, className = "", children }: {
   children: ReactNode;
 }) {
   return (
-    <td className={`relative cursor-pointer px-4 py-4 ${className}`} onClick={event => {
+    <td className={`relative cursor-pointer ${className}`} onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       onOpen();
@@ -69,7 +70,7 @@ function Badge({ value }: { value: string }) {
     보류: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
   };
 
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${classes[value] ?? classes.작성중}`}>{value}</span>;
+  return <span className={`inline-flex whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold ${classes[value] ?? classes.작성중}`}>{value}</span>;
 }
 
 
@@ -314,87 +315,63 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
     <Container {...(embedded ? {} : { userLabel: currentApproverLabel, activeDetailLabel: "지출 승인함", activeLabel: "회계·자금", activeWorkspaceLabel: "전표·증빙" })}>
       {dataLoadError ? <div className="mx-auto mb-4 max-w-[1480px] rounded-xl border border-[var(--color-tangerine)]/30 bg-[var(--color-sunset-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">{dataLoadError}</div> : null}
       {workflowError ? <div className="mx-auto mb-4 max-w-[1480px] rounded-xl border border-[var(--color-tangerine)]/30 bg-[var(--color-sunset-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">{workflowError}</div> : null}
-      <div className="mx-auto flex max-w-[1480px] flex-col gap-6">
-        <section className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5 lg:p-7">
-          <p className="mb-3 inline-flex rounded-full bg-[var(--color-morning-tint)] px-3 py-1 text-xs font-semibold text-[var(--color-deep-cobalt)]">
-            기안·결재 &gt; 통합 결재함 &gt; 지출결의
-          </p>
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <h1 className="text-3xl font-bold tracking-normal">지출결의 승인</h1>
-              <p className="mt-3 max-w-3xl text-base leading-7 text-[var(--color-stone)]">
-                내가 결재해야 할 지출결의서와 결재 진행 중인 문서를 확인하고 승인 또는 반려 처리합니다.
-              </p>
-            </div>
-            <div className="rounded-full border border-[var(--color-soft-border)] bg-white px-4 py-2 text-sm font-semibold text-[var(--color-stone)]">
-              현재 사용자: {currentApproverLabel}
-            </div>
-          </div>
-        </section>
-
-        <section className="grid gap-4 lg:grid-cols-4">
+      <div className={styles.workspace}>
+        {!embedded && <h1 className="text-2xl font-bold">지출결의 승인</h1>}
+        <section aria-label="지출결의 현황" className={styles.summary}>
           <SummaryTile label="내 결재대기" value={`${summary.myPendingCount}건`} />
+          <SummaryTile label="내 승인 대기금액" value={formatExpenseResolutionAmount(summary.waitingAmount)} />
           <SummaryTile label="결재완료" value={`${summary.completedCount}건`} />
           <SummaryTile label="반려 문서" value={`${summary.rejectedCount}건`} />
-          <SummaryTile label="내 승인 대기금액" value={formatExpenseResolutionAmount(summary.waitingAmount)} />
         </section>
 
-        <section className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
+        <section className="min-w-0 rounded-xl border border-slate-200 bg-white">
           {actionSuccess && !selectedDetail ? (
             <div className="mb-3 flex flex-wrap items-center gap-x-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
               <p className="font-bold" role="status">{actionSuccess.resolution ? `${actionSuccess.resolution.resolutionNo} ` : ""}{actionSuccess.label}</p>
               <Link className="font-semibold underline" href={expenseResolutionHref({ scope: "processed" })}>내 처리 이력 보기</Link>
             </div>
           ) : null}
-          {myPending.length ? (
-            <div className="mb-4 flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="font-bold text-blue-950">일괄 결재</p>
-                <p className="mt-1 text-sm text-blue-800">선택한 문서는 한 번에 검증하고, 한 건이라도 조건이 다르면 모두 처리하지 않아.</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button className="rounded-full border border-blue-300 bg-white px-3 py-2 text-sm font-semibold text-blue-900" onClick={() => setSelectedIds(selectedPending.length === myPending.length ? [] : myPending.map((resolution) => resolution.id))} type="button">
-                  {selectedPending.length === myPending.length ? "선택 해제" : `${pagination ? "이 페이지 " : ""}내 결재대기 ${myPending.length}건 선택`}
-                </button>
-                <button className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" disabled={!selectedPending.length || processing || navigating || !transitionBatchApproval} onClick={openBatchApproval} type="button">
-                  선택 {selectedPending.length}건 일괄 승인
-                </button>
-              </div>
-            </div>
-          ) : null}
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div className="flex min-w-0 items-center gap-2 rounded-full border border-[var(--color-soft-border)] bg-white px-4 py-2.5 text-sm text-[var(--color-fog)] xl:w-[430px]">
-              <Search className="size-4 shrink-0" />
-              <input aria-label="지출결의 검색" className="min-w-0 flex-1 text-slate-900 outline-none" placeholder="결의서번호, 작성자, 거래처 검색" value={search} onChange={e => { setSearch(e.target.value); if (pagination) setSelectedIds([]); }} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {inboxFilters.map((label) => (
-                <button
-                  className={`rounded-full border px-3 py-2 text-sm font-semibold ${filter === label ? "bg-slate-900 text-white" : "bg-white text-slate-600"}`}
-                  key={label}
-                  aria-pressed={filter === label}
-                  onClick={() => pagination ? navigate(1, label) : setFilter(label)}
-                  type="button"
-                >
+          <div className={styles.toolbar}>
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="결재 상태">
+              {inboxFilters.map(label => (
+                <button key={label} aria-pressed={filter === label} type="button"
+                  className="rounded-md px-2.5 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 aria-pressed:bg-slate-900 aria-pressed:text-white"
+                  onClick={() => pagination ? navigate(1, label) : setFilter(label)}>
                   {label}
                 </button>
               ))}
-              <Link className="rounded-full border bg-white px-3 py-2 text-sm font-semibold text-[var(--color-deep-cobalt)]" href={expenseResolutionHref({ scope: "processed" })}>내가 처리한 건</Link>
             </div>
+            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm focus-within:border-blue-600">
+              <Search aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+              <input aria-label="지출결의 검색" className="min-w-0 flex-1 text-slate-900 outline-none" placeholder="결의서번호, 작성자, 거래처 검색" value={search} onChange={e => { setSearch(e.target.value); if (pagination) setSelectedIds([]); }} />
+            </label>
           </div>
-        </section>
-
-        <section className="overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)]">
-          <div className="border-b border-[var(--color-soft-border)] p-4">
-            <h2 className="text-lg font-bold">결재함 목록</h2>
-            {pagination && <nav aria-label="결재함 페이지" className="mt-2 flex items-center gap-4 text-sm">
-              <button type="button" disabled={processing || navigating || pagination.page <= 1} className="disabled:opacity-40" onClick={() => navigate(pagination.page - 1)}>이전</button>
-              <span aria-live="polite">{navigating ? "조회 중…" : `총 ${pagination.total}건 · ${pagination.page} / ${pagination.pages} 페이지`}</span>
-              <button type="button" disabled={processing || navigating || pagination.page >= pagination.pages} className="disabled:opacity-40" onClick={() => navigate(pagination.page + 1)}>다음</button>
-            </nav>}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-200 px-3 py-2 sm:px-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-sm font-bold">결재함 목록</h2>
+              {pagination && <nav aria-label="결재함 페이지" className="flex items-center gap-3 text-xs font-medium text-slate-600">
+                <span aria-live="polite">{navigating ? "조회 중…" : `총 ${pagination.total}건`}</span>
+                {pagination.pages > 1 && <>
+                  <button type="button" disabled={processing || navigating || pagination.page <= 1} className="rounded border px-2 py-1 disabled:opacity-40" onClick={() => navigate(pagination.page - 1)}>이전</button>
+                  <span>{pagination.page} / {pagination.pages}</span>
+                  <button type="button" disabled={processing || navigating || pagination.page >= pagination.pages} className="rounded border px-2 py-1 disabled:opacity-40" onClick={() => navigate(pagination.page + 1)}>다음</button>
+                </>}
+              </nav>}
+              <Link className="text-xs font-semibold text-blue-700 hover:underline" href={expenseResolutionHref({ scope: "processed" })}>내가 처리한 건</Link>
+            </div>
+            {myPending.length > 0 && (
+              <div className={styles.batch}>
+                <button className="rounded-md border border-slate-300 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setSelectedIds(selectedPending.length === myPending.length ? [] : myPending.map(row => row.id))} type="button">
+                  {selectedPending.length === myPending.length ? "선택 해제" : `${pagination ? "이 페이지 " : ""}내 결재대기 ${myPending.length}건 선택`}
+                </button>
+                <button className="rounded-md bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500" disabled={!selectedPending.length || processing || navigating || !transitionBatchApproval} onClick={openBatchApproval} type="button">
+                  선택 {selectedPending.length}건 일괄 승인
+                </button>
+              </div>
+            )}
           </div>
-          <div className="overflow-x-auto">
-            <table aria-label="결재함 목록" className="w-full min-w-[1320px] border-collapse text-left text-sm">
+          <div>
+            <table aria-label="결재함 목록" className={styles.list}>
               <thead className="bg-[var(--color-cloud-veil)] text-xs font-semibold text-[var(--color-stone)]">
                 <tr>
                   <th className="px-3 py-3 text-center"><span className="sr-only">일괄 선택</span></th>
@@ -416,7 +393,7 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                   <th className="px-4 py-3 text-center">현재결재자</th>
                   <th className="px-4 py-3 text-center">승인상태</th>
                   <th className="px-4 py-3 text-center">지급상태</th>
-                  <th className="px-4 py-3 text-center">액션</th>
+                  <th className="px-4 py-3 text-center">결재 처리</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-soft-border)]">
@@ -429,7 +406,7 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                 };
 
                   return (
-                    <tr className="bg-white/70 hover:bg-blue-50/70 focus-within:bg-blue-50/70" key={resolution.id}>
+                    <tr className="hover:bg-blue-50/70 focus-within:bg-blue-50/70 has-checked:bg-blue-50" key={resolution.id}>
                       <td className="px-3 py-4 text-center">
                         <input
                           aria-label={`${resolution.resolutionNo} 일괄 선택`}
@@ -457,16 +434,16 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                         <Badge value={resolution.paymentStatus} />
                       </DetailCell>
                       <td className="px-4 py-4">
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className={styles.actions}>
                           <button
-                            className="rounded-full border border-[var(--color-soft-border)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--color-stone)]"
+                            className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-stone)]"
                             onClick={() => setSelectedDetailId(resolution.id)}
                             type="button"
                           >
                             상세보기
                           </button>
                           <button
-                            className="rounded-full border border-[var(--color-soft-border)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--color-deep-cobalt)] disabled:cursor-not-allowed disabled:opacity-40"
+                            className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-deep-cobalt)] disabled:cursor-not-allowed disabled:opacity-40"
                             disabled={!canApprove}
                             onClick={() => approveResolution(resolution.id)}
                             type="button"
@@ -474,7 +451,7 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                             승인
                           </button>
                           <button
-                            className="rounded-full border border-[var(--color-soft-border)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--color-tangerine)] disabled:cursor-not-allowed disabled:opacity-40"
+                            className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-tangerine)] disabled:cursor-not-allowed disabled:opacity-40"
                             disabled={!canApprove}
                             onClick={() => openRejectModal(resolution.id)}
                             type="button"
@@ -488,6 +465,9 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
                 })}
               </tbody>
             </table>
+            {!sortedFiltered.length && !dataLoadError && (
+              <p role="status" className="px-4 py-10 text-center text-sm text-slate-500">{search ? "검색 조건에 맞는 결의서가 없습니다." : "해당 상태의 결의서가 없습니다."}</p>
+            )}
           </div>
         </section>
       </div>
@@ -625,10 +605,5 @@ function RejectReasonModal({
 }
 
 function SummaryTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
-      <p className="text-sm font-semibold text-[var(--color-stone)]">{label}</p>
-      <p className="mt-3 text-2xl font-bold">{value}</p>
-    </div>
-  );
+  return <div><p>{label}</p><strong>{value}</strong></div>;
 }
