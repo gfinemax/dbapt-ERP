@@ -132,7 +132,7 @@ function ExpenseApprovalTimeline({ approvalLine, resolution }: { approvalLine: A
           const tone = complete ? "bg-emerald-100 text-emerald-800" : rejected ? "bg-red-100 text-red-800"
             : current ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600";
           return (
-            <li aria-current={current ? "step" : undefined} key={number}
+            <li aria-current={current ? "step" : undefined} data-state={complete ? "done" : rejected ? "rejected" : undefined} key={number}
               className={`relative grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-2.5 ${current ? "bg-blue-50 ring-1 ring-inset ring-blue-200" : upcoming ? "text-slate-500" : ""}`}>
               <span aria-hidden="true" className={`absolute left-[19px] w-0.5 bg-slate-200 ${index ? "top-0" : "top-1/2"} ${index === steps.length - 1 ? "bottom-1/2" : "bottom-0"}`} />
               <span className={`relative z-10 grid size-6 place-items-center rounded-full text-xs font-bold ${current ? "bg-blue-600 text-white" : tone}`}>{number}</span>
@@ -516,7 +516,7 @@ export function ExpenseResolutionDetailWorkspace({
           </div>
         </section>
 
-        <ExpenseBudgetInspector approvalDocumentId={resolution.approvalDocumentId} approvalDocumentNo={resolution.approvalDocumentNo} budget={budget} budgetDataError={budgetDataError} budgetItem={resolution.budgetItem} budgetOverReason={resolution.budgetOverReason} linkedApproval={linkedApproval} />
+        <ExpenseBudgetInspector compact={Boolean(review)} approvalDocumentId={resolution.approvalDocumentId} approvalDocumentNo={resolution.approvalDocumentNo} budget={budget} budgetDataError={budgetDataError} budgetItem={resolution.budgetItem} budgetOverReason={resolution.budgetOverReason} linkedApproval={linkedApproval} />
 
         <details open={!review} className="mt-4 border-t border-[var(--color-soft-border)] pt-4">
           <summary className="cursor-pointer text-sm font-bold">{bankPost ? "출금 · 증빙" : "지급 · 증빙"}</summary>

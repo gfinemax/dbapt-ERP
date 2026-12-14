@@ -8,7 +8,7 @@ import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } f
 import { ExpenseResolutionCorrectionForm, ExpenseCorrectionChanges } from "./expense-resolution-correction-form";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
-import { Badge, formatHistoryActor, getDisplayApprovalLine, getEvidenceRows, type ManagedExpenseResolution } from "./expense-resolution-page";
+import { formatHistoryActor, getDisplayApprovalLine, getEvidenceRows, type ManagedExpenseResolution } from "./expense-resolution-page";
 import { ExpenseResolutionPrintPreviewModal } from "./expense-resolution-print-preview";
 import styles from "./expense-approval-review.module.css";
 
@@ -120,15 +120,15 @@ export function ExpenseApprovalReview(props: ReviewProps) {
   const decision = canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
     <DecisionStatus resolution={resolution} budgetDataError={props.budgetDataError} />
     <div className={styles.actions}>
-      <Button className="bg-slate-900 text-white hover:bg-slate-800" disabled={processing}
+      <Button className={styles.approve} disabled={processing}
         onClick={event => { if (event.detail < 2) void props.onApprove(); }}>
         {processing ? <><LoaderCircle aria-hidden className="animate-spin" />처리 중</> : <><Check aria-hidden strokeWidth={2.5} />승인</>}
       </Button>
-      <Button className="border-red-300 bg-white text-red-700 hover:border-red-400 hover:bg-red-50 hover:text-red-800"
+      <Button className={styles.reject}
         variant="outline" disabled={processing} onClick={props.onReject}><Undo2 aria-hidden />반려</Button>
     </div>
     <label className="flex w-fit cursor-pointer items-center gap-2 py-1 text-sm font-medium text-slate-700">
-      <input className="size-4 accent-blue-600" type="checkbox" checked={props.autoAdvance} disabled={processing} onChange={event => props.setAutoAdvance(event.target.checked)} />
+      <input className="size-4" type="checkbox" checked={props.autoAdvance} disabled={processing} onChange={event => props.setAutoAdvance(event.target.checked)} />
       승인 후 다음 문서 열기
     </label>
   </div>;
@@ -147,13 +147,13 @@ export function ExpenseApprovalReview(props: ReviewProps) {
         <div className={styles.title}>
           <h2 id="review-title" className="text-lg font-black">지출결의서 상세</h2>
           <strong>{resolution.resolutionNo}</strong>
-          <Badge value={resolution.approvalStatus} />
+          <span className={styles.state} data-status={resolution.approvalStatus}>{resolution.approvalStatus}</span>
           <strong className="text-xl tabular-nums">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</strong>
         </div>
         <div className={styles.tools}>
           {!correcting && <>
             {onCorrect && <Button variant="outline" onClick={() => setCorrecting(true)} disabled={processing}>회계검토 중 보완</Button>}
-            {props.editHref && <a className="text-sm font-semibold text-blue-700" href={props.editHref}>{resolution.approvalStatus === "작성중" ? "수정" : "수정 후 재요청"}</a>}
+            {props.editHref && <a className="text-sm font-semibold" href={props.editHref}>{resolution.approvalStatus === "작성중" ? "수정" : "수정 후 재요청"}</a>}
             {resolution.voucherStatus === "전표확정" && <a href={props.voucherHref}>전표보기</a>}
             <Button variant="outline" aria-pressed={full} onClick={() => setFull(!full)}>{full ? <Minimize2 /> : <Maximize2 />}{full ? "결재창 보기" : "전체보기"}</Button>
             <details ref={menu} className={styles.menu} onBlur={event => {

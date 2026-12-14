@@ -113,6 +113,24 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(group.queryByText("영수증 미첨부")).toBeNull();
   });
 
+  it("summarizes the budget and exposes lookup errors without a stale normal status", async () => {
+    const base = expenseResolutionFixture();
+    const row = { ...base, budgetSnapshot: { ...base.budgetSnapshot, currentAnnualBudgetAmount: 1200000,
+      annualRemainingAmount: 322943, budgetCheckStatus: "정상" as const, budgetUsageRate: 73.1 } };
+    const props = { initialDetailId: row.id, initialResolutions: [row] };
+    const { rerender } = render(<ExpenseApprovalInboxPage {...props} />);
+    const heading = await screen.findByRole("heading", { name: "예산 판단" });
+    const budget = heading.closest("details")!;
+    expect(budget.open).toBe(false);
+    expect(within(budget).getByText("322,943원")).toBeVisible();
+    expect(within(budget).getByText("73.1%")).toBeVisible();
+    fireEvent.click(heading.closest("summary")!);
+    expect(within(budget).getByText("연간 승인예산")).toBeVisible();
+    rerender(<ExpenseApprovalInboxPage {...props} budgetDataError="조회 오류" />);
+    expect(within(budget).getByText("조회 오류")).toBeVisible();
+    expect(within(budget).queryByText("정상")).toBeNull();
+  });
+
   it("limits selection to visible documents and preserves the global pending count", () => {
     const documents = Array.from({ length: 31 }, (_, i) => expenseResolutionFixture({
       id: "pending-" + i, resolutionNo: "R-" + i, approvalStatus: "승인대기",
