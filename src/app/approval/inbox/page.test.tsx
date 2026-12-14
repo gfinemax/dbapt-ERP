@@ -17,8 +17,8 @@ vi.mock("@/app/finance/expense-resolutions/actions", () => ({
   amendExpenseAccountingReviewAction: vi.fn(),
   createExpenseEvidenceDownloadUrlAction: vi.fn(),
   loadExpenseAccountingReviewOptionsAction: vi.fn(),
-  transitionExpenseApprovalAction: vi.fn(),
-  transitionExpenseApprovalBatchAction: vi.fn(),
+  transitionExpenseApprovalResultAction: vi.fn(),
+  transitionExpenseApprovalBatchResultAction: vi.fn(),
   transitionExpenseDisbursementResultAction: vi.fn(),
 }));
 beforeEach(() => {

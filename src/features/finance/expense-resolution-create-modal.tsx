@@ -329,6 +329,7 @@ export function ExpenseResolutionCreateModal({
     setCurrentStep(stepOneLabels.includes(label) ? 1 : 2);
   };
   const stepOneLabels = ["건명 입력", "프로젝트 선택", "지급계좌 확인", "실제 출금일", "통장 출금거래 연결", "집행방식", "비용부담 유형", "원 사전결의 연결"];
+  const projectedBudgetRemaining = budgetSnapshot.annualRemainingAmount ?? budgetSnapshot.remainingBudgetAmount;
   const reviewItems = [
     { complete: Boolean(formState.subject.trim()), label: "건명 입력" },
     { complete: Boolean(formState.projectName.trim()), label: "프로젝트 선택" },
@@ -342,8 +343,8 @@ export function ExpenseResolutionCreateModal({
     ...(isBankPostApproval ? [{ complete: Boolean(formState.postApprovalReason.trim()), label: "사후결의 사유" }] : []),
     {
       complete: isBankPostApproval && !isBatch
-        ? Boolean(formState.budgetOverReason.trim() || (budgetSnapshot.budgetId && budgetSnapshot.remainingBudgetAmount >= 0))
-        : Boolean(formState.budgetItem) && (budgetSnapshot.remainingBudgetAmount >= 0 || Boolean(formState.budgetOverReason.trim())),
+        ? Boolean(budgetSnapshot.budgetId ? projectedBudgetRemaining >= 0 : formState.budgetOverReason.trim())
+        : Boolean(formState.budgetItem) && (projectedBudgetRemaining >= 0 || (!budgetSnapshot.budgetId && Boolean(formState.budgetOverReason.trim()))),
       label: "예산 확인",
     },
     { complete: Boolean(formState.reason.trim()), label: "지출사유 입력" },
@@ -965,8 +966,8 @@ export function ExpenseResolutionCreateModal({
                       <p className="text-xs font-bold text-[var(--color-stone)]">지출정보 요약</p>
                       <p className="mt-2 text-base font-bold text-[var(--color-midnight-ink)]">{getExpenseInfoSummary(formState)}</p>
                       <p className="mt-1 text-sm font-semibold text-[var(--color-stone)]">
-                        이번 달 예산 {formatExpenseResolutionAmount(budgetSnapshot.monthlyBudgetAmount)} · 기집행 {formatExpenseResolutionAmount(budgetSnapshot.usedAmount)} · 잔여{" "}
-                        {formatExpenseResolutionAmount(budgetSnapshot.remainingBudgetAmount)}
+                        연간 예산 {formatExpenseResolutionAmount(budgetSnapshot.currentAnnualBudgetAmount)} · 이번 달 집행 {formatExpenseResolutionAmount(budgetSnapshot.usedAmount)}
+                        {budgetSnapshot.annualRemainingAmount !== undefined ? ` · 연간 예상 잔액 ${formatExpenseResolutionAmount(budgetSnapshot.annualRemainingAmount)}` : ""}
                       </p>
                       <p className="mt-1 text-sm font-semibold text-[var(--color-deep-cobalt)]">증빙 권장: {formState.evidenceType}</p>
                     </div>
@@ -1058,7 +1059,10 @@ export function ExpenseResolutionCreateModal({
                 {!budgetLinkPanel && isBankPostApproval && !isBatch && !budgetSnapshot.budgetId ? (
                   <p className="mt-3 text-sm font-semibold text-amber-900">공식 예산 세부항목과 귀속월을 연결해줘. 예산 외 지출이라면 집행 사유를 입력해줘.</p>
                 ) : null}
-                {!budgetLinkPanel && (budgetSnapshot.remainingBudgetAmount < 0 || (isBankPostApproval && !isBatch && !budgetSnapshot.budgetId)) ? (
+                {!budgetLinkPanel && budgetSnapshot.annualRemainingAmount !== undefined && projectedBudgetRemaining < 0 ? (
+                  <p className="text-sm font-semibold text-[var(--color-tangerine)]">연간 승인예산이 {formatExpenseResolutionAmount(-projectedBudgetRemaining)} 부족해. 예산 조정이 반영되면 다시 확인해줘.</p>
+                ) : null}
+                {!budgetLinkPanel && ((budgetSnapshot.annualRemainingAmount === undefined && projectedBudgetRemaining < 0) || (isBankPostApproval && !isBatch && !budgetSnapshot.budgetId)) ? (
                   <div className="mt-3">
                     <TextareaInput label={isBankPostApproval && !budgetSnapshot.budgetId ? "예산 외 집행 사유" : "예산초과 사유"} onChange={(value) => onChange("budgetOverReason", value)} value={formState.budgetOverReason} />
                   </div>
@@ -1305,7 +1309,7 @@ export function ExpenseResolutionCreateModal({
                 <div className="rounded-lg bg-white p-3"><p className="font-bold">지출 품목</p><div className="mt-2 grid gap-1 text-sm text-[var(--color-stone)]">{(isBatch ? formState.batchItems.map((item) => ({ id: item.id, label: item.itemTitle, total: item.totalAmount })) : formState.singleItems.map((item) => ({ id: item.id, label: item.itemName, total: item.totalAmount }))).map((item) => <p key={item.id}>{item.label || "품목명 미입력"} · {formatExpenseResolutionAmount(item.total)}</p>)}</div></div>
                 <div className="rounded-lg bg-white p-3"><p className="font-bold">증빙자료</p><div className="mt-2 grid gap-1 text-sm text-[var(--color-stone)]">{formState.evidenceFiles.length ? formState.evidenceFiles.map((file) => <p key={file.id}>{file.fileName} · {file.ocrStatus === "CONFIRMED" ? "확인완료" : "확인 필요"}</p>) : <p>첨부된 증빙 없음</p>}</div></div>
                 <div className="rounded-lg bg-white p-3"><p className="font-bold">계정과목 분할</p><div className="mt-2 grid gap-1 text-sm text-[var(--color-stone)]">{isBatch ? <p>일괄결의 항목별 계정과목 적용</p> : formState.accountAllocations.map((item) => <p key={item.id}>{item.accountTitle} · {item.budgetItem} · {formatExpenseResolutionAmount(toNumber(item.amount))}</p>)}</div></div>
-                <div className="rounded-lg bg-white p-3"><p className="font-bold">예산 상태</p><p className={`mt-2 text-sm font-bold ${budgetSnapshot.remainingBudgetAmount >= 0 ? "text-[var(--color-green-ink)]" : "text-[var(--color-tangerine)]"}`}>{budgetSnapshot.budgetCheckStatus} · 결의 후 잔여 {formatExpenseResolutionAmount(budgetSnapshot.remainingBudgetAmount)}</p></div>
+                <div className="rounded-lg bg-white p-3"><p className="font-bold">예산 상태</p><p className={`mt-2 text-sm font-bold ${projectedBudgetRemaining >= 0 ? "text-[var(--color-green-ink)]" : "text-[var(--color-tangerine)]"}`}>{budgetSnapshot.budgetCheckStatus} · 결의 후 잔여 {formatExpenseResolutionAmount(projectedBudgetRemaining)}</p></div>
               </div>
             </section> : null}
 
@@ -1342,7 +1346,7 @@ export function ExpenseResolutionCreateModal({
                 <BudgetRow label="승인대기액" value={formatExpenseResolutionAmount(budgetSnapshot.pendingApprovalAmount)} />
                 <BudgetRow label="지급대기액" value={formatExpenseResolutionAmount(budgetSnapshot.paymentWaitingAmount)} />
                 <BudgetRow label="이번 결의금액" value={formatExpenseResolutionAmount(budgetSnapshot.currentRequestAmount)} />
-                <BudgetRow label="결의 후 잔여예산" value={formatExpenseResolutionAmount(budgetSnapshot.remainingBudgetAmount)} />
+                <BudgetRow label={budgetSnapshot.annualRemainingAmount === undefined ? "결의 후 잔여예산" : "결의 후 연간 잔액"} value={formatExpenseResolutionAmount(projectedBudgetRemaining)} />
               </div>
               <details className="mt-2 rounded-lg bg-[var(--color-cloud-veil)] px-3 py-2 text-sm">
                 <summary className="cursor-pointer font-bold text-[var(--color-stone)]">연간예산 및 산출근거</summary>

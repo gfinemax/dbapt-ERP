@@ -1,9 +1,22 @@
 import type { BudgetProfile, ManagedExpenseResolution } from "./expense-resolution-page";
 import { resolveBudgetProfileById } from "./budget-profile-lookup";
 
+export function projectAnnualExpenseBudget(profile: BudgetProfile, additionalAmount: number) {
+  if (profile.annualUsedAmount === undefined) return undefined;
+  const total = profile.annualUsedAmount + (profile.annualReservedAmount ?? 0)
+    + (profile.annualPendingAmount ?? 0) + additionalAmount;
+  return {
+    remaining: profile.currentAnnualBudgetAmount - total,
+    usageRate: profile.currentAnnualBudgetAmount > 0
+      ? Number(((total / profile.currentAnnualBudgetAmount) * 100).toFixed(1))
+      : 0,
+  };
+}
+
 export function refreshOpenExpenseResolutionBudgetSnapshots(
   resolutions: ManagedExpenseResolution[],
   budgetProfiles: Record<string, BudgetProfile>,
+  reservationCredits: Record<string, number> = {},
 ): ManagedExpenseResolution[] {
   return resolutions.map((resolution): ManagedExpenseResolution => {
     const stored = resolution.budgetSnapshot;
@@ -21,19 +34,27 @@ export function refreshOpenExpenseResolutionBudgetSnapshots(
       + profile.pendingApprovalAmount
       + ((resolution.approvalStatus === "작성중" || resolution.approvalStatus === "승인대기") && !currentIncluded ? resolution.totalPaymentAmount : 0);
     const remainingBudgetAmount = profile.monthlyBudgetAmount - expectedUsedAmount;
-    const budgetUsageRate = profile.monthlyBudgetAmount > 0
-      ? Number(((expectedUsedAmount / profile.monthlyBudgetAmount) * 100).toFixed(1))
+    const pending = resolution.approvalStatus === "승인대기";
+    const draft = resolution.approvalStatus === "작성중";
+    const reservationCredit = reservationCredits[`${resolution.approvalDocumentId}:${profile.budgetId}`] ?? 0;
+    const additional = draft || (pending && !currentIncluded)
+      ? Math.max(0, resolution.totalPaymentAmount - reservationCredit)
       : 0;
+    const annual = projectAnnualExpenseBudget(profile, additional);
+    const budgetUsageRate = annual?.usageRate ?? (profile.monthlyBudgetAmount > 0
+      ? Number(((expectedUsedAmount / profile.monthlyBudgetAmount) * 100).toFixed(1))
+      : 0);
     return {
       ...resolution,
       budgetSnapshot: {
         ...profile,
-        budgetCheckStatus: remainingBudgetAmount < 0 ? "예산초과" : budgetUsageRate >= 80 ? "주의" : "정상",
+        budgetCheckStatus: (annual?.remaining ?? remainingBudgetAmount) < 0 ? "예산초과" : budgetUsageRate >= 80 ? "주의" : "정상",
         budgetPeriod: stored.budgetPeriod,
         budgetUsageRate,
         currentRequestAmount: resolution.totalPaymentAmount,
         expectedUsedAmount,
         remainingBudgetAmount,
+        annualRemainingAmount: annual?.remaining,
       },
     };
   });

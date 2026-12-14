@@ -5,6 +5,22 @@ import { refreshOpenExpenseResolutionBudgetSnapshots } from "./expense-resolutio
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
 
 describe("refreshOpenExpenseResolutionBudgetSnapshots", () => {
+  it("uses the fiscal-year balance without adding a pending resolution twice", () => {
+    const resolution = expenseResolutionFixture({
+      approvalStatus: "승인대기", budgetId: "communications", budgetMonth: "2026-07-01", totalPaymentAmount: 75_960,
+    });
+    const [projected] = refreshOpenExpenseResolutionBudgetSnapshots([resolution], {
+      communications: {
+        ...resolution.budgetSnapshot, budgetId: "communications", monthlyBudgetAmount: 100_000,
+        currentAnnualBudgetAmount: 1_200_000, usedAmount: 39_780, pendingApprovalAmount: 75_960,
+        annualUsedAmount: 500_000, annualReservedAmount: 24_040, annualPendingAmount: 75_960,
+      },
+    });
+    expect(projected.budgetSnapshot).toMatchObject({
+      remainingBudgetAmount: -15_740, annualRemainingAmount: 600_000, budgetCheckStatus: "정상", budgetUsageRate: 50,
+    });
+  });
+
   it("refreshes an unresolved zero snapshot from the matching live monthly budget", () => {
     const resolution = expenseResolutionFixture({
       approvalStatus: "작성중",

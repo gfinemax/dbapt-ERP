@@ -42,7 +42,7 @@ function AllocationForm({source:s,workspace:w}:{source:BudgetAllocationSource;wo
   function change(index:number,value:Partial<BudgetAllocationLine>) {setLines(old=>old.map((l,i)=>i===index?{...l,...value}:l));}
   return <form className="mt-4 space-y-4" onSubmit={e=>{
     e.preventDefault();const form=new FormData(e.currentTarget);setMessage("");
-    start(async()=>{try{await assignBudgetSource({source_kind:s.source_kind,source_id:s.source_id,signature:s.signature,revision:s.revision,state,lines,covered_amount:covered,reason:String(form.get("reason")??""),evidence_verified:form.get("evidence_verified")==="on",approve_over_budget:form.get("approve_over_budget")==="on"});setMessage("배정을 저장했어. 최신 집계와 처리 이력에 반영했어.");router.refresh();}catch(error){setMessage(error instanceof Error?error.message:"저장하지 못했어. 입력 내용을 확인해줘.");}});
+    start(async()=>{try{await assignBudgetSource({source_kind:s.source_kind,source_id:s.source_id,signature:s.signature,revision:s.revision,state,lines,covered_amount:covered,reason:String(form.get("reason")??""),evidence_verified:form.get("evidence_verified")==="on"});setMessage("배정을 저장했어. 최신 집계와 처리 이력에 반영했어.");router.refresh();}catch(error){setMessage(error instanceof Error?error.message:"저장하지 못했어. 입력 내용을 확인해줘.");}});
   }}>
     <p className="break-all text-xs text-slate-500">원본 번호: {s.source_id} · 확인 버전 {s.revision}</p>
     <p className="text-sm">원본 금액 {money(s.amount)} · 원본 예산항목 {s.suggested_budget||"미입력"} · 원본 사용월 {s.suggested_month?.slice(0,7)||"미입력"}</p>
@@ -63,7 +63,6 @@ function AllocationForm({source:s,workspace:w}:{source:BudgetAllocationSource;wo
       {s.source_kind==="MANUAL"&&<label className="block">기존 지출과 중복 확인한 금액<input className={input} type="number" min="0" step="1" max={s.amount} value={covered} onChange={e=>setCovered(Number(e.target.value))}/><span className="text-xs text-slate-600">이미 집계된 원본을 사유에 적어줘. 중복 금액을 제외한 나머지만 월별로 배정해.</span></label>}
       <p className={difference?"text-sm text-red-700":"text-sm text-green-700"}>미배정 차액: {money(difference)}</p>
       {state==="USED"&&<label className="block text-sm"><input name="evidence_verified" type="checkbox" required/> 원본 증빙과 실제 사용내역을 확인했어.</label>}
-      {hasReimbursementPermission(w.member,"SENIOR")&&<label className="block text-sm"><input name="approve_over_budget" type="checkbox"/> 월·연간 예산 초과가 있으면 사유를 검토하고 추가 승인해.</label>}
       <label className="block">배정·수정 사유<textarea className={input} name="reason" rows={3} required placeholder="확인한 증빙, 귀속 근거, 수정 사유"/></label>
       <button className={`${button} bg-blue-700 text-white`} disabled={difference!==0}>배정 확인·저장</button>
     </fieldset>

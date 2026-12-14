@@ -8,7 +8,7 @@ begin
  insert into core.organizations(id,name,status) values(org,'Small expense rollback verification','active');
  insert into auth.users(id) values(director),(chair),(outsider);
  insert into finance.reimbursement_members values(org,director,'Director',array['ADMIN'],true),(org,chair,'Chair','{}',true),(org,outsider,'Other','{}',true);
- insert into approval.budgets(id,organization_id,fiscal_year,budget_item,approved_amount,executed_amount,monthly_amount) values(b,org,yr,'소모품비',480000,0,40000);
+ insert into approval.budgets(id,organization_id,fiscal_year,budget_item,approved_amount,executed_amount,monthly_amount) values(b,org,yr,'소모품비',45000,0,30000);
  begin perform approval.small_expense_command(org,outsider,'CONFIGURE',jsonb_build_object('director_id',director,'chair_id',chair,'reason','setup'));raise exception 'TEST: unauthorized configuration';exception when others then if sqlerrm like 'TEST:%' then raise;end if;end;
  begin perform approval.small_expense_command(org,director,'CONFIGURE',jsonb_build_object('director_id',director,'chair_id',director,'reason','setup'));raise exception 'TEST: same person roles';exception when others then if sqlerrm like 'TEST:%' then raise;end if;end;
  perform approval.small_expense_command(org,director,'CONFIGURE',jsonb_build_object('director_id',director,'chair_id',chair,'reason','test policy'));
@@ -42,12 +42,14 @@ begin
  if (select count(*) from finance.quick_expense_records where organization_id=org)<>2 then raise exception 'TEST: duplicate budget row';end if;
  select quick_record_id into quick from approval.small_expenses where id=first_id;
  begin update finance.quick_expense_records set amount=1 where id=quick;raise exception 'TEST: derived row editable';exception when others then if sqlerrm like 'TEST:%' then raise;end if;end;
- perform approval.small_expense_command(org,director,'SUBMIT',payload||jsonb_build_object('id',over_id,'amount',10000,'evidence_path',org||'/'||director||'/'||over_id||'/receipt','evidence_hash','receipt-4'));
- begin perform approval.small_expense_command(org,chair,'CONFIRM',jsonb_build_object('items',jsonb_build_array(jsonb_build_object('id',over_id,'revision',1)),'evidence_verified',true));raise exception 'TEST: monthly budget exceeded';exception when others then if sqlerrm like 'TEST:%' then raise;end if;end;
+ begin
+   perform approval.small_expense_command(org,director,'SUBMIT',payload||jsonb_build_object('id',over_id,'amount',10000,'evidence_path',org||'/'||director||'/'||over_id||'/receipt','evidence_hash','receipt-4'));
+   raise exception 'TEST: annual budget exceeded';
+ exception when others then if sqlerrm not like '연간 승인예산이 1,000원 부족합니다.%' then raise; end if; end;
  perform finance.reimbursement_command(org,director,'POLICY','{"submission_day":5,"completion_day":10,"long_delay_days":60}');
  perform finance.reimbursement_command(org,director,'OPEN',jsonb_build_object('month',make_date(yr,3,1)));
  begin perform finance.reimbursement_command(org,director,'CLOSE',jsonb_build_object('month',make_date(yr,3,1),'reason','test'));raise exception 'TEST: pending close';exception when others then if sqlerrm like 'TEST:%' then raise;end if;end;
- perform approval.small_expense_command(org,director,'CANCEL',jsonb_build_object('items',jsonb_build_array(jsonb_build_object('id',self_id,'revision',1),jsonb_build_object('id',over_id,'revision',1)),'reason','별도 절차로 처리'));
+ perform approval.small_expense_command(org,director,'CANCEL',jsonb_build_object('items',jsonb_build_array(jsonb_build_object('id',self_id,'revision',1)),'reason','별도 절차로 처리'));
  perform finance.reimbursement_command(org,director,'CLOSE',jsonb_build_object('month',make_date(yr,3,1),'reason','verified'));
  begin perform approval.small_expense_command(org,director,'SUBMIT',payload||jsonb_build_object('id',gen_random_uuid()));raise exception 'TEST: closed month submit';exception when others then if sqlerrm like 'TEST:%' then raise;end if;end;
  if not exists(select 1 from approval.small_expense_audit where organization_id=org and action='CONFIRM' and actor_id=chair and before_data->>'review_status'='PENDING' and after_data->>'review_status'='CONFIRMED') then raise exception 'TEST: missing audit';end if;
@@ -64,7 +66,7 @@ begin
  insert into finance.reimbursement_members values(org,director,'Director',array['ADMIN'],true),(org,chair,'Chair','{}',true);
  insert into approval.budgets(id,organization_id,fiscal_year,budget_item,approved_amount,executed_amount,monthly_amount) values(b,org,extract(year from used),'Office',1200000,0,100000);
  perform approval.small_expense_command(org,director,'CONFIGURE',jsonb_build_object('director_id',director,'chair_id',chair,'reason','test policy'));
- insert into finance.bank_accounts(id,organization_id,bank_name,account_name,account_no,account_type,usage_status) values(acct,org,'Test','Test','SMALL-TEST','운영계좌','사용');
+ insert into finance.bank_accounts(id,organization_id,bank_name,account_name,account_no,account_type,usage_status,opened_at) values(acct,org,'Test','Test','SMALL-TEST','운영계좌','사용',used);
  insert into finance.bank_transactions(id,organization_id,bank_account_id,transacted_at,description,withdrawal_amount,deposit_amount,balance_amount) values(bank,org,acct,used::timestamp at time zone 'Asia/Seoul','Paper',20000,0,0);
  insert into finance.corporate_card_transactions(id,organization_id,transaction_uid,approved_at,amount,merchant_name,card_name,card_last_four) values(card,org,'TEST',used::timestamp at time zone 'Asia/Seoul',15000,'Store','Test card','1234');
  insert into storage.objects(bucket_id,name) values('small-expense-evidence',org||'/'||director||'/'||req||'/receipt'),('small-expense-evidence',org||'/'||director||'/'||req2||'/receipt'),('small-expense-evidence',org||'/'||director||'/'||duplicate||'/receipt');

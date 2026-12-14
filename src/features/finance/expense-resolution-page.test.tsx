@@ -1029,7 +1029,7 @@ describe("ExpenseResolutionPage", () => {
     render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution}
       initialBudgetProfiles={{
         [supplyBudget]: { ...profile, budgetId: "supplies", monthlyBudgetAmount: 100_000 },
-        업무추진비: { ...profile, budgetId: "promotion", monthlyBudgetAmount: 600_000 },
+        업무추진비: { ...profile, budgetId: "promotion", monthlyBudgetAmount: 50_000, currentAnnualBudgetAmount: 600_000, annualUsedAmount: 0 },
       }} />);
 
     const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
@@ -1038,7 +1038,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.change(editor.getByLabelText("분할 계정과목 1"), { target: { value: "업무추진비" } });
     fireEvent.change(editor.getByLabelText("분할 예산항목 1"), { target: { value: "업무추진비" } });
     expect(editor.getByText("업무추진비 · 2026년 10월 예산")).toBeInTheDocument();
-    expect(editor.getByText(/이번 달 예산 600,000원/)).toBeInTheDocument();
+    expect(editor.getByText(/연간 예산 600,000원/)).toBeInTheDocument();
 
     fireEvent.click(editor.getByRole("button", { name: "승인요청 검토" }));
     fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
@@ -1061,20 +1061,20 @@ describe("ExpenseResolutionPage", () => {
       accountAllocations: [{ id: "coffee-allocation", accountTitle: "소모품비", budgetItem: "예산 미편성 > 소모품비", amount: "27440", description: "커피 구입" }],
     });
     resolution.budgetSnapshot.budgetPeriod = "2026-10";
-    const october = { ...resolution.budgetSnapshot, budgetPeriod: "2026-10", budgetId, mappingStatus: "CONFIRMED" as const, monthlyBudgetAmount: 100_000 };
+    const october = { ...resolution.budgetSnapshot, budgetPeriod: "2026-10", budgetId, mappingStatus: "CONFIRMED" as const, monthlyBudgetAmount: 100_000, currentAnnualBudgetAmount: 1_200_000, annualUsedAmount: 0 };
     render(<ExpenseResolutionPage initialResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution} transitionApproval={transitionApproval}
       initialFormOptions={{ approvalDocuments: [], bankTransactions: [], cardTransactions: [], directExpenseSettings: defaultExpenseComplianceSettings, expenseDetails: [
         { id: "supplies-detail", budgetId, budgetItem, name: "소모품·전산사용료", groupName: "일반운영비", code: "SUPPLIES", status: "CONFIRMED", quickExpenseEligible: true },
       ] }} initialBudgetProfiles={{
         [budgetProfilePeriodKey(budgetItem, "2026-10")]: october,
-        [budgetItem]: { ...october, budgetPeriod: "2026-11", monthlyBudgetAmount: 500_000 },
+        [budgetItem]: { ...october, budgetPeriod: "2026-11", monthlyBudgetAmount: 500_000, currentAnnualBudgetAmount: 6_000_000 },
       }} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "예산 연결·사유 입력" }));
     const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
     const panel = within(editor.getByRole("region", { name: "공식 예산 연결" }));
     expect(panel.getByText(/귀속월 2026년 10월/)).toBeInTheDocument();
-    expect(panel.getByText(/월 예산 100,000원/)).toBeInTheDocument();
+    expect(panel.getByText(/연간 승인예산 1,200,000원/)).toBeInTheDocument();
     fireEvent.click(panel.getByRole("button", { name: "추천 예산 적용" }));
     expect(panel.getByRole("status")).toHaveTextContent("선택됨");
     expect(persistResolution).not.toHaveBeenCalled();

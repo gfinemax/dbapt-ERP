@@ -1,4 +1,4 @@
-import { budgetUsed, type ReimbursementBudget } from "@/features/finance/reimbursement-domain";
+import { annualBudgetRemaining, budgetUsed, type ReimbursementBudget } from "@/features/finance/reimbursement-domain";
 import type { ReimbursementMember } from "@/features/finance/reimbursement-domain";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import type { BudgetMappingStatus, OperatingExpenseDetail } from "@/features/finance/operating-budget-classification";
@@ -25,6 +25,7 @@ export type ApprovalBudgetOption = {
   monthlyUsedAmount?: number;
   reservedAmount: number;
   annualReservedAmount?: number;
+  annualPendingAmount?: number;
   pendingAmount?: number;
   unpaidAmount?: number;
   unresolvedCount?: number;
@@ -218,13 +219,14 @@ export async function listApprovalBudgets(organizationId?: string, budgetPeriod?
     const monthlyBudgetAmount=Number(total.monthly_amount??row.monthly_amount);
     return {
       approvedAmount:Number(total.approved_amount??row.approved_amount),
-      availableAmount:monthlyBudgetAmount-reservedAmount-monthlyUsedAmount,
+      availableAmount:annualBudgetRemaining(total),
       budgetItem:row.budget_item, calculationBasis:row.calculation_basis||undefined,
       budgetCode:row.budget_code||undefined,planSection:row.plan_section||undefined,planItemLabel:row.plan_item_label||undefined,
       mappingStatus:row.mapping_status as BudgetMappingStatus,mappingNote:row.mapping_note||undefined,details:detailsByBudget.get(row.id)??[],
       executedAmount:Number(total.annual_used_amount??0), recordedAmount:Number(row.executed_amount),
       fiscalYear:row.fiscal_year, id:row.id, monthlyBudgetAmount, monthlyUsedAmount, reservedAmount,
       annualReservedAmount:Number(total.annual_reserved_amount??0),
+      annualPendingAmount:Number(total.annual_pending_amount??0),
       pendingAmount:current?Number(total.pending_amount??0):0,
       unpaidAmount:current?Number(total.unpaid_amount):0,
       unresolvedCount:Number(total.unresolved_count??0),

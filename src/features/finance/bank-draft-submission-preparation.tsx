@@ -77,7 +77,7 @@ function BudgetReviewDraft({ row, busy, onToggle }: {
     {info.reason ? <p className="mt-1">{info.reason}</p> : null}
     <p className="mt-1">저장 계정 {info.accountTitle} · 예산 후보 {row.budget?.name} / {info.detailName} · 증빙 {info.evidenceCount}건</p>
     {info.evidenceCount === 0 ? <p className="text-amber-900">실제 지출 용도를 확인해줘.</p> : null}
-    {isExcluded && row.budget && typeof row.budget.remaining === "number" ? <p className="mt-1 text-slate-700">제외 후 월 예상 잔액 {money(row.budget.remaining)}</p> : null}
+    {isExcluded && row.budget && typeof row.budget.remaining === "number" ? <p className="mt-1 text-slate-700">제외 후 연간 예상 잔액 {money(row.budget.remaining)}</p> : null}
   </li>;
 }
 
@@ -92,9 +92,8 @@ function BudgetShortageForm({ shortage, rows, busy, onToggle, onCreate }: {
   const active = adjustmentStatus === "DRAFT" || adjustmentStatus === "SUBMITTED";
   return <li className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-sm">
     <p className="font-semibold">{budgetName} · {month.slice(0, 7)} · 부족 {money(amount)}</p>
-    <p className="mt-1">대상 {shortage.draftCount}건 · 월 한도 {money(shortage.monthlyLimit)} · 반영액 {money(shortage.monthlyLoad)} · 연결 예정 {money(shortage.additional)}</p>
-    <p>월 부족 {money(shortage.monthlyShortage)} · 연간 부족 {money(shortage.annualShortage)}
-      {shortage.monthlyShortage > 0 && shortage.annualShortage === 0 ? " · 월 한도만 부족" : ""}</p>
+    <p className="mt-1">연간 한도 {money(shortage.annualLimit ?? 0)} · 반영액 {money(shortage.annualLoad ?? 0)} · 연결 예정 {money(shortage.additional)}</p>
+    <p>연간 부족 {money(shortage.annualShortage)}</p>
     {rows.some(row => row.reviewDetail?.canExclude) ? <div className="mt-3">
       <p className="font-semibold">반영 예정 결의서</p>
       <ul className="mt-1 grid gap-2">{rows.filter(row => row.reviewDetail?.canExclude).map(row => <BudgetReviewDraft key={row.id} row={row} busy={busy} onToggle={onToggle} />)}</ul>
@@ -121,7 +120,7 @@ function BudgetShortageForm({ shortage, rows, busy, onToggle, onCreate }: {
             <label className="grid gap-1">차감 예산
               <select name="source" className="rounded-md border bg-white p-2" defaultValue="" required disabled={busy}>
                 <option value="" disabled>승인 근거를 확인한 항목 선택</option>
-                {sources.map(source => <option key={source.id} value={source.id}>{source.name} · {source.type === "RESERVE_USE" ? "예비비 사용" : "타 예산 전용"} · 월 {money(source.monthlyAvailable)} / 연 {money(source.annualAvailable)}</option>)}
+                {sources.map(source => <option key={source.id} value={source.id}>{source.name} · {source.type === "RESERVE_USE" ? "예비비 사용" : "타 예산 전용"} · 연간 가용액 {money(source.annualAvailable)}</option>)}
               </select>
             </label>
             <label className="grid gap-1">조정 사유<input className="rounded-md border bg-white p-2" name="reason" defaultValue={`${month.slice(0, 7)} ${budgetName} 부족분 보강`} required disabled={busy} maxLength={500} /></label>
@@ -341,7 +340,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
             <Link className="underline" href={expenseResolutionHref({ resolutionId: row.id })}>{row.number} {row.subject}</Link>
           </td>
           <td>{row.date}</td><td>{states[row.state]}</td>
-          <td>{row.budget ? <>{row.budget.name} · {row.budget.month.slice(0, 7)}<br />예상 잔액 {money(row.budget.remaining)}</> : needsBudgetReview(row) ? <Link aria-label={`${row.number} 공식 예산 수정 (새 탭)`} className="font-semibold text-blue-700 underline" href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })} prefetch={false} rel="noopener noreferrer" target="_blank">예산 수정</Link> : null}</td>
+          <td>{row.budget ? <>{row.budget.name} · {row.budget.month.slice(0, 7)}<br />연간 예상 잔액 {money(row.budget.remaining)}</> : needsBudgetReview(row) ? <Link aria-label={`${row.number} 공식 예산 수정 (새 탭)`} className="font-semibold text-blue-700 underline" href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })} prefetch={false} rel="noopener noreferrer" target="_blank">예산 수정</Link> : null}</td>
         </tr>)}
       </tbody></table>
     </details> : null}

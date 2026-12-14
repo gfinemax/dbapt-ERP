@@ -24,7 +24,7 @@ describe("unified monthly budgeting",()=>{
  });
  it("labels incomplete budgets rather than presenting the remainder as spendable",()=>{
    render(<UnifiedBudgetTable budgets={[{...budget,unresolved_count:6}]}/>);
-   expect(screen.getByRole("status")).toHaveTextContent("귀속 확인 필요 6건");expect(screen.getByRole("columnheader",{name:"확인분 잔액"})).toBeInTheDocument();
+   expect(screen.getByRole("status")).toHaveTextContent("귀속 확인 필요 6건");expect(screen.getByRole("columnheader",{name:"연간 확인분 잔액"})).toBeInTheDocument();
  });
  it("requires explicit month and preserves the entered allocation when persistence fails",async()=>{
    mocks.save.mockRejectedValueOnce(new Error("원본이 변경됐습니다.")).mockResolvedValueOnce(undefined);
@@ -38,6 +38,7 @@ describe("unified monthly budgeting",()=>{
    fireEvent.click(screen.getByRole("button",{name:"배정 확인·저장"}));
    await waitFor(()=>expect(screen.getByRole("status")).toHaveTextContent("원본이 변경됐습니다."));
    expect(screen.getByRole("textbox",{name:"배정·수정 사유"})).toHaveValue("원본 계약과 귀속 확인");expect(mocks.refresh).not.toHaveBeenCalled();
+   await waitFor(()=>expect(screen.getByRole("button",{name:"배정 확인·저장"})).toBeEnabled());
    fireEvent.click(screen.getByRole("button",{name:"배정 확인·저장"}));
    await waitFor(()=>expect(mocks.refresh).toHaveBeenCalled());
    expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({source_id:"r",signature:"source-version",revision:0,state:"RESERVED",lines:[{budget_id:"b",month:"2026-03-01",amount:80000,used_on:""}]}));

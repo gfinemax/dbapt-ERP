@@ -34,7 +34,7 @@ it("creates a grouped budget adjustment draft with the entered authority and ref
   const range = { from: "2026-10-01", through: "2026-10-31" };
   const shortage = {
     budgetId: "telecom", budgetName: "통신비", month: "2026-10-01", monthlyLimit: 100_000, monthlyLoad: 183_900,
-    additional: 32_370, amount: 116_270, monthlyShortage: 116_270, annualShortage: 0, draftCount: 1,
+    additional: 32_370, amount: 116_270, monthlyShortage: 0, annualShortage: 116_270, annualLimit: 100_000, annualLoad: 183_900, draftCount: 1,
     sources: [{ id: "reserve", name: "예비비", type: "RESERVE_USE" as const, monthlyAvailable: 300_000, annualAvailable: 3_600_000 }],
   };
   const initialResult = { date: "2026-12-02", prepared: 0, rows: [], shortages: [shortage] };
@@ -64,7 +64,7 @@ it("shows the underlying expense and recalculates the shortage when the draft is
   };
   const initialResult = { date: "2026-12-02", prepared: 0, rows: [draft], shortages: [{
     budgetId: "meeting", budgetName: "업무추진비", month: "2026-10-01", monthlyLimit: 600_000,
-    monthlyLoad: 244_790, additional: 5_000_000, amount: 4_644_790, monthlyShortage: 4_644_790, annualShortage: 0, draftCount: 1,
+    monthlyLoad: 244_790, additional: 5_000_000, amount: 4_644_790, monthlyShortage: 0, annualShortage: 4_644_790, annualLimit: 600_000, annualLoad: 244_790, draftCount: 1,
     sources: [], reflected: [{ id: "reflected", title: "이미 반영된 거래", amount: 244_790, state: "PENDING" as const }],
   }] };
   prepare.mockResolvedValueOnce({ ...initialResult, shortages: [], rows: [{ ...draft, state: "BUDGET_EXCLUDED", budget: { ...draft.budget, remaining: 355_210 } }] })
@@ -73,7 +73,7 @@ it("shows the underlying expense and recalculates the shortage when the draft is
   expect(screen.getByText("출금 적요 부산매직홍보관")).toBeInTheDocument();
   expect(screen.getByText("이미 반영된 내역 1건")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "지결-2026-0215 반영 제외" }));
-  expect(await screen.findByText("제외 후 월 예상 잔액 355,210원")).toBeInTheDocument();
+  expect(await screen.findByText("제외 후 연간 예상 잔액 355,210원")).toBeInTheDocument();
   expect(prepare).toHaveBeenNthCalledWith(1, range, undefined, undefined, ["promo"]);
   expect(screen.queryByText(/부족 4,644,790원/)).not.toBeInTheDocument();
   const restore = screen.getByRole("button", { name: "지결-2026-0215 다시 포함" });

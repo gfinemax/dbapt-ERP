@@ -97,7 +97,7 @@ describe("ExpenseApprovalInboxPage", () => {
     const options = { options: [{ accountId: "account", accountName: "소모품비", budgetId: "budget", budgetName: "운영비", detailId: "detail", detailName: "사무용품" }] };
     const loadOptions = vi.fn().mockResolvedValue(options);
     const amend = vi.fn().mockResolvedValue({ ...resolution, budgetId: "budget", authorization: { ...authorization, version: 3 } });
-    const transition = vi.fn().mockResolvedValue(resolution);
+    const transition = vi.fn().mockResolvedValue({ ok: true, data: resolution });
     const reviewer = { active: true, organization_id: "org", display_name: "장현제", permissions: ["APPROVE" as const], user_id: "reviewer" };
     const props = { initialDetailId: resolution.id, initialResolutions: [resolution], amendAccountingReview: amend,
       loadAccountingReviewOptions: loadOptions, transitionApproval: transition };
@@ -147,14 +147,18 @@ describe("ExpenseApprovalInboxPage", () => {
       currentApprover: "오학동 사무국장",
       authorization: { author_user_id: "author", version: 1, steps: [{ order: 2, approver_user_id: "reviewer", legacy_step: { approver: "오학동", role: "사무국장", order: 2 } }] },
     });
-    const transitionApproval = vi.fn().mockResolvedValue({
+    const shortage = "연간 승인예산이 15,740원 부족합니다. 예산 조정 상태를 확인해주세요.";
+    const transitionApproval = vi.fn().mockResolvedValueOnce({ ok: false, error: shortage }).mockResolvedValue({ ok: true, data: {
       ...resolution,
       approvalLine: resolution.approvalLine.map((step, index) => index === 1 ? { ...step, status: "승인완료" } : index === 2 ? { ...step, status: "결재대기" } : step),
       currentApprover: "안동연 조합장",
-    });
+    } });
     render(<ExpenseApprovalInboxPage viewer={{ user_id: "reviewer", organization_id: "org", display_name: "오학동 사무국장", permissions: ["APPROVE"], active: true }} initialResolutions={[resolution]} transitionApproval={transitionApproval} />);
     expect(screen.getByRole("columnheader", { name: "거래일" })).toBeInTheDocument();
     expect(screen.getByText("2026-07-10")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "승인" }));
+    expect(await screen.findByText(shortage)).toBeInTheDocument();
+    expect(screen.queryByText("승인했어.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "승인" }));
     await waitFor(() => expect(transitionApproval).toHaveBeenCalledWith(expect.objectContaining({
       actorLabel: "오학동 사무국장",
@@ -181,10 +185,10 @@ describe("ExpenseApprovalInboxPage", () => {
       approvalLine: [{ ...step, status: "결재대기" }],
       authorization: { author_user_id: "writer", version: 1, steps: [{ order: 1, approver_user_id: "reviewer", legacy_step: step }] },
     });
-    const transitionApproval = vi.fn().mockResolvedValue({
+    const transitionApproval = vi.fn().mockResolvedValue({ ok: true, data: {
       ...resolution, approvalStatus: "반려", currentApprover: undefined,
       approvalLine: [{ ...step, status: "반려" }], rejectionReason: "증빙을 확인해줘.",
-    });
+    } });
     const viewer = { user_id: "reviewer", organization_id: "org", display_name: "장현제", permissions: ["APPROVE" as const], active: true };
     const { rerender } = render(<ExpenseApprovalInboxPage viewer={viewer} initialResolutions={[resolution]} transitionApproval={transitionApproval} />);
 
@@ -213,7 +217,7 @@ describe("ExpenseApprovalInboxPage", () => {
       authorization: { author_user_id: "author", version: 4, steps: [{ order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } }] },
     }) as ManagedExpenseResolution;
     const resolutions = [makeResolution("batch-1", "지결-2026-0010"), makeResolution("batch-2", "지결-2026-0011")];
-    const transitionBatchApproval = vi.fn().mockResolvedValue(resolutions.map((resolution) => ({ ...resolution, approvalStatus: "승인완료", currentApprover: undefined })));
+    const transitionBatchApproval = vi.fn().mockResolvedValue({ ok: true, data: resolutions.map((resolution) => ({ ...resolution, approvalStatus: "승인완료", currentApprover: undefined })) });
     render(<ExpenseApprovalInboxPage
       initialResolutions={resolutions}
       transitionBatchApproval={transitionBatchApproval}

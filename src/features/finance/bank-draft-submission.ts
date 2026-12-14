@@ -31,6 +31,8 @@ export type BankDraftBudgetShortage = {
   amount: number;
   monthlyShortage: number;
   annualShortage: number;
+  annualLimit?: number;
+  annualLoad?: number;
   monthlyLimit: number;
   monthlyLoad: number;
   additional: number;

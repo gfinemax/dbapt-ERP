@@ -1,4 +1,4 @@
-import { budgetUsed, type ReimbursementBudget } from "./reimbursement-domain";
+import { annualBudgetRemaining, type ReimbursementBudget } from "./reimbursement-domain";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import type { QuickExpenseRecord, QuickExpenseRecordInput } from "./quick-expense-record";
 
@@ -88,11 +88,10 @@ export async function getQuickExpenseBudgetAvailability(organizationId: string, 
   const rows=(data??[]) as ReimbursementBudget[];
   const budget=rows.find(row=>row.budget_item===budgetItem);
   if (!budget) return null;
-  const approvedAmount = Number(budget.approved_amount) || 0;
-  const executedAmount = Number(budget.annual_used_amount) || 0;
-  const monthlyBudgetAmount = Number(budget.monthly_amount) || 0;
-  const monthlyUsedAmount = budgetUsed(budget);
-  return { approvedAmount, executedAmount, monthlyBudgetAmount, monthlyUsedAmount, unresolvedCount:Number(budget.unresolved_count??0), annualRemainingAmount:approvedAmount-executedAmount-Number(budget.annual_reserved_amount??0), remainingAmount: monthlyBudgetAmount - monthlyUsedAmount - Number(budget.reserved_amount) };
+  return {
+    unresolvedCount: Number(budget.unresolved_count ?? 0),
+    annualRemainingAmount: annualBudgetRemaining(budget),
+  };
 }
 
 export async function saveQuickExpenseRecord(input: QuickExpenseRecordInput & { directExpenseDecision: QuickExpenseRecord["directExpenseDecision"]; directExpenseReasons: string[]; recordStatus: QuickExpenseRecord["recordStatus"] }, organizationId: string) {

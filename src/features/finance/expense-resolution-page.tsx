@@ -46,6 +46,7 @@ import {
 } from "./expense-resolution-data";
 import type { ExpenseResolution, ExpenseResolutionType, ResolutionHistory } from "./expense-resolution-data";
 import { getNextDocumentNo } from "./finance-numbering";
+import { projectAnnualExpenseBudget } from "./expense-resolution-budget-refresh";
 import { hasExtractedEvidenceData, normalizeEvidenceVendorFields, normalizeVendorName, type EvidenceOcrData, type EvidenceOcrJobProgress, type ExpenseEvidenceAttachment, type ExpenseEvidenceUploadResult } from "./expense-evidence";
 import { transitionExpenseApproval, type ApprovalTransitionRequest, type ApprovalTransitionResult, type ApprovalWorkflowCommand } from "./expense-approval-workflow";
 import {
@@ -124,6 +125,10 @@ export type ExpenseResolutionHistoryItem = {
 };
 
 export type BudgetSnapshot = {
+  annualUsedAmount?: number;
+  annualReservedAmount?: number;
+  annualPendingAmount?: number;
+  annualRemainingAmount?: number;
   budgetId?: string;
   reservedAmount?: number;
   unresolvedCount?: number;
@@ -765,16 +770,18 @@ function createBudgetSnapshot(
     : 0;
   const expectedUsedAmount = profile.usedAmount + (profile.reservedAmount ?? profile.paymentWaitingAmount) + profile.pendingApprovalAmount - currentIncludedAmount + currentRequestAmount;
   const remainingBudgetAmount = selectedProfile ? profile.monthlyBudgetAmount - expectedUsedAmount : 0;
-  const budgetUsageRate = selectedProfile && profile.monthlyBudgetAmount > 0 ? Number(((expectedUsedAmount / profile.monthlyBudgetAmount) * 100).toFixed(1)) : 0;
+  const annual = selectedProfile && projectAnnualExpenseBudget(selectedProfile, currentRequestAmount - (currentApprovalStatus === "승인대기" ? currentIncludedAmount : 0));
+  const budgetUsageRate = annual ? annual.usageRate : selectedProfile && profile.monthlyBudgetAmount > 0 ? Number(((expectedUsedAmount / profile.monthlyBudgetAmount) * 100).toFixed(1)) : 0;
 
   return {
     ...profile,
-    budgetCheckStatus: selectedProfile ? getBudgetCheckStatus(remainingBudgetAmount, budgetUsageRate) : "예산항목 선택 필요",
+    budgetCheckStatus: selectedProfile ? getBudgetCheckStatus(annual ? annual.remaining : remainingBudgetAmount, budgetUsageRate) : "예산항목 선택 필요",
     budgetPeriod: requestedBudgetPeriod ?? profile.budgetPeriod,
     budgetUsageRate,
     currentRequestAmount,
     expectedUsedAmount,
     remainingBudgetAmount,
+    annualRemainingAmount: annual ? annual.remaining : undefined,
   };
 }
 
@@ -2255,7 +2262,7 @@ function getPrintValidationWarnings(resolution: ManagedExpenseResolution) {
     warnings.push("예산항목이 선택되지 않았습니다. 예산항목을 확인해주세요.");
   }
 
-  if (resolution.budgetSnapshot.remainingBudgetAmount < 0 && !resolution.budgetOverReason.trim()) {
+  if ((resolution.budgetSnapshot.annualRemainingAmount ?? resolution.budgetSnapshot.remainingBudgetAmount) < 0 && !resolution.budgetOverReason.trim()) {
     warnings.push("예산을 초과한 지출결의입니다. 초과사유를 입력한 후 보관용 출력하는 것을 권장합니다.");
   }
 
@@ -3164,12 +3171,14 @@ export function ExpenseResolutionPage({
       batchItems: reindexBatchItems(
         current.batchItems.map((item) => {
           if (item.itemNo !== itemNo) return item;
-          const profile = key === "budgetItem" ? initialBudgetProfiles[value] : undefined;
+          const profile = key === "budgetItem" ? resolveBudgetProfile(value, current.budgetPeriod, initialBudgetProfiles) : undefined;
+          const annual = profile && projectAnnualExpenseBudget(profile, 0);
           return calculateBatchExpenseItem({
                 ...item,
                 [key]: value,
-                allocatedBudget: profile?.monthlyBudgetAmount ?? item.allocatedBudget,
-                executedAmount: profile ? profile.usedAmount + (profile.reservedAmount ?? (profile.pendingApprovalAmount + profile.paymentWaitingAmount)) : item.executedAmount,
+                allocatedBudget: annual && profile ? profile.currentAnnualBudgetAmount : profile?.monthlyBudgetAmount ?? item.allocatedBudget,
+                executedAmount: annual && profile ? profile.currentAnnualBudgetAmount - annual.remaining
+                  : profile ? profile.usedAmount + (profile.reservedAmount ?? (profile.pendingApprovalAmount + profile.paymentWaitingAmount)) : item.executedAmount,
               });
         }),
       ),
@@ -3829,8 +3838,8 @@ export function ExpenseResolutionPage({
       vendorRepresentative: formState.vendorRepresentative,
       representativeAccountTitle: isBatch ? batchSummary.representativeAccountTitle : new Set(formState.accountAllocations.map((allocation) => allocation.accountTitle)).size > 1 ? "복합계정" : formState.accountAllocations[0]?.accountTitle ?? formState.expenseType,
       itemCount: isBatch ? batchSummary.itemCount : formSingleSummary.items.length,
-      overBudgetItemCount: isBatch ? batchSummary.overBudgetItemCount : formBudgetSnapshot.remainingBudgetAmount < 0 ? 1 : 0,
-      totalOverBudgetAmount: isBatch ? batchSummary.totalOverBudgetAmount : getBudgetOverageAmount(formBudgetSnapshot.remainingBudgetAmount),
+      overBudgetItemCount: isBatch ? batchSummary.overBudgetItemCount : (formBudgetSnapshot.annualRemainingAmount ?? formBudgetSnapshot.remainingBudgetAmount) < 0 ? 1 : 0,
+      totalOverBudgetAmount: isBatch ? batchSummary.totalOverBudgetAmount : getBudgetOverageAmount(formBudgetSnapshot.annualRemainingAmount ?? formBudgetSnapshot.remainingBudgetAmount),
       batchPaymentMode: formState.batchPaymentMode,
       voucherCreationMode: formState.voucherCreationMode,
       expenseItems: isBatch ? batchSummary.items : [],
@@ -4917,8 +4926,10 @@ export function AccountAllocationEditor({ allocations, allocationTotal, budgetRe
   ].filter(Boolean)));
   const matches = Math.abs(allocationTotal - totalAmount) <= 0.5;
   const recommendationProfile = budgetRecommendation ? budgetProfiles[budgetRecommendation.budgetItem] : undefined;
+  const annualRecommendation = recommendationProfile && projectAnnualExpenseBudget(recommendationProfile, totalAmount);
   const recommendationRemaining = recommendationProfile
-    ? recommendationProfile.monthlyBudgetAmount - recommendationProfile.usedAmount - (recommendationProfile.reservedAmount ?? (recommendationProfile.pendingApprovalAmount + recommendationProfile.paymentWaitingAmount)) - totalAmount
+    ? annualRecommendation?.remaining ?? (recommendationProfile.monthlyBudgetAmount - recommendationProfile.usedAmount
+      - (recommendationProfile.reservedAmount ?? (recommendationProfile.pendingApprovalAmount + recommendationProfile.paymentWaitingAmount)) - totalAmount)
     : 0;
   return (
     <section className="min-w-0 max-w-full overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-white p-4">
@@ -4927,7 +4938,7 @@ export function AccountAllocationEditor({ allocations, allocationTotal, budgetRe
         <Button className="rounded-full" onClick={onAdd} type="button" variant="outline">계정과목 추가</Button>
       </div>
       {budgetRecommendation ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm">
-        <div><p className="font-black text-[var(--color-deep-cobalt)]">추천 예산항목: {budgetRecommendation.budgetItem} · 신뢰도 {budgetRecommendation.confidence}</p><p className="mt-1 font-semibold text-[var(--color-stone)]">{budgetRecommendation.reason}</p>{recommendationProfile ? <p className="mt-1 text-xs font-semibold text-[var(--color-stone)]">월 예산 {formatExpenseResolutionAmount(recommendationProfile.monthlyBudgetAmount)} · 이번 결의 {formatExpenseResolutionAmount(totalAmount)} · 결의 후 잔액 {formatExpenseResolutionAmount(recommendationRemaining)}</p> : null}</div>
+        <div><p className="font-black text-[var(--color-deep-cobalt)]">추천 예산항목: {budgetRecommendation.budgetItem} · 신뢰도 {budgetRecommendation.confidence}</p><p className="mt-1 font-semibold text-[var(--color-stone)]">{budgetRecommendation.reason}</p>{recommendationProfile ? <p className="mt-1 text-xs font-semibold text-[var(--color-stone)]">{annualRecommendation ? "연간 예산" : "월 예산"} {formatExpenseResolutionAmount(annualRecommendation ? recommendationProfile.currentAnnualBudgetAmount : recommendationProfile.monthlyBudgetAmount)} · 이번 결의 {formatExpenseResolutionAmount(totalAmount)} · 결의 후 잔액 {formatExpenseResolutionAmount(recommendationRemaining)}</p> : null}</div>
         <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[var(--color-green-ink)]">자동 적용됨</span>
       </div> : null}
       <div className="mt-3 grid gap-3">
@@ -5027,7 +5038,7 @@ function ExpenseBudgetLinkPanel({ budgetSnapshot, form, details, profiles, onLin
   const selected = choices.find(({ detail }) => detail.id === form.expenseDetailId && detail.budgetItem === form.budgetItem);
   const first = choices[0];
   const recommended = choices.length === 1 && first.detail.status === "CONFIRMED" && first.profile.mappingStatus === "CONFIRMED" ? first : undefined;
-  const overBudget = Boolean(selected && budgetSnapshot.remainingBudgetAmount < 0);
+  const overBudget = Boolean(selected && (budgetSnapshot.annualRemainingAmount ?? budgetSnapshot.remainingBudgetAmount) < 0);
 
   return (
     <section aria-labelledby="expense-budget-link-heading" className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 [&>label]:col-span-full">
@@ -5037,7 +5048,7 @@ function ExpenseBudgetLinkPanel({ budgetSnapshot, form, details, profiles, onLin
       </div>
       {recommended ? (
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm">
-          <p className="min-w-0 break-words"><strong>{recommended.detail.name}</strong> · {recommended.detail.budgetItem.split(">").map((part) => part.trim()).join(" > ")} · 월 예산 {formatExpenseResolutionAmount(recommended.profile.monthlyBudgetAmount)}</p>
+          <p className="min-w-0 break-words"><strong>{recommended.detail.name}</strong> · {recommended.detail.budgetItem.split(">").map((part) => part.trim()).join(" > ")} · 연간 승인예산 {formatExpenseResolutionAmount(recommended.profile.currentAnnualBudgetAmount)}</p>
           {selected ? <span role="status">선택됨 · 저장하면 반영돼.</span> : <Button onClick={() => onLink(recommended.detail)} size="sm" type="button" variant="outline">추천 예산 적용</Button>}
         </div>
       ) : choices.length > 0 ? (
@@ -5052,7 +5063,13 @@ function ExpenseBudgetLinkPanel({ budgetSnapshot, form, details, profiles, onLin
           </select>
         </label>
       ) : <p className="text-sm text-[var(--color-stone)]">금액·계정·예산에서 계정과 예산 항목을 확인해줘.</p>}
-      {!selected || overBudget || form.budgetOverReason ? (
+      {overBudget && budgetSnapshot.annualRemainingAmount !== undefined ? (
+        <p className="text-sm font-semibold text-[var(--color-tangerine)]">
+          연간 승인예산이 {formatExpenseResolutionAmount(-budgetSnapshot.annualRemainingAmount)} 부족해.{" "}
+          <Link className="underline" href="/basic-info/approval">예산 조정</Link>이 반영되면 다시 확인해줘.
+        </p>
+      ) : null}
+      {!selected || (overBudget && budgetSnapshot.annualRemainingAmount === undefined) || form.budgetOverReason ? (
         <TextareaInput description={overBudget ? "이 결의의 예산 초과 사유를 적어줘." : "공식 예산을 연결할 수 없는 지출의 실제 사유를 적어줘."} id="expense-budget-link-reason" label={overBudget ? "예산초과 사유" : "예산 외 집행 사유"} onChange={onReasonChange} value={form.budgetOverReason} />
       ) : null}
     </section>

@@ -40,7 +40,7 @@ begin
  if total<>0 then raise exception 'TEST: original report overwritten'; end if;
  select (snapshot->'budgets'->0->>'personal_amount')::numeric into total from finance.reimbursement_reports where organization_id=org and revision=2;
  if total<>80000 then raise exception 'TEST: amended amount mismatch'; end if;
- insert into finance.bank_accounts(id,organization_id,bank_name,account_name,account_no,account_type,usage_status) values(acct,org,'Test bank','Test account','TEST-ROLLBACK','운영계좌','사용');
+ insert into finance.bank_accounts(id,organization_id,bank_name,account_name,account_no,account_type,usage_status,opened_at) values(acct,org,'Test bank','Test account','TEST-ROLLBACK','운영계좌','사용',month);
  insert into finance.bank_transactions(id,organization_id,bank_account_id,transacted_at,description,withdrawal_amount,deposit_amount,balance_amount)
  values(bank,org,acct,(yr||'-06-15T12:00:00+09:00')::timestamptz,'Test reimbursement',80000,0,0);
  perform finance.reimbursement_command(org,approver,'PAY',jsonb_build_object('id',req,'bank_transaction_id',bank,'reason','Verified transfer recipient'));
@@ -72,15 +72,18 @@ begin
  perform finance.reimbursement_command(org,applicant,'APPROVE',jsonb_build_object('id',second_req,'reason','Convert source'));
  result:=finance.reimbursement_budget_rows(org,month)->0;
  if (result->>'quick_amount')::numeric<>0 or (result->>'personal_amount')::numeric<>20000 then raise exception 'TEST: source counted twice'; end if;
- -- An over-budget exception is independent of late submission approval.
+ -- Late submission approval remains independent of the fiscal-year limit.
  req:=gen_random_uuid(); path:=org||'/'||applicant||'/'||req||'/receipt';
  insert into storage.objects(bucket_id,name) values('personal-reimbursements',path);
  perform finance.reimbursement_command(org,applicant,'SUBMIT',jsonb_build_object('id',req,'used_on',used,'budget_id',budget,'amount',150000,'merchant','Over budget merchant','purpose','Supplies','evidence_path',path,'evidence_hash',repeat('c',64),'delay_reason','Late'));
  perform finance.reimbursement_command(org,approver,'EXCEPTION',jsonb_build_object('id',req,'reason','Verified'));
  perform finance.reimbursement_command(org,approver,'SENIOR',jsonb_build_object('id',req,'reason','Verified'));
- begin perform finance.reimbursement_command(org,approver,'APPROVE',jsonb_build_object('id',req,'reason','Over budget')); raise exception 'TEST: over budget accepted';
- exception when others then if sqlerrm like 'TEST:%' then raise; end if; end;
- perform finance.reimbursement_command(org,approver,'OVER_BUDGET',jsonb_build_object('id',req,'reason','Separate budget authorization'));
- perform finance.reimbursement_command(org,approver,'APPROVE',jsonb_build_object('id',req,'reason','Approved exception'));
- if (finance.reimbursement_budget_rows(org,month)->0->>'personal_amount')::numeric<>170000 then raise exception 'TEST: authorized over-budget mismatch'; end if;
+ perform finance.reimbursement_command(org,approver,'APPROVE',jsonb_build_object('id',req,'reason','Within annual limit'));
+ if (finance.reimbursement_budget_rows(org,month)->0->>'personal_amount')::numeric<>170000 then raise exception 'TEST: monthly reference blocked approved reimbursement'; end if;
+ req:=gen_random_uuid(); path:=org||'/'||applicant||'/'||req||'/receipt';
+ insert into storage.objects(bucket_id,name) values('personal-reimbursements',path);
+ begin
+   perform finance.reimbursement_command(org,applicant,'SUBMIT',jsonb_build_object('id',req,'used_on',used,'budget_id',budget,'amount',1030001,'merchant','Annual shortfall','purpose','Supplies','evidence_path',path,'evidence_hash',repeat('d',64),'delay_reason','Late'));
+   raise exception 'TEST: submission ignored the annual limit';
+ exception when others then if sqlerrm not like '연간 승인예산이 1원 부족합니다.%' then raise; end if; end;
 end $$;

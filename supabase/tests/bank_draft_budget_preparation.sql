@@ -36,7 +36,7 @@ begin
     (org,writer,'오학동',array['ADMIN'],true),(org,reviewer,'장현제',array['APPROVE'],true),(org,chair,'안동연',array['ADMIN','APPROVE'],true);
   insert into approval.budgets(id,organization_id,fiscal_year,budget_item,approved_amount,monthly_amount,mapping_status)
     values(budget,org,2026,'제세공과금>통신비',1200000,100000,'CONFIRMED'),
-      (reserve,org,2026,'예비비',3600000,300000,'POLICY_REVIEW');
+      (reserve,org,2026,'예비비',3600000,0,'POLICY_REVIEW');
   insert into finance.expense_detail_items(id,budget_id,code,group_name,name,status) values
     (detail,budget,'PUBLIC-COMM','공공요금','통신비','CONFIRMED');
   insert into finance.account_subjects(id,organization_id,code,name,subject_type,normal_balance)
@@ -71,9 +71,17 @@ begin
   end loop;
 
   preview:=finance.prepare_bank_draft_budget_workflow(org,writer,month_start,month_end);
+  if preview#>>'{rows,0,state}' is distinct from 'PREPARE'
+    or (preview#>>'{rows,0,budget,remaining}')::numeric is distinct from 983730
+    or jsonb_array_length(preview->'shortages')<>0 then
+    raise exception 'Monthly baseline blocked a proposal with annual capacity: %',preview;
+  end if;
+  -- Simulate an earlier approved allocation with a small annual ceiling.
+  update approval.budgets set approved_amount=100000 where id=budget;
+  preview:=finance.prepare_bank_draft_budget_workflow(org,writer,month_start,month_end);
   shortage:=preview#>'{shortages,0}';
   if preview#>>'{rows,0,state}' is distinct from 'BUDGET_SHORTAGE' or preview#>>'{rows,1,state}' is distinct from 'BUDGET_SHORTAGE'
-    or (shortage->>'amount')::numeric is distinct from 116270 or (shortage->>'annualShortage')::numeric is distinct from 0
+    or (shortage->>'amount')::numeric is distinct from 116270 or (shortage->>'annualShortage')::numeric is distinct from 116270
     or shortage#>>'{sources,0,id}' is distinct from reserve::text then
     raise exception 'Unexpected grouped balance: %',preview;
   end if;
@@ -166,7 +174,7 @@ begin
       begin
         perform finance.legacy_expense_command(org,writer,'APPROVAL',item.id,item.resolution_data,request_body,'blocked-request');
         raise exception 'A new commitment did not block an over-budget request';
-      exception when others then if sqlerrm not like '%월 또는 연간 예산이 부족해%' then raise; end if; end;
+      exception when others then if sqlerrm not like '%연간 승인예산이%부족합니다%' then raise; end if; end;
     end if;
   end loop;
   if (select approval_status from finance.expense_resolutions where id=second_draft) is distinct from '작성중' then

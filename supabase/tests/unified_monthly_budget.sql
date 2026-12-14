@@ -31,7 +31,9 @@ begin
  begin perform finance.budget_assign_source(org,actor,payload||'{"evidence_verified":false}'::jsonb);raise exception 'TEST: unverified use accepted';exception when others then if sqlerrm like 'TEST:%' then raise;end if;end;
  perform finance.budget_assign_source(org,actor,payload);
  data:=finance.reimbursement_budget_rows(org,march)->0;
- if (data->>'resolution_amount')::numeric<>60000 or (data->>'reserved_amount')::numeric<>0 or (data->>'annual_used_amount')::numeric<>80000 then raise exception 'TEST: resolution reservation counted twice';end if;
+ if (data->>'resolution_amount')::numeric<>60000 or (data->>'reserved_amount')::numeric<>0
+   or (data->>'annual_reserved_amount')::numeric<>0 or (data->>'annual_used_amount')::numeric<>170000
+ then raise exception 'TEST: annual capacity omitted unreconciled manual usage or counted the reservation twice';end if;
  if (finance.reimbursement_budget_rows(org,april)->0->>'resolution_amount')::numeric<>20000 then raise exception 'TEST: split month missing';end if;
  -- A linked quick record never counts again and never stays in the unresolved queue.
  insert into finance.quick_expense_records(id,organization_id,source_type,payment_method,occurred_at,amount,counterparty,usage_description,budget_item,approval_skip_reason,direct_expense_decision,record_status,recorded_by_label,linked_resolution_id)
@@ -64,8 +66,8 @@ begin
  -- Direct expense checks include formal usage and cannot exceed common availability.
  begin
  insert into finance.quick_expense_records(organization_id,source_type,payment_method,occurred_at,amount,counterparty,usage_description,budget_item,approval_skip_reason,direct_expense_decision,record_status,recorded_by_label)
- values(org,'MANUAL','CASH',(april+15)::timestamptz,80000,'Other','Exceeds common balance','Office','Daily','ALLOWED','RECORDED','Budget admin');
- raise exception 'TEST: direct expense ignored formal use';exception when others then if sqlerrm like 'TEST:%' then raise;end if;end;
+ values(org,'MANUAL','CASH',(april+15)::timestamptz,1110001,'Other','Exceeds common balance','Office','Daily','ALLOWED','RECORDED','Budget admin');
+ raise exception 'TEST: direct expense ignored formal use';exception when others then if sqlerrm not like '연간 승인예산이 1원 부족합니다.%' then raise;end if;end;
  if not exists(select 1 from finance.reimbursement_audit where organization_id=org and action='BUDGET_ASSIGNMENT' and actor_id=actor) then raise exception 'TEST: actor audit missing';end if;
  -- Pending records must be processed before first close; cancellation releases only their own allocation.
  insert into finance.expense_resolutions(id,organization_id,resolution_no,author_label,approval_status,payment_status,total_payment_amount,resolution_data,subject)

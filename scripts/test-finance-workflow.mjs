@@ -94,6 +94,7 @@ const testFiles = [
   "unified_monthly_budget.sql",
   "unified_budget_partial_reservation.sql",
   "annual_budget_governance.sql",
+  "annual_budget_capacity.sql",
   "fund_workflow.sql",
   "trust_request_versions.sql",
   "payment_workspace.sql",
@@ -179,6 +180,25 @@ try {
     await sql(/^begin;/m.test(query) ? query : `begin;\n${query}\nrollback;`);
     console.log(`PASS: ${file}`);
   }
+
+  const budgetOrg = randomUUID();
+  await sql(`
+    insert into core.organizations(id,name) values('${budgetOrg}','Concurrent annual budget');
+    insert into approval.budgets(organization_id,fiscal_year,budget_item,approved_amount,monthly_amount)
+      values('${budgetOrg}',2026,'Annual race',100,10);
+  `);
+  const annualCharges = await Promise.allSettled([
+    sql(`insert into approval.documents(organization_id,document_no,document_type,title,drafter_label,approval_status,budget_year,budget_item,amount)
+      values('${budgetOrg}','ANNUAL-RACE','EXPENSE','Reservation','Tester','SUBMITTED',2026,'Annual race',60);`),
+    sql(`insert into finance.quick_expense_records(organization_id,source_type,payment_method,occurred_at,amount,
+      counterparty,usage_description,budget_item,approval_skip_reason,direct_expense_decision,record_status,recorded_by_label)
+      values('${budgetOrg}','MANUAL','CASH','2026-11-01 12:00:00+09',60,'Vendor','Usage','Annual race','Test','ALLOWED','RECORDED','Tester');`),
+  ]);
+  assert.equal(annualCharges.filter(({ status }) => status === "fulfilled").length, 1);
+  const blockedCharge = annualCharges.find(({ status }) => status === "rejected");
+  assert.match(String(blockedCharge?.reason), /연간 승인예산이 20원 부족합니다/);
+  assert.equal((await sql(`select sum(amount) from finance.annual_budget_entries('${budgetOrg}');`)).trim(), "60");
+  console.log("PASS: concurrent document and quick-spend charges share one annual limit");
 
   const org = randomUUID(),
     actor = randomUUID(),

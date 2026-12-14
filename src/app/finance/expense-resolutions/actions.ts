@@ -671,7 +671,7 @@ export async function transitionExpenseApprovalAction(input: ApprovalTransitionR
     && input.expectedStatus === resolution.approvalStatus && input.expectedCurrentApprover === resolution.currentApprover) {
     const prepared = await prepareBankDraftBudget(resolution);
     if (prepared?.state === "BUDGET_SHORTAGE") {
-      throw new ApprovalWorkflowError("월 또는 연간 예산이 부족해. 상신 준비에서 예산 조정 상태를 확인해줘.");
+      throw new ApprovalWorkflowError("연간 승인예산이 부족해. 상신 준비에서 예산 조정 상태를 확인해줘.");
     }
     if (prepared?.state !== "READY") {
       throw new ApprovalWorkflowError("상신 준비에서 공식 예산, 통장 원본과 결재 조건을 확인해줘.");
@@ -704,12 +704,16 @@ async function prepareBankDraftBudget(resolution: ManagedExpenseResolution) {
   return prepared.rows[0];
 }
 
+function isAnnualBudgetShortage(error: unknown): error is Error {
+  return error instanceof Error && /^연간 승인예산이 [\d,]+원 부족합니다\. 예산 조정 상태를 확인해주세요\.$/.test(error.message);
+}
+
 export async function transitionExpenseApprovalResultAction(input: ApprovalTransitionRequest): Promise<ApprovalTransitionResult> {
   try {
     return { ok: true, data: await transitionExpenseApprovalAction(input) };
   } catch (error) {
     if (error instanceof ApprovalWorkflowError) return { ok: false, error: error.message };
-    if (error instanceof Error && error.message.startsWith("월 또는 연간 예산이 부족해.")) return { ok: false, error: error.message };
+    if (isAnnualBudgetShortage(error) || (error instanceof Error && error.message.startsWith("월 또는 연간 예산이 부족해."))) return { ok: false, error: error.message };
     console.error("[expense-approval] Server action failed", error);
     return { ok: false, error: "결재 상태를 변경하지 못했습니다. 새로고침 후 다시 시도해주세요." };
   }
@@ -889,19 +893,19 @@ export async function requestPreparedBankDraftApprovalsAction(
 
 export async function transitionExpenseApprovalBatchAction(input: BatchApprovalTransitionRequest) {
   if (!/^\d{4}-(0[1-9]|1[0-2])-([012]\d|3[01])$/.test(input.referenceDate)) {
-    throw new Error("업무 기준일을 확인해주세요.");
+    throw new ApprovalWorkflowError("업무 기준일을 확인해주세요.");
   }
   const reason = input.reason.trim();
-  if (!reason) throw new Error("일괄 결재 사유가 필요합니다.");
-  if (reason.length > 300) throw new Error("일괄 결재 사유는 300자 이하로 입력해주세요.");
-  if (!input.idempotencyKey.trim()) throw new Error("일괄 결재 처리키가 필요합니다.");
-  if (!input.items.length || input.items.length > 50) throw new Error("일괄 결재는 1건 이상 50건 이하만 처리할 수 있습니다.");
-  if (new Set(input.items.map((item) => item.resolutionId)).size !== input.items.length) throw new Error("중복된 지출결의가 있습니다.");
+  if (!reason) throw new ApprovalWorkflowError("일괄 결재 사유가 필요합니다.");
+  if (reason.length > 300) throw new ApprovalWorkflowError("일괄 결재 사유는 300자 이하로 입력해주세요.");
+  if (!input.idempotencyKey.trim()) throw new ApprovalWorkflowError("일괄 결재 처리키가 필요합니다.");
+  if (!input.items.length || input.items.length > 50) throw new ApprovalWorkflowError("일괄 결재는 1건 이상 50건 이하만 처리할 수 있습니다.");
+  if (new Set(input.items.map((item) => item.resolutionId)).size !== input.items.length) throw new ApprovalWorkflowError("중복된 지출결의가 있습니다.");
 
   const accesses = await Promise.all(input.items.map((item) => requireExpenseRecord(item.resolutionId)));
   const actor = accesses[0]?.actor ?? await requireExpenseActor();
   if (accesses.some((access) => access.actor.organization_id !== actor.organization_id || access.actor.user_id !== actor.user_id)) {
-    throw new Error("같은 로그인 계정의 지출결의만 일괄 처리할 수 있습니다.");
+    throw new ApprovalWorkflowError("같은 로그인 계정의 지출결의만 일괄 처리할 수 있습니다.");
   }
   const settings = await getExpenseComplianceSettings(actor.organization_id);
   const currentResolutions = accesses.map((access) => access.resolution);
@@ -917,39 +921,39 @@ export async function transitionExpenseApprovalBatchAction(input: BatchApprovalT
     const request = input.items[itemIndex];
     const { resolution: current, binding } = accesses[itemIndex];
     const budgetLookupStatus = budgetView?.lookupStatuses[current.id];
-    if (getLegacyPendingExpenseApprovalRoute(current)) throw new Error(`${current.resolutionNo}: ${pendingExpenseApprovalRefreshMessage}`);
+    if (getLegacyPendingExpenseApprovalRoute(current)) throw new ApprovalWorkflowError(`${current.resolutionNo}: ${pendingExpenseApprovalRefreshMessage}`);
     assertExpenseApprovalPeriod(current);
     assertExpenseActorPeriod(actor.display_name, current.approvalPolicy, "APPROVE");
     if (current.approvalStatus !== request.expectedStatus || current.currentApprover !== request.expectedCurrentApprover) {
-      throw new Error(`${current.resolutionNo}: 다른 사용자가 먼저 결재 상태를 변경했습니다.`);
+      throw new ApprovalWorkflowError(`${current.resolutionNo}: 다른 사용자가 먼저 결재 상태를 변경했습니다.`);
     }
     const bindingMatchesCurrentLine = binding?.steps.every((step) => {
       const currentStep = current.approvalLine[step.order - 1];
       return currentStep && step.legacy_step?.approver === currentStep.approver && step.legacy_step?.role === currentStep.role;
     });
     if (!binding?.author_user_id || binding.steps.length !== current.approvalLine.length || !bindingMatchesCurrentLine) {
-      throw new Error(`${current.resolutionNo}: 작성자와 결재선의 로그인 계정 연결을 먼저 확인해주세요.`);
+      throw new ApprovalWorkflowError(`${current.resolutionNo}: 작성자와 결재선의 로그인 계정 연결을 먼저 확인해주세요.`);
     }
-    if (request.expectedAuthorizationVersion !== binding.version) throw new Error(`${current.resolutionNo}: 계정 연결 또는 결의 내용이 변경되었습니다.`);
+    if (request.expectedAuthorizationVersion !== binding.version) throw new ApprovalWorkflowError(`${current.resolutionNo}: 계정 연결 또는 결의 내용이 변경되었습니다.`);
     const activeIndex = current.approvalLine.findIndex((step) => step.status === "결재대기");
     const assigned = binding.steps.find((step) => step.order === activeIndex + 1);
-    if (activeIndex < 0 || assigned?.approver_user_id !== actor.user_id) throw new Error(`${current.resolutionNo}: 현재 순서에 연결된 결재자만 처리할 수 있습니다.`);
+    if (activeIndex < 0 || assigned?.approver_user_id !== actor.user_id) throw new ApprovalWorkflowError(`${current.resolutionNo}: 현재 순서에 연결된 결재자만 처리할 수 있습니다.`);
     const isFinal = activeIndex === current.approvalLine.length - 1;
     if (isFinal) {
       const budgetLinkError = getExpenseResolutionBudgetLinkError(current, budgetLookupStatus);
-      if (budgetLinkError) throw new Error(`${current.resolutionNo}: ${budgetLinkError}`);
+      if (budgetLinkError) throw new ApprovalWorkflowError(`${current.resolutionNo}: ${budgetLinkError}`);
       if (current.expenseBurdenType === "CORPORATE_CARD" && current.cardSettlementMode === "BANK_DIRECT") {
-        if (!isBankVerifiedCorporateCard(current)) throw new Error(`${current.resolutionNo}: 현금카드의 통장 건별출금 내역을 먼저 연결해주세요.`);
+        if (!isBankVerifiedCorporateCard(current)) throw new ApprovalWorkflowError(`${current.resolutionNo}: 현금카드의 통장 건별출금 내역을 먼저 연결해주세요.`);
       } else if (current.cardReconciliationStatus === "PENDING" && !current.cardTransactionId) {
-        throw new Error(`${current.resolutionNo}: 실제 카드 승인내역을 먼저 연결해주세요.`);
+        throw new ApprovalWorkflowError(`${current.resolutionNo}: 실제 카드 승인내역을 먼저 연결해주세요.`);
       }
       if (current.approvalDocumentId) await assertExpenseRelatedRow("documents", current.approvalDocumentId, actor, "approval");
       await assertBankPostApprovalSources(current, actor.organization_id);
       await validateDirectExpenseGovernance(current, settings);
       if (current.evidenceStatus === "NONE") {
-        if (settings && !settings.allowNoEvidenceApproval) throw new Error(`${current.resolutionNo}: 설정에 따라 증빙 없는 지출은 승인할 수 없습니다.`);
+        if (settings && !settings.allowNoEvidenceApproval) throw new ApprovalWorkflowError(`${current.resolutionNo}: 설정에 따라 증빙 없는 지출은 승인할 수 없습니다.`);
         if (settings?.noEvidenceApproverRole && assigned.legacy_step.role !== settings.noEvidenceApproverRole) {
-          throw new Error(`${current.resolutionNo}: 증빙 없는 지출의 지정 결재 역할을 확인해주세요.`);
+          throw new ApprovalWorkflowError(`${current.resolutionNo}: 증빙 없는 지출의 지정 결재 역할을 확인해주세요.`);
         }
       }
     }
@@ -989,6 +993,18 @@ export async function transitionExpenseApprovalBatchAction(input: BatchApprovalT
   revalidatePath("/approval/inbox");
   revalidatePath("/finance/workspace");
   return saved;
+}
+
+export async function transitionExpenseApprovalBatchResultAction(input: BatchApprovalTransitionRequest): Promise<
+  { ok: true; data: ManagedExpenseResolution[] } | { ok: false; error: string }
+> {
+  try {
+    return { ok: true, data: await transitionExpenseApprovalBatchAction(input) };
+  } catch (error) {
+    if (error instanceof ApprovalWorkflowError || isAnnualBudgetShortage(error)) return { ok: false, error: error.message };
+    console.error("[expense-approval] Batch server action failed", error);
+    return { ok: false, error: "일괄 결재를 처리하지 못했습니다. 새로고침 후 다시 시도해주세요." };
+  }
 }
 
 export async function transitionExpenseDisbursementAction(input: DisbursementTransitionRequest) {

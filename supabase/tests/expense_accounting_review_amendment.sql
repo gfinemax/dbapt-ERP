@@ -27,7 +27,7 @@ begin
     (org,writer,'Writer',array['APPROVE'],true),(org,reviewer,'Reviewer',array['APPROVE'],true),
     (org,final_approver,'Final',array['ADMIN'],true);
   insert into approval.budgets(id,organization_id,fiscal_year,budget_item,approved_amount,monthly_amount) values
-    (budget,org,2026,'Operations',12000,1000),(small_budget,org,2026,'Insufficient',600,50);
+    (budget,org,2026,'Operations',12000,50),(small_budget,org,2026,'Insufficient',60,50);
   insert into finance.expense_detail_items(id,budget_id,code,group_name,name) values
     (detail,budget,'TEST','Operations','Supplies'),(small_detail,small_budget,'SMALL','Operations','Supplies');
   insert into finance.account_subjects(id,organization_id,code,name,subject_type,normal_balance) values(account,org,'TEST','Supplies','지출','차변');
@@ -61,7 +61,7 @@ begin
     perform finance.amend_expense_accounting_review(org,reviewer,rid,2,'Test',jsonb_build_object('classification',
       jsonb_build_object('accountId',account,'budgetId',small_budget,'detailId',small_detail)),'insufficient');
     raise exception 'The reviewer exceeded the budget';
-  exception when others then if sqlerrm not like '%예산을 초과%' then raise; end if; end;
+  exception when others then if sqlerrm not like '%연간 승인예산이%부족합니다%' then raise; end if; end;
   if (select resolution_data from finance.expense_resolutions where id=rid) is distinct from original then
     raise exception 'A rejected amendment modified the resolution';
   end if;
@@ -75,7 +75,7 @@ begin
   if result->>'approvalStatus'<>'승인대기' or result->>'currentApprover'<>original->>'currentApprover'
     or result->'approvalLine' is distinct from steps or result->>'paymentStatus'<>'지급전'
     or result->>'totalPaymentAmount'<>'100' or result->'history'->0 is distinct from original->'history'->0
-    or result#>>'{budgetSnapshot,remainingBudgetAmount}'<>'900' or result#>>'{history,-1,actionLabel}'<>'회계검토 중 보완'
+    or result#>>'{budgetSnapshot,annualRemainingAmount}'<>'11900' or result#>>'{history,-1,actionLabel}'<>'회계검토 중 보완'
     or not exists(select 1 from finance.expense_resolution_items where id=item_id and item_data->>'itemName'='Copy paper')
     or not exists(select 1 from finance.expense_resolutions where id=rid and budget_id=budget and budget_month='2026-10-01' and expense_detail_id=detail)
     or not exists(select 1 from finance.expense_account_allocations where resolution_id=rid and account_title='Supplies' and amount=100)

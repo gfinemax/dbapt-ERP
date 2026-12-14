@@ -1,3 +1,4 @@
+import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { listExpenseBudgetProfiles } from "./budget-profile-repository";
 import { resolveBudgetProfileById } from "./budget-profile-lookup";
 import { recommendExpenseBudget } from "./expense-budget-recommendation";
@@ -11,6 +12,11 @@ export { getExpenseResolutionBudgetLinkError } from "./expense-resolution-budget
 export type { ExpenseBudgetLookupStatus } from "./expense-resolution-budget-link";
 
 export type ExpenseBudgetDecisionSnapshot = {
+  annualBudgetAmount?: number;
+  annualUsedAmount?: number;
+  annualReservedAmount?: number;
+  annualPendingAmount?: number;
+  annualRemainingAmount?: number;
   budgetCheckStatus: string;
   budgetId?: string;
   budgetItem: string;
@@ -29,6 +35,19 @@ export type ExpenseResolutionBudgetView = {
   lookupStatuses: Record<string, ExpenseBudgetLookupStatus>;
   resolutions: ManagedExpenseResolution[];
 };
+
+async function loadDraftReservationCredits(organizationId: string, resolutions: ManagedExpenseResolution[]) {
+  const documentIds = Array.from(new Set(resolutions.flatMap((resolution) =>
+    resolution.approvalStatus === "작성중" && resolution.approvalDocumentId ? [resolution.approvalDocumentId] : [])));
+  const supabase = documentIds.length ? getSupabaseServerClient() : null;
+  if (!supabase) return {};
+  const { data, error } = await supabase.schema("finance").rpc("expense_draft_annual_reservation_credits", {
+    p_org: organizationId, p_documents: documentIds,
+  });
+  if (error) throw new Error("연결 기안의 연간 예산예약을 조회하지 못했습니다.");
+  return Object.fromEntries((data ?? []).map((row: { document_id: string; budget_id: string; amount: number }) =>
+    [`${row.document_id}:${row.budget_id}`, Number(row.amount)]));
+}
 
 export async function prepareAutomaticExpenseBudgetLink(
   resolution: ManagedExpenseResolution,
@@ -71,12 +90,15 @@ export async function prepareAutomaticExpenseBudgetLink(
     accountAllocations: resolution.accountAllocations?.map((allocation) => ({ ...allocation, budgetItem: detail.budgetItem })),
     budgetSnapshot: { ...resolution.budgetSnapshot, budgetPeriod: period },
   };
-  const profiles = await listExpenseBudgetProfiles(organizationId, [period]);
+  const [profiles, reservationCredits] = await Promise.all([
+    listExpenseBudgetProfiles(organizationId, [period]),
+    loadDraftReservationCredits(organizationId, [candidate]),
+  ]);
   const profile = resolveBudgetProfileById(detail.budgetId, period, profiles);
   if (profile?.mappingStatus !== "CONFIRMED" || (profile.monthlyBudgetAmount <= 0 && profile.currentAnnualBudgetAmount <= 0)) return undefined;
 
   // The live totals have not counted this draft against the newly linked budget yet.
-  const [refreshed] = refreshOpenExpenseResolutionBudgetSnapshots([{ ...candidate, budgetMonth: undefined }], profiles);
+  const [refreshed] = refreshOpenExpenseResolutionBudgetSnapshots([{ ...candidate, budgetMonth: undefined }], profiles, reservationCredits);
   return { ...refreshed, budgetMonth: `${period}-01` };
 }
 
@@ -87,7 +109,9 @@ function applyApprovedBudgetDecision(resolution: ManagedExpenseResolution): Mana
     .find((item) => item.budgetDecision?.source === "OFFICIAL_BUDGET")
     ?.budgetDecision;
   if (!decision || decision.lookupStatus !== "LINKED") return resolution;
-  const budgetUsageRate = decision.monthlyBudgetAmount > 0
+  const budgetUsageRate = decision.annualBudgetAmount && decision.annualRemainingAmount !== undefined
+    ? Number((((decision.annualBudgetAmount - decision.annualRemainingAmount) / decision.annualBudgetAmount) * 100).toFixed(1))
+    : decision.monthlyBudgetAmount > 0
     ? Number(((decision.expectedUsedAmount / decision.monthlyBudgetAmount) * 100).toFixed(1))
     : 0;
   return {
@@ -102,6 +126,13 @@ function applyApprovedBudgetDecision(resolution: ManagedExpenseResolution): Mana
       expectedUsedAmount: decision.expectedUsedAmount,
       monthlyBudgetAmount: decision.monthlyBudgetAmount,
       remainingBudgetAmount: decision.remainingBudgetAmount,
+      ...(decision.annualRemainingAmount === undefined ? {} : {
+        currentAnnualBudgetAmount: decision.annualBudgetAmount ?? resolution.budgetSnapshot.currentAnnualBudgetAmount,
+        annualUsedAmount: decision.annualUsedAmount,
+        annualReservedAmount: decision.annualReservedAmount,
+        annualPendingAmount: decision.annualPendingAmount,
+        annualRemainingAmount: decision.annualRemainingAmount,
+      }),
     },
   };
 }
@@ -116,8 +147,11 @@ export async function loadExpenseResolutionBudgetView(
       .map(getExpenseBudgetPeriod)
       .filter((period): period is string => Boolean(period)),
   ));
-  const budgetProfiles = await listExpenseBudgetProfiles(organizationId, periods);
-  const refreshed = refreshOpenExpenseResolutionBudgetSnapshots(resolutions, budgetProfiles)
+  const [budgetProfiles, reservationCredits] = await Promise.all([
+    listExpenseBudgetProfiles(organizationId, periods),
+    loadDraftReservationCredits(organizationId, resolutions),
+  ]);
+  const refreshed = refreshOpenExpenseResolutionBudgetSnapshots(resolutions, budgetProfiles, reservationCredits)
     .map(applyApprovedBudgetDecision);
   const lookupStatuses = Object.fromEntries(refreshed.map((resolution) => {
     const profile = resolveBudgetProfileById(
@@ -150,6 +184,13 @@ export function createExpenseBudgetDecisionSnapshot(
     lookupStatus,
     monthlyBudgetAmount: linked ? budget.monthlyBudgetAmount : 0,
     remainingBudgetAmount: linked ? budget.remainingBudgetAmount : 0,
+    ...(linked && budget.annualRemainingAmount !== undefined ? {
+      annualBudgetAmount: budget.currentAnnualBudgetAmount,
+      annualUsedAmount: budget.annualUsedAmount,
+      annualReservedAmount: budget.annualReservedAmount,
+      annualPendingAmount: budget.annualPendingAmount,
+      annualRemainingAmount: budget.annualRemainingAmount,
+    } : {}),
     source: "OFFICIAL_BUDGET",
   };
 }

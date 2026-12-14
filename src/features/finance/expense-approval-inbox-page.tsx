@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import type { ApprovalTransitionRequest, BatchApprovalTransitionRequest } from "./expense-approval-workflow";
+import type { ApprovalTransitionRequest, ApprovalTransitionResult, BatchApprovalTransitionRequest } from "./expense-approval-workflow";
 import type { DisbursementTransitionRequest, DisbursementTransitionResult } from "./expense-disbursement-workflow";
 import { expenseResolutionHref } from "./expense-entry";
 
@@ -57,8 +57,8 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
   viewer?: ReimbursementMember;
   dataLoadError?: string;
   initialResolutions?: ManagedExpenseResolution[];
-  transitionApproval?: (input: ApprovalTransitionRequest) => Promise<ManagedExpenseResolution>;
-  transitionBatchApproval?: (input: BatchApprovalTransitionRequest) => Promise<ManagedExpenseResolution[]>;
+  transitionApproval?: (input: ApprovalTransitionRequest) => Promise<ApprovalTransitionResult>;
+  transitionBatchApproval?: (input: BatchApprovalTransitionRequest) => Promise<{ ok: true; data: ManagedExpenseResolution[] } | { ok: false; error: string }>;
   transitionDisbursement?: (input: DisbursementTransitionRequest) => Promise<DisbursementTransitionResult>;
 } = {}) {
   const currentApproverLabel = viewer?.display_name ?? "로그인 필요";
@@ -131,16 +131,24 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
     setWorkflowError("");
     setActionSuccess(undefined);
     try {
-      if (!transitionApproval) throw new Error("승인 저장 기능에 연결하지 못했어. 새로고침 후 다시 시도해줘.");
-      const transitioned = await transitionApproval({ actorLabel: currentApproverLabel, command, expectedCurrentApprover: resolution.currentApprover, expectedStatus: resolution.approvalStatus, expectedAuthorizationVersion: resolution.authorization?.version, reason, resolutionId: resolution.id });
+      if (!transitionApproval) {
+        setWorkflowError("승인 저장 기능에 연결하지 못했어. 새로고침 후 다시 시도해줘.");
+        return false;
+      }
+      const result = await transitionApproval({ actorLabel: currentApproverLabel, command, expectedCurrentApprover: resolution.currentApprover, expectedStatus: resolution.approvalStatus, expectedAuthorizationVersion: resolution.authorization?.version, reason, resolutionId: resolution.id });
+      if (!result.ok) {
+        setWorkflowError(result.error);
+        return false;
+      }
+      const transitioned = result.data;
       setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
       setSelectedIds((current) => current.filter((id) => id !== transitioned.id));
       setSelectedDetailId(transitioned.id);
       setActionSuccess({ label: command === "APPROVE" ? "승인했어." : "반려했어.", resolution: transitioned });
       router.refresh();
       return true;
-    } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : "결재 상태를 변경하지 못했습니다.");
+    } catch {
+      setWorkflowError("결재 상태를 변경하지 못했습니다. 새로고침 후 다시 시도해주세요.");
       return false;
     } finally { busy.current = false; setProcessing(false); }
   }
@@ -168,7 +176,7 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
     setWorkflowError("");
     setActionSuccess(undefined);
     try {
-      const transitioned = await transitionBatchApproval({
+      const result = await transitionBatchApproval({
         idempotencyKey: crypto.randomUUID(),
         items: selectedPending.map((resolution) => ({
           expectedAuthorizationVersion: resolution.authorization?.version,
@@ -179,14 +187,19 @@ export function ExpenseApprovalInboxPage({ viewer, amendAccountingReview, loadAc
         reason: batchReason.trim(),
         referenceDate: batchReferenceDate,
       });
+      if (!result.ok) {
+        setWorkflowError(result.error);
+        return;
+      }
+      const transitioned = result.data;
       const changed = new Map(transitioned.map((resolution) => [resolution.id, resolution]));
       setResolutions((current) => current.map((resolution) => changed.get(resolution.id) ?? resolution));
       setSelectedIds([]);
       setBatchOpen(false);
       setActionSuccess({ label: `${transitioned.length}건을 승인했어.` });
       router.refresh();
-    } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : "일괄 결재를 처리하지 못했습니다.");
+    } catch {
+      setWorkflowError("일괄 결재를 처리하지 못했습니다. 새로고침 후 다시 시도해주세요.");
     } finally {
       busy.current = false;
       setProcessing(false);

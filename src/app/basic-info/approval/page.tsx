@@ -170,7 +170,7 @@ export default async function Page() {
                 <label className="text-xs font-semibold">예산코드<input className={input} name="budgetCode" defaultValue={item.budget_code??""} required/></label>
                 <label className="text-xs font-semibold">예산항목<input className={input} name="budgetItem" defaultValue={item.budget_item} required/></label>
                 <label className="text-xs font-semibold">연간 편성액<input className={input} min="0" name="approvedAmount" type="number" defaultValue={item.approved_amount} required/></label>
-                <label className="text-xs font-semibold">월 기준액<input className={input} min="0" name="monthlyAmount" type="number" defaultValue={item.monthly_amount} required/></label>
+                <label className="text-xs font-semibold">월 보고 기준액 (선택)<input className={input} min="0" name="monthlyAmount" type="number" defaultValue={item.monthly_amount || ""}/></label>
                 <label className="text-xs font-semibold">예산 구분<input className={input} name="planSection" defaultValue={item.plan_section??""}/></label>
                 <label className="text-xs font-semibold">표시명<input className={input} name="planItemLabel" defaultValue={item.plan_item_label??""}/></label>
                 <label className="text-xs font-semibold">분류 상태<select className={input} name="mappingStatus" defaultValue={item.mapping_status}><option value="CONFIRMED">확정</option><option value="POLICY_REVIEW">정책 검토</option></select></label>
@@ -181,7 +181,7 @@ export default async function Page() {
               <form action={saveBudgetPlanItemAction} className="grid gap-2 rounded-xl border border-dashed border-[var(--color-soft-border)] p-3 md:grid-cols-2 xl:grid-cols-4">
                 <input name="planId" type="hidden" value={plan.id}/><input name="mappingStatus" type="hidden" value="POLICY_REVIEW"/>
                 <input className={input} name="budgetCode" placeholder="새 예산코드" required/><input className={input} name="budgetItem" placeholder="새 예산항목" required/>
-                <input className={input} min="0" name="approvedAmount" placeholder="연간 편성액" type="number" required/><input className={input} min="0" name="monthlyAmount" placeholder="월 기준액" type="number" required/>
+                <input className={input} min="0" name="approvedAmount" placeholder="연간 편성액" type="number" required/><input className={input} min="0" name="monthlyAmount" placeholder="월 보고 기준액 (선택)" type="number"/>
                 <input className={input} name="planSection" placeholder="예산 구분"/><input className={input} name="planItemLabel" placeholder="표시명"/><input className={input} name="calculationBasis" placeholder="산출근거"/><input className={input} name="mappingNote" placeholder="정책 검토 메모"/>
                 <button className="rounded-xl border border-[var(--color-soft-border)] px-4 py-2 text-sm font-bold">새 항목 추가</button>
               </form>
