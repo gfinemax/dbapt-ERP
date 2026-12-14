@@ -1,7 +1,10 @@
+import { Suspense } from "react";
+import { DashboardApprovalCount } from "@/components/dashboard-approval-count";
 import { measureServerRead } from "@/lib/measure-server-read";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { buildDashboardStats } from "@/features/dashboard/dashboard-data";
 import { registeredMemberCount } from "@/lib/peopleon/registered-member-count";
+import { loadInboxSummary } from "@/features/finance/finance-navigation-badges";
 import { buildApprovalDashboard } from "@/features/approval/approval-dashboard";
 import { getApprovalBudgetSummary, listDashboardDocuments } from "@/features/approval/approval-repository";
 import { ErpShell } from "@/components/erp-shell";
@@ -34,19 +37,27 @@ export default async function Home() {
     );
   }
 
-  const dashboardStats = measureServerRead("dashboard-members", registeredMemberCount).then(buildDashboardStats);
+  const inbox = measureServerRead("dashboard-inbox", () => loadInboxSummary(member));
+  const dashboardStats = Promise.all([measureServerRead("dashboard-members", registeredMemberCount), inbox])
+    .then(([members, counts]) => buildDashboardStats(members, counts.expense));
   const approvalBudget = measureServerRead("dashboard-budget", getApprovalBudgetSummary).catch(() => null);
-  const approvalDashboard = measureServerRead("dashboard-documents", listDashboardDocuments)
-    .catch(() => [])
-    .then(buildApprovalDashboard);
+  const approvalDashboard = Promise.all([
+    measureServerRead("dashboard-documents", listDashboardDocuments).catch(() => null),
+    inbox,
+  ]).then(([documents, counts]) => buildApprovalDashboard(documents, undefined, undefined, counts));
 
   return (
-    <DashboardPage
-      approvalBudget={approvalBudget}
-      approvalDashboard={approvalDashboard}
-      dashboardStats={dashboardStats}
-      logoutAction={reimbursementLogout}
-      userLabel={member.display_name}
-    />
+    <>
+      <Suspense fallback={null}>
+        <DashboardApprovalCount accountKey={member.organization_id + ":" + member.user_id} count={inbox.then(summary => summary.all)} />
+      </Suspense>
+      <DashboardPage
+        approvalBudget={approvalBudget}
+        approvalDashboard={approvalDashboard}
+        dashboardStats={dashboardStats}
+        logoutAction={reimbursementLogout}
+        userLabel={member.display_name}
+      />
+    </>
   );
 }

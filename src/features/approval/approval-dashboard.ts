@@ -19,39 +19,52 @@ export type DashboardDocument = Pick<ApprovalDocument,
   attachments?: { id: string }[];
 };
 
+export const approvalViews = {
+  meeting: "의결 대기",
+  execution: "집행 대기",
+  attention: "확인 필요",
+} as const;
+
+function missingEvidence(document: DashboardDocument) {
+  return ["BUDGET_RESERVED", "EXECUTION_READY", "EXPENSE_DRAFT"].includes(document.executionStatus) &&
+    !document.evidenceKind && !document.attachments?.length;
+}
+
+export function matchesApprovalView(document: DashboardDocument, view: string) {
+  switch (view) {
+    case approvalViews.meeting:
+      return ["REQUIRED", "SCHEDULED", "DEFERRED"].includes(document.meetingStatus);
+    case approvalViews.execution:
+      return document.approvalStatus === "APPROVED" &&
+        ["BUDGET_RESERVED", "EXECUTION_READY", "EXPENSE_DRAFT", "EXPENSE_APPROVED"].includes(document.executionStatus);
+    case approvalViews.attention:
+      return ["REVISION_REQUESTED", "REJECTED"].includes(document.approvalStatus) ||
+        (document.approvalStatus === "APPROVED" && document.meetingStatus === "REQUIRED") || missingEvidence(document);
+    default:
+      return false;
+  }
+}
+
 export function buildApprovalDashboard(
-  documents: DashboardDocument[],
+  documents: DashboardDocument[] | null,
   actorLabel?: string,
   roles: ApprovalDashboardRole[] = ["DRAFTER", "APPROVER", "ACCOUNTING"],
+  inbox?: { all: number | null; generalIds: string[] | null },
 ) {
   const unique = [
-    ...new Map(documents.map((document) => [document.id, document])).values(),
+    ...new Map((documents ?? []).map((document) => [document.id, document])).values(),
   ];
-  const pendingMine = unique.filter((document) =>
+  const assigned = new Set(inbox?.generalIds);
+  const pendingMine = inbox ? unique.filter(document => assigned.has(document.id)) : unique.filter((document) =>
     document.approvalSteps.some(
       (step) =>
         step.status === "PENDING" &&
         (!actorLabel || step.approverLabel === actorLabel),
     ),
   );
-  const meetingPending = unique.filter((document) =>
-    ["REQUIRED", "SCHEDULED", "DEFERRED"].includes(document.meetingStatus),
-  );
-  const executionPending = unique.filter((document) =>
-    [
-      "BUDGET_RESERVED",
-      "EXECUTION_READY",
-      "EXPENSE_DRAFT",
-      "EXPENSE_APPROVED",
-    ].includes(document.executionStatus),
-  );
-  const attention = unique.filter(
-    (document) =>
-      document.approvalStatus === "REVISION_REQUESTED" ||
-      document.approvalStatus === "REJECTED" ||
-      (document.approvalStatus === "APPROVED" &&
-        document.meetingStatus === "REQUIRED"),
-  );
+  const meetingPending = unique.filter(document => matchesApprovalView(document, approvalViews.meeting));
+  const executionPending = unique.filter(document => matchesApprovalView(document, approvalViews.execution));
+  const attention = unique.filter(document => matchesApprovalView(document, approvalViews.attention));
   const visible = unique.filter((document) =>
     roles.some(
       (role) =>
@@ -103,13 +116,7 @@ export function buildApprovalDashboard(
         label: "의결 없이 집행 시도",
         severity: "긴급",
       });
-    if (
-      ["BUDGET_RESERVED", "EXECUTION_READY", "EXPENSE_DRAFT"].includes(
-        document.executionStatus,
-      ) &&
-      !document.evidenceKind &&
-      !document.attachments?.length
-    )
+    if (missingEvidence(document))
       alerts.push({
         detail: "집행 전 증빙을 등록해야 함",
         documentId: document.id,
@@ -128,30 +135,31 @@ export function buildApprovalDashboard(
   }
   const actionable = new Set([...pendingMine, ...meetingPending, ...executionPending, ...attention]);
   return {
+    documentsUnavailable: documents === null,
     cards: [
       {
-        count: pendingMine.length,
-        href: "/approval?view=to-approve",
+        count: inbox ? inbox.all : pendingMine.length,
+        href: "/approval/inbox?type=all",
         label: "내 결재 대기",
-        note: "검토할 문서",
+        note: "기안·지출결의·소액지출",
       },
       {
-        count: meetingPending.length,
+        count: documents ? meetingPending.length : null,
         href: "/approval?view=meeting",
         label: "의결 대기",
         note: "안건 연결 확인",
       },
       {
-        count: executionPending.length,
+        count: documents ? executionPending.length : null,
         href: "/approval?view=execution",
         label: "집행 대기",
         note: "예산·회계 처리",
       },
       {
-        count: attention.length,
+        count: documents ? attention.length : null,
         href: "/approval?view=attention",
         label: "확인 필요",
-        note: "보완·연결 누락",
+        note: "반려·보완·증빙·의결 누락",
       },
     ],
     tasks: visible.filter(document => actionable.has(document)).slice(0, 8),

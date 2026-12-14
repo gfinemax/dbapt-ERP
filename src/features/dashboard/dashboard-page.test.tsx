@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildDashboardStats } from "./dashboard-data";
 import { DashboardPage } from "./dashboard-page";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 describe("DashboardPage", () => {
   it("renders the ERP shell and first dashboard modules", () => {
@@ -24,7 +26,7 @@ describe("DashboardPage", () => {
     expect(within(kpiPanel).getByText("등기조합원")).toBeInTheDocument();
     expect(within(kpiPanel).getByText("85명")).toBeInTheDocument();
     expect(within(kpiPanel).getByText("지출결의 승인대기")).toBeInTheDocument();
-    expect(within(kpiPanel).getByText("3건")).toBeInTheDocument();
+    expect(within(kpiPanel).getByText("조회 불가")).toBeInTheDocument();
     expect(within(kpiPanel).getByText("다음 총회")).toBeInTheDocument();
     expect(within(kpiPanel).getByText("12월 26일")).toBeInTheDocument();
     expect(within(kpiPanel).getByRole("progressbar", { name: "납부율 82.4%" })).toHaveAttribute("aria-valuenow", "82.4");

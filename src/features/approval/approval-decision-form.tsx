@@ -1,5 +1,7 @@
 "use client";
 
+import { notifyExpenseApprovalChanged } from "@/features/finance/expense-approval-notifications";
+
 import { useActionState, useState } from "react";
 import {
   decideApprovalAction,
@@ -19,7 +21,11 @@ export function ApprovalDecisionForm({
   expectedVersion?: number;
 }) {
   const [state, formAction, pending] = useActionState(
-    decideApprovalAction,
+    async (previous: ApprovalDecisionActionState, data: FormData) => {
+      const result = await decideApprovalAction(previous, data);
+      if (result.success) notifyExpenseApprovalChanged();
+      return result;
+    },
     initialState,
   );
   const [comment, setComment] = useState("");

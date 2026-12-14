@@ -342,6 +342,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       }
       const transitioned = result.data;
       setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
+      notifyExpenseApprovalChanged();
       router.refresh();
       return true;
     } catch (error) {

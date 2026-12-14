@@ -1,9 +1,11 @@
 "use client";
+
+import { notifyExpenseApprovalChanged } from "@/features/finance/expense-approval-notifications";
 import { startTransition, useActionState, useRef, type ReactNode } from "react";
 export function ApprovalCommandForm({ action, children, className }: { action: (form: FormData) => Promise<void>; children: ReactNode; className?: string }) {
  const busy = useRef(false);
  const [state, formAction, pending] = useActionState(async (_previous: { error?: string; success?: boolean }, data: FormData): Promise<{ error?: string; success?: boolean }> => {
-  try { await action(data); return { success: true }; }
+  try { await action(data); notifyExpenseApprovalChanged(); return { success: true }; }
   catch (error) {
    if (error && typeof error === "object" && "digest" in error && String(error.digest).startsWith("NEXT_REDIRECT")) throw error;
    return { error: error instanceof Error ? error.message : "처리하지 못했어. 내용을 확인하고 다시 시도해줘." };

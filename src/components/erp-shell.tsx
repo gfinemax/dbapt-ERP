@@ -25,8 +25,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Fragment, useEffect, useState } from "react";
-import { requestFinanceBadges } from "./finance-navigation-badges-client";
+import { Fragment, useState } from "react";
+import { useFinanceBadges } from "./finance-navigation-badges-client";
 import {
   financeWorkspaceMenus,
   normalizeFinanceDetailLabel,
@@ -161,16 +161,10 @@ function WorkspaceNavigation({ badges, menus, selectedWorkspaceLabel, selectedMe
 export function ErpShell({ approvalCount, activeDetailLabel, activeLabel = "대시보드", activeWorkspaceLabel, children, fitDesktopViewport, userLabel = "로그인 필요", logoutAction }: ErpShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [financeBadges, setFinanceBadges] = useState<Record<string, number>>({});
   const sidebarToggleLabel = isSidebarOpen ? "사이드바 닫기" : "사이드바 열기";
   const SidebarToggleIcon = isSidebarOpen ? ChevronLeft : ChevronRight;
   const selectedMenu = normalizeActiveLabel(activeLabel);
-  useEffect(() => {
-    if (selectedMenu !== "회계·자금") return;
-    let active = true;
-    void requestFinanceBadges().then((badges) => { if (active) setFinanceBadges(badges); }).catch(() => { /* Navigation remains usable when counts cannot be refreshed. */ });
-    return () => { active = false; };
-  }, [selectedMenu]);
+  const financeBadges = useFinanceBadges(selectedMenu === "회계·자금" ? selectedMenu : null);
   const currentWorkspaceMenus = workspaceMenus[selectedMenu] ?? [];
   const normalizedActiveDetailLabel = selectedMenu === "회계·자금" && activeDetailLabel
     ? normalizeFinanceDetailLabel(activeDetailLabel)

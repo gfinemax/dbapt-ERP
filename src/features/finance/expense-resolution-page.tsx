@@ -3923,6 +3923,7 @@ export function ExpenseResolutionPage({
           return null;
         }
         transitioned = result.data;
+        notifyExpenseApprovalChanged();
       } else {
         transitioned = transitionExpenseDisbursement({ ...request, resolution, voucherNo: command === "VOUCHER_CREATE" ? getNextExpenseVoucherNo(resolutions) : undefined });
       }

@@ -163,8 +163,8 @@ export const dashboardStats: DashboardStat[] = [
   },
   {
     label: "지출결의 승인대기",
-    value: "3건",
-    description: "지급 전 승인 필요",
+    value: "조회 불가",
+    description: "내 결재 순서",
     kind: "count",
     tone: "mustard",
   },
@@ -201,17 +201,18 @@ export const dashboardStats: DashboardStat[] = [
   },
 ];
 
-export function buildDashboardStats(registeredMemberCount: number | null | undefined = 85): DashboardStat[] {
+export function buildDashboardStats(registeredMemberCount: number | null | undefined = 85, expensePending: number | null = null): DashboardStat[] {
   const count = typeof registeredMemberCount === "number" && Number.isFinite(registeredMemberCount) ? registeredMemberCount : 85;
 
-  return dashboardStats.map((stat) =>
-    stat.kind === "count" && stat.label === "등기조합원"
-      ? {
-          ...stat,
-          value: `${count.toLocaleString()}명`,
-        }
-      : stat,
-  );
+  return dashboardStats.map(stat => {
+    if (stat.label === "지출결의 승인대기" && expensePending !== null) {
+      return { ...stat, value: `${expensePending.toLocaleString("ko-KR")}건` };
+    }
+    if (stat.kind === "count" && stat.label === "등기조합원") {
+      return { ...stat, value: `${count.toLocaleString()}명` };
+    }
+    return stat;
+  });
 }
 
 export const dashboardModules: DashboardModule[] = [
@@ -226,7 +227,7 @@ export const dashboardModules: DashboardModule[] = [
     name: "회계·자금",
     source: "ERP Core",
     description: "입출금, 계정과목, 예산 집행, 신탁/대행/시공 지출을 관리합니다.",
-    metric: "지출결의 승인대기 3건",
+    metric: "지출결의 승인대기",
     tone: "mustard",
   },
   {
@@ -314,11 +315,6 @@ export const dashboardWarnings: DashboardWarning[] = [
     tone: "mustard",
   },
   {
-    title: "지출결의 승인대기 3건",
-    detail: "지급 전 승인 검토가 필요합니다.",
-    tone: "mustard",
-  },
-  {
     title: "토지 협의 지연 4필지",
     detail: "최근 업데이트가 7일 이상 없습니다.",
     tone: "orange",
@@ -341,7 +337,7 @@ export const dashboardTasks: DashboardTask[] = [
   },
   {
     title: "지출결의 승인 검토",
-    description: "승인대기 3건",
+    description: "지출결의 승인대기",
   },
   {
     title: "총회 참석 현황 확인",

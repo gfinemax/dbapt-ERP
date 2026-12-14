@@ -2,7 +2,7 @@ import { measureServerRead } from "@/lib/measure-server-read";
 import type { InboxQuery } from "@/features/finance/expense-inbox-list";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { InboxCount, InboxTabs, type Counts } from "@/features/approval/inbox-tabs";
+import { InboxCount, InboxTabs } from "@/features/approval/inbox-tabs";
 import { TaskList } from "@/features/approval/task-list";
 import { ErpShell } from "@/components/erp-shell";
 import { requireReimbursementIdentity } from "@/features/finance/reimbursement-auth";
@@ -14,7 +14,7 @@ import { loadSmallExpenseWorkspace } from "@/features/approval/small-expense-rep
 import { SmallExpensePage } from "@/features/approval/small-expense-page";
 import { ExpenseApprovalInboxPage } from "@/features/finance/expense-approval-inbox-page";
 import { amendExpenseAccountingReviewAction, createExpenseEvidenceDownloadUrlAction, loadExpenseAccountingReviewOptionsAction, transitionExpenseApprovalResultAction, transitionExpenseApprovalBatchResultAction, transitionExpenseDisbursementResultAction } from "@/app/finance/expense-resolutions/actions";
-import { documentInboxTasks } from "@/features/approval/unified-inbox-model";
+import { documentInboxTasks, inboxTotals } from "@/features/approval/unified-inbox-model";
 import { loadSmallExpenseInbox } from "@/features/approval/small-expense-inbox";
 import { loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
 
@@ -76,15 +76,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
   const smallTasks = results[2].status === "fulfilled" ? results[2].value : [];
   const smallWorkspace = results[3].status === "fulfilled" ? results[3].value : null;
   const tasks = [...documentInboxTasks(viewer, documents, resolutions), ...smallTasks];
-  const counts: Counts = {
+  const counts = {
     general: results[0].status === "rejected" ? null : tasks.filter(t => t.kind === "general").length,
     expense: results[1].status === "rejected" ? null : pagination?.summary.myPendingCount ?? tasks.filter(t => t.kind === "expense").length,
     small: results[2].status === "rejected" ? null : smallTasks.length,
   };
-  function total(values: Counts) {
-    const { general, expense, small } = values;
-    return { ...values, all: general === null || expense === null || small === null ? null : general + expense + small };
-  }
   // Other tabs' badges must not delay the active list or repeat its reads.
   async function otherCounts() {
     const [general, expense, small] = await Promise.all([
@@ -92,9 +88,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
       canReadDocuments && type !== "expense" ? listExpenseApprovalInboxCandidatesFromSupabase(viewer).then(rows => rows ? documentInboxTasks(viewer, [], rows).length : null).catch(() => null) : counts.expense,
       type !== "small" ? loadSmallExpenseInbox(viewer).then(rows => rows.length).catch(() => null) : counts.small,
     ]);
-    return total({ general, expense, small });
+    return inboxTotals({ general, expense, small });
   }
-  const badges = type === "all" ? total(counts) : otherCounts();
+  const badges = type === "all" ? inboxTotals(counts) : otherCounts();
   return <ErpShell approvalCount={<Suspense fallback="…"><InboxCount counts={badges} name="all" /></Suspense>} userLabel={viewer.display_name} activeLabel="기안·결재" activeDetailLabel="통합 결재함"><div className="mx-auto max-w-[1480px] space-y-3">
     <header className="rounded-xl border border-slate-200 bg-white px-4 sm:px-5">
       <h1 className="py-3 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">통합 결재함</h1>

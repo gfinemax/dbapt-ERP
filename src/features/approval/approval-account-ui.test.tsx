@@ -12,6 +12,16 @@ vi.mock("@/app/approval/actions", () => ({decideApprovalAction:(...args:unknown[
 const viewer:ReimbursementMember={user_id:"u1",organization_id:"org",display_name:"같은 이름",permissions:["APPROVE"],active:true};
 const base = {id:"doc1",title:"내 원본",documentNo:"기안-1",documentType:"GENERAL",drafterLabel:"같은 이름",amount:1,approvalStatus:"IN_REVIEW",meetingStatus:"NOT_REQUIRED",executionStatus:"NOT_LINKED",updatedAt:"2026-09-08",approvalSteps:[{order:1,approverLabel:"같은 이름",approverRole:"담당",status:"PENDING"}],authorization:{drafter_user_id:"u1",version:3,steps:[{order:1,user_id:"u1",legacy_step:{step_id:"step",approver_label:"같은 이름",approver_role:"담당"}}]}} as ApprovalDocument;
 describe("approval account UI",()=>{
+ it.each([
+   ["의결 대기", { meetingStatus: "SCHEDULED" }],
+   ["집행 대기", { approvalStatus: "APPROVED", executionStatus: "EXECUTION_READY" }],
+   ["확인 필요", { approvalStatus: "REVISION_REQUESTED" }],
+ ] as const)("filters the initial %s dashboard view", (initialView, fields) => {
+   render(<ApprovalListPage initialView={initialView} documents={[base, { ...base, ...fields, id: "doc2", title: "처리 대상" }]} />);
+   expect(screen.getByRole("button", { name: initialView })).toHaveAttribute("aria-pressed", "true");
+   expect(screen.getByText("처리 대상")).toBeVisible();
+   expect(screen.queryByText("내 원본")).toBeNull();
+ });
  it("filters mine and pending by UUID despite matching display names",()=>{
   render(<ApprovalListPage viewer={viewer} documents={[base,{...base,id:"doc2",title:"다른 사람 원본",authorization:{...base.authorization!,drafter_user_id:"u2",steps:[{...base.authorization!.steps[0],user_id:"u2"}]}}]} />);
   expect(screen.getByText("다른 사람 원본")).toBeInTheDocument();

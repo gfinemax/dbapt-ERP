@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { Suspense, use, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { expenseApprovalChangedEvent } from "@/features/finance/expense-approval-notifications";
 
 import { ErpShell } from "@/components/erp-shell";
 import { Button } from "@/components/ui/button";
@@ -122,7 +124,7 @@ function ApprovalOverview({ data }: { data: ApprovalSource }) {
           <p className="text-sm font-bold text-[var(--color-stone)]">
             {card.label}
           </p>
-          <p className="mt-2 text-3xl font-bold">{card.count}건</p>
+          <p className="mt-2 text-3xl font-bold">{card.count === null ? "조회 불가" : `${card.count.toLocaleString("ko-KR")}건`}</p>
           <p className="mt-2 text-xs text-[var(--color-deep-cobalt)]">
             {card.note}
           </p>
@@ -167,7 +169,7 @@ function ApprovalOverview({ data }: { data: ApprovalSource }) {
       </div>
       {!approvalDashboard.tasks.length ? (
         <p className="mt-4 rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm text-[var(--color-stone)]">
-          현재 처리할 기안 업무가 없어.
+          {approvalDashboard.documentsUnavailable ? "기안 업무를 불러올 수 없습니다." : "현재 처리할 기안 업무가 없어."}
         </p>
       ) : (
         <div className="mt-4 overflow-x-auto">
@@ -306,11 +308,21 @@ type DashboardPageProps = {
 
 export function DashboardPage({
   approvalBudget = { approved: 0, available: 0, executed: 0, reserved: 0 },
-  approvalDashboard = { cards: [], tasks: [], alerts: [] },
+  approvalDashboard = { cards: [], tasks: [], alerts: [], documentsUnavailable: false },
   dashboardStats: stats = buildDashboardStats(),
   logoutAction,
   userLabel = "로그인 필요",
 }: DashboardPageProps = {}) {
+  const router = useRouter();
+  useEffect(() => {
+    const refresh = () => router.refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener(expenseApprovalChangedEvent, refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener(expenseApprovalChangedEvent, refresh);
+    };
+  }, [router]);
   const [isPeriodModalOpen, setIsPeriodModalOpen] = useState(false);
 
 
@@ -439,7 +451,7 @@ export function DashboardPage({
                     {module.description}
                   </p>
                   <p className="mt-4 text-sm font-semibold text-[var(--color-midnight-ink)]">
-                    {module.metric}
+                    {module.metric === "지출결의 승인대기" ? <ExpensePendingLink stats={stats} /> : module.metric}
                   </p>
                 </article>
               ))}
@@ -454,7 +466,7 @@ export function DashboardPage({
                   <div className="rounded-xl bg-white p-4" key={task.title}>
                     <p className="text-sm font-semibold">{task.title}</p>
                     <p className="mt-1 text-xs text-[var(--color-stone)]">
-                      {task.description}
+                      {task.description === "지출결의 승인대기" ? <ExpensePendingLink stats={stats} /> : task.description}
                     </p>
                   </div>
                 ))}
@@ -497,6 +509,17 @@ export function DashboardPage({
       ) : null}
     </ErpShell>
   );
+}
+
+function ExpensePendingValue({ stats }: { stats: DashboardStat[] | Promise<DashboardStat[]> }) {
+  const values = Array.isArray(stats) ? stats : use(stats);
+  return values.find(stat => stat.label === "지출결의 승인대기")?.value ?? "조회 불가";
+}
+
+function ExpensePendingLink({ stats }: { stats: DashboardStat[] | Promise<DashboardStat[]> }) {
+  return <Link href="/approval/inbox?type=expense" className="hover:underline">
+    지출결의 승인대기 <Suspense fallback="…"><ExpensePendingValue stats={stats} /></Suspense>
+  </Link>;
 }
 
 function DashboardMetrics({ stats }: { stats: DashboardStat[] | Promise<DashboardStat[]> }) {
@@ -595,7 +618,7 @@ function DashboardKpiSummary({
                     {stat.label}
                   </th>
                   <td className="px-3 py-2 text-lg font-bold tracking-normal">
-                    {stat.value}
+                    {stat.label === "지출결의 승인대기" ? <Link href="/approval/inbox?type=expense" className="hover:underline">{stat.value}</Link> : stat.value}
                   </td>
                   <td className="truncate px-3 py-2 text-xs font-semibold">
                     <span

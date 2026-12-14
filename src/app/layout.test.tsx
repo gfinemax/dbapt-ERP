@@ -5,6 +5,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
 vi.mock("@/features/finance/reimbursement-auth", () => ({ reimbursementIdentity: mocks.identity }));
 vi.mock("@/app/finance/quick-menu/actions", () => ({ loadQuickMenuPreferencesAction: mocks.load, saveQuickMenuPreferencesAction: mocks.save }));
 vi.mock("@/app/finance/navigation/actions", () => ({ loadFinanceNavigationBadgesAction: mocks.badges, loadExpenseApprovalCountAction: mocks.approvals }));
+import { DashboardApprovalCount } from "@/components/dashboard-approval-count";
 import RootLayout from "./layout";
 import { ErpShell } from "@/components/erp-shell";
 import { notifyExpenseApprovalChanged } from "@/features/finance/expense-approval-notifications";
@@ -66,7 +67,14 @@ describe("global favorites layout", () => {
     expect(screen.getAllByRole("navigation", { name: "즐겨찾기 바로가기" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "즐겨찾기 편집" })).toBeVisible();
   });
+  it("uses the dashboard total without a second inbox request", async () => {
+    render(await pageBody(<DashboardApprovalCount accountKey="org:actor" count={23} />));
+    const inboxLink = screen.getByRole("link", { name: "즐겨찾기 결재함" });
+    await waitFor(() => expect(inboxLink).toHaveAccessibleDescription("결재함 대기 23건"));
+    expect(mocks.approvals).not.toHaveBeenCalled();
+  });
   it("shows the current approval count on the inbox shortcut and refreshes it after a decision", async () => {
+    mocks.pathname = "/finance";
     mocks.approvals.mockResolvedValueOnce({ accountKey: "org:actor", count: 49 }).mockResolvedValueOnce({ accountKey: "org:actor", count: 0 });
     render(await pageBody());
     const inboxLink = screen.getByRole("link", { name: "즐겨찾기 결재함" });
@@ -76,7 +84,16 @@ describe("global favorites layout", () => {
     await waitFor(() => expect(inboxLink).not.toHaveAccessibleDescription());
     expect(mocks.approvals).toHaveBeenCalledTimes(2);
   });
+  it("refreshes unclassified expenses before the badge cache expires", async () => {
+    mocks.badges.mockResolvedValueOnce({ "지출 등록·신청": 2 }).mockResolvedValueOnce({ "지출 등록·신청": 1 });
+    render(await pageBody());
+    const link = screen.getByRole("link", { name: "즐겨찾기 지출 등록·신청" });
+    await waitFor(() => expect(link).toHaveAccessibleDescription("지출 등록·신청 대기 2건"));
+    notifyExpenseApprovalChanged();
+    await waitFor(() => expect(link).toHaveAccessibleDescription("지출 등록·신청 대기 1건"));
+  });
   it("does not show counts returned for a different account", async () => {
+    mocks.pathname = "/finance";
     mocks.approvals.mockResolvedValueOnce({ accountKey: "org:actor", count: 49 }).mockResolvedValueOnce({ accountKey: "org:other", count: 4 });
     render(await pageBody());
     const inboxLink = screen.getByRole("link", { name: "즐겨찾기 결재함" });

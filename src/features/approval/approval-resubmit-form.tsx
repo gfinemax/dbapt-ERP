@@ -1,5 +1,7 @@
 "use client";
 
+import { notifyExpenseApprovalChanged } from "@/features/finance/expense-approval-notifications";
+
 import { startTransition, useActionState, useRef } from "react";
 import {
   resubmitApprovalAction,
@@ -24,7 +26,11 @@ export function ApprovalResubmitForm({
   const busy = useRef(false);
   const [state, formAction, pending] = useActionState(
     async (previous: ApprovalResubmitActionState, data: FormData) => {
-      try { return await resubmitApprovalAction(previous, data); } finally { busy.current = false; }
+      try {
+        const result = await resubmitApprovalAction(previous, data);
+        if (result.success) notifyExpenseApprovalChanged();
+        return result;
+      } finally { busy.current = false; }
     },
     initialState,
   );

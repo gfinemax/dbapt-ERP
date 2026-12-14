@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "./page";
 import { listDashboardDocuments } from "@/features/approval/approval-repository";
 
+vi.mock("@/features/finance/finance-navigation-badges", () => ({
+  loadInboxSummary: vi.fn(async () => ({ generalIds: [], all: 23, expense: 17 })),
+}));
 vi.mock("@/features/approval/approval-repository", () => ({
   listDashboardDocuments: vi.fn(async () => []),
   getApprovalBudgetSummary: vi.fn(async () => ({ approved: 0, available: 0, executed: 0, reserved: 0 })),
@@ -61,6 +64,8 @@ describe("home route", () => {
     const kpiPanel = await screen.findByRole("region", { name: "핵심 운영 지표" });
 
     expect(within(kpiPanel).getByText("등기조합원")).toBeInTheDocument();
+    expect(within(kpiPanel).getByRole("link", { name: "17건" })).toHaveAttribute("href", "/approval/inbox?type=expense");
+    expect(screen.getByRole("link", { name: /내 결재 대기 23건/ })).toHaveAttribute("href", "/approval/inbox?type=all");
     expect(within(kpiPanel).getByText("85명")).toBeInTheDocument();
     expect(screen.getByText("운영 관리자")).toBeInTheDocument();
   });

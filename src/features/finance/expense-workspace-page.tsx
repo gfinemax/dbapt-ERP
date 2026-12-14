@@ -1,5 +1,7 @@
 "use client";
 
+import { notifyExpenseApprovalChanged } from "@/features/finance/expense-approval-notifications";
+
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import styles from "./expense-workspace.module.css";
@@ -468,6 +470,7 @@ function QuickExpenseTools({
         "사용내용·거래처·지출 세부항목을 저장했어. 연결된 지급·신탁·회계 화면에서는 원본 변경 확인 후 최신 내용으로 갱신해줘.",
       );
       setEditing(false);
+      notifyExpenseApprovalChanged();
       router.refresh();
     } catch (error) {
       setMessage(
@@ -494,6 +497,7 @@ function QuickExpenseTools({
         `quick-receipt:${r.source_id}:${result.attachment.ocrJobId}`,
       );
       setMessage("영수증을 저장했고 OCR 자동입력을 시작했어.");
+      notifyExpenseApprovalChanged();
       router.refresh();
     } catch (error) {
       setMessage(
@@ -522,6 +526,7 @@ function QuickExpenseTools({
           : "증빙 보완을 요청했어.",
       );
       setReviewReason("");
+      notifyExpenseApprovalChanged();
       router.refresh();
     } catch (error) {
       setMessage(
@@ -842,6 +847,7 @@ function PersonalReimbursementTools({
       );
       setEditing(false);
       setReason("");
+      notifyExpenseApprovalChanged();
       router.refresh();
     } catch (error) {
       setMessage(
@@ -1505,6 +1511,7 @@ function ExpenseDetail({
           operationKey.current!,
         );
         setMessage("원본을 연결했어. 최신 내역을 다시 불러왔어.");
+        notifyExpenseApprovalChanged();
         router.refresh();
       } catch (error) {
         setMessage(

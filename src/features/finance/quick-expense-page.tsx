@@ -1,5 +1,7 @@
 "use client";
 
+import { notifyExpenseApprovalChanged } from "@/features/finance/expense-approval-notifications";
+
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { expenseResolutionHref } from "./expense-entry";
@@ -233,6 +235,7 @@ export function QuickExpensePage({ attachEvidence, discardEvidence, embedded = f
       }
       setUsageDescription(""); setBudgetItem(""); setExpenseDetailId(""); setExpenseDetailSelection("AUTO"); setSourceId(""); setManualAmount(""); setManualCounterparty(""); setMissingEvidenceReason(""); setReceiptFile(null); setReceiptAttachment(null); setReceiptOcrData({}); setReceiptProgress(0); setReceiptState("IDLE"); setReceiptError(""); setReceiptInputKey((current) => current + 1); setOcrAppliedFields({ amount: false, counterparty: false, occurredAt: false, usageDescription: false });
       editedFields.current = { amount: false, counterparty: false, occurredAt: false, usageDescription: false };
+      notifyExpenseApprovalChanged();
       setMessage(receiptMessage || (receiptError ? `사용내용은 등록했지만 영수증 자동입력은 완료하지 못했어. 지출관리 상세에서 다시 첨부해줘. (${receiptError})` : saved.recordStatus === "RECORDED" ? "지출결의 없이 사용내용을 등록했어." : saved.recordStatus === "SOURCE_PENDING" ? "사용내용을 임시등록했어. 카드 승인내역이 들어오면 실제 거래를 연결해줘." : saved.recordStatus === "EVIDENCE_PENDING" ? "사용내용을 등록했어. 영수증 또는 대체증빙을 확인하면 간편처리가 완료돼." : "정식 지출결의가 필요한 거래로 분류했어."));
     });
   }
@@ -245,6 +248,7 @@ export function QuickExpensePage({ attachEvidence, discardEvidence, embedded = f
       const rows = parseCorporateCardTransactionText(text);
       if (!rows.length) throw new Error("등록할 카드 이용내역이 없어.");
       await importCardTransactions(rows);
+      notifyExpenseApprovalChanged();
       setMessage(`${rows.length}건을 등록했어. 연결 후보를 불러오기 위해 새로고침할게.`);
       window.location.reload();
     } catch (error) {
@@ -262,6 +266,7 @@ export function QuickExpensePage({ attachEvidence, discardEvidence, embedded = f
     startTransition(async () => {
       try {
         const result = await linkCardTransaction({ recordId: record.id, cardTransactionId });
+        notifyExpenseApprovalChanged();
         setRecords((current) => current.map((item) => item.id === record.id ? { ...item, corporateCardTransactionId: cardTransactionId, sourceType: "CORPORATE_CARD", recordStatus: result.recordStatus } : item));
         setLinkingRecordId("");
         setMessage(result.recordStatus === "RECORDED" ? "카드 이용내역을 연결하고 예산 내 간편처리를 완료했어." : result.recordStatus === "EVIDENCE_PENDING" ? "카드 이용내역을 연결했어. 영수증 또는 대체증빙 확인이 남았어." : "카드 이용내역은 연결했지만 승인예산이 부족하거나 없어 정식결의가 필요해.");

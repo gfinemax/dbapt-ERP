@@ -1,5 +1,5 @@
 import { ErpShell } from "@/components/erp-shell";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import {
   ExpenseEntryPage,
   type ExpenseEntryFlow,
@@ -15,6 +15,7 @@ import { reimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { koreaDate } from "@/features/finance/reimbursement-domain";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
 import { ReimbursementPage } from "@/features/finance/reimbursement-page";
+import { UnclassifiedExpenses } from "@/features/finance/unclassified-expenses";
 import { loadReimbursementWorkspace } from "@/features/finance/reimbursement-repository";
 import { hasSupabaseSecretConfig } from "@/lib/supabase/config";
 import {
@@ -144,7 +145,15 @@ export default async function ExpenseEntryRoute({
       activeWorkspaceLabel="전표·증빙"
       activeDetailLabel="지출 등록·신청"
     >
-      <div className="mx-auto max-w-7xl">{content}</div>
+      <div className="mx-auto max-w-7xl">
+        {!activeFlow && member && (
+          <Suspense fallback={<p>미분류 지출 조회 중…</p>}>
+            <UnclassifiedExpenses member={member}
+              page={typeof query.pendingPage === "string" && /^[1-9]\d{0,5}$/.test(query.pendingPage) ? Number(query.pendingPage) : 1} />
+          </Suspense>
+        )}
+        {content}
+      </div>
     </ErpShell>
   );
 }

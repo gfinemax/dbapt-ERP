@@ -13,3 +13,8 @@ export function documentInboxTasks(viewer: ReimbursementMember, documents: (Deci
     ...resolutions.filter(r => canApproveExpense(r, viewer)).map(r => ({ key: `expense:${r.id}`, kind: "expense" as const, title: r.subject || r.resolutionNo, date: r.actualExpenseDate, search: [r.author,r.representativeVendorName].join(" "), label: `지출결의 · ${r.resolutionNo}`, amount: r.totalPaymentAmount, href: `/approval/inbox?${new URLSearchParams({ type: "expense", id: r.id })}` })),
   ];
 }
+
+export function inboxTotals(values: Record<InboxTask["kind"], number | null>) {
+  const { general, expense, small } = values;
+  return { ...values, all: general === null || expense === null || small === null ? null : general + expense + small };
+}

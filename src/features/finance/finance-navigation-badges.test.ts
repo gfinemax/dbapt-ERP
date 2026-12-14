@@ -6,9 +6,11 @@ vi.mock("./finance-readiness", () => ({ loadFinanceReadiness: mocks.readiness })
 vi.mock("./reimbursement-auth", () => ({ requireReimbursementIdentity: mocks.identity }));
 vi.mock("./reimbursement-repository", () => ({ reimbursementDb: () => ({ schema: () => ({ rpc: mocks.rpc }) }) }));
 vi.mock("./expense-resolution-repository", () => ({ listExpenseApprovalInboxCandidatesFromSupabase: mocks.candidates }));
-import { loadExpenseApprovalCount, loadFinanceNavigationBadges } from "./finance-navigation-badges";
+import { loadInboxSummary, loadExpenseApprovalCount, loadFinanceNavigationBadges } from "./finance-navigation-badges";
 
-const approver = { organization_id: "org", user_id: "actor", permissions: ["APPROVE"], active: true };
+import type { ReimbursementMember } from "./reimbursement-domain";
+
+const approver: ReimbursementMember = { display_name: "결재자", organization_id: "org", user_id: "actor", permissions: ["APPROVE"], active: true };
 
 describe("finance navigation badges", () => {
   beforeEach(() => {
@@ -53,6 +55,14 @@ describe("finance navigation badges", () => {
     mocks.small.mockResolvedValue([{ kind: "small" }]);
     mocks.candidates.mockResolvedValue([]);
     await expect(loadExpenseApprovalCount()).resolves.toEqual({ accountKey: "org:actor", count: 2 });
+  });
+
+  it("keeps unavailable totals distinct from zero when one source fails", async () => {
+    mocks.identity.mockResolvedValue(approver);
+    mocks.candidates.mockResolvedValue([]);
+    mocks.small.mockRejectedValue(new Error("offline"));
+    await expect(loadInboxSummary(approver)).resolves.toMatchObject({ all: null, expense: 0, small: null });
+    await expect(loadExpenseApprovalCount()).resolves.toBeNull();
   });
 
   it("skips the count lookup for accounts without access to the expense inbox", async () => {

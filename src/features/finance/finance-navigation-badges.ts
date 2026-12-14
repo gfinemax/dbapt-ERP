@@ -6,6 +6,8 @@ import { listExpenseApprovalInboxCandidatesFromSupabase } from "./expense-resolu
 import { loadFinanceReadiness } from "./finance-readiness";
 import { requireReimbursementIdentity } from "./reimbursement-auth";
 import { reimbursementDb } from "./reimbursement-repository";
+import { inboxTotals } from "@/features/approval/unified-inbox-model";
+import type { ReimbursementMember } from "./reimbursement-domain";
 
 export type FinanceNavigationBadges = Record<string, number>;
 
@@ -13,16 +15,19 @@ export async function loadExpenseApprovalCount(): Promise<{ accountKey: string; 
   const viewer = await requireReimbursementIdentity();
   const accountKey = `${viewer.organization_id}:${viewer.user_id}`;
   if (!viewer.active) return null;
-  const read = viewer.permissions.some(permission => ["ADMIN", "APPROVE", "PAY"].includes(permission));
-  const [general, candidates, small] = await Promise.all([
-    read ? listInboxDocuments() : [],
-    read ? listExpenseApprovalInboxCandidatesFromSupabase(viewer) : [],
-    loadSmallExpenseInbox(viewer),
+  const summary = await loadInboxSummary(viewer);
+  return summary.all === null ? null : { accountKey, count: summary.all };
+}
+
+export async function loadInboxSummary(viewer: ReimbursementMember) {
+  const read = viewer.active && viewer.permissions.some(permission => ["ADMIN", "APPROVE", "PAY"].includes(permission));
+  const [generalIds, expense, small] = await Promise.all([
+    read ? listInboxDocuments().then(rows => rows.filter(row => canDecideApproval(row, viewer)).map(row => row.id)).catch(() => null) : [],
+    read ? listExpenseApprovalInboxCandidatesFromSupabase(viewer)
+      .then(rows => rows?.filter(row => canApproveExpense(row, viewer)).length ?? null).catch(() => null) : 0,
+    loadSmallExpenseInbox(viewer).then(rows => rows.length).catch(() => null),
   ]);
-  if (!candidates) return null;
-  const count = general.filter(document => canDecideApproval(document, viewer)).length
-    + candidates.filter(resolution => canApproveExpense(resolution, viewer)).length + small.length;
-  return { accountKey, count };
+  return { ...inboxTotals({ general: generalIds?.length ?? null, expense, small }), generalIds };
 }
 
 type FinanceNavigationBadgeSnapshot = {
