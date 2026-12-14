@@ -107,3 +107,12 @@ describe("trust workspace persistence and navigation", () => {
     expect(mocks.execute.mock.calls[0][1]).toMatchObject({ id: "draft", lock_version: 4, title: "내 편집 내용" });
   });
 });
+
+it("opens the exact unclassified transaction even outside the recent source options", () => {
+  const props = fixtures();
+  props.workflow.transactions[0].route = "UNKNOWN";
+  render(<FundTrustPage {...props} initialTransactionId="tx1" />);
+  const article = document.getElementById("route-tx1")!;
+  expect(article.closest("details")).toHaveAttribute("open");
+  expect(within(article).getByText("신탁사 직접 집행", { selector: "option" })).toBeInTheDocument();
+});

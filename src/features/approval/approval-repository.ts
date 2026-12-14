@@ -220,7 +220,8 @@ export async function listDashboardDocuments() {
   const size = 500;
   for (let from = 0; ; from += size) {
     const { data, error } = await requireClient().schema("approval").from("documents")
-      .select(`id,documentNo:document_no,title,amount,approvalStatus:approval_status,
+      .select(`id,documentNo:document_no,title,amount,documentType:document_type,approvalStatus:approval_status,
+        binding:document_authorization_bindings(drafter_user_id,steps),
         executionStatus:execution_status,meetingStatus:meeting_status,drafterLabel:drafter_label,
         paymentDueDate:payment_due_date,desiredExecutionDate:desired_execution_date,
         expenseResolutionId:expense_resolution_id,isUrgent:is_urgent,isOutOfBudget:is_out_of_budget,
@@ -230,7 +231,11 @@ export async function listDashboardDocuments() {
       .order("step_order", { referencedTable: "approvalSteps" })
       .limit(1, { referencedTable: "attachments" }).range(from, from + size - 1);
     if (error) throw new Error(error.message);
-    for (const row of data ?? []) rows.push({ ...row, amount: Number(row.amount) });
+    for (const { binding, ...row } of data ?? []) {
+      const account = binding as unknown as ApprovalAuthorization | null;
+      const canResubmit = account?.drafter_user_id === actor.user_id && row.approvalSteps.length > 0 && account?.steps?.length === row.approvalSteps.length;
+      rows.push({ ...row, amount: Number(row.amount), canResubmit });
+    }
     if (!data || data.length < size) return rows;
   }
 }

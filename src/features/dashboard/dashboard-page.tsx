@@ -21,9 +21,7 @@ import { expenseApprovalChangedEvent } from "@/features/finance/expense-approval
 import { ErpShell } from "@/components/erp-shell";
 import { Button } from "@/components/ui/button";
 import type { buildApprovalDashboard } from "@/features/approval/approval-dashboard";
-import {
-  approvalStatusLabels,
-} from "@/features/approval/approval-domain";
+import type { WorkList } from "./today-work";
 import type { ApprovalBudgetSummary } from "@/features/approval/approval-repository";
 import {
   cashFlowWidget,
@@ -105,7 +103,7 @@ function isPercentStat(
   return stat.kind === "percent";
 }
 
-type ApprovalData = ReturnType<typeof buildApprovalDashboard>;
+type ApprovalData = Omit<ReturnType<typeof buildApprovalDashboard>, "tasks">;
 type ApprovalSource = ApprovalData | Promise<ApprovalData>;
 
 function ApprovalOverview({ data }: { data: ApprovalSource }) {
@@ -131,13 +129,19 @@ function ApprovalOverview({ data }: { data: ApprovalSource }) {
         </Link>
       ))}
     </section>
+  </>;
+}
 
-    <section className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
+export function TodayWorkTable({ work }: { work: WorkList | Promise<WorkList> }) {
+  const { rows, unavailable } = "then" in work ? use(work) : work;
+  const [limit, setLimit] = useState(8);
+  return (
+    <section aria-label="오늘의 업무 목록" className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">기안·결재 오늘의 업무</h2>
+          <h2 className="text-xl font-bold">오늘의 업무 <span className="text-[var(--color-deep-cobalt)]">{unavailable.length ? "조회된 " : "총 "}{rows.length.toLocaleString("ko-KR")}건</span></h2>
           <p className="text-sm text-[var(--color-stone)]">
-            결재·의결·집행에서 바로 처리할 항목이야.
+            내가 처리할 업무를 먼저 표시하고, 기한이 지난 건은 긴급으로 표시합니다.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -167,11 +171,12 @@ function ApprovalOverview({ data }: { data: ApprovalSource }) {
           </Link>
         </div>
       </div>
-      {!approvalDashboard.tasks.length ? (
+      {unavailable.length > 0 && <p role="alert" className="mt-3 text-sm text-amber-800">{unavailable.join(", ")} 자료를 불러오지 못했습니다.</p>}
+      {!rows.length ? (unavailable.length ? null : (
         <p className="mt-4 rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm text-[var(--color-stone)]">
-          {approvalDashboard.documentsUnavailable ? "기안 업무를 불러올 수 없습니다." : "현재 처리할 기안 업무가 없어."}
+          현재 처리할 업무가 없습니다.
         </p>
-      ) : (
+      )) : (
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[920px] text-left text-sm">
             <thead>
@@ -179,7 +184,7 @@ function ApprovalOverview({ data }: { data: ApprovalSource }) {
                 {[
                   "우선순위",
                   "문서명",
-                  "기안번호",
+                  "문서번호",
                   "현재 상태",
                   "금액",
                   "처리기한",
@@ -193,69 +198,30 @@ function ApprovalOverview({ data }: { data: ApprovalSource }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-soft-border)]">
-              {approvalDashboard.tasks.map((document) => {
-                const priority =
-                  document.isUrgent || document.isOutOfBudget
-                    ? "긴급"
-                    : document.meetingStatus === "REQUIRED" ||
-                        document.approvalStatus === "REVISION_REQUESTED"
-                      ? "주의"
-                      : "일반";
-                const action =
-                  document.meetingStatus === "REQUIRED"
-                    ? "안건 확인"
-                    : document.approvalStatus === "REVISION_REQUESTED"
-                      ? "보완"
-                      : document.approvalStatus === "APPROVED" &&
-                          !document.expenseResolutionId
-                        ? "지출결의서 생성"
-                        : "검토";
-                return (
-                  <tr key={document.id}>
-                    <td className="px-3 py-3">
-                      <span
-                        className={`rounded-full px-2 py-1 text-xs font-bold ${priority === "긴급" ? "bg-[var(--color-sunset-soft)] text-red-800" : priority === "주의" ? "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]" : "bg-[var(--color-cloud-veil)]"}`}
-                      >
-                        {priority}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 font-bold">
-                      {document.title}
-                    </td>
-                    <td className="px-3 py-3">{document.documentNo}</td>
-                    <td className="px-3 py-3">
-                      {approvalStatusLabels[document.approvalStatus]}
-                    </td>
-                    <td className="px-3 py-3">
-                      {document.amount.toLocaleString("ko-KR")}원
-                    </td>
-                    <td className="px-3 py-3">
-                      {document.paymentDueDate ??
-                        document.desiredExecutionDate ??
-                        "-"}
-                    </td>
-                    <td className="px-3 py-3">
-                      {document.approvalSteps.find(
-                        (step) => step.status === "PENDING",
-                      )?.approverLabel ?? document.drafterLabel}
-                    </td>
-                    <td className="px-3 py-3">
-                      <Link
-                        className="font-bold text-[var(--color-deep-cobalt)]"
-                        href={`/approval/${document.id}`}
-                      >
-                        {action}
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
+              {rows.slice(0, limit).map(row => (
+                <tr key={row.key}>
+                  <td className="px-3 py-3">
+                    <span className={`rounded-full px-2 py-1 text-xs font-bold ${row.priority === "긴급" ? "bg-red-100 text-red-800" : row.priority === "주의" ? "bg-amber-100 text-amber-900" : "bg-slate-100"}`}>{row.priority}</span>
+                  </td>
+                  <td className="px-3 py-3 font-bold">{row.title}</td>
+                  <td className="px-3 py-3">{row.number || "—"}</td>
+                  <td className="px-3 py-3">{row.status}</td>
+                  <td className="px-3 py-3">{row.amount.toLocaleString("ko-KR")}원</td>
+                  <td className="px-3 py-3">{row.due || "—"}</td>
+                  <td className="px-3 py-3">{row.owner}</td>
+                  <td className="px-3 py-3"><Link prefetch={false} className="font-bold text-[var(--color-deep-cobalt)]" href={row.href}>{row.action}</Link></td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       )}
+      {rows.length > 8 && <button type="button" className="mt-4 w-full rounded-xl bg-slate-50 py-3 text-sm font-semibold"
+        onClick={() => setLimit(limit >= rows.length ? 8 : limit + 8)}>
+        {limit >= rows.length ? "접기" : `더보기 (${limit}/${rows.length})`}
+      </button>}
     </section>
-  </>;
+  );
 }
 
 function ApprovalAlerts({ data }: { data: ApprovalSource }) {
@@ -299,6 +265,7 @@ function ApprovalAlerts({ data }: { data: ApprovalSource }) {
 }
 
 type DashboardPageProps = {
+  work?: WorkList | Promise<WorkList>;
   approvalBudget?: ApprovalBudgetSummary | Promise<ApprovalBudgetSummary | null>;
   approvalDashboard?: ApprovalSource;
   dashboardStats?: DashboardStat[] | Promise<DashboardStat[]>;
@@ -307,8 +274,9 @@ type DashboardPageProps = {
 };
 
 export function DashboardPage({
+  work = { rows: [], unavailable: [] },
   approvalBudget = { approved: 0, available: 0, executed: 0, reserved: 0 },
-  approvalDashboard = { cards: [], tasks: [], alerts: [], documentsUnavailable: false },
+  approvalDashboard = { cards: [], alerts: [], documentsUnavailable: false },
   dashboardStats: stats = buildDashboardStats(),
   logoutAction,
   userLabel = "로그인 필요",
@@ -363,6 +331,10 @@ export function DashboardPage({
 
         <Suspense fallback={<div role="status" className="min-h-80 rounded-2xl bg-white p-5">결재 문서를 불러오는 중…</div>}>
           <ApprovalOverview data={approvalDashboard} />
+        </Suspense>
+
+        <Suspense fallback={<div role="status" className="rounded-2xl bg-white p-5">오늘의 업무를 불러오는 중…</div>}>
+          <TodayWorkTable work={work} />
         </Suspense>
 
         <CashFlowProcessingWidget
@@ -460,7 +432,7 @@ export function DashboardPage({
 
           <aside className="grid gap-6">
             <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
-              <h2 className="text-xl font-bold">오늘의 업무</h2>
+              <h2 className="text-xl font-bold">기타 업무 안내</h2>
               <div className="mt-4 space-y-3">
                 {dashboardTasks.map((task) => (
                   <div className="rounded-xl bg-white p-4" key={task.title}>

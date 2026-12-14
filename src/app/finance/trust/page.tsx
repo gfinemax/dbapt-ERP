@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; request?: string; view?: string }>;
+  searchParams: Promise<{ status?: string; request?: string; transaction?: string; view?: string }>;
 }) {
   const query = await searchParams;
   const view = query.view === "operating-funds" || query.view === "operating-settlement" ? query.view : "business";
@@ -38,10 +38,11 @@ export default async function Page({
       <TrustOperatingPage workspace={operating} mode={view === "operating-funds" ? "funds" : "settlement"} />
     ) : workspace && workflow && sources ? (
       <FundTrustPage
-        key={`${query.status ?? "ALL"}:${query.request ?? ""}`}
+        key={`${query.status ?? "ALL"}:${query.request ?? ""}:${query.transaction ?? ""}`}
         workspace={workspace}
         workflow={workflow}
         sources={sources}
+        initialTransactionId={query.transaction}
         initialStatus={query.status}
         initialRequestId={query.request}
       />

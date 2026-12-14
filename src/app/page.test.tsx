@@ -3,8 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "./page";
 import { listDashboardDocuments } from "@/features/approval/approval-repository";
 
+vi.mock("@/features/dashboard/today-work-repository", () => ({
+  loadFinanceWork: vi.fn(async () => ({ payments: null, resolutions: [], unavailable: [] })),
+}));
 vi.mock("@/features/finance/finance-navigation-badges", () => ({
-  loadInboxSummary: vi.fn(async () => ({ generalIds: [], all: 23, expense: 17 })),
+  loadInboxSummary: vi.fn(async () => ({ tasks: [], generalIds: [], all: 23, expense: 17 })),
 }));
 vi.mock("@/features/approval/approval-repository", () => ({
   listDashboardDocuments: vi.fn(async () => []),

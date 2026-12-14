@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -62,6 +63,7 @@ function useTrustOperation() {
       try {
         await action(key);
         setMessage("저장했어. 최신 처리 내역을 다시 불러왔어.");
+        notifyExpenseApprovalChanged();
         router.refresh();
       } catch (error) {
         setMessage(
@@ -679,12 +681,14 @@ export function FundTrustPage({
   sources,
   initialStatus = "ALL",
   initialRequestId = "",
+  initialTransactionId,
 }: {
   workspace: TrustReadResult;
   workflow: WorkflowReadResult;
   sources: FundSourceOption[];
   initialStatus?: string;
   initialRequestId?: string;
+  initialTransactionId?: string;
 }) {
   const router = useRouter();
   const op = useTrustOperation();
@@ -695,6 +699,17 @@ export function FundTrustPage({
       ? initialStatus
       : "ALL",
   );
+  const target = workflow.transactions.find(tx => tx.id === initialTransactionId);
+  // Deep links can refer to a transaction older than the recent source options.
+  const options = [...sources];
+  if (target && ["RESOLUTION", "PERSONAL", "QUICK"].includes(target.source_kind) &&
+      !options.some(s => s.source_kind === target.source_kind && s.source_id === target.source_id)) {
+    options.unshift({
+      source_kind: target.source_kind as FundSourceOption["source_kind"], source_id: target.source_id,
+      number: String(target.source_snapshot.number ?? ""), title: target.title, amount: target.amount,
+      status: "연결된 거래",
+    });
+  }
   const [sourceFilter, setSourceFilter] = useState("");
   const admin = workspace.viewer.permissions.includes("ADMIN");
   const canReview = admin || workspace.viewer.permissions.includes("APPROVE");
@@ -1011,7 +1026,7 @@ export function FundTrustPage({
           </details>
         </section>
       )}
-      <details className={card}>
+      <details className={card} open={target ? true : undefined}>
         <summary className="cursor-pointer text-lg font-bold">
           기존 지출 연결·계약 적용
         </summary>
@@ -1027,7 +1042,7 @@ export function FundTrustPage({
           placeholder="문서번호 또는 지출 내용"
         />
         <div className="mt-3 space-y-3">
-          {sources
+          {options
             .filter((source) =>
               `${source.number} ${source.title}`
                 .toLowerCase()
@@ -1041,7 +1056,8 @@ export function FundTrustPage({
               );
               return (
                 <article
-                  className="rounded-xl border p-3"
+                  id={tx ? "route-" + tx.id : undefined}
+                  className="scroll-mt-28 rounded-xl border p-3 target:border-blue-500 target:bg-blue-50"
                   key={`${source.source_kind}:${source.source_id}`}
                 >
                   <div className="flex flex-wrap justify-between gap-2">

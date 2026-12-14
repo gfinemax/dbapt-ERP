@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { DashboardApprovalCount } from "@/components/dashboard-approval-count";
 import { measureServerRead } from "@/lib/measure-server-read";
+import { todayWork } from "@/features/dashboard/today-work";
+import { loadFinanceWork } from "@/features/dashboard/today-work-repository";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { buildDashboardStats } from "@/features/dashboard/dashboard-data";
 import { registeredMemberCount } from "@/lib/peopleon/registered-member-count";
@@ -46,14 +48,25 @@ export default async function Home() {
     inbox,
   ]).then(([documents, counts]) => buildApprovalDashboard(documents, undefined, undefined, counts));
 
+  const work = Promise.all([approvalDashboard, inbox, loadFinanceWork(member)]).then(([dashboard, summary, finance]) => {
+    const unavailable = [...finance.unavailable];
+    if (dashboard.documentsUnavailable) unavailable.push("기안");
+    if (summary.all === null) unavailable.push("통합 결재함");
+    return {
+      rows: todayWork(member, dashboard.tasks, summary.tasks, finance.payments, finance.resolutions),
+      unavailable,
+    };
+  });
+
   return (
     <>
       <Suspense fallback={null}>
         <DashboardApprovalCount accountKey={member.organization_id + ":" + member.user_id} count={inbox.then(summary => summary.all)} />
       </Suspense>
       <DashboardPage
+        work={work}
         approvalBudget={approvalBudget}
-        approvalDashboard={approvalDashboard}
+        approvalDashboard={approvalDashboard.then(({ cards, alerts, documentsUnavailable }) => ({ cards, alerts, documentsUnavailable }))}
         dashboardStats={dashboardStats}
         logoutAction={reimbursementLogout}
         userLabel={member.display_name}

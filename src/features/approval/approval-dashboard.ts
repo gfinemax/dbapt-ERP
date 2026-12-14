@@ -16,6 +16,8 @@ export type DashboardDocument = Pick<ApprovalDocument,
   "expenseResolutionId" | "isUrgent" | "isOutOfBudget" | "evidenceKind"
 > & {
   approvalSteps: Pick<ApprovalDocument["approvalSteps"][number], "status" | "approverLabel">[];
+  documentType?: ApprovalDocument["documentType"];
+  canResubmit?: boolean;
   attachments?: { id: string }[];
 };
 
@@ -162,7 +164,7 @@ export function buildApprovalDashboard(
         note: "반려·보완·증빙·의결 누락",
       },
     ],
-    tasks: visible.filter(document => actionable.has(document)).slice(0, 8),
+    tasks: visible.filter(document => actionable.has(document)),
     alerts: [
       ...new Map(
         alerts.map((alert) => [`${alert.documentId}-${alert.label}`, alert]),

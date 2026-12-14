@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { executePaymentCommand, attachPaymentEvidence } from "@/app/finance/payments/actions";
@@ -32,7 +33,7 @@ function usePaymentOperation() {
     keys.current.set(signature, key);
     setMessage("");
     start(async () => {
-      try { await action(key); setMessage("저장했어. 최신 지급 내역을 다시 불러왔어."); router.refresh(); }
+      try { await action(key); notifyExpenseApprovalChanged(); setMessage("저장했어. 최신 지급 내역을 다시 불러왔어."); router.refresh(); }
       catch (error) { setMessage(error instanceof Error ? error.message : "저장하지 못했어. 입력 내용을 확인해줘."); }
       finally { busy.current = false; }
     });
