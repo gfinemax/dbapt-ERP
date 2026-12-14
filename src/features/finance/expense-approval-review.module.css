@@ -109,6 +109,27 @@
 .paper { width: 210mm; margin-inline: auto; }
 .paper :global(.expense-resolution-document-stack) { background: transparent; padding: 0; }
 .decision { display: grid; gap: 10px; margin: 14px 0; }
+.statuses { display: flex; flex-wrap: wrap; gap: 6px; }
+.statuses span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.connected { color: #046044; background: #e8f8f0; }
+.attention { color: #92400e; background: #fff5db; }
+.actions { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
+.actions button {
+  height: 46px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  gap: 7px;
+}
+.actions button svg { width: 18px; height: 18px; }
 .appendix { background: white; margin: 0 auto; padding: 16mm; width: 210mm; max-width: 100%; overflow-wrap: anywhere; }
 @media print {
   .appendix { page: expense-resolution-document; break-before: page; }
@@ -126,13 +147,13 @@
   .viewport { flex: none; height: min(65dvh, 135vw); }
   .dialog[data-full=true] .viewport { height: calc(100dvh - 210px); }
   .dialog nav [aria-pressed] { font-size: 12px; padding: 10px 4px; }
-  .dialog[data-decision=true] { padding-bottom: 140px; }
   .decision {
-    position: absolute;
-    inset: auto 0 0;
+    flex: none;
+    max-height: 45dvh;
+    overflow-y: auto;
     z-index: 10;
     margin: 0;
-    padding: 8px 14px;
+    padding: 8px 14px max(8px, env(safe-area-inset-bottom));
     background: white;
     box-shadow: 0 -2px 12px #0f172a14;
     gap: 6px;

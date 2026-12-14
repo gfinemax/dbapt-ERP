@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronDown, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Check, CircleAlert, CircleCheck, ChevronDown, LoaderCircle, Undo2, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
 import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
@@ -57,6 +57,33 @@ function HistoryAppendix({ resolution }: { resolution: ManagedExpenseResolution 
 
 type PrintScope = "document" | "evidence" | "history" | "pdf";
 
+const narrowScreen = "(max-width: 900px)";
+
+function subscribeToWidth(notify: () => void) {
+  const query = window.matchMedia?.(narrowScreen);
+  query?.addEventListener("change", notify);
+  return () => query?.removeEventListener("change", notify);
+}
+
+function DecisionStatus({ resolution, budgetDataError }: Pick<ReviewProps, "resolution" | "budgetDataError">) {
+  const linked = resolution.bankTransactions?.length || Number(Boolean(resolution.bankTransactionId));
+  const files = resolution.evidenceFiles ?? [];
+  const receipts = files.filter(file => {
+    const type = file.ocrData?.normalizedEvidenceType || file.evidenceType;
+    return ["영수증", "현금영수증", "카드매출전표", "신용카드매출전표"].includes(type);
+  }).length;
+  const budget = resolution.budgetSnapshot.budgetCheckStatus;
+  const budgetWarning = budgetDataError ? "예산 조회 실패" : budget !== "정상" && (budget === "주의" ? "예산 주의" : budget);
+
+  return <div className={styles.statuses}>
+    {linked > 0 && <span className={styles.connected}><CircleCheck aria-hidden size={15} />통장거래 {linked}건 연결</span>}
+    {receipts > 0 ? <span className={styles.connected}><CircleCheck aria-hidden size={15} />영수증 {receipts}건 첨부</span>
+      : (linked > 0 || !files.length) && <span className={styles.attention}><CircleAlert aria-hidden size={15} />{linked ? "영수증 미첨부" : "증빙 미첨부"}</span>}
+    {files.length > receipts && <span className={styles.connected}><CircleCheck aria-hidden size={15} />{linked || receipts ? "기타 증빙" : "증빙"} {files.length - receipts}건 첨부</span>}
+    {budgetWarning && <span className={styles.attention}><CircleAlert aria-hidden size={15} />{budgetWarning}</span>}
+  </div>;
+}
+
 export function ExpenseApprovalReview(props: ReviewProps) {
   const { resolution, processing, actionSuccess, onClose, onCorrect, createEvidenceDownloadUrl } = props;
   const [scope, setScope] = useState<PrintScope>();
@@ -69,11 +96,7 @@ export function ExpenseApprovalReview(props: ReviewProps) {
   const needsReview = line.length !== resolution.approvalLine.length || Boolean(getLegacyPendingExpenseApprovalRoute(resolution));
   const canDecide = props.canApprove && !needsReview && resolution.approvalStatus === "승인대기";
   const evidence = getEvidenceRows(resolution);
-  const budget = resolution.budgetSnapshot.budgetCheckStatus;
-  const warnings = [
-    !evidence.length && "증빙 미첨부",
-    props.budgetDataError ? "예산 조회 실패" : budget !== "정상" && (budget === "주의" ? "예산 주의" : budget),
-  ].filter(Boolean).join(" · ");
+  const mobile = useSyncExternalStore(subscribeToWidth, () => window.matchMedia?.(narrowScreen).matches ?? false, () => false);
 
   function preview(value: PrintScope) {
     if (menu.current) menu.current.open = false;
@@ -95,19 +118,23 @@ export function ExpenseApprovalReview(props: ReviewProps) {
   }
 
   const decision = canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
-    {warnings && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">{warnings}</p>}
-    <div className="grid grid-cols-[1fr_1.3fr] gap-2">
-      <Button className="h-10 border-red-300 bg-white font-bold text-red-700 hover:bg-red-50" variant="outline" disabled={processing} onClick={props.onReject}>반려</Button>
-      <Button className="h-10 bg-slate-900 font-bold text-white" disabled={processing} onClick={event => { if (event.detail < 2) void props.onApprove(); }}>{processing ? "처리 중" : "승인"}</Button>
+    <DecisionStatus resolution={resolution} budgetDataError={props.budgetDataError} />
+    <div className={styles.actions}>
+      <Button className="bg-slate-900 text-white hover:bg-slate-800" disabled={processing}
+        onClick={event => { if (event.detail < 2) void props.onApprove(); }}>
+        {processing ? <><LoaderCircle aria-hidden className="animate-spin" />처리 중</> : <><Check aria-hidden strokeWidth={2.5} />승인</>}
+      </Button>
+      <Button className="border-red-300 bg-white text-red-700 hover:border-red-400 hover:bg-red-50 hover:text-red-800"
+        variant="outline" disabled={processing} onClick={props.onReject}><Undo2 aria-hidden />반려</Button>
     </div>
-    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+    <label className="flex w-fit cursor-pointer items-center gap-2 py-1 text-sm font-medium text-slate-700">
       <input className="size-4 accent-blue-600" type="checkbox" checked={props.autoAdvance} disabled={processing} onChange={event => props.setAutoAdvance(event.target.checked)} />
       승인 후 다음 문서 열기
     </label>
   </div>;
 
   return <div className={styles.overlay} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <section inert={Boolean(scope)} className={styles.dialog} data-full={full} data-decision={Boolean(canDecide && !correcting && !full)}
+    <section inert={Boolean(scope)} className={styles.dialog} data-full={full}
       role="dialog" aria-modal="true" aria-labelledby="review-title" onClick={event => event.stopPropagation()}
       onPointerDown={event => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; }}
       onKeyDown={event => {
@@ -161,7 +188,7 @@ export function ExpenseApprovalReview(props: ReviewProps) {
           timelineItems={[...resolution.history].sort((a,b) => b.actionAt.localeCompare(a.actionAt))}
           transferReceiptAttached={resolution.paymentStatus === "지급완료" || resolution.transferReceiptStatus ? "첨부" : "미첨부"}
           review={{
-            decision,
+            decision: mobile ? null : decision,
             original: <Original resolution={resolution} zoom={zoom} />,
             zoom: <div className={styles.zoom}>
               <button aria-label="축소" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}><Minus size={15} /></button>
@@ -169,6 +196,7 @@ export function ExpenseApprovalReview(props: ReviewProps) {
               <button aria-label="확대" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.25)}><Plus size={15} /></button>
             </div>,
           }} />}
+      {mobile && !correcting && !full && decision}
     </section>
     {scope && <ExpenseResolutionPrintPreviewModal resolution={resolution} onClose={() => setScope(undefined)}
       createEvidenceDownloadUrl={createEvidenceDownloadUrl} includeEvidence={scope !== "document"}

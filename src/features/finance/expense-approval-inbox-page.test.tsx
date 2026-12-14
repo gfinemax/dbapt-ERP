@@ -81,6 +81,38 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).toHaveBeenLastCalledWith(expect.objectContaining({ resolutionId: "A" }));
   });
 
+  it("shows linked withdrawals separately from receipts and puts approval first", async () => {
+    const row = expenseResolutionFixture({
+      id: "linked", approvalStatus: "승인대기", bankTransactionId: "bank-0",
+      bankTransactions: Array.from({ length: 4 }, (_, i) => ({
+        id: "bank-" + i, itemId: "item-" + i, amount: 1000, description: "식대", transactionDate: "2026-02-03",
+      })),
+      approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } },
+      ] },
+    });
+    const props = { initialDetailId: row.id, viewer: { user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE" as const], active: true } };
+    const { rerender } = render(<ExpenseApprovalInboxPage {...props} initialResolutions={[row]} />);
+    const group = within(await screen.findByRole("group", { name: "결재 처리" }));
+    expect(group.getAllByRole("button").map(button => button.textContent)).toEqual(["승인", "반려"]);
+    expect(group.getByText("통장거래 4건 연결")).toBeInTheDocument();
+    expect(group.getByText("영수증 미첨부")).toBeInTheDocument();
+    expect(group.queryByText("증빙 미첨부")).toBeNull();
+    const file = { contentType: "image/jpeg", evidenceType: "이체확인증", fileName: "transfer.jpg", fileSize: 100,
+      id: "transfer", ocrData: {}, ocrStatus: "CONFIRMED" as const, storageBucket: "expense-evidence",
+      storagePath: "org/transfer.jpg", uploadedAt: "2026-02-03", uploadedBy: "author" };
+    rerender(<ExpenseApprovalInboxPage {...props} initialResolutions={[{ ...row, bankTransactions: [], evidenceFiles: [file] }]} />);
+    expect(group.getByText("통장거래 1건 연결")).toBeInTheDocument();
+    expect(group.getByText("영수증 미첨부")).toBeInTheDocument();
+    expect(group.getByText("기타 증빙 1건 첨부")).toBeInTheDocument();
+    rerender(<ExpenseApprovalInboxPage {...props} initialResolutions={[{ ...row, evidenceFiles: [
+      { ...file, evidenceType: "영수증" }, { ...file, id: "second", ocrData: { normalizedEvidenceType: "현금영수증" } },
+    ] }]} />);
+    expect(group.getByText("영수증 2건 첨부")).toBeInTheDocument();
+    expect(group.queryByText("영수증 미첨부")).toBeNull();
+  });
+
   it("limits selection to visible documents and preserves the global pending count", () => {
     const documents = Array.from({ length: 31 }, (_, i) => expenseResolutionFixture({
       id: "pending-" + i, resolutionNo: "R-" + i, approvalStatus: "승인대기",
