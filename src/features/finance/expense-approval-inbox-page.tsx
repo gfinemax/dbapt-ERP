@@ -56,11 +56,11 @@ function DetailCell({ href, onOpen, primary, className = "", children }: {
 function Badge({ value }: { value: string }) {
   const classes: Record<string, string> = {
     작성중: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
-    승인대기: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
+    승인대기: "bg-[#eaf1f9] text-[#23466e]",
     승인완료: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
-    반려: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
+    반려: "bg-red-50 text-[#b42318]",
     지급전: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
-    지급대기: "bg-[var(--color-lilac-mist)] text-[var(--color-amethyst)]",
+    지급대기: "bg-slate-100 text-slate-700",
     지급완료: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
     보류: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
   };
@@ -124,14 +124,18 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
   const [filter, setFilter] = useState(pagination?.filter ?? "내 결재대기");
   const [search, setSearch] = useState(pagination?.search ?? "");
   const [dateSort, setDateSort] = useState<InboxDateSort>(pagination?.sort ?? defaultInboxSort);
+  const [folded, setFolded] = useState<string[]>([]);
+  const monthly = pagination?.view === "monthly";
   const [navigating, startNavigation] = useTransition();
-  const navigate = useCallback((page: number, status = filter, sort = dateSort, id?: string) => {
+  const navigate = useCallback((page: number, status = filter, sort = dateSort, id?: string, view = pagination?.view, period = pagination?.period) => {
     const params = new URLSearchParams({ type: "expense", filter: status, page: String(page) });
+    if (view) params.set("view", view);
+    if (period) params.set("period", period);
     if (id) params.set("id", id);
     if (search) params.set("q", search);
     params.set("sort", sort.key + "." + sort.direction);
     startNavigation(() => router.replace("/approval/inbox?" + params, { scroll: false }));
-  }, [dateSort, filter, router, search]);
+  }, [dateSort, filter, router, search, pagination?.view, pagination?.period]);
   useEffect(() => {
     if (!pagination || search === pagination.search) return;
     const timer = setTimeout(() => navigate(1), 350);
@@ -163,6 +167,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
 
   const listed = pagination ? resolutions.filter(row => pagination.ids.includes(row.id)) : resolutions;
   const myPending = listed.filter(r => viewer && canApproveExpense(r, viewer));
+  const selectable = myPending.filter(row => !monthly || !folded.includes(row.actualExpenseDate?.slice(0, 7) || "미입력"));
   const selectedPending = myPending.filter((resolution) => selectedIds.includes(resolution.id));
   const summary = pagination?.summary ?? {
     myPendingCount: myPending.length,
@@ -198,7 +203,11 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
   function closeDetail() {
     if (busy.current || navigating || rejectTargetId || !selectedDetail) return;
     const id = detailIndex >= 0 ? selectedDetail.id : actionSuccess?.returnId;
-    if (id) remember(id);
+    if (id) {
+      remember(id);
+      const month = sortedFiltered.find(row => row.id === id)?.actualExpenseDate?.slice(0, 7) || "미입력";
+      if (monthly && folded.includes(month)) setFolded(current => current.filter(m => m !== month));
+    }
     setWorkflowError("");
     setSelectedDetailId(null);
     // A deep link or cross-page navigation can leave the modal ID in the URL.
@@ -380,12 +389,14 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       {workflowError && !selectedDetail && !rejectTarget ? <div className="mx-auto mb-4 max-w-[1480px] rounded-xl border border-[var(--color-tangerine)]/30 bg-[var(--color-sunset-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">{workflowError}</div> : null}
       <div className={styles.workspace}>
         {!embedded && <h1 className="text-2xl font-bold">지출결의 승인</h1>}
-        <section aria-label="지출결의 현황" className={styles.summary}>
+        {embedded ? <section aria-label="지출결의 현황" className="flex flex-wrap items-baseline justify-between gap-2 px-1 text-sm font-semibold text-slate-600">
+          <span>결재대기 {summary.myPendingCount}건</span><span>대기금액 <strong className="ml-2 text-lg tabular-nums text-[#23466e]">{formatExpenseResolutionAmount(summary.waitingAmount)}</strong></span>
+        </section> : <section aria-label="지출결의 현황" className={styles.summary}>
           <SummaryTile label="내 결재대기" value={`${summary.myPendingCount}건`} />
           <SummaryTile label="내 승인 대기금액" value={formatExpenseResolutionAmount(summary.waitingAmount)} />
           <SummaryTile label="결재완료" value={`${summary.completedCount}건`} />
           <SummaryTile label="반려 문서" value={`${summary.rejectedCount}건`} />
-        </section>
+        </section>}
 
         <section className="min-w-0 rounded-xl border border-slate-200 bg-white">
           {actionSuccess && !selectedDetail ? (
@@ -395,7 +406,18 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
             </div>
           ) : null}
           <div className={styles.toolbar}>
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="결재 상태">
+            {embedded && pagination ? <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="목록 보기 방식" className="flex rounded-lg bg-slate-100 p-1">
+                {["list", "monthly"].map(view => <button type="button" key={view} aria-pressed={pagination.view === view}
+                  className="rounded-md px-3 py-1.5 text-sm font-semibold text-slate-600 aria-pressed:bg-[#23466e] aria-pressed:text-white"
+                  onClick={() => navigate(1, filter, dateSort, undefined, view)}>{view === "list" ? "목록 보기" : "월별 보기"}</button>)}
+              </div>
+              <select aria-label="거래월" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" value={pagination.period}
+                onChange={event => navigate(1, filter, dateSort, undefined, pagination.view, event.target.value)}>
+                <option value="">전체 기간</option>
+                {Array.from(new Set([...pagination.months, pagination.period].filter(Boolean))).map(month => <option key={month}>{month}</option>)}
+              </select>
+            </div> : <div className="flex flex-wrap items-center gap-1" role="group" aria-label="결재 상태">
               {inboxFilters.map(label => (
                 <button key={label} aria-pressed={filter === label} type="button"
                   className="rounded-md px-2.5 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 aria-pressed:bg-slate-900 aria-pressed:text-white"
@@ -403,7 +425,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                   {label}
                 </button>
               ))}
-            </div>
+            </div>}
             <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm focus-within:border-blue-600">
               <Search aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
               <input aria-label="지출결의 검색" className="min-w-0 flex-1 text-slate-900 outline-none" placeholder="결의서번호, 작성자, 거래처 검색" value={search} onChange={e => { setSearch(e.target.value); if (pagination) setSelectedIds([]); }} />
@@ -420,16 +442,14 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                   <button type="button" disabled={processing || navigating || pagination.page >= pagination.pages} className="rounded border px-2 py-1 disabled:opacity-40" onClick={() => navigate(pagination.page + 1)}>다음</button>
                 </>}
               </nav>}
-              <Link className="text-xs font-semibold text-blue-700 hover:underline" href={expenseResolutionHref({ scope: "processed" })}>내가 처리한 건</Link>
+              {embedded && pagination && (pagination.period || search) && <span className="text-sm font-semibold">조회 합계 {formatExpenseResolutionAmount(pagination.amount)}</span>}
             </div>
-            {myPending.length > 0 && (
+            {selectable.length > 0 && (
               <div className={styles.batch}>
-                <button className="rounded-md border border-slate-300 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setSelectedIds(selectedPending.length === myPending.length ? [] : myPending.map(row => row.id))} type="button">
-                  {selectedPending.length === myPending.length ? "선택 해제" : `${pagination ? "이 페이지 " : ""}내 결재대기 ${myPending.length}건 선택`}
+                <button className="rounded-md border border-slate-300 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setSelectedIds(selectedPending.length === selectable.length ? [] : selectable.map(row => row.id))} type="button">
+                  {selectedPending.length === selectable.length ? "선택 해제" : `${pagination ? "이 페이지 " : ""}내 결재대기 ${selectable.length}건 선택`}
                 </button>
-                <button className="rounded-md bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500" disabled={!selectedPending.length || processing || navigating || !transitionBatchApproval} onClick={openBatchApproval} type="button">
-                  선택 {selectedPending.length}건 일괄 승인
-                </button>
+
               </div>
             )}
           </div>
@@ -460,7 +480,13 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-soft-border)]">
-              {sortedFiltered.map((resolution) => {
+              {sortedFiltered.map((resolution, index) => {
+                const month = resolution.actualExpenseDate?.slice(0, 7) || "미입력";
+                const first = !index || month !== (sortedFiltered[index - 1].actualExpenseDate?.slice(0, 7) || "미입력");
+                const group = monthly && first ? pagination.groups[month] : undefined;
+                const monthRows = group ? myPending.filter(row => (row.actualExpenseDate?.slice(0, 7) || "미입력") === month) : [];
+                const collapsed = monthly && folded.includes(month);
+                const budgetMonth = resolution.budgetMonth?.slice(0, 7) || resolution.budgetSnapshot?.budgetPeriod;
                 const canApprove = !!viewer && canApproveExpense(resolution, viewer);
 
                 const highlighted = !selectedDetail && rememberedId === resolution.id;
@@ -470,22 +496,37 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                 };
 
                   return (
-                    <tr key={resolution.id} ref={highlighted ? restoreRow : undefined}
+                    <Fragment key={resolution.id}>
+                    {group && <tr className={styles.month}><td colSpan={12}>
+                      <div className="flex flex-wrap items-center gap-3 px-2">
+                        <button className="flex grow items-center gap-3 text-sm font-bold" type="button" aria-expanded={!collapsed}
+                          onClick={() => {
+                            setFolded(current => collapsed ? current.filter(m => m !== month) : [...current, month]);
+                            if (!collapsed) setSelectedIds(ids => ids.filter(id => !monthRows.some(row => row.id === id)));
+                          }}>
+                          {collapsed ? "▸" : "▾"} {month} · {group.count}건
+                          <span className="ml-auto">{formatExpenseResolutionAmount(group.amount)}</span>
+                        </button>
+                        {!collapsed && <button type="button" className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                          onClick={() => setSelectedIds(monthRows.map(row => row.id))}>{monthRows.length < group.count ? "현재 페이지 " : ""}이 달 {monthRows.length}건 선택</button>}
+                      </div>
+                    </td></tr>}
+                    {!collapsed && <tr ref={highlighted ? restoreRow : undefined}
                       aria-current={highlighted ? "true" : undefined}
-                      className="hover:bg-blue-50/70 focus-within:bg-blue-50/70 has-checked:bg-blue-50">
+                      className="hover:bg-slate-50 focus-within:bg-slate-50 has-checked:bg-[#eaf1f9]">
                       <td className="px-3 py-4 text-center">
                         <input
                           aria-label={`${resolution.resolutionNo} 일괄 선택`}
                           checked={selectedIds.includes(resolution.id)}
-                          className="size-4 accent-slate-900"
+                          className="size-4 accent-[#23466e]"
                           disabled={!canApprove || processing || navigating}
                           onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, resolution.id] : current.filter((id) => id !== resolution.id))}
                           type="checkbox"
                         />
                       </td>
-                      <DetailCell {...detail} primary className="font-bold text-[var(--color-deep-cobalt)]">{resolution.resolutionNo}</DetailCell>
+                      <DetailCell {...detail} primary className="font-bold text-[#23466e]">{resolution.resolutionNo}</DetailCell>
                       <DetailCell {...detail} className="text-[var(--color-stone)]">{resolution.createdAt}</DetailCell>
-                      <DetailCell {...detail} className="text-[var(--color-stone)]">{resolution.actualExpenseDate ?? "미입력"}</DetailCell>
+                      <DetailCell {...detail} className="text-[var(--color-stone)]">{resolution.actualExpenseDate ?? "미입력"}{monthly && budgetMonth && month !== budgetMonth && <span className="block text-xs font-semibold text-amber-800">예산 {budgetMonth}</span>}</DetailCell>
                       <DetailCell {...detail}>{resolution.author}</DetailCell>
                       <DetailCell {...detail} className="font-semibold">{resolution.vendorName}</DetailCell>
                       <DetailCell {...detail}>{resolution.expenseType}</DetailCell>
@@ -528,18 +569,26 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                           </>}
                         </div>
                       </td>
-                    </tr>
+                    </tr>}
+                    </Fragment>
                   );
                 })}
               </tbody>
             </table>
             {!sortedFiltered.length && !dataLoadError && (
-              <p role="status" className="px-4 py-10 text-center text-sm text-slate-500">{search ? "검색 조건에 맞는 결의서가 없습니다." : "해당 상태의 결의서가 없습니다."}</p>
+              <p role="status" className="px-4 py-10 text-center text-sm text-slate-500">{search ? "검색 조건에 맞는 결의서가 없습니다." : pagination?.period ? "선택한 거래월에 결재할 문서가 없습니다." : "해당 상태의 결의서가 없습니다."}</p>
             )}
           </div>
         </section>
       </div>
 
+      {selectedPending.length > 0 && !selectedDetail && !batchOpen && !rejectTarget && (
+        <div className="sticky bottom-3 z-10 mx-auto flex w-full max-w-[1480px] flex-wrap items-center justify-end gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm shadow-lg" aria-label="일괄 결재" role="group">
+          <strong className="mr-auto text-[#23466e]">선택금액 {formatExpenseResolutionAmount(selectedPending.reduce((sum, row) => sum + row.totalPaymentAmount, 0))}</strong>
+          <button type="button" onClick={() => setSelectedIds([])}>전체 해제</button>
+          <button className="rounded-lg bg-[#23466e] px-4 py-2 font-bold text-white disabled:opacity-50" disabled={processing || navigating || !transitionBatchApproval} onClick={openBatchApproval} type="button">선택 {selectedPending.length}건 일괄 승인</button>
+        </div>
+      )}
       {selectedDetail ? (
         <ExpenseApprovalReview
           key={selectedDetail.id}

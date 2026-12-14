@@ -30,7 +30,7 @@ export function ErpFavoritesBar({ accountKey }: { accountKey: string }) {
     };
   }, [accountKey]);
   useEffect(() => {
-    if (accountKey === "anonymous") return;
+    if (accountKey === "anonymous" || pathname === "/approval/inbox") return;
     let active = true;
     let latestRequest = 0;
     async function refreshApprovalCount() {
@@ -50,7 +50,7 @@ export function ErpFavoritesBar({ accountKey }: { accountKey: string }) {
   }, [accountKey, pathname]);
   const badges = {
     ...(counts?.scope === accountKey ? counts.badges : {}),
-    "결재함": approvals?.accountKey === accountKey ? approvals.count : 0,
+    "결재함": pathname !== "/approval/inbox" && approvals?.accountKey === accountKey ? approvals.count : 0,
   };
   return <div data-erp-global-favorites className="sticky top-0 z-40 bg-[var(--color-paper-white)] text-[var(--color-midnight-ink)] shadow-sm print:hidden">
     <ErpQuickMenu key={scope} localOnly={accountKey === "anonymous"} badges={badges} />

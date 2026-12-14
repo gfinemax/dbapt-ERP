@@ -31,7 +31,7 @@
   letter-spacing: -.025em;
   overflow-wrap: anywhere;
 }
-.summary > div:nth-child(-n+2) strong { color: #1747b8; }
+.summary > div:nth-child(-n+2) strong { color: #23466e; }
 
 .toolbar {
   display: flex;
@@ -76,11 +76,18 @@
   scroll-margin-top: 9rem;
   scroll-margin-bottom: 1rem;
 }
-.list td a:hover { color: #1d4ed8; }
+.list td a:hover { color: #23466e; }
 .actions { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
 .actions button:not(:disabled):hover { border-color: currentColor; }
-.actions button:nth-child(2):enabled { background: #eaf2ff; color: #1747b8; border-color: #bfd5fb; }
+.actions button:nth-child(2):enabled { background: #eaf1f9; color: #23466e; border-color: #ccdbea; }
 .actions button:last-child:enabled { color: #b42318; }
+
+.list tbody tr.month { background: #eaf1f9; color: #23466e; }
+.list tbody tr.month td { width: auto; text-align: left; padding: 10px 6px; }
+@container inbox (width < 1140px) {
+  .list tbody tr.month, .list tbody tr.month td { display: block; }
+  .list tbody tr.month { padding: 0; }
+}
 
 /* Switch according to available workspace width, including sidebar and browser zoom. */
 @container inbox (width < 1140px) {

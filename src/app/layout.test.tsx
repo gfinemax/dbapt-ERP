@@ -70,7 +70,7 @@ describe("global favorites layout", () => {
     mocks.approvals.mockResolvedValueOnce({ accountKey: "org:actor", count: 49 }).mockResolvedValueOnce({ accountKey: "org:actor", count: 0 });
     render(await pageBody());
     const inboxLink = screen.getByRole("link", { name: "즐겨찾기 결재함" });
-    expect(inboxLink).toHaveAttribute("href", "/approval/inbox?type=expense");
+    expect(inboxLink).toHaveAttribute("href", "/approval/inbox");
     await waitFor(() => expect(inboxLink).toHaveAccessibleDescription("결재함 대기 49건"));
     notifyExpenseApprovalChanged();
     await waitFor(() => expect(inboxLink).not.toHaveAccessibleDescription());

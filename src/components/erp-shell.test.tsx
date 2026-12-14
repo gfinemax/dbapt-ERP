@@ -1,3 +1,4 @@
+import { ApprovalProvider } from "./approval-navigation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
@@ -38,6 +39,19 @@ describe("ErpShell", () => {
     const detailMenu = screen.getByRole("navigation", { name: "기안·결재 상세 메뉴" });
     expect(within(detailMenu).getByRole("link", { name: "새 기안" })).toHaveAttribute("aria-current", "page");
     expect(navigation.badges).not.toHaveBeenCalled();
+  });
+
+  it("separates document scopes and restricts the settings shortcut to admins", async () => {
+    const screenFor = (role: string) => <ApprovalProvider permissions={[role]}>
+      <ErpShell activeDetailLabel="내 작성문서" activeLabel="기안·결재">본문</ErpShell>
+    </ApprovalProvider>;
+    const view = render(screenFor("APPROVE"));
+    const links = within(screen.getByRole("navigation", { name: "기안·결재 상세 메뉴" }));
+    expect(links.getByRole("link", { name: "내 작성문서" })).toHaveAttribute("aria-current", "page");
+    expect(links.getByRole("link", { name: "내가 처리한 문서" })).toHaveAttribute("href", "/approval/documents?scope=processed");
+    expect(links.queryByRole("link", { name: "결재 설정" })).toBeNull();
+    view.rerender(screenFor("ADMIN"));
+    expect(links.getByRole("link", { name: "결재 설정" })).toHaveAttribute("href", "/basic-info/approval");
   });
 
   it("orders finance workspaces by task priority and separates their sections", async () => {

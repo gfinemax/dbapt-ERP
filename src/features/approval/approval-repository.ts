@@ -241,7 +241,7 @@ export async function listInboxDocuments() {
   const size = 500;
   for (let from = 0; ; from += size) {
     const { data, error } = await requireClient().schema("approval").from("documents")
-      .select(`id,title,amount,documentType:document_type,approvalStatus:approval_status,
+      .select(`id,title,amount,createdAt:created_at,documentNo:document_no,drafterLabel:drafter_label,documentType:document_type,approvalStatus:approval_status,
         approvalSteps:approval_steps(status,order:step_order),
         authorization:document_authorization_bindings!inner(drafter_user_id,steps,version)`)
       .eq("organization_id", actor.organization_id).eq("authorization.organization_id", actor.organization_id)

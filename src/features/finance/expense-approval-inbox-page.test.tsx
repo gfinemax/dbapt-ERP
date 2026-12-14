@@ -208,6 +208,28 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(navigation.replace).toHaveBeenCalledWith(expect.stringContaining("page=1"), { scroll: false });
   });
 
+  it("selects only a visible month, shows its amount and clears folded rows", () => {
+    const documents = ["01", "02"].map(month => expenseResolutionFixture({
+      id: month, resolutionNo: "R-" + month, approvalStatus: "승인대기", totalPaymentAmount: 3250,
+      actualExpenseDate: "2026-" + month + "-01", budgetMonth: "2026-02-01",
+      approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } },
+      ] },
+    }));
+    render(<ExpenseApprovalInboxPage embedded pagination={inboxPage(documents, documents, { view: "monthly" })} initialResolutions={documents}
+      viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE"], active: true }} />);
+    expect(screen.getByText("예산 2026-02")).toBeVisible();
+    expect(screen.queryByRole("group", { name: "일괄 결재" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "이 달 1건 선택" })[0]);
+    expect(screen.getByLabelText("R-01 일괄 선택")).toBeChecked();
+    expect(screen.getByLabelText("R-02 일괄 선택")).not.toBeChecked();
+    expect(screen.getByRole("group", { name: "일괄 결재" })).toHaveTextContent("3,250원");
+    fireEvent.click(screen.getByRole("button", { name: /2026-01 ·/ }));
+    expect(screen.queryByRole("group", { name: "일괄 결재" })).toBeNull();
+    expect(screen.queryByLabelText("R-01 일괄 선택")).toBeNull();
+  });
+
   it("keeps the embedded inbox compact when only one page is available", () => {
     render(<ExpenseApprovalInboxPage embedded pagination={inboxPage([], [], {})} />);
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();

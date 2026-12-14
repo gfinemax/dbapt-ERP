@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ identity: vi.fn(), readiness: vi.fn(), rpc: vi.fn(), candidates: vi.fn() }));
+const mocks = vi.hoisted(() => ({ small: vi.fn(), general: vi.fn(), identity: vi.fn(), readiness: vi.fn(), rpc: vi.fn(), candidates: vi.fn() }));
+vi.mock("@/features/approval/approval-repository", () => ({ listInboxDocuments: mocks.general }));
+vi.mock("@/features/approval/small-expense-inbox", () => ({ loadSmallExpenseInbox: mocks.small }));
 vi.mock("./finance-readiness", () => ({ loadFinanceReadiness: mocks.readiness }));
 vi.mock("./reimbursement-auth", () => ({ requireReimbursementIdentity: mocks.identity }));
 vi.mock("./reimbursement-repository", () => ({ reimbursementDb: () => ({ schema: () => ({ rpc: mocks.rpc }) }) }));
@@ -11,6 +13,8 @@ const approver = { organization_id: "org", user_id: "actor", permissions: ["APPR
 describe("finance navigation badges", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.general.mockResolvedValue([]);
+    mocks.small.mockResolvedValue([]);
     mocks.identity.mockResolvedValue({ organization_id: "org", user_id: "actor", permissions: ["ADMIN"] });
   });
 
@@ -41,6 +45,14 @@ describe("finance navigation badges", () => {
     ]);
     await expect(loadExpenseApprovalCount()).resolves.toEqual({ accountKey: "org:actor", count: 1 });
     expect(mocks.candidates).toHaveBeenCalledWith(approver);
+  });
+
+  it("counts pending tasks from all three sources", async () => {
+    mocks.identity.mockResolvedValue(approver);
+    mocks.general.mockResolvedValue([{ approvalStatus: "SUBMITTED", approvalSteps: [{ status: "PENDING", order: 1 }], authorization: { steps: [{ user_id: "actor", order: 1 }] } }]);
+    mocks.small.mockResolvedValue([{ kind: "small" }]);
+    mocks.candidates.mockResolvedValue([]);
+    await expect(loadExpenseApprovalCount()).resolves.toEqual({ accountKey: "org:actor", count: 2 });
   });
 
   it("skips the count lookup for accounts without access to the expense inbox", async () => {

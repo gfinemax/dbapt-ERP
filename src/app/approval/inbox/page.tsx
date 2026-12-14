@@ -1,6 +1,9 @@
 import { measureServerRead } from "@/lib/measure-server-read";
 import type { InboxQuery } from "@/features/finance/expense-inbox-list";
-import Link from "next/link";
+import { cookies } from "next/headers";
+import { Suspense } from "react";
+import { InboxCount, InboxTabs, type Counts } from "@/features/approval/inbox-tabs";
+import { TaskList } from "@/features/approval/task-list";
 import { ErpShell } from "@/components/erp-shell";
 import { requireReimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
@@ -16,7 +19,7 @@ import { loadSmallExpenseInbox } from "@/features/approval/small-expense-inbox";
 import { loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
 
 export const dynamic = "force-dynamic";
-const tabs = [["all", "전체 확인대기"], ["general", "기안"], ["expense", "지출결의"], ["small", "소액지출 확인"]];
+const tabs = ["all", "general", "expense", "small"];
 const box = "rounded-2xl border border-slate-200 bg-white p-5";
 
 async function inboxBudgets(rows: Awaited<ReturnType<typeof loadExpenseInboxPage>>["rows"], organizationId: string) {
@@ -30,13 +33,29 @@ async function inboxBudgets(rows: Awaited<ReturnType<typeof loadExpenseInboxPage
 }
 
 export default async function Page({ searchParams }: { searchParams: Promise<InboxQuery & { type?: string; month?: string }> }) {
-  const query = await searchParams;
-  const type = tabs.some(([key]) => key === query.type) ? query.type! : "all";
+  const query = { ...await searchParams };
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month ?? "") ? query.month! : koreaDate().slice(0, 7);
-  let viewer;
+  let viewer: Awaited<ReturnType<typeof requireReimbursementIdentity>>;
   try { viewer = await requireReimbursementIdentity(); }
   catch (error) { return <ReimbursementLogin title="통합 결재함" description="본인 계정으로 로그인해줘." error={error instanceof Error ? error.message : "로그인이 필요해."} />; }
   const canReadDocuments = viewer.permissions.some(p => ["ADMIN", "APPROVE", "PAY"].includes(p));
+  const preference = "erp-inbox-" + viewer.organization_id + "-" + viewer.user_id;
+  const saved = (await cookies()).get(preference)?.value ?? "";
+  const [last, options] = saved.split("|");
+  const type = tabs.includes(query.type ?? "") ? query.type! : !query.type && tabs.includes(last) ? last : "all";
+  const previous = new URLSearchParams(options);
+  if (type === "expense") {
+    query.filter = "내 결재대기";
+    query.sort ??= previous.get("sort") ?? undefined;
+    query.view ??= previous.get("view") ?? undefined;
+    if (!query.type) query.period = previous.get("period") ?? undefined;
+  }
+  const prefs = new URLSearchParams();
+  for (const field of ["view", "period", "sort"] as const) {
+    const value = type === "expense" ? query[field] : previous.get(field);
+    if (value && /^(monthly|list|\d{4}-\d{2}|(createdAt|actualExpenseDate)\.(asc|desc))$/.test(value)) prefs.set(field, value);
+  }
+  const expense = prefs.size ? "&" + prefs : "";
   const results = await Promise.allSettled([
     canReadDocuments && ["all", "general"].includes(type) ? listInboxDocuments() : Promise.resolve([]),
     canReadDocuments && type === "all" ? listExpenseApprovalInboxCandidatesFromSupabase(viewer).then((rows) => {
@@ -45,8 +64,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
     }) : canReadDocuments && type === "expense" ? measureServerRead("expense-inbox", () => loadExpenseInboxPage(viewer, query)).then(({ rows, pagination }) => ({
       pagination, resolutions: rows, budgets: inboxBudgets(rows, viewer.organization_id),
     })) : Promise.resolve({ resolutions: [] }),
-    type === "all" ? loadSmallExpenseInbox(viewer) : Promise.resolve([]),
-    type === "small" ? loadSmallExpenseWorkspace(viewer, month) : Promise.resolve(null),
+    type === "all" || type === "small" ? loadSmallExpenseInbox(viewer) : Promise.resolve([]),
+    type === "small" && query.month ? loadSmallExpenseWorkspace(viewer, month) : Promise.resolve(null),
   ]);
   const labels = ["기안", "지출결의", "소액지출 확인대기", "소액지출"];
   const errors = results.flatMap((r, i) => r.status === "rejected" ? [`${labels[i]}: ${r.reason instanceof Error ? r.reason.message : "조회하지 못했어."}`] : []);
@@ -57,36 +76,35 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
   const smallTasks = results[2].status === "fulfilled" ? results[2].value : [];
   const smallWorkspace = results[3].status === "fulfilled" ? results[3].value : null;
   const tasks = [...documentInboxTasks(viewer, documents, resolutions), ...smallTasks];
-  const relatedLinks = (
-    <nav aria-label="관련 업무" className="flex flex-col gap-x-4 gap-y-3 lg:flex-row lg:flex-wrap text-xs font-semibold text-slate-600 sm:text-sm [&_a:hover]:text-blue-700 [&_a:hover]:underline">
-      <Link href="/approval">기안 목록·이력</Link>
-      <Link href="/finance/expenses">지출관리</Link>
-      {(canReadDocuments || viewer.permissions.includes("EXPENSE_EDIT")) && <Link href="/finance/expense-resolutions?scope=mine">내 작성문서</Link>}
-      <Link href="/finance/expenses/small">소액지출 등록·보완</Link>
-    </nav>
-  );
-  return <ErpShell userLabel={viewer.display_name} activeLabel="기안·결재" activeDetailLabel="통합 결재함"><div className="mx-auto max-w-[1480px] space-y-3">
+  const counts: Counts = {
+    general: results[0].status === "rejected" ? null : tasks.filter(t => t.kind === "general").length,
+    expense: results[1].status === "rejected" ? null : pagination?.summary.myPendingCount ?? tasks.filter(t => t.kind === "expense").length,
+    small: results[2].status === "rejected" ? null : smallTasks.length,
+  };
+  function total(values: Counts) {
+    const { general, expense, small } = values;
+    return { ...values, all: general === null || expense === null || small === null ? null : general + expense + small };
+  }
+  // Other tabs' badges must not delay the active list or repeat its reads.
+  async function otherCounts() {
+    const [general, expense, small] = await Promise.all([
+      canReadDocuments && type !== "general" ? listInboxDocuments().then(rows => documentInboxTasks(viewer, rows, []).length).catch(() => null) : counts.general,
+      canReadDocuments && type !== "expense" ? listExpenseApprovalInboxCandidatesFromSupabase(viewer).then(rows => rows ? documentInboxTasks(viewer, [], rows).length : null).catch(() => null) : counts.expense,
+      type !== "small" ? loadSmallExpenseInbox(viewer).then(rows => rows.length).catch(() => null) : counts.small,
+    ]);
+    return total({ general, expense, small });
+  }
+  const badges = type === "all" ? total(counts) : otherCounts();
+  return <ErpShell approvalCount={<Suspense fallback="…"><InboxCount counts={badges} name="all" /></Suspense>} userLabel={viewer.display_name} activeLabel="기안·결재" activeDetailLabel="통합 결재함"><div className="mx-auto max-w-[1480px] space-y-3">
     <header className="rounded-xl border border-slate-200 bg-white px-4 sm:px-5">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2 sm:pt-4 sm:pb-3">
-        <h1 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">통합 결재함</h1>
-        <div className="hidden lg:block">{relatedLinks}</div>
-        <details className="relative lg:hidden">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-600">관련 업무</summary>
-          <div className="absolute right-0 z-20 mt-2 w-44 rounded-lg border border-slate-200 bg-white p-4 shadow-lg">{relatedLinks}</div>
-        </details>
-      </div>
-      <nav aria-label="결재 유형" className="flex flex-wrap items-center gap-x-2 border-t border-slate-100 sm:gap-x-6">
-        {tabs.map(([key, label]) => (
-          <Link key={key} aria-current={type === key ? "page" : undefined}
-            className={`border-b-2 py-2.5 text-xs font-semibold sm:text-sm ${type === key ? "border-blue-700 text-blue-700" : "border-transparent text-slate-600 hover:text-blue-700"}`}
-            href={`/approval/inbox?${new URLSearchParams({ type: key, ...(key === "small" ? { month } : {}) })}`}>{label}</Link>
-        ))}
-      </nav>
+      <h1 className="py-3 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">통합 결재함</h1>
+      <InboxTabs type={type} counts={badges} preference={preference} expense={expense} />
     </header>
     {errors.map(error => <p key={error} role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900">{error}</p>)}
     {!canReadDocuments && ["general", "expense"].includes(type) ? <p className={box}>기안·지출결의 조회 권한이 필요해. 소액지출은 지정된 담당자 권한으로 확인할 수 있어.</p> : null}
-    {["all", "general"].includes(type) && <section className={box}><h2 className="text-lg font-bold">내 확인대기 {errors.length ? "· 조회된 내역" : `· ${tasks.length}건`}</h2>{tasks.length ? <ul className="mt-3 divide-y divide-slate-100">{tasks.map(task => <li key={task.key}><Link className="flex flex-wrap items-center justify-between gap-3 rounded-lg py-4 hover:bg-slate-50" href={task.href}><div><p className="text-xs text-slate-500">{task.label}</p><p className="mt-1 font-semibold">{task.title}</p></div><span className="text-sm tabular-nums">{task.amount.toLocaleString("ko-KR")}원 →</span></Link></li>)}</ul> : <p className="mt-4 text-sm text-slate-600">{errors.length ? "일부 내역을 조회하지 못했어. 위 안내를 확인해줘." : "현재 내 계정에 배정된 확인대기가 없어."}</p>}</section>}
-    {type === "expense" && canReadDocuments && results[1].status === "fulfilled" && <ExpenseApprovalInboxPage pagination={pagination} key={JSON.stringify([viewer.user_id, query.id, query.filter, query.sort, query.page])} amendAccountingReview={amendExpenseAccountingReviewAction} budgets={"budgets" in expenseView ? expenseView.budgets : undefined} createEvidenceDownloadUrl={createExpenseEvidenceDownloadUrlAction} embedded viewer={viewer} initialResolutions={resolutions} initialDetailId={query.id} loadAccountingReviewOptions={loadExpenseAccountingReviewOptionsAction} transitionApproval={transitionExpenseApprovalResultAction} transitionBatchApproval={transitionExpenseApprovalBatchResultAction} transitionDisbursement={transitionExpenseDisbursementResultAction} />}
+    {(type === "all" || (type === "general" && canReadDocuments) || (type === "small" && !query.month)) && <TaskList key={type} tasks={tasks} partial={errors.length > 0}
+      monthLink={type === "small" ? "/approval/inbox?type=small&month=" + month : undefined} />}
+    {type === "expense" && canReadDocuments && results[1].status === "fulfilled" && <ExpenseApprovalInboxPage pagination={pagination} key={JSON.stringify([viewer.user_id, query.id, query.filter, query.sort, query.view, query.period, query.page])} amendAccountingReview={amendExpenseAccountingReviewAction} budgets={"budgets" in expenseView ? expenseView.budgets : undefined} createEvidenceDownloadUrl={createExpenseEvidenceDownloadUrlAction} embedded viewer={viewer} initialResolutions={resolutions} initialDetailId={query.id} loadAccountingReviewOptions={loadExpenseAccountingReviewOptionsAction} transitionApproval={transitionExpenseApprovalResultAction} transitionBatchApproval={transitionExpenseApprovalBatchResultAction} transitionDisbursement={transitionExpenseDisbursementResultAction} />}
     {type === "small" && smallWorkspace && <SmallExpensePage key={`${month}:${smallWorkspace.rows.map(r => `${r.id}:${r.revision}`).join(",")}`} workspace={smallWorkspace} mode="review" />}
   </div></ErpShell>;
 }

@@ -1,3 +1,4 @@
+import { ApprovalProvider } from "@/components/approval-navigation";
 import { ErpShell } from "@/components/erp-shell";
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
 import { reimbursementIdentity } from "@/features/finance/reimbursement-auth";
@@ -45,7 +46,7 @@ export default async function Page() {
   const budgetNames=new Map(budgets.map(budget=>[budget.id,budget.planItemLabel||budget.budgetItem]));
   const sourceYears=[...new Set(budgets.map(budget=>budget.fiscalYear))].sort((a,b)=>b-a);
   return (
-    <ErpShell
+    <ApprovalProvider permissions={member?.permissions ?? []}><ErpShell
       activeDetailLabel="결재 설정"
       activeLabel="기안·결재"
       logoutAction={member ? reimbursementLogout : undefined}
@@ -337,6 +338,6 @@ export default async function Page() {
           </div>
         </section>
       </main>
-    </ErpShell>
+    </ErpShell></ApprovalProvider>
   );
 }

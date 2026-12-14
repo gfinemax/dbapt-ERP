@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import Page from "./page";
-const mocks = vi.hoisted(() => ({ review: vi.fn(), budgetView: vi.fn(), candidates: vi.fn(), identity: vi.fn(), documents: vi.fn(), resolutions: vi.fn(), small: vi.fn(), workspace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ preference: vi.fn(), review: vi.fn(), budgetView: vi.fn(), candidates: vi.fn(), identity: vi.fn(), documents: vi.fn(), resolutions: vi.fn(), small: vi.fn(), workspace: vi.fn() }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: mocks.preference }) }));
 vi.mock("@/components/erp-shell", () => ({ ErpShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("@/features/finance/reimbursement-auth", () => ({ requireReimbursementIdentity: mocks.identity }));
 vi.mock("@/features/finance/reimbursement-login", () => ({ ReimbursementLogin: () => <p>로그인 필요</p> }));
@@ -45,6 +46,15 @@ describe("통합 결재함", () => {
     render(await Page({ searchParams: Promise.resolve({}) }));
     expect(mocks.documents).not.toHaveBeenCalled(); expect(mocks.resolutions).not.toHaveBeenCalled();
     expect(mocks.small).toHaveBeenCalled();
+  });
+  it("저장된 거래월과 보기 방식을 복원하고 명시한 문서 유형을 우선한다", async () => {
+    mocks.preference.mockReturnValueOnce({ value: "expense|&view=monthly&period=2026-01&sort=actualExpenseDate.asc" });
+    await Page({ searchParams: Promise.resolve({}) });
+    expect(mocks.resolutions).toHaveBeenCalledWith(expect.objectContaining({ user_id: "chair" }),
+      expect.objectContaining({ filter: "내 결재대기", view: "monthly", period: "2026-01", sort: "actualExpenseDate.asc" }));
+    mocks.preference.mockReturnValueOnce({ value: "expense|&view=monthly" });
+    await Page({ searchParams: Promise.resolve({ type: "general" }) });
+    expect(mocks.resolutions).toHaveBeenCalledTimes(1);
   });
   it("지출 상세 원본 ID를 전달한다", async () => {
     render(await Page({ searchParams: Promise.resolve({ type: "expense", id: "original-1" }) }));

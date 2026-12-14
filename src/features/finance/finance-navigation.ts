@@ -20,7 +20,7 @@ export const financeWorkspaceMenus: FinanceWorkspaceMenu[] = [
     defaultDetailLabel: "업무현황",
     items: [
       { label: "업무현황", href: "/finance/workspace" },
-      { label: "통합 결재함", href: "/approval/inbox?type=expense" },
+      { label: "통합 결재함", href: "/approval/inbox" },
     ],
   },
   {

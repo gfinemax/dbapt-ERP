@@ -12,6 +12,17 @@ const rows = Array.from({ length: 65 }, (_, i) => ({
 const pending = rows.slice(0, 43);
 
 describe("expense inbox paging", () => {
+  it("aggregates the full month before paging and sorts months before creation dates", () => {
+    const index = pending.map((row, i) => ({ ...row, actualExpenseDate: i < 10 ? "2026-02-10" : "2026-01-20" }));
+    const first = inboxPage(index, pending, { view: "monthly", sort: "createdAt.desc" });
+    expect(first.ids[0]).toBe("10");
+    expect(first.groups["2026-01"]).toEqual({ count: 33, amount: 3300 });
+    const february = inboxPage(index, pending, { period: "2026-02" });
+    expect(february.total).toBe(10);
+    expect(february.amount).toBe(1000);
+    expect(february.summary.myPendingCount).toBe(43);
+  });
+
   it("opens a direct link on the page containing the document", () => {
     const result = inboxPage(rows, pending, { id: "27" });
     expect(result.page).toBe(2);

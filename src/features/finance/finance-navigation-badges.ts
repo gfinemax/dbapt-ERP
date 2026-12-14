@@ -1,3 +1,6 @@
+import { listInboxDocuments } from "@/features/approval/approval-repository";
+import { canDecideApproval } from "@/features/approval/approval-access-model";
+import { loadSmallExpenseInbox } from "@/features/approval/small-expense-inbox";
 import { canApproveExpense } from "./expense-access-model";
 import { listExpenseApprovalInboxCandidatesFromSupabase } from "./expense-resolution-repository";
 import { loadFinanceReadiness } from "./finance-readiness";
@@ -9,9 +12,17 @@ export type FinanceNavigationBadges = Record<string, number>;
 export async function loadExpenseApprovalCount(): Promise<{ accountKey: string; count: number } | null> {
   const viewer = await requireReimbursementIdentity();
   const accountKey = `${viewer.organization_id}:${viewer.user_id}`;
-  if (!viewer.active || !viewer.permissions.some(permission => ["ADMIN", "APPROVE", "PAY"].includes(permission))) return { accountKey, count: 0 };
-  const candidates = await listExpenseApprovalInboxCandidatesFromSupabase(viewer);
-  return candidates ? { accountKey, count: candidates.filter(resolution => canApproveExpense(resolution, viewer)).length } : null;
+  if (!viewer.active) return null;
+  const read = viewer.permissions.some(permission => ["ADMIN", "APPROVE", "PAY"].includes(permission));
+  const [general, candidates, small] = await Promise.all([
+    read ? listInboxDocuments() : [],
+    read ? listExpenseApprovalInboxCandidatesFromSupabase(viewer) : [],
+    loadSmallExpenseInbox(viewer),
+  ]);
+  if (!candidates) return null;
+  const count = general.filter(document => canDecideApproval(document, viewer)).length
+    + candidates.filter(resolution => canApproveExpense(resolution, viewer)).length + small.length;
+  return { accountKey, count };
 }
 
 type FinanceNavigationBadgeSnapshot = {

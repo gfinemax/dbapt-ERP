@@ -1,5 +1,7 @@
 "use client";
 
+import { ApprovalNavigation } from "./approval-navigation";
+
 import {
   BarChart3,
   Bell,
@@ -68,9 +70,7 @@ const workspaceMenus: Record<string, WorkspaceMenu[]> = {
       label: "기안·결재",
       items: [
         { label: "통합 결재함", href: "/approval/inbox" },
-        { label: "기안 목록", href: "/approval" },
-        { label: "새 기안", href: "/approval/new" },
-        { label: "결재 설정", href: "/basic-info/approval" },
+        { label: "전체 문서함", href: "/approval/documents" },
       ],
     },
   ],
@@ -102,6 +102,7 @@ function normalizeActiveLabel(activeLabel: string) {
 }
 
 type ErpShellProps = {
+  approvalCount?: React.ReactNode;
   activeDetailLabel?: string;
   activeLabel?: string;
   activeWorkspaceLabel?: string;
@@ -157,7 +158,7 @@ function WorkspaceNavigation({ badges, menus, selectedWorkspaceLabel, selectedMe
   );
 }
 
-export function ErpShell({ activeDetailLabel, activeLabel = "대시보드", activeWorkspaceLabel, children, fitDesktopViewport, userLabel = "로그인 필요", logoutAction }: ErpShellProps) {
+export function ErpShell({ approvalCount, activeDetailLabel, activeLabel = "대시보드", activeWorkspaceLabel, children, fitDesktopViewport, userLabel = "로그인 필요", logoutAction }: ErpShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [financeBadges, setFinanceBadges] = useState<Record<string, number>>({});
@@ -191,7 +192,9 @@ export function ErpShell({ activeDetailLabel, activeLabel = "대시보드", acti
   const isDetailMode = hasDetailMenus && fullMenuFor !== selectedMenu;
   const detailLabel = normalizedActiveDetailLabel ?? selectedWorkspace?.defaultDetailLabel ?? currentDetailMenus[0]?.label;
   const selectedDetailMenu = selectedMenu === "회계·자금" && detailLabel ? normalizeFinanceDetailLabel(detailLabel) : detailLabel;
-  const flatDetailMenuContent = currentDetailMenus.map((item, index) => (
+  const flatDetailMenuContent = selectedMenu === "기안·결재"
+    ? <ApprovalNavigation active={selectedDetailMenu} count={approvalCount} />
+    : currentDetailMenus.map((item, index) => (
     <Fragment key={item.label}>
       {item.group && currentDetailMenus[index - 1]?.group !== item.group ? (
         <p className="px-3 pb-1 pt-4 text-xs font-bold text-[var(--color-fog)]">{item.group}</p>
@@ -248,7 +251,7 @@ export function ErpShell({ activeDetailLabel, activeLabel = "대시보드", acti
             </div>
             <div>
               <p className="text-sm font-semibold">{selectedMenu}</p>
-              <p className="text-xs text-[var(--color-stone)]">{selectedWorkspace?.label ?? "상세 업무 메뉴"}</p>
+              {selectedWorkspace?.label !== selectedMenu && <p className="text-xs text-[var(--color-stone)]">{selectedWorkspace?.label ?? "상세 업무 메뉴"}</p>}
             </div>
           </div>
         ) : null}

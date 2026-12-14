@@ -19,7 +19,7 @@ export async function loadSmallExpenseInbox(member: ReimbursementMember): Promis
       .neq("registered_by", member.user_id).neq("spender_id", member.user_id)
       .order("expense_date").order("id").range(offset, offset + 499);
     if (result.error) throw new Error("소액지출 확인대기를 불러오지 못했어.");
-    for (const row of result.data ?? []) tasks.push({ key: `small:${row.id}`, kind: "small", title: row.description,
+    for (const row of result.data ?? []) tasks.push({ key: `small:${row.id}`, kind: "small", title: row.description, date: row.expense_date,
       label: `소액지출 확인 · ${row.expense_date}`, amount: Number(row.amount),
       href: `/approval/inbox?${new URLSearchParams({ type: "small", month: row.expense_date.slice(0, 7) })}#small-${row.id}` });
     if (tasks.length >= (result.count ?? 0)) break;
