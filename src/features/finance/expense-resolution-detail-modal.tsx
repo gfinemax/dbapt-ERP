@@ -225,6 +225,7 @@ function ExpenseResolutionDetailWorkspace({
   const itemCount = isMultipleExpense ? expenseItems.length : 1;
   const budget = resolution.budgetSnapshot;
   const budgetLinked = budget.monthlyBudgetAmount > 0 || budget.currentAnnualBudgetAmount > 0;
+  const annualBudget = budget.annualRemainingAmount !== undefined;
   const authorization = getExpenseAuthorizationReadiness(resolution);
   const previewRoute = getExpenseApprovalPreviewRoute(resolution);
   const pendingRouteNeedsRefresh = resolution.approvalStatus === "승인대기" && Boolean(previewRoute);
@@ -326,9 +327,9 @@ function ExpenseResolutionDetailWorkspace({
             {activeView === "overview" ? (
               <dl className="mt-3 grid grid-cols-2 overflow-hidden rounded-xl border border-blue-100 bg-blue-50/80 text-sm sm:grid-cols-3 lg:grid-cols-5">
                 <CompactMetric label="지출" value={`${itemCount}건`} />
-                <CompactMetric label={budget.annualRemainingAmount === undefined ? "월 예산" : "연간 승인예산"} value={budgetDataError ? "확인" : budgetLinked ? formatExpenseResolutionAmount(budget.annualRemainingAmount === undefined ? budget.monthlyBudgetAmount : budget.currentAnnualBudgetAmount) : "연결 필요"} />
+                <CompactMetric label={annualBudget ? "연간 승인예산" : "월 예산"} value={budgetDataError ? "확인" : budgetLinked ? formatExpenseResolutionAmount(annualBudget ? budget.currentAnnualBudgetAmount : budget.monthlyBudgetAmount) : "연결 필요"} />
                 <CompactMetric label="이번 결의" value={formatExpenseResolutionAmount(resolution.totalPaymentAmount)} />
-                <CompactMetric label={budget.annualRemainingAmount === undefined ? "월 예상 잔액" : "연간 예상 잔액"} value={budgetDataError ? "확인 필요" : budgetLinked ? formatExpenseResolutionAmount(budget.annualRemainingAmount ?? budget.remainingBudgetAmount) : "확인 필요"} />
+                <CompactMetric label={annualBudget ? "연간 예상 잔액" : "월 예상 잔액"} value={budgetDataError ? "확인 필요" : budgetLinked ? formatExpenseResolutionAmount(budget.annualRemainingAmount ?? budget.remainingBudgetAmount) : "확인 필요"} />
                 <CompactMetric label="집행률" value={!budgetDataError && budgetLinked ? `${usageRate}%` : "-"} />
               </dl>
             ) : null}
@@ -893,9 +894,7 @@ export function ExpenseResolutionDetailModal({
             <DetailItem label="지급대기액" value={formatExpenseResolutionAmount(resolution.budgetSnapshot.paymentWaitingAmount)} />
             <DetailItem label="이번 결의금액" value={formatExpenseResolutionAmount(resolution.budgetSnapshot.currentRequestAmount)} />
             <DetailItem label="월 예상 누계" value={formatExpenseResolutionAmount(resolution.budgetSnapshot.expectedUsedAmount)} />
-            {resolution.budgetSnapshot.annualRemainingAmount === undefined
-              ? <DetailItem label="월 예상 잔여예산" value={formatExpenseResolutionAmount(resolution.budgetSnapshot.remainingBudgetAmount)} />
-              : <DetailItem label="연간 예상 잔액" value={formatExpenseResolutionAmount(resolution.budgetSnapshot.annualRemainingAmount)} />}
+            <DetailItem label={resolution.budgetSnapshot.annualRemainingAmount === undefined ? "월 예상 잔여예산" : "연간 예상 잔액"} value={formatExpenseResolutionAmount(resolution.budgetSnapshot.annualRemainingAmount ?? resolution.budgetSnapshot.remainingBudgetAmount)} />
             <DetailItem label="집행률" value={`${resolution.budgetSnapshot.budgetUsageRate}%`} />
             <DetailItem label="예산검토" value={<Badge value={resolution.budgetSnapshot.budgetCheckStatus} />} />
           </DetailSection>

@@ -329,7 +329,22 @@ export function ExpenseResolutionCreateModal({
     setCurrentStep(stepOneLabels.includes(label) ? 1 : 2);
   };
   const stepOneLabels = ["건명 입력", "프로젝트 선택", "지급계좌 확인", "실제 출금일", "통장 출금거래 연결", "집행방식", "비용부담 유형", "원 사전결의 연결"];
+  const annualBudget = budgetSnapshot.annualRemainingAmount !== undefined;
   const projectedBudgetRemaining = budgetSnapshot.annualRemainingAmount ?? budgetSnapshot.remainingBudgetAmount;
+  const budgetTotals: [string, number | undefined][] = annualBudget
+    ? [
+        ["연간 승인예산", budgetSnapshot.currentAnnualBudgetAmount],
+        ["연간 집행액", budgetSnapshot.annualUsedAmount],
+        ["연간 예약·결재 중", (budgetSnapshot.annualReservedAmount ?? 0) + (budgetSnapshot.annualPendingAmount ?? 0)],
+        ["이번 달 집행액", budgetSnapshot.usedAmount],
+      ]
+    : [
+        ["월 예산", budgetSnapshot.monthlyBudgetAmount],
+        ["기집행액", budgetSnapshot.usedAmount],
+        ["집행 예약액", budgetSnapshot.reservedAmount],
+        ["승인대기액", budgetSnapshot.pendingApprovalAmount],
+        ["지급대기액", budgetSnapshot.paymentWaitingAmount],
+      ];
   const reviewItems = [
     { complete: Boolean(formState.subject.trim()), label: "건명 입력" },
     { complete: Boolean(formState.projectName.trim()), label: "프로젝트 선택" },
@@ -965,10 +980,6 @@ export function ExpenseResolutionCreateModal({
                     <div>
                       <p className="text-xs font-bold text-[var(--color-stone)]">지출정보 요약</p>
                       <p className="mt-2 text-base font-bold text-[var(--color-midnight-ink)]">{getExpenseInfoSummary(formState)}</p>
-                      <p className="mt-1 text-sm font-semibold text-[var(--color-stone)]">
-                        연간 예산 {formatExpenseResolutionAmount(budgetSnapshot.currentAnnualBudgetAmount)} · 이번 달 집행 {formatExpenseResolutionAmount(budgetSnapshot.usedAmount)}
-                        {budgetSnapshot.annualRemainingAmount !== undefined ? ` · 연간 예상 잔액 ${formatExpenseResolutionAmount(budgetSnapshot.annualRemainingAmount)}` : ""}
-                      </p>
                       <p className="mt-1 text-sm font-semibold text-[var(--color-deep-cobalt)]">증빙 권장: {formState.evidenceType}</p>
                     </div>
                     <Button className="rounded-full" onClick={() => setIsExpenseDetailOpen((current) => !current)} type="button" variant="outline">
@@ -1059,10 +1070,10 @@ export function ExpenseResolutionCreateModal({
                 {!budgetLinkPanel && isBankPostApproval && !isBatch && !budgetSnapshot.budgetId ? (
                   <p className="mt-3 text-sm font-semibold text-amber-900">공식 예산 세부항목과 귀속월을 연결해줘. 예산 외 지출이라면 집행 사유를 입력해줘.</p>
                 ) : null}
-                {!budgetLinkPanel && budgetSnapshot.annualRemainingAmount !== undefined && projectedBudgetRemaining < 0 ? (
+                {!budgetLinkPanel && annualBudget && projectedBudgetRemaining < 0 ? (
                   <p className="text-sm font-semibold text-[var(--color-tangerine)]">연간 승인예산이 {formatExpenseResolutionAmount(-projectedBudgetRemaining)} 부족해. 예산 조정이 반영되면 다시 확인해줘.</p>
                 ) : null}
-                {!budgetLinkPanel && ((budgetSnapshot.annualRemainingAmount === undefined && projectedBudgetRemaining < 0) || (isBankPostApproval && !isBatch && !budgetSnapshot.budgetId)) ? (
+                {!budgetLinkPanel && ((!annualBudget && projectedBudgetRemaining < 0) || (isBankPostApproval && !isBatch && !budgetSnapshot.budgetId)) ? (
                   <div className="mt-3">
                     <TextareaInput label={isBankPostApproval && !budgetSnapshot.budgetId ? "예산 외 집행 사유" : "예산초과 사유"} onChange={(value) => onChange("budgetOverReason", value)} value={formState.budgetOverReason} />
                   </div>
@@ -1336,28 +1347,19 @@ export function ExpenseResolutionCreateModal({
             </section> : null}
 
             {currentStep === 2 ? <section className="mb-3 rounded-lg bg-white p-3">
-              <h3 className="text-base font-bold">이번 달 예산현황</h3>
+              <h3 className="text-base font-bold">예산 현황</h3>
               <div className="mt-3 grid gap-2 text-sm">
                 <BudgetRow label="예산기간" value={budgetSnapshot.budgetPeriod} />
-                <BudgetRow label="월 예산" value={formatExpenseResolutionAmount(budgetSnapshot.monthlyBudgetAmount)} />
-                <BudgetRow label="기집행액" value={formatExpenseResolutionAmount(budgetSnapshot.usedAmount)} />
-                {budgetSnapshot.reservedAmount!==undefined&&<BudgetRow label="집행 예약액" value={formatExpenseResolutionAmount(budgetSnapshot.reservedAmount)} />}
-                {!!budgetSnapshot.unresolvedCount&&<p className="text-sm text-amber-800">귀속 확인 필요 {budgetSnapshot.unresolvedCount}건 · 확인된 금액 기준이야. 월 예산·마감에서 배정을 마쳐줘.</p>}
-                <BudgetRow label="승인대기액" value={formatExpenseResolutionAmount(budgetSnapshot.pendingApprovalAmount)} />
-                <BudgetRow label="지급대기액" value={formatExpenseResolutionAmount(budgetSnapshot.paymentWaitingAmount)} />
+                {budgetTotals.map(([label, amount]) => amount === undefined ? null : (
+                  <BudgetRow key={label} label={label} value={formatExpenseResolutionAmount(amount)} />
+                ))}
                 <BudgetRow label="이번 결의금액" value={formatExpenseResolutionAmount(budgetSnapshot.currentRequestAmount)} />
-                <BudgetRow label={budgetSnapshot.annualRemainingAmount === undefined ? "결의 후 잔여예산" : "결의 후 연간 잔액"} value={formatExpenseResolutionAmount(projectedBudgetRemaining)} />
+                <BudgetRow label={annualBudget ? "결의 후 연간 잔액" : "결의 후 잔여예산"} value={formatExpenseResolutionAmount(projectedBudgetRemaining)} />
+                {!!budgetSnapshot.unresolvedCount && <p className="text-sm text-amber-800">월 예산·마감에서 귀속 확인 필요 {budgetSnapshot.unresolvedCount}건</p>}
+                <p className="text-xs text-[var(--color-stone)]">{budgetSnapshot.calculationBasis}</p>
               </div>
-              <details className="mt-2 rounded-lg bg-[var(--color-cloud-veil)] px-3 py-2 text-sm">
-                <summary className="cursor-pointer font-bold text-[var(--color-stone)]">연간예산 및 산출근거</summary>
-                <div className="mt-2 grid gap-2">
-                  <BudgetRow label="2025년(전기) 연간예산" value={formatExpenseResolutionAmount(budgetSnapshot.previousAnnualBudgetAmount)} />
-                  <BudgetRow label="2026년(당기) 연간예산" value={formatExpenseResolutionAmount(budgetSnapshot.currentAnnualBudgetAmount)} />
-                  <BudgetRow label="내역 및 산출근거" value={budgetSnapshot.calculationBasis} />
-                </div>
-              </details>
               <div className="mt-3 flex items-center justify-between rounded-lg bg-[var(--color-cloud-veil)] px-3 py-2 text-sm font-bold">
-                <span>집행률 {budgetSnapshot.budgetUsageRate}%</span>
+                <span>{annualBudget ? "연간 반영률" : "집행률"} {budgetSnapshot.budgetUsageRate}%</span>
                 <Badge value={budgetSnapshot.budgetCheckStatus} />
               </div>
             </section> : null}
