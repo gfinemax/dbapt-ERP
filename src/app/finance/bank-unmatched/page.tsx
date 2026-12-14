@@ -1,6 +1,6 @@
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
 import { confirmBankTransactionSubjectsAction } from "@/app/finance/bank-transactions/actions";
-import { listAccountSubjectsFromSupabase } from "@/features/basic-info/account-subject-repository";
+import { accountChoices } from "@/features/basic-info/reference-cache";
 import { BankTransactionReviewPage } from "@/features/finance/bank-transaction-review-page";
 import { listBankTransactionsForSubjectReview } from "@/features/finance/bank-transaction-repository";
 import { requireExpenseActor } from "@/features/finance/expense-authorization";
@@ -22,7 +22,7 @@ export default async function FinanceBankUnmatchedRoute({
     accessError = error instanceof Error ? error.message : "미매칭 내역 조회 권한을 확인하지 못했어.";
   }
   const [accountSubjects, review] = actor ? await Promise.all([
-    listAccountSubjectsFromSupabase(actor.organization_id),
+    accountChoices(actor.organization_id),
     listBankTransactionsForSubjectReview(actor.organization_id, page),
   ]) : [[], { page, pageSize: 50, rows: [], totalCount: 0, totalPages: 1 }];
 

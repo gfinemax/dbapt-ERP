@@ -1,7 +1,8 @@
-import { readSheet } from "read-excel-file/browser";
-
 export async function readExpenseResolutionImportFile(file: File): Promise<unknown[][]> {
-  if (isExcelFile(file)) return readSheet(file);
+  if (isExcelFile(file)) {
+    const { readSheet } = await import("read-excel-file/browser");
+    return readSheet(file);
+  }
   const text = (await readTextFile(file)).replace(/^\uFEFF/, "");
   const delimiter = file.name.toLowerCase().endsWith(".tsv") ? "\t" : ",";
   return text.split(/\r?\n/).filter((line) => line.trim()).map((line) => parseDelimitedLine(line, delimiter));

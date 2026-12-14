@@ -1,3 +1,4 @@
+import { measureServerRead } from "@/lib/measure-server-read";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { buildDashboardStats } from "@/features/dashboard/dashboard-data";
 import { registeredMemberCount } from "@/lib/peopleon/registered-member-count";
@@ -33,7 +34,7 @@ export default async function Home() {
     );
   }
 
-  const [memberCount, approvalDocuments, approvalBudget] = await Promise.all([
+  const [memberCount, approvalDocuments, approvalBudget] = await measureServerRead("dashboard", () => Promise.all([
     registeredMemberCount(),
     listDashboardDocuments().catch(() => []),
     getApprovalBudgetSummary().catch(() => ({
@@ -42,7 +43,7 @@ export default async function Home() {
       executed: 0,
       reserved: 0,
     })),
-  ]);
+  ]));
 
   return (
     <DashboardPage

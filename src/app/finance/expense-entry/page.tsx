@@ -8,7 +8,7 @@ import {
 import { listExpenseBudgetProfiles } from "@/features/finance/budget-profile-repository";
 import { listUnresolvedCorporateCardTransactions } from "@/features/finance/corporate-card-transaction-repository";
 import { listUnresolvedWithdrawalTransactions } from "@/features/finance/expense-compliance-repository";
-import { listOperatingExpenseDetails } from "@/features/finance/operating-budget-repository";
+import { expenseChoices } from "@/features/basic-info/reference-cache";
 import { QuickExpensePage } from "@/features/finance/quick-expense-page";
 import { listQuickExpenseRecords } from "@/features/finance/quick-expense-record-repository";
 import { reimbursementIdentity } from "@/features/finance/reimbursement-auth";
@@ -96,7 +96,7 @@ export default async function ExpenseEntryRoute({
       listExpenseBudgetProfiles(member.organization_id),
       listUnresolvedCorporateCardTransactions(member.organization_id),
       listQuickExpenseRecords(member.organization_id),
-      listOperatingExpenseDetails(member.organization_id),
+      expenseChoices(member.organization_id),
     ]);
     const configured = hasSupabaseSecretConfig();
     workspace = (

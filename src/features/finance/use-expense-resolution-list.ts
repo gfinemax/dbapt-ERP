@@ -1,0 +1,88 @@
+import { useMemo } from "react";
+import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ReimbursementMember } from "./reimbursement-domain";
+import { defaultExpenseResolutionSort, normalizeFinanceMonth, type ExpenseResolutionListPage, type ExpenseResolutionSort } from "./expense-resolution-list";
+import { filterExpenseResolutions, isActionableExpenseResolution, type ExpenseResolutionFilters } from "./expense-resolution-insights";
+import { canApproveExpense } from "./expense-access-model";
+
+export const tabItems = [
+  { key: "all", label: "전체" },
+  { key: "actionable", label: "내가 처리할 건" },
+  { key: "mine", label: "내 작성문서" },
+  { key: "processed", label: "내가 처리한 건" },
+  { key: "approvalInbox", label: "결재함" },
+  { key: "rejected", label: "반려함" },
+  { key: "paymentWaiting", label: "지급대기" },
+  { key: "partialPaid", label: "부분지급" },
+  { key: "paid", label: "지급완료" },
+  { key: "hold", label: "보류" },
+  { key: "voucherCreated", label: "전표생성완료" },
+] as const;
+
+export type ResolutionTabKey = typeof tabItems[number]["key"];
+
+export function sortExpenseResolutionsByExpenseDate(resolutions: ManagedExpenseResolution[], sort: ExpenseResolutionSort) {
+  if (sort === defaultExpenseResolutionSort) return resolutions;
+  const direction = sort === "expense_date_asc" ? 1 : -1;
+  return [...resolutions].sort((left, right) => {
+    const leftDate = left.actualExpenseDate ?? "";
+    const rightDate = right.actualExpenseDate ?? "";
+    if (!leftDate && rightDate) return 1;
+    if (leftDate && !rightDate) return -1;
+    const dateDifference = leftDate.localeCompare(rightDate) * direction;
+    if (dateDifference) return dateDifference;
+    const numberDifference = left.resolutionNo.localeCompare(right.resolutionNo, "ko-KR") * direction;
+    return numberDifference || left.id.localeCompare(right.id) * direction;
+  });
+}
+
+export function useExpenseResolutionList({
+  resolutions, activeTab, viewer, initialListPage, initialResolutions, offPageResolutionId,
+  monthFilter, mineScope, submittedOnly, sortOrder, filters, query, fallbackApprover,
+}: {
+  resolutions: ManagedExpenseResolution[];
+  activeTab: ResolutionTabKey;
+  viewer?: ReimbursementMember;
+  initialListPage?: ExpenseResolutionListPage;
+  initialResolutions?: ManagedExpenseResolution[];
+  offPageResolutionId?: string;
+  monthFilter: string;
+  mineScope: boolean;
+  submittedOnly: boolean;
+  sortOrder: ExpenseResolutionSort;
+  filters: ExpenseResolutionFilters;
+  query: string;
+  fallbackApprover: string;
+}) {
+  const scoped = useMemo(() => {
+    switch (activeTab) {
+      case "all": return resolutions;
+      case "actionable": return resolutions.filter(row => isActionableExpenseResolution(row, viewer));
+      case "mine": return viewer ? resolutions.filter(row => row.authorization?.author_user_id === viewer.user_id) : [];
+      case "processed": return resolutions.filter(row => initialListPage?.myDecisions?.[row.id]);
+      case "approvalInbox": return resolutions.filter(row => row.approvalStatus === "승인대기" &&
+        (viewer ? canApproveExpense(row, viewer) : row.currentApprover === fallbackApprover));
+      case "rejected": return resolutions.filter(row => row.approvalStatus === "반려");
+      case "paymentWaiting": return resolutions.filter(row => row.approvalStatus === "승인완료" && row.paymentStatus === "지급대기");
+      case "partialPaid": return resolutions.filter(row => row.paymentStatus === "부분지급");
+      case "paid": return resolutions.filter(row => row.paymentStatus === "지급완료");
+      case "hold": return resolutions.filter(row => row.paymentStatus === "보류");
+      case "voucherCreated": return resolutions.filter(row => Boolean(row.voucherNo));
+    }
+  }, [activeTab, resolutions, viewer, initialListPage, fallbackApprover]);
+
+  return useMemo(() => {
+    const resolutionsAfterFilters = filterExpenseResolutions(scoped, { ...filters, query });
+    const serverSubmissionIds = new Set(initialListPage?.submittedOnly ? initialResolutions?.map(item => item.id) : []);
+    return sortExpenseResolutionsByExpenseDate(
+      resolutionsAfterFilters.filter((resolution) => {
+        if (resolution.id === offPageResolutionId || resolution.id === initialListPage?.detailOutsidePageId) return false;
+        if (monthFilter && normalizeFinanceMonth(resolution.actualExpenseDate?.slice(0, 7)) !== monthFilter) return false;
+        if (mineScope && (!viewer || resolution.authorization?.author_user_id !== viewer.user_id)) return false;
+        if (!submittedOnly || serverSubmissionIds.has(resolution.id)) return true;
+        return resolution.approvalStatus !== "작성중" && resolution.history?.some(item => item.actionType === "REQUESTED_APPROVAL");
+      }),
+      sortOrder,
+    );
+  }, [scoped, filters, query, initialListPage, initialResolutions, offPageResolutionId, monthFilter, mineScope, viewer, submittedOnly, sortOrder]);
+}

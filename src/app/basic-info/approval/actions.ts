@@ -1,5 +1,5 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import {
   addMeetingRule,
   getApprovalSettings,
@@ -52,6 +52,7 @@ export async function saveApprovalLineRuleAction(data: FormData) {
 }
 
 function refreshBudgetGovernance() {
+  updateTag("expense-choices");
   revalidatePath("/basic-info/approval");
   revalidatePath("/approval/new");
   revalidatePath("/finance/reimbursements");

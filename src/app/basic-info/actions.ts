@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 
 import { createAccountSubjectsInSupabase, manageAccountSubjectInSupabase } from "@/features/basic-info/account-subject-repository";
 import type { AccountSubjectManagementInput, AccountSubjectRegistrationInput } from "@/features/basic-info/account-subject-data";
@@ -16,18 +16,21 @@ import { requireExpenseActor } from "@/features/finance/expense-authorization";
 
 export async function createBusinessPartnerAction(input: BusinessPartnerOcrInput) {
   const result = await ensureBusinessPartnerFromOcrInSupabase(input);
+  updateTag("partner-names");
   revalidatePath("/basic-info");
   return result;
 }
 
 export async function createManualBusinessPartnerAction(input: BusinessPartnerInput) {
   const partner = await createBusinessPartnerInSupabase(input);
+  updateTag("partner-names");
   revalidatePath("/basic-info");
   return partner;
 }
 
 export async function updateBusinessPartnerAction(id: string, input: BusinessPartnerInput) {
   const partner = await updateBusinessPartnerInSupabase(id, input);
+  updateTag("partner-names");
   revalidatePath("/basic-info");
   return partner;
 }
@@ -65,6 +68,7 @@ export async function updateBankAccountAction(id: string, input: BankAccountInpu
 export async function createAccountSubjectsAction(input: AccountSubjectRegistrationInput[]) {
   const actor = await requireExpenseActor("ADMIN");
   const subjects = await createAccountSubjectsInSupabase(input, actor.organization_id, actor.user_id);
+  updateTag("account-choices");
 
   revalidatePath("/basic-info");
 
@@ -74,6 +78,7 @@ export async function createAccountSubjectsAction(input: AccountSubjectRegistrat
 export async function manageAccountSubjectAction(subjectId: string | null, input: AccountSubjectManagementInput) {
   const actor = await requireExpenseActor("ADMIN");
   const subject = await manageAccountSubjectInSupabase(subjectId, input, actor.organization_id, actor.user_id);
+  updateTag("account-choices");
   revalidatePath("/basic-info");
   revalidatePath("/finance/bank-transactions");
   revalidatePath("/finance/bank-unmatched");

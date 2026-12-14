@@ -1,6 +1,6 @@
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
 import { saveBankTransactionDetailOverridesAction, saveBankTransactionReviewAction } from "@/app/finance/bank-transactions/actions";
-import { listAccountSubjectsFromSupabase } from "@/features/basic-info/account-subject-repository";
+import { accountChoices } from "@/features/basic-info/reference-cache";
 import { listBankAccountsFromSupabase } from "@/features/basic-info/bank-account-repository";
 import { BankTransactionListPage } from "@/features/finance/bank-transaction-list-page";
 import {
@@ -83,7 +83,7 @@ export default async function FinanceBankTransactionsRoute({
     : Promise.resolve(undefined);
   const [bankAccounts, accountSubjects, sourceReconciliationSummary, activitySummary, pageData, statusCounts, ledgerSourceSummary, rulePreview, filteredSummary, externalRecognitionBreakdown] = actor ? await Promise.all([
     listBankAccountsFromSupabase(actor.organization_id),
-    listAccountSubjectsFromSupabase(actor.organization_id),
+    accountChoices(actor.organization_id),
     sourceReconciliationPromise,
     loadFinancialActivitySummary(actor.organization_id).catch(() => undefined),
     sourceReviewTransactionIdsPromise.then((sourceReviewTransactionIds) => listBankTransactions(actor.organization_id, page, filters, sourceReviewTransactionIds)),

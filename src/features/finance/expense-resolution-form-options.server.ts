@@ -3,7 +3,7 @@ import { defaultExpenseComplianceSettings } from "./expense-compliance";
 import { getExpenseComplianceSettings, listUnresolvedWithdrawalTransactions } from "./expense-compliance-repository";
 import { listUnresolvedCorporateCardTransactions } from "./corporate-card-transaction-repository";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
-import { listOperatingExpenseDetails } from "./operating-budget-repository";
+import { expenseChoices } from "@/features/basic-info/reference-cache";
 import { requireExpenseActor } from "./expense-authorization";
 import { getNextExpenseResolutionNoFromSupabase } from "./expense-resolution-repository";
 
@@ -15,7 +15,7 @@ export async function loadExpenseResolutionFormOptions(): Promise<ExpenseResolut
     getExpenseComplianceSettings(organizationId),
     listUnresolvedWithdrawalTransactions(organizationId, 500),
     listUnresolvedCorporateCardTransactions(organizationId, 50),
-    listOperatingExpenseDetails(organizationId),
+    expenseChoices(organizationId),
     getNextExpenseResolutionNoFromSupabase(actor),
   ]);
 

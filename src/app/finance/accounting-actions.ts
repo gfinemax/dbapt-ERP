@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { confirmAccountingDrafts, correctAccountingVoucherAccounts, createAccountingBankAccountSubject, runAccountingCommand, type AccountingAccountCorrectionInput, type AccountingBatchConfirmationInput } from "@/features/finance/accounting-workspace-repository";
 
 export async function saveAccountingDraft(command: "DRAFT_CREATE" | "DRAFT_SAVE", input: Record<string, unknown>, key: string) {
@@ -17,6 +17,7 @@ export async function confirmAccountingDraftBatch(input: AccountingBatchConfirma
 
 export async function createAccountingBankSubject(bankAccountId: string, name: string, key: string) {
   const result = await createAccountingBankAccountSubject(bankAccountId, name, key);
+  updateTag("account-choices");
   for (const path of ["/finance", "/basic-info"]) revalidatePath(path);
   return result;
 }

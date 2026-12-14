@@ -1,4 +1,3 @@
-import { createWorker } from "tesseract.js";
 import { classifyExpenseEvidence, extractEvidenceText, type EvidenceOcrData } from "./expense-evidence";
 import { preprocessExpenseEvidenceImage } from "./expense-evidence-image.server";
 import { ensurePdfNodeGlobals } from "./pdf-node-globals.server";
@@ -54,6 +53,7 @@ async function extractPdfEvidence(bytes: Uint8Array) {
 }
 
 async function recognizeImages(images: Uint8Array[]) {
+  const { createWorker } = await import("tesseract.js");
   const worker = await createWorker(["kor", "eng"]);
   try {
     const texts: string[] = [];

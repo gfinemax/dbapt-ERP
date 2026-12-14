@@ -11,7 +11,7 @@ import type { ExpenseAccountLinkResult } from "@/features/finance/expense-accoun
 import { autoLinkExpenseAccounts } from "@/features/finance/expense-account-auto-link.server";
 import { assertLegacyVoucherEditable } from "@/features/finance/accounting-workspace-repository";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { after } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
@@ -218,6 +218,7 @@ async function assertBankPostApprovalSources(resolution: ManagedExpenseResolutio
 export async function ensureBusinessPartnerFromOcrAction(input: BusinessPartnerOcrInput) {
   const actor = await requireExpenseActor();
   const result = await ensureBusinessPartnerFromOcrInSupabase(input, actor.organization_id);
+  updateTag("partner-names");
   revalidatePath("/basic-info");
   revalidatePath("/finance/expense-resolutions");
   return result;

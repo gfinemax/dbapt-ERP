@@ -1,10 +1,9 @@
-import { readSheet } from "read-excel-file/browser";
-
 export async function readBankTransactionFile(file: File) {
   if (!isExcelFile(file)) {
     return file.text();
   }
 
+  const { readSheet } = await import("read-excel-file/browser");
   const rows = await readSheet(file);
 
   return rows.map((row) => trimTrailingEmptyCells(row.map(formatCell)).join("\t")).join("\n");

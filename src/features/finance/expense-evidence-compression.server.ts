@@ -1,6 +1,3 @@
-import { PDFDocument } from "pdf-lib";
-import sharp from "sharp";
-
 const maximumPdfPages = 50;
 const maximumImageDimension = 2400;
 
@@ -39,6 +36,7 @@ export async function compressExpenseEvidenceFile(file: File): Promise<Compresse
 }
 
 async function compressImage(source: Uint8Array, contentType: string) {
+  const { default: sharp } = await import("sharp");
   const pipeline = sharp(source)
     .rotate()
     .resize({ fit: "inside", height: maximumImageDimension, width: maximumImageDimension, withoutEnlargement: true })
@@ -55,6 +53,7 @@ async function compressPdf(source: Uint8Array) {
   try {
     const screenshots = await parser.getScreenshot({ first: maximumPdfPages, imageBuffer: true, imageDataUrl: false, scale: 1.5 });
     if (!screenshots.pages.length || screenshots.total > maximumPdfPages) return undefined;
+    const [{ PDFDocument }, { default: sharp }] = await Promise.all([import("pdf-lib"), import("sharp")]);
     const document = await PDFDocument.create();
     for (const page of screenshots.pages) {
       const jpegBytes = await sharp(page.data).flatten({ background: "white" }).jpeg({ chromaSubsampling: "4:2:0", mozjpeg: true, quality: 78 }).toBuffer();

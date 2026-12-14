@@ -1,3 +1,4 @@
+import { measureServerRead } from "@/lib/measure-server-read";
 import type { InboxQuery } from "@/features/finance/expense-inbox-list";
 import Link from "next/link";
 import { ErpShell } from "@/components/erp-shell";
@@ -31,7 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
     canReadDocuments && type === "all" ? listExpenseApprovalInboxCandidatesFromSupabase(viewer).then((rows) => {
       if (!rows) throw new Error("지출결의 저장소 연결이 필요해.");
       return { budgetDataError: undefined as string | undefined, budgetProfiles: {}, lookupStatuses: {}, resolutions: rows };
-    }) : canReadDocuments && type === "expense" ? loadExpenseInboxPage(viewer, query).then(async ({ rows, pagination }) => {
+    }) : canReadDocuments && type === "expense" ? measureServerRead("expense-inbox", () => loadExpenseInboxPage(viewer, query)).then(async ({ rows, pagination }) => {
       try {
         const budgetView = await loadExpenseResolutionBudgetView(rows, viewer.organization_id);
         return { ...budgetView, pagination, budgetDataError: undefined as string | undefined };

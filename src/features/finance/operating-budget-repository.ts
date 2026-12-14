@@ -15,9 +15,11 @@ type DetailRow = {
 export async function listOperatingExpenseDetails(organizationId?: string, fiscalYear = new Date().getFullYear()): Promise<OperatingExpenseDetail[]> {
   const client = getSupabaseServerClient();
   if (!client) return [];
-  const { data: budgets, error: budgetError } = await client.schema("approval").from("budgets")
+  let budgetQuery = client.schema("approval").from("budgets")
     .select("id,budget_item,organization_id,fiscal_year")
     .eq("fiscal_year", fiscalYear);
+  if (organizationId) budgetQuery = budgetQuery.eq("organization_id", organizationId);
+  const { data: budgets, error: budgetError } = await budgetQuery;
   if (budgetError) throw new Error(`세부항목의 예산 연결을 불러오지 못했어: ${budgetError.message}`);
   const scopedBudgets = (budgets ?? []).filter((budget) => !organizationId || budget.organization_id === organizationId);
   if (!scopedBudgets.length) return [];

@@ -1,3 +1,4 @@
+import { measureServerRead } from "@/lib/measure-server-read";
 import { ExpenseResolutionPage } from "@/features/finance/expense-resolution-page";
 import { amendExpenseAccountingReviewAction, autoLinkExpenseAccountsAction, correctApprovedExpenseResolutionAction, loadApprovedExpenseCorrectionOptionsAction, loadExpenseAccountingReviewOptionsAction, loadExpenseAccountSubjectsAction } from "./actions";
 import { parseExpenseEntry } from "@/features/finance/expense-entry";
@@ -39,10 +40,10 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   let budgetDataError: string | undefined;
   const organizationId = viewer.organization_id;
   const quickPromise = entry.quickExpenseId ? loadQuickExpenseConversionDraft(entry.quickExpenseId) : Promise.resolve(undefined);
-  const resolutionPromise = entry.quickExpenseId
+  const resolutionPromise = measureServerRead("expense-list", () => entry.quickExpenseId
     ? quickPromise.catch(() => undefined).then((draft) =>
       listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: draft?.linkedResolutionId }, viewer))
-    : listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: entry.resolutionId }, viewer);
+    : listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: entry.resolutionId }, viewer));
   const budgetPromise = resolutionPromise.then((result) => loadExpenseResolutionBudgetView(
     selectExpenseResolutionBudgetItems(result?.items ?? [], entry.editResolutionId),
     organizationId,

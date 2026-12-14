@@ -39,7 +39,7 @@ export type ExpenseResolutionAlert = {
 export function filterExpenseResolutions(resolutions: ManagedExpenseResolution[], filters: ExpenseResolutionFilters) {
   const query = filters.query?.trim().toLocaleLowerCase("ko-KR") ?? "";
   return resolutions.filter((resolution) => {
-    const searchable = [
+    const searchable = query && [
       resolution.resolutionNo,
       resolution.subject,
       resolution.projectName,

@@ -6,7 +6,7 @@ import {
   saveLedgerBankSubjectRulesAction,
 } from "@/app/finance/bank-transactions/actions";
 import { ErpShell } from "@/components/erp-shell";
-import { listAccountSubjectsFromSupabase } from "@/features/basic-info/account-subject-repository";
+import { accountChoices } from "@/features/basic-info/reference-cache";
 import { requireExpenseActor } from "@/features/finance/expense-authorization";
 import { LedgerBankSubjectRuleWorkboardPanel } from "@/features/finance/ledger-bank-subject-rule-workboard";
 import {
@@ -24,7 +24,7 @@ export default async function FinanceBankAutoMatchingRoute() {
     accessError = error instanceof Error ? error.message : "Ledger 원장 연동 조회 권한을 확인하지 못했어.";
   }
   const remoteEnabled = hasSupabaseSecretConfig();
-  const accountSubjects = actor ? await listAccountSubjectsFromSupabase(actor.organization_id) : [];
+  const accountSubjects = actor ? await accountChoices(actor.organization_id) : [];
   const workboardResult = actor && remoteEnabled
     ? await loadLedgerBankSubjectRuleWorkboard(actor.organization_id, accountSubjects ?? []).then((workboard) => ({ error: undefined, workboard })).catch(() => ({
       error: "Ledger 분류 참고자료를 불러오지 못했어. 데이터베이스 반영 상태를 확인해줘.",

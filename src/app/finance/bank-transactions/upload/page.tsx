@@ -1,5 +1,5 @@
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
-import { listAccountSubjectsFromSupabase } from "@/features/basic-info/account-subject-repository";
+import { accountChoices } from "@/features/basic-info/reference-cache";
 import { listBankAccountsFromSupabase } from "@/features/basic-info/bank-account-repository";
 import { BankTransactionUploadPage } from "@/features/finance/bank-transaction-upload-page";
 import { listBankTransactionSheetImportHistory } from "@/features/finance/bank-transaction-sheet-import-history";
@@ -24,7 +24,7 @@ export default async function FinanceBankTransactionUploadRoute() {
 
   const [bankAccounts, accountSubjects, sheetImportHistory] = actor ? await Promise.all([
     listBankAccountsFromSupabase(actor.organization_id),
-    listAccountSubjectsFromSupabase(actor.organization_id),
+    accountChoices(actor.organization_id),
     listBankTransactionSheetImportHistory(actor.organization_id).catch(() => []),
   ]) : [[], [], []];
   const canReplaceLedgerBank = actor?.permissions.some((permission) => ["ADMIN", "CLOSE"].includes(permission)) ?? false;

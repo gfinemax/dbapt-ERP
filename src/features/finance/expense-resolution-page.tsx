@@ -1,8 +1,14 @@
 "use client";
 
-import { ArrowDownUp, ChevronDown, FilePlus2, FileSpreadsheet, Search, SlidersHorizontal, X } from "lucide-react";
-import type { FormEvent, ReactNode } from "react";
-import { createContext, useDeferredValue, useEffectEvent, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ArrowDownUp, ChevronDown, FilePlus2, FileSpreadsheet, Search, SlidersHorizontal } from "lucide-react";
+import type { FormEvent } from "react";
+import { useResolutionDetail } from "./use-resolution-detail";
+import { PaymentProcessModal, PrintValidationWarningModal, RejectionReasonModal, type PaymentFormState, type RejectionFormState } from "./expense-resolution-dialogs";
+import { BudgetProfilesContext, ExpenseBudgetLinkPanel, toNumber } from "./expense-resolution-fields";
+export * from "./expense-resolution-fields";
+import { ResolutionRows } from "./expense-resolution-rows";
+export { Badge } from "./expense-resolution-rows";
+import { useDeferredValue, useEffectEvent, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { canPrepareBankDraftSubmissions } from "./bank-draft-submission";
@@ -14,7 +20,7 @@ import { canAutoLinkExpenseAccounts, type ExpenseAccountLinkResult } from "./exp
 import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
 import { canCorrectExpense, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import { getBudgetOverageAmount, getExpensePurposeDraft, getExpenseSubjectPresentation, getResolutionAccountTitle, getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
+import { getBudgetOverageAmount, getResolutionAccountTitle, getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import type { ExpenseEntryStart } from "./expense-entry";
 import { expenseResolutionHref } from "./expense-entry";
@@ -37,8 +43,8 @@ import type { BankTransactionResolutionCandidate, ExpenseFactConfirmation, Expen
 import { isBankVerifiedCorporateCard, isTaxiCardTransaction, type CorporateCardReconciliationStatus, type CorporateCardSettlementMode, type CorporateCardTransactionCandidate, type CorporateCardVerificationSource } from "./corporate-card-transaction";
 import type { BusinessPartnerOcrInput, BusinessPartnerRegistrationResult } from "@/features/basic-info/business-partner-data";
 import { recommendExpenseBudget, recommendOperatingExpenseDetail, type ExpenseBudgetRecommendation } from "./expense-budget-recommendation";
-import { isBudgetProfilePeriodKey, resolveBudgetProfile, resolveBudgetProfileById } from "./budget-profile-lookup";
-import { expenseBudgetLinkMessage, getExpenseBudgetLinkChoices, getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError } from "./expense-resolution-budget-link";
+import { resolveBudgetProfile, resolveBudgetProfileById } from "./budget-profile-lookup";
+import { expenseBudgetLinkMessage, getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError } from "./expense-resolution-budget-link";
 import { calculateBatchEvidenceSettlement } from "./expense-batch-settlement";
 import { getEmployeeAdvanceSourceFacts, isEmployeeAdvanceSettlementSource, validateEmployeeAdvanceSelection } from "./expense-advance-source";
 import {
@@ -60,7 +66,10 @@ import {
   type ExpenseApprovalRoute,
 } from "./expense-approval-routing";
 import { transitionExpenseDisbursement, type DisbursementTransitionRequest, type DisbursementTransitionResult } from "./expense-disbursement-workflow";
-import { filterExpenseResolutions, isActionableExpenseResolution } from "./expense-resolution-insights";
+import type { ExpenseResolutionFilters } from "./expense-resolution-insights";
+import { ResolutionFilters } from "./expense-resolution-filters";
+import { tabItems, useExpenseResolutionList, type ResolutionTabKey } from "./use-expense-resolution-list";
+export { sortExpenseResolutionsByExpenseDate } from "./use-expense-resolution-list";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import {
   buildExpenseResolutionImportTemplateCsv,
@@ -566,31 +575,6 @@ export const projectNameOptions = [
   "세무·회계 정비",
   "기타",
 ];
-export const accountTitleOptions = [
-  "운영비",
-  "인건비",
-  "사업추진비",
-  "업무추진비",
-  "임차료",
-  "비품비",
-  "소모품비",
-  "통신비",
-  "법무비",
-  "세무자문료",
-  "감정평가비",
-  "업무대행비",
-  "토지계약금",
-  "토지중도금",
-  "총회대관료",
-  "인쇄비",
-  "우편발송비",
-  "현수막제작비",
-  "음향장비임차료",
-  "홈페이지관리비",
-  "ERP개발비",
-  "환불금",
-  "기타",
-];
 export const batchEvidenceTypeOptions = ["세금계산서", "계산서", "카드영수증", "현금영수증", "계좌이체확인증", "견적서", "계약서", "의결서", "기타"];
 export const legacyOperatingExpenseDetailOptions = [
   "조합장 급여",
@@ -620,7 +604,7 @@ export const legacyOperatingExpenseDetailOptions = [
 
 export type BudgetProfile = Omit<BudgetSnapshot, "budgetCheckStatus" | "budgetUsageRate" | "currentRequestAmount" | "expectedUsedAmount" | "remainingBudgetAmount"> & { mappingStatus?: BudgetMappingStatus };
 
-export const BudgetProfilesContext = createContext<Record<string, BudgetProfile>>({});
+
 
 const OperatingBudgetPrintModal = dynamic(
   () => import("./operating-budget-print-modal").then((module) => module.OperatingBudgetPrintModal),
@@ -659,49 +643,7 @@ const ExpenseFactConfirmationModal = dynamic(
   { ssr: false },
 );
 
-type ResolutionTabKey = "all" | "actionable" | "mine" | "processed" | "approvalInbox" | "rejected" | "paymentWaiting" | "partialPaid" | "paid" | "hold" | "voucherCreated";
 export type PaymentMethod = "계좌이체" | "카드결제" | "현금" | "기타";
-
-type PaymentFormState = {
-  actualPaidAmount: string;
-  accountHolder: string;
-  batchPaymentMode: BatchPaymentMode;
-  paidAt: string;
-  paymentBank: string;
-  paymentAccountNo: string;
-  paymentMemo: string;
-  paymentMethod: PaymentMethod;
-};
-
-type RejectionFormState = {
-  error: string;
-  reason: string;
-  resolutionId: string;
-};
-
-const statusClasses: Record<string, string> = {
-  작성중: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
-  승인대기: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
-  승인완료: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
-  반려: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
-  지급전: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
-  지급대기: "bg-[var(--color-lilac-mist)] text-[var(--color-amethyst)]",
-  부분지급: "bg-[var(--color-morning-tint)] text-[var(--color-deep-cobalt)]",
-  지급완료: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
-  보류: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
-  정상: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
-  주의: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
-  예산초과: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
-  "예산항목 선택 필요": "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
-  대기: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
-  결재대기: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
-  첨부완료: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
-  미첨부: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
-  미생성: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
-  전표초안: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
-  전표확정: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
-  전표취소: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
-};
 
 export function buildApprovalLine(): ApprovalStep[] {
   return getOrganizationExpenseApprovalLine();
@@ -1853,10 +1795,6 @@ function createQuickExpenseConversionFormState(source: QuickExpenseConversionDra
   };
 }
 
-export function toNumber(value: string) {
-  const number = Number(value.replaceAll(",", ""));
-  return Number.isFinite(number) ? number : 0;
-}
 
 function getCurrentDateIso() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -2284,14 +2222,6 @@ export function getEvidenceRows(resolution: ManagedExpenseResolution) {
   }));
 }
 
-export function Badge({ value }: { value: string }) {
-  return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusClasses[value] ?? statusClasses.작성중}`}>
-      {value}
-    </span>
-  );
-}
-
 export function getHistoryTone(actionType: ExpenseResolutionHistoryActionType) {
   const tones: Record<ExpenseResolutionHistoryActionType, string> = {
     APPROVED: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
@@ -2316,83 +2246,8 @@ function isCurrentUserApprover(resolution: ManagedExpenseResolution, viewer?: Re
   return viewer ? canApproveExpense(resolution, viewer) : resolution.currentApprover === currentUserName;
 }
 
-function getResolutionTabItems(resolutions: ManagedExpenseResolution[], viewer?: ReimbursementMember, decisions?: ExpenseResolutionListPage["myDecisions"]) {
-  return [
-    {
-      key: "all" as const,
-      label: "전체",
-      resolutions,
-    },
-    {
-      key: "actionable" as const,
-      label: "내가 처리할 건",
-      resolutions: resolutions.filter((resolution) => isActionableExpenseResolution(resolution, viewer)),
-    },
-    {
-      key: "mine" as const,
-      label: "내 작성문서",
-      resolutions: viewer ? resolutions.filter((resolution) => resolution.authorization?.author_user_id === viewer.user_id) : [],
-    },
-    {
-      key: "processed" as const,
-      label: "내가 처리한 건",
-      resolutions: resolutions.filter((resolution) => decisions?.[resolution.id]),
-    },
-    {
-      key: "approvalInbox" as const,
-      label: "결재함",
-      resolutions: resolutions.filter((resolution) => resolution.approvalStatus === "승인대기" && isCurrentUserApprover(resolution, viewer)),
-    },
-    {
-      key: "rejected" as const,
-      label: "반려함",
-      resolutions: resolutions.filter((resolution) => resolution.approvalStatus === "반려"),
-    },
-    {
-      key: "paymentWaiting" as const,
-      label: "지급대기",
-      resolutions: resolutions.filter((resolution) => resolution.approvalStatus === "승인완료" && resolution.paymentStatus === "지급대기"),
-    },
-    {
-      key: "partialPaid" as const,
-      label: "부분지급",
-      resolutions: resolutions.filter((resolution) => resolution.paymentStatus === "부분지급"),
-    },
-    {
-      key: "paid" as const,
-      label: "지급완료",
-      resolutions: resolutions.filter((resolution) => resolution.paymentStatus === "지급완료"),
-    },
-    {
-      key: "hold" as const,
-      label: "보류",
-      resolutions: resolutions.filter((resolution) => resolution.paymentStatus === "보류"),
-    },
-    {
-      key: "voucherCreated" as const,
-      label: "전표생성완료",
-      resolutions: resolutions.filter((resolution) => Boolean(resolution.voucherNo)),
-    },
-  ];
-}
-
 function scopeButtonClass(active: boolean) {
   return `rounded-full border border-[var(--color-soft-border)] px-3 py-1.5 text-sm font-bold ${active ? "bg-[var(--color-pressed-charcoal)] text-white" : "bg-white text-[var(--color-stone)] hover:bg-[var(--color-cloud-veil)]"}`;
-}
-
-export function sortExpenseResolutionsByExpenseDate(resolutions: ManagedExpenseResolution[], sort: ExpenseResolutionSort) {
-  if (sort === defaultExpenseResolutionSort) return resolutions;
-  const direction = sort === "expense_date_asc" ? 1 : -1;
-  return [...resolutions].sort((left, right) => {
-    const leftDate = left.actualExpenseDate ?? "";
-    const rightDate = right.actualExpenseDate ?? "";
-    if (!leftDate && rightDate) return 1;
-    if (leftDate && !rightDate) return -1;
-    const dateDifference = leftDate.localeCompare(rightDate) * direction;
-    if (dateDifference) return dateDifference;
-    const numberDifference = left.resolutionNo.localeCompare(right.resolutionNo, "ko-KR") * direction;
-    return numberDifference || left.id.localeCompare(right.id) * direction;
-  });
 }
 
 export function ExpenseResolutionPage({
@@ -2527,37 +2382,25 @@ export function ExpenseResolutionPage({
   const [sortOrder, setSortOrder] = useState<ExpenseResolutionSort>(initialListPage?.sort ?? defaultExpenseResolutionSort);
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [isListNavigationPending, startListNavigation] = useTransition();
-  const [approvalFilter, setApprovalFilter] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState("");
-  const [expenseKindFilter, setExpenseKindFilter] = useState("");
-  const [evidenceStatusFilter, setEvidenceStatusFilter] = useState("");
-  const [postApprovalFilter, setPostApprovalFilter] = useState("");
-  const [bankLinkedFilter, setBankLinkedFilter] = useState("");
-  const [spenderFilter, setSpenderFilter] = useState("");
-  const [accountTitleFilter, setAccountTitleFilter] = useState("");
-  const [vendorFilter, setVendorFilter] = useState("");
-  const [pettyCashBatchFilter, setPettyCashBatchFilter] = useState("");
-  const [dateFromFilter, setDateFromFilter] = useState("");
-  const [dateToFilter, setDateToFilter] = useState("");
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [filters, setFilters] = useState<ExpenseResolutionFilters>({});
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(!initialEditResolution && !initialResolutionId && Boolean(initialBankDraft || initialEntryStart || initialQuickExpense));
   const [editingResolutionId, setEditingResolutionId] = useState<string | null>(initialEditResolution?.id ?? null);
   const [editingBudgetLink, setEditingBudgetLink] = useState(false);
   const isEditingInWorkspace = Boolean(editingResolutionId && !isCreateModalOpen);
   const isFormOpen = isCreateModalOpen || isEditingInWorkspace;
-  const retainedResolutionId = useRef<string | null>(null);
   const [offPageResolutionId, setOffPageResolutionId] = useState<string>();
   const [isOperatingBudgetPrintOpen, setIsOperatingBudgetPrintOpen] = useState(false);
   const [paymentTargetId, setPaymentTargetId] = useState<string | null>(null);
   const [factConfirmationTarget, setFactConfirmationTarget] = useState<{ detailItem?: BatchExpenseItem; resolution: ManagedExpenseResolution } | null>(null);
   const [printWarning, setPrintWarning] = useState<{ resolutionId: string; warnings: string[] } | null>(null);
   const [printPreviewTargetId, setPrintPreviewTargetId] = useState<string | null>(null);
-  const [selectedDetailId, setSelectedDetailId] = useState<string | null>(initialEditResolution?.id ?? initialResolutionId ?? null);
+  const {
+    selectedDetailId, setSelectedDetailId, pendingDetailId, openDetailModal,
+    retainedId: getRetainedId, retainDetail, currentRequest, cancelPendingDetail,
+  } = useResolutionDetail(initialEditResolution?.id ?? initialResolutionId ?? null, loadResolutionDetail, setResolutions, setSaveError);
   const [actionSuccess, setActionSuccess] = useState<{ id: string; label: string; href?: string }>();
   const workspaceRef = useRef<HTMLDivElement>(null);
   const workspaceHeaderRef = useRef<HTMLDivElement>(null);
-  const detailRequest = useRef(0);
-  const [pendingDetailId, setPendingDetailId] = useState<string>();
   const [linkingAccountId, setLinkingAccountId] = useState<string>();
   const [rejectionForm, setRejectionForm] = useState<RejectionFormState | null>(null);
   const [formState, setFormState] = useState<ResolutionFormState>(() => {
@@ -2584,12 +2427,12 @@ export function ExpenseResolutionPage({
   const paymentTarget = paymentTargetId ? resolutions.find((resolution) => resolution.id === paymentTargetId) : undefined;
   const printPreviewTarget = printPreviewTargetId ? resolutions.find((resolution) => resolution.id === printPreviewTargetId) : undefined;
   const printWarningResolution = printWarning ? resolutions.find((resolution) => resolution.id === printWarning.resolutionId) : undefined;
-  const legacySmallExpenseCount = resolutions.filter(isLegacySmallExpenseResolution).length;
+  const legacySmallExpenseCount = useMemo(() => resolutions.filter(isLegacySmallExpenseResolution).length, [resolutions]);
 
-  const formSingleSummary = summarizeSingleExpenseItems(formState.singleItems);
+  const formSingleSummary = useMemo(() => summarizeSingleExpenseItems(formState.singleItems), [formState.singleItems]);
   const formTotalAmount = formSingleSummary.totalAmount;
   const accountAllocationTotal = formState.accountAllocations.reduce((sum, allocation) => sum + toNumber(allocation.amount), 0);
-  const formBatchSummary = summarizeBatchItems(formState.batchItems);
+  const formBatchSummary = useMemo(() => summarizeBatchItems(formState.batchItems), [formState.batchItems]);
   const effectiveFormTotalAmount = formState.resolutionType === "BATCH" ? formBatchSummary.totalAmount : formTotalAmount;
   const formEditingResolution = editingResolutionId ? resolutions.find((resolution) => resolution.id === editingResolutionId) : undefined;
   function getBudgetLinkProblem(resolution: ManagedExpenseResolution) {
@@ -2617,41 +2460,17 @@ export function ExpenseResolutionPage({
   );
   const settlementDifference = toNumber(formState.advancePaidAmount) - toNumber(formState.actualUsedAmount || String(formTotalAmount));
   const processedScope = listScope === "processed";
-  const tabItems = getResolutionTabItems(resolutions, viewer, initialListPage?.myDecisions);
-  const activeTabItem = tabItems.find((item) => item.key === activeTab) ?? tabItems[0];
-  const clientSearchQuery = initialListPage ? "" : deferredSearchQuery;
-  const resolutionsAfterFilters = filterExpenseResolutions(activeTabItem.resolutions, {
-    approvalStatus: approvalFilter,
-    dateFrom: dateFromFilter,
-    dateTo: dateToFilter,
-    overdueOnly,
-    paymentStatus: paymentFilter,
-    expenseKind: expenseKindFilter,
-    evidenceStatus: evidenceStatusFilter,
-    postApproval: postApprovalFilter,
-    bankLinked: bankLinkedFilter,
-    spender: spenderFilter,
-    accountTitle: accountTitleFilter,
-    vendor: vendorFilter,
-    pettyCashBatch: pettyCashBatchFilter,
-    query: clientSearchQuery,
+  const activeTabItem = tabItems.find(item => item.key === activeTab) ?? tabItems[0];
+  const visibleResolutions = useExpenseResolutionList({
+    resolutions, activeTab, viewer, initialListPage, initialResolutions, offPageResolutionId,
+    monthFilter, mineScope, submittedOnly, sortOrder, filters, query: initialListPage ? "" : deferredSearchQuery,
+    fallbackApprover: currentUserName,
   });
-  const serverSubmissionIds = new Set(initialListPage?.submittedOnly ? initialResolutions?.map(item => item.id) : []);
-  const visibleResolutions = sortExpenseResolutionsByExpenseDate(
-    resolutionsAfterFilters.filter((resolution) => {
-      if (resolution.id === offPageResolutionId || resolution.id === initialListPage?.detailOutsidePageId) return false;
-      if (monthFilter && normalizeFinanceMonth(resolution.actualExpenseDate?.slice(0, 7)) !== monthFilter) return false;
-      if (mineScope && (!viewer || resolution.authorization?.author_user_id !== viewer.user_id)) return false;
-      if (!submittedOnly || serverSubmissionIds.has(resolution.id)) return true;
-      return resolution.approvalStatus !== "작성중" && resolution.history?.some(item => item.actionType === "REQUESTED_APPROVAL");
-    }),
-    sortOrder,
-  );
   const selectedIndex = visibleResolutions.findIndex((resolution) => resolution.id === selectedDetailId);
   const previousResolution = selectedIndex > 0 ? visibleResolutions[selectedIndex - 1] : undefined;
   const nextResolution = selectedIndex >= 0 ? visibleResolutions[selectedIndex + 1] : undefined;
-  const activeFilterCount = [approvalFilter, paymentFilter, expenseKindFilter, evidenceStatusFilter, postApprovalFilter,
-    bankLinkedFilter, spenderFilter, accountTitleFilter, vendorFilter, pettyCashBatchFilter, dateFromFilter, dateToFilter, overdueOnly].filter(Boolean).length;
+  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+  const settlementCandidates = useMemo(() => resolutions.filter(isEmployeeAdvanceSettlementSource), [resolutions]);
   const formBankTransactionCandidates = useMemo(
     () => getEditBankTransactionCandidates(formOptions.bankTransactions, editingResolutionId, {
       bankTransactionId: formState.bankTransactionId,
@@ -2724,7 +2543,7 @@ export function ExpenseResolutionPage({
     }
     const restoreTimer = window.setTimeout(() => {
       if (initialResolutions !== undefined) {
-        const retainedId = retainedResolutionId.current;
+        const retainedId = getRetainedId();
         const outsidePageId = retainedId && !initialResolutions.some((resolution) => resolution.id === retainedId) ? retainedId : undefined;
         setOffPageResolutionId(outsidePageId);
         setResolutions((current) => {
@@ -2738,7 +2557,7 @@ export function ExpenseResolutionPage({
     return () => {
       window.clearTimeout(restoreTimer);
     };
-  }, [initialResolutions, persistResolution, dataLoadError]);
+  }, [initialResolutions, persistResolution, dataLoadError, getRetainedId]);
 
   useEffect(() => {
     if (isLocalStorageHydrated && initialResolutions === undefined && !persistResolution && !dataLoadError) {
@@ -2848,11 +2667,10 @@ export function ExpenseResolutionPage({
       setSelectedDetailId(resolution.id);
       return;
     }
-    const request = ++detailRequest.current;
-    setPendingDetailId(undefined);
+    const request = cancelPendingDetail();
     setSaveError("");
     setPrintWarning(null);
-    if (!(await ensureFormOptions()) || request !== detailRequest.current) return;
+    if (!(await ensureFormOptions()) || request !== currentRequest()) return;
     setQuickConversionSourceId(null);
     setBatchImportResult(null);
     setBatchImportFileName("");
@@ -2866,29 +2684,6 @@ export function ExpenseResolutionPage({
     setFormState(createEditFormState(resolution));
   }
 
-  async function openDetailModal(id: string) {
-    const request = ++detailRequest.current;
-    setSaveError("");
-    if (!loadResolutionDetail) {
-      setSelectedDetailId(id);
-      return;
-    }
-    setPendingDetailId(id);
-    try {
-      const detail = await loadResolutionDetail(id);
-      if (request !== detailRequest.current) return;
-      retainedResolutionId.current = id;
-      setResolutions((current) => current.some((item) => item.id === id)
-        ? current.map((item) => item.id === id ? { ...detail, workflowTransactionId: detail.workflowTransactionId ?? item.workflowTransactionId } : item)
-        : [detail, ...current]);
-      setSelectedDetailId(id);
-    } catch (error) {
-      if (request === detailRequest.current) setSaveError(error instanceof Error ? error.message : "지출결의서 상세를 불러오지 못했습니다.");
-    } finally {
-      if (request === detailRequest.current) setPendingDetailId(undefined);
-    }
-  }
-
   function editPrintWarningResolution() {
     if (!printWarning) return;
     const resolution = resolutions.find((item) => item.id === printWarning.resolutionId);
@@ -2896,10 +2691,9 @@ export function ExpenseResolutionPage({
   }
 
   function closeDetailModal() {
-    detailRequest.current++;
-    setPendingDetailId(undefined);
+    cancelPendingDetail();
     const selectedId = selectedDetailId;
-    retainedResolutionId.current = null;
+    retainDetail(null);
     setSelectedDetailId(null);
     setActionSuccess(undefined);
     setSaveError("");
@@ -3925,7 +3719,7 @@ export function ExpenseResolutionPage({
       savingResolution.current = true;
       setIsSavingResolution(true);
       setSaveError("");
-      if (isEditingInWorkspace) retainedResolutionId.current = editingResolutionId;
+      if (isEditingInWorkspace) retainDetail(editingResolutionId);
       const savedDraft = quickConversionSourceId && convertQuickExpense
         ? await convertQuickExpense(quickConversionSourceId, resolutionToSave)
         : persistResolution ? await persistResolution(resolutionToSave) : resolutionToSave;
@@ -3963,9 +3757,8 @@ export function ExpenseResolutionPage({
   }
 
   function retainActionResult(resolution: ManagedExpenseResolution, label: string, href?: string) {
-    ++detailRequest.current;
-    setPendingDetailId(undefined);
-    retainedResolutionId.current = resolution.id;
+    cancelPendingDetail();
+    retainDetail(resolution.id);
     setResolutions((current) => current.some((item) => item.id === resolution.id)
       ? current.map((item) => item.id === resolution.id ? resolution : item)
       : [resolution, ...current]);
@@ -4028,16 +3821,16 @@ export function ExpenseResolutionPage({
 
   async function linkExpenseAccounts(resolution: ManagedExpenseResolution) {
     if (!autoLinkAccounts || linkingAccountId) return;
-    const request = detailRequest.current;
+    const request = currentRequest();
     setLinkingAccountId(resolution.id);
     setSaveError("");
     try {
       const result = await autoLinkAccounts(resolution.id);
       if (result.ok) {
         setResolutions((current) => current.map((item) => item.id === resolution.id ? { ...item, authorization: result.authorization } : item));
-      } else if (detailRequest.current === request) setSaveError(result.error);
+      } else if (currentRequest() === request) setSaveError(result.error);
     } catch {
-      if (detailRequest.current === request) setSaveError("계정 연결을 저장하지 못했어. 잠시 후 다시 시도해줘.");
+      if (currentRequest() === request) setSaveError("계정 연결을 저장하지 못했어. 잠시 후 다시 시도해줘.");
     } finally {
       setLinkingAccountId(undefined);
     }
@@ -4307,7 +4100,7 @@ export function ExpenseResolutionPage({
       approvalDocuments={formOptions.approvalDocuments}
       directExpenseSettings={formOptions.directExpenseSettings}
       expenseDetails={formOptions.expenseDetails}
-      settlementCandidates={resolutions.filter(isEmployeeAdvanceSettlementSource)}
+      settlementCandidates={settlementCandidates}
       canRestoreHistorical={Boolean(viewer?.permissions.includes("ADMIN"))}
       editingApprovalStatus={formEditingResolution?.approvalStatus}
       isEditing={Boolean(editingResolutionId)}
@@ -4422,37 +4215,7 @@ export function ExpenseResolutionPage({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <details className="w-full">
                   <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-bold [&::-webkit-details-marker]:hidden"><SlidersHorizontal aria-hidden="true" className="size-3.5" /> 상세필터{activeFilterCount ? ` ${activeFilterCount}` : ""}</summary>
-            <div className="mt-3 grid gap-2 md:grid-cols-2 2xl:grid-cols-3">
-              <select aria-label="지출 유형 필터" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setExpenseKindFilter(event.target.value)} value={expenseKindFilter}><option value="">지출 유형 전체</option><option value="GENERAL">일반 지출</option><option value="PERSONAL_REIMBURSEMENT">개인 선지출 정산</option><option value="BANK_POST_APPROVAL">통장 선출금 사후결의</option><option value="RECURRING_BATCH">정기비용 일괄결의</option></select>
-              <select aria-label="증빙 상태 필터" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setEvidenceStatusFilter(event.target.value)} value={evidenceStatusFilter}><option value="">증빙 상태 전체</option><option value="QUALIFIED">적격증빙</option><option value="GENERAL">일반증빙</option><option value="ALTERNATIVE">대체증빙</option><option value="DEFICIENT">증빙불비</option><option value="NONE">증빙 없음</option></select>
-              <select aria-label="사후결의 필터" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setPostApprovalFilter(event.target.value)} value={postApprovalFilter}><option value="">사후결의 전체</option><option value="YES">사후결의</option><option value="NO">사전결의</option></select>
-              <select aria-label="통장거래 연결 필터" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setBankLinkedFilter(event.target.value)} value={bankLinkedFilter}><option value="">통장연결 전체</option><option value="YES">연결됨</option><option value="NO">미연결</option></select>
-              <input aria-label="개인 선지출자 필터" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setSpenderFilter(event.target.value)} placeholder="개인 선지출자" value={spenderFilter} />
-              <input aria-label="계정과목 필터" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setAccountTitleFilter(event.target.value)} placeholder="계정과목" value={accountTitleFilter} />
-              <input aria-label="거래처 필터" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setVendorFilter(event.target.value)} placeholder="거래처" value={vendorFilter} />
-              <select aria-label="승인상태 필터" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setApprovalFilter(event.target.value)} value={approvalFilter}>
-                <option value="">승인상태 전체</option><option>작성중</option><option>승인대기</option><option>승인완료</option><option>반려</option>
-              </select>
-              <select aria-label="지급상태 필터" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setPaymentFilter(event.target.value)} value={paymentFilter}>
-                <option value="">지급상태 전체</option><option>지급전</option><option>지급대기</option><option>부분지급</option><option>지급완료</option><option>보류</option>
-              </select>
-              <input aria-label="작성일 시작" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setDateFromFilter(event.target.value)} type="date" value={dateFromFilter} />
-              <input aria-label="작성일 종료" className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => setDateToFilter(event.target.value)} type="date" value={dateToFilter} />
-              <label className="flex items-center gap-2 rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm font-semibold"><input checked={overdueOnly} onChange={(event) => setOverdueOnly(event.target.checked)} type="checkbox" />정산기한 경과만</label>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-              <Link className="font-semibold text-[var(--color-deep-cobalt)] hover:underline" href="/finance/expenses/small">소액지출 등록은 지출관리에서 →</Link>
-              {legacySmallExpenseCount > 0 ? (
-                <button
-                  aria-pressed={pettyCashBatchFilter === "YES"}
-                  className={`rounded-full border px-3 py-1.5 font-semibold ${pettyCashBatchFilter === "YES" ? "border-[var(--color-deep-cobalt)] bg-[var(--color-morning-tint)] text-[var(--color-deep-cobalt)]" : "border-[var(--color-soft-border)] bg-white text-[var(--color-stone)]"}`}
-                  onClick={() => setPettyCashBatchFilter((current) => current === "YES" ? "" : "YES")}
-                  type="button"
-                >
-                  기존 소액 일괄결의 {legacySmallExpenseCount}건
-                </button>
-              ) : null}
-            </div>
+                  <ResolutionFilters filters={filters} onChange={setFilters} legacySmallExpenseCount={legacySmallExpenseCount} />
                   <label className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
                     처리 상태
                     <select aria-label="처리 상태 탭" className="rounded-lg border bg-white px-2 py-1.5" onChange={(event) => {
@@ -4488,33 +4251,8 @@ export function ExpenseResolutionPage({
                 </thead>
                 <tbody className="divide-y divide-[var(--color-soft-border)]">
                   {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{processedScope ? "조건에 맞는 내 승인·반려 이력이 없어." : mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
-                  {visibleResolutions.map((resolution) => {
-                    const selected = resolution.id === selectedDetailId;
-                    const subject = getResolutionSubject(resolution);
-                    const vendor = resolution.representativeVendorName || resolution.vendorName || "거래처 미입력";
-                    const decision = processedScope ? initialListPage?.myDecisions?.[resolution.id] : undefined;
-                    return (
-                      <tr className={`relative ${selected ? "bg-[var(--color-morning-tint)]/80" : "hover:bg-[var(--color-cloud-veil)]"}`} key={resolution.id}>
-                        <td className={`border-l-2 px-2 py-2.5 sm:px-3 ${selected ? "border-l-[var(--color-deep-cobalt)]" : "border-l-transparent"}`}>
-                          <p className="whitespace-nowrap text-xs tabular-nums">{resolution.actualExpenseDate || "—"}</p>
-                          <p className="truncate text-[11px] text-[var(--color-stone)]" title={resolution.resolutionNo}>{resolution.resolutionNo}</p>
-                        </td>
-                        <td className="px-2 py-2.5 sm:px-3">
-                          <button aria-current={selected || undefined} aria-label={`${resolution.resolutionNo} ${subject} 상세보기`} className="block w-full cursor-pointer truncate rounded text-left font-bold after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" id={`expense-row-${resolution.id}`} onClick={() => { void openDetailModal(resolution.id); }} title={subject} type="button">{subject}</button>
-                          <p className="mt-0.5 truncate text-xs text-[var(--color-stone)]" title={vendor}>{vendor}</p>
-                          {decision ? <p className="mt-1 flex flex-wrap gap-x-1 text-xs text-[var(--color-stone)]">
-                            <strong className="text-[var(--color-midnight-ink)]">{decision.label}</strong>
-                            <time dateTime={decision.actedAt}>{new Date(decision.actedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short", hourCycle: "h23" })}</time>
-                          </p> : null}
-                        </td>
-                        <td className="whitespace-nowrap px-2 py-2.5 text-right text-xs font-bold tabular-nums sm:px-3 sm:text-sm">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</td>
-                        <td className="px-1 py-2.5 text-center">
-                          <Badge value={!processedScope && resolution.approvalStatus === "승인완료" ? (resolution.voucherStatus ?? (resolution.paymentStatus === "지급전" ? "승인완료" : resolution.paymentStatus)) : resolution.approvalStatus} />
-                          {processedScope && resolution.approvalStatus === "승인대기" && resolution.currentApprover ? <p className="mt-1 text-xs text-[var(--color-stone)]">{resolution.currentApprover}</p> : null}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  <ResolutionRows visibleResolutions={visibleResolutions} selectedDetailId={selectedDetailId}
+                    processedScope={processedScope} decisions={initialListPage?.myDecisions} openDetailModal={openDetailModal} />
                 </tbody>
               </table>
             </div>
@@ -4646,556 +4384,5 @@ export function ExpenseResolutionPage({
       ) : null}
     </ErpShell>
     </BudgetProfilesContext.Provider>
-  );
-}
-
-function PrintValidationWarningModal({
-  onCancel,
-  onContinue,
-  onEdit,
-  warnings,
-}: {
-  onCancel: () => void;
-  onContinue: () => void;
-  onEdit?: () => void;
-  warnings: string[];
-}) {
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[var(--color-midnight-ink)]/35 px-4" onClick={onCancel}>
-      <section
-        aria-labelledby="print-validation-warning-title"
-        aria-modal="true"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] shadow-[0_24px_80px_rgba(16,20,24,0.24)]"
-        onClick={(event) => event.stopPropagation()}
-        role="dialog"
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--color-soft-border)] px-6 py-5">
-          <div>
-            <h2 className="text-xl font-bold" id="print-validation-warning-title">
-              보관용 출력 전 확인
-            </h2>
-            <p className="mt-2 text-sm font-semibold text-[var(--color-tangerine)]">보관용 출력 전 확인이 필요합니다.</p>
-          </div>
-          <button aria-label="보관용 출력 전 확인 닫기" className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)]" onClick={onCancel} type="button">
-            <X className="size-4" />
-          </button>
-        </div>
-        <div className="p-6">
-          <ul className="grid gap-3 text-sm">
-            {warnings.map((warning) => (
-              <li className="rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-sunset-soft)]/35 px-4 py-3 font-semibold text-[var(--color-midnight-ink)]" key={warning}>
-                {warning}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="flex justify-end gap-2 border-t border-[var(--color-soft-border)] px-6 py-4">
-          {onEdit ? <Button className="rounded-full" onClick={onEdit} variant="outline">
-            수정하기
-          </Button> : null}
-          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={onContinue}>
-            그래도 출력하기
-          </Button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function RejectionReasonModal({
-  form,
-  onCancel,
-  onChange,
-  onSubmit,
-}: {
-  form: RejectionFormState;
-  onCancel: () => void;
-  onChange: (reason: string) => void;
-  onSubmit: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[var(--color-midnight-ink)]/35 px-4" onClick={onCancel}>
-      <section
-        aria-labelledby="rejection-reason-title"
-        aria-modal="true"
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] shadow-[0_24px_80px_rgba(16,20,24,0.24)]"
-        onClick={(event) => event.stopPropagation()}
-        role="dialog"
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--color-soft-border)] px-6 py-5">
-          <div>
-            <h2 className="text-xl font-bold" id="rejection-reason-title">
-              반려사유 입력
-            </h2>
-            <p className="mt-2 text-sm text-[var(--color-stone)]">감사 대응을 위해 반려사유를 입력한 뒤 반려 처리합니다.</p>
-          </div>
-          <button aria-label="반려사유 입력 닫기" className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)]" onClick={onCancel} type="button">
-            <X className="size-4" />
-          </button>
-        </div>
-        <div className="p-6">
-          <label className="grid gap-2 text-sm font-semibold">
-            <span>반려사유</span>
-            <textarea className="min-h-28 rounded-md border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => onChange(event.target.value)} value={form.reason} />
-          </label>
-          {form.error ? <p className="mt-3 text-sm font-bold text-[var(--color-tangerine)]">{form.error}</p> : null}
-        </div>
-        <div className="flex justify-end gap-2 border-t border-[var(--color-soft-border)] px-6 py-4">
-          <Button className="rounded-full" onClick={onCancel} variant="outline">
-            취소
-          </Button>
-          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={onSubmit}>
-            반려 처리
-          </Button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function PaymentProcessModal({
-  form,
-  onCancel,
-  onChange,
-  onSubmit,
-  onSubmitItem,
-  resolution,
-}: {
-  form: PaymentFormState;
-  onCancel: () => void;
-  onChange: <K extends keyof PaymentFormState>(key: K, value: PaymentFormState[K]) => void;
-  onSubmit: () => void;
-  onSubmitItem: (itemNo: number) => void;
-  resolution: ManagedExpenseResolution;
-}) {
-  const payableItems = resolution.expenseItems.filter((item) => item.paymentStatus !== "지급완료");
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[var(--color-sky-wash)]/88 px-4 py-8" onClick={onCancel}>
-      <section
-        aria-labelledby="payment-process-title"
-        aria-modal="true"
-        className="w-full max-w-3xl overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] shadow-[0_24px_80px_rgba(16,20,24,0.22)]"
-        onClick={(event) => event.stopPropagation()}
-        role="dialog"
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--color-soft-border)] px-6 py-5">
-          <div>
-            <h2 className="text-2xl font-bold" id="payment-process-title">
-              지급처리
-            </h2>
-            <p className="mt-2 text-sm text-[var(--color-stone)]">최종 승인된 지출결의서를 실제 지급완료 상태로 처리합니다.</p>
-          </div>
-          <button aria-label="지급처리 닫기" className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)]" onClick={onCancel} type="button">
-            <X className="size-4" />
-          </button>
-        </div>
-
-        <div className="grid gap-4 p-6 md:grid-cols-2">
-          <TextInput label="결의서번호" readOnly value={resolution.resolutionNo} />
-          <TextInput label="거래처" readOnly value={resolution.vendorName} />
-          <TextInput label="총지급액" readOnly value={formatExpenseResolutionAmount(resolution.totalPaymentAmount)} />
-          <TextInput label="지급일" onChange={(value) => onChange("paidAt", value)} type="date" value={form.paidAt} />
-          {resolution.resolutionType === "BATCH" ? (
-            <label className="grid gap-1 text-sm font-semibold">
-              <span>지급처리 방식</span>
-              <select className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm" onChange={(event) => onChange("batchPaymentMode", event.target.value as BatchPaymentMode)} value={form.batchPaymentMode}>
-                <option value="GROUP">일괄 지급</option>
-                <option value="ITEM">항목별 지급</option>
-              </select>
-            </label>
-          ) : null}
-          <label className="grid gap-1 text-sm font-semibold">
-            <span>지급방법</span>
-            <select className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm" onChange={(event) => onChange("paymentMethod", event.target.value as PaymentMethod)} value={form.paymentMethod}>
-              {["계좌이체", "카드결제", "현금", "기타"].map((method) => (
-                <option key={method} value={method}>
-                  {method}
-                </option>
-              ))}
-            </select>
-          </label>
-          <TextInput label="실제지급액" onChange={(value) => onChange("actualPaidAmount", value)} type="number" value={form.actualPaidAmount} />
-          <TextInput label="지급은행" onChange={(value) => onChange("paymentBank", value)} value={form.paymentBank} />
-          <TextInput label="지급계좌" onChange={(value) => onChange("paymentAccountNo", value)} value={form.paymentAccountNo} />
-          <TextInput label="예금주" onChange={(value) => onChange("accountHolder", value)} value={form.accountHolder} />
-          <label className="grid gap-1 text-sm font-semibold">
-            <span>이체확인증 첨부</span>
-            <span className="flex h-10 items-center rounded-md border border-dashed border-[var(--color-soft-border)] bg-white px-3 text-xs text-[var(--color-stone)]">
-              파일 업로드 UI
-            </span>
-            <input className="sr-only" type="file" />
-          </label>
-          <label className="grid gap-1 text-sm font-semibold md:col-span-2">
-            <span>지급메모</span>
-            <textarea className="min-h-24 rounded-md border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm" onChange={(event) => onChange("paymentMemo", event.target.value)} value={form.paymentMemo} />
-          </label>
-          {resolution.resolutionType === "BATCH" && form.batchPaymentMode === "ITEM" ? (
-            <div className="md:col-span-2 overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-white">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
-                  <tr>
-                    <th className="px-3 py-2">순번</th>
-                    <th className="px-3 py-2">거래처</th>
-                    <th className="px-3 py-2">계정항목</th>
-                    <th className="px-3 py-2">금액</th>
-                    <th className="px-3 py-2">지급상태</th>
-                    <th className="px-3 py-2">액션</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--color-soft-border)]">
-                  {payableItems.map((item) => (
-                    <tr key={item.id}>
-                      <td className="px-3 py-3 font-bold">{item.itemNo}</td>
-                      <td className="px-3 py-3">{item.vendorName || "거래처 미입력"}</td>
-                      <td className="px-3 py-3">{item.accountTitle}</td>
-                      <td className="px-3 py-3 text-right font-bold">{formatExpenseResolutionAmount(item.totalAmount)}</td>
-                      <td className="px-3 py-3">
-                        <Badge value={item.paymentStatus} />
-                      </td>
-                      <td className="px-3 py-3">
-                        <button className="rounded-full border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-green-ink)]" onClick={() => onSubmitItem(item.itemNo)} type="button">
-                          {item.itemNo}행 지급완료 처리
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="flex justify-end gap-2 border-t border-[var(--color-soft-border)] px-6 py-4">
-          <Button className="rounded-full" onClick={onCancel} variant="outline">
-            취소
-          </Button>
-          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={onSubmit}>
-            지급완료 처리
-          </Button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-export function DetailItem({ label, value, wide }: { label: string; value: ReactNode; wide?: boolean }) {
-  return (
-    <div className={`rounded-lg border border-[var(--color-soft-border)] bg-white px-4 py-3 ${wide ? "md:col-span-2" : ""}`}>
-      <p className="text-xs font-bold text-[var(--color-fog)]">{label}</p>
-      <div className="mt-2 text-sm font-semibold leading-6 text-[var(--color-midnight-ink)]">{value}</div>
-    </div>
-  );
-}
-
-export function SingleExpenseItemsEditor({ items, onAdd, onChange, onDelete }: { items: SingleExpenseItem[]; onAdd: () => void; onChange: (id: string, key: keyof SingleExpenseItem, value: string) => void; onDelete: (id: string) => void }) {
-  return (
-    <section className="min-w-0 max-w-full overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h3 className="text-sm font-black">품목/용역 내역</h3><p className="mt-1 text-xs font-semibold text-[var(--color-stone)]">같은 거래처의 여러 품목을 입력하면 금액이 자동 합산됩니다.</p></div>
-        <Button className="rounded-full" onClick={onAdd} type="button" variant="outline">품목 추가</Button>
-      </div>
-      <div className="mt-3 max-w-full overflow-x-auto">
-        <table className="min-w-[1040px] w-full border-collapse text-sm">
-          <thead className="bg-[var(--color-cloud-veil)] text-center"><tr>{["품목명", "수량", "단가", "공급가액", "세금구분", "부가세", "합계", "비고", "관리"].map((label) => <th className="border border-[var(--color-soft-border)] px-2 py-2 text-center" key={label}>{label}</th>)}</tr></thead>
-          <tbody>{items.map((item, index) => <tr key={item.id}>
-            <td className="border border-[var(--color-soft-border)] p-1"><input aria-label={`품목명 ${index + 1}`} className="h-9 w-full px-2" onChange={(event) => onChange(item.id, "itemName", event.target.value)} value={item.itemName} /></td>
-            <td className="border border-[var(--color-soft-border)] p-1"><input aria-label={`수량 ${index + 1}`} className="h-9 w-20 px-2 text-right" min="0" onChange={(event) => onChange(item.id, "quantity", event.target.value)} type="number" value={item.quantity} /></td>
-            <td className="border border-[var(--color-soft-border)] p-1"><input aria-label={`단가 ${index + 1}`} className="h-9 w-28 px-2 text-right" min="0" onChange={(event) => onChange(item.id, "unitPrice", event.target.value)} type="number" value={item.unitPrice} /></td>
-            <td className="border border-[var(--color-soft-border)] px-2 py-1 text-right">{formatExpenseResolutionAmount(item.supplyAmount)}</td>
-            <td className="border border-[var(--color-soft-border)] p-1"><select aria-label={`세금구분 ${index + 1}`} className="h-9 w-full min-w-28 bg-white px-2" onChange={(event) => onChange(item.id, "taxCategory", event.target.value)} value={item.taxCategory}><option value="TAXABLE">부가세 공제</option><option value="NON_DEDUCTIBLE">부가세 불공제</option><option value="NO_VAT">부가세 없음</option></select></td>
-            <td className="border border-[var(--color-soft-border)] p-1"><input aria-label={`부가세 ${index + 1}`} className="h-9 w-24 px-2 text-right disabled:bg-[var(--color-cloud-veil)] disabled:text-[var(--color-stone)]" disabled={item.taxCategory === "NO_VAT"} min="0" onChange={(event) => onChange(item.id, "vatAmount", event.target.value)} type="number" value={item.vatAmount} /></td>
-            <td className="border border-[var(--color-soft-border)] px-2 py-1 text-right font-bold">{formatExpenseResolutionAmount(item.totalAmount)}</td>
-            <td className="border border-[var(--color-soft-border)] p-1"><input aria-label={`품목 비고 ${index + 1}`} className="h-9 w-full px-2" onChange={(event) => onChange(item.id, "memo", event.target.value)} value={item.memo} /></td>
-            <td className="border border-[var(--color-soft-border)] p-1"><Button disabled={items.length === 1} onClick={() => onDelete(item.id)} type="button" variant="outline">삭제</Button></td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-export function AccountAllocationEditor({ allocations, allocationTotal, budgetRecommendation, onAdd, onChange, onDelete, totalAmount }: { allocations: AccountAllocation[]; allocationTotal: number; budgetRecommendation: ExpenseBudgetRecommendation | null; onAdd: () => void; onChange: (id: string, key: keyof AccountAllocation, value: string) => void; onDelete: (id: string) => void; totalAmount: number }) {
-  const budgetProfiles = useContext(BudgetProfilesContext);
-  const accountOptions = Array.from(new Set([
-    ...expenseResolutionTypeOptions,
-    ...accountTitleOptions,
-    ...allocations.map((allocation) => allocation.accountTitle),
-  ].filter(Boolean)));
-  const budgetItemOptions = Array.from(new Set([
-    ...Object.keys(budgetProfiles).filter((key) => !isBudgetProfilePeriodKey(key)),
-    budgetRecommendation?.budgetItem ?? "",
-    ...allocations.map((allocation) => allocation.budgetItem),
-  ].filter(Boolean)));
-  const matches = Math.abs(allocationTotal - totalAmount) <= 0.5;
-  const recommendationProfile = budgetRecommendation ? budgetProfiles[budgetRecommendation.budgetItem] : undefined;
-  const annualRecommendation = recommendationProfile && projectAnnualExpenseBudget(recommendationProfile, totalAmount);
-  const recommendationRemaining = recommendationProfile
-    ? annualRecommendation?.remaining ?? (recommendationProfile.monthlyBudgetAmount - recommendationProfile.usedAmount
-      - (recommendationProfile.reservedAmount ?? (recommendationProfile.pendingApprovalAmount + recommendationProfile.paymentWaitingAmount)) - totalAmount)
-    : 0;
-  return (
-    <section className="min-w-0 max-w-full overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h3 className="text-sm font-black">계정과목 분할</h3><p className={`mt-1 text-xs font-semibold ${matches ? "text-[var(--color-green-ink)]" : "text-[var(--color-tangerine)]"}`}>분할 합계 {formatExpenseResolutionAmount(allocationTotal)} / 총지급액 {formatExpenseResolutionAmount(totalAmount)}</p></div>
-        <Button className="rounded-full" onClick={onAdd} type="button" variant="outline">계정과목 추가</Button>
-      </div>
-      {budgetRecommendation ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm">
-        <div><p className="font-black text-[var(--color-deep-cobalt)]">추천 예산항목: {budgetRecommendation.budgetItem} · 신뢰도 {budgetRecommendation.confidence}</p><p className="mt-1 font-semibold text-[var(--color-stone)]">{budgetRecommendation.reason}</p>{recommendationProfile ? <p className="mt-1 text-xs font-semibold text-[var(--color-stone)]">{annualRecommendation ? "연간 예산" : "월 예산"} {formatExpenseResolutionAmount(annualRecommendation ? recommendationProfile.currentAnnualBudgetAmount : recommendationProfile.monthlyBudgetAmount)} · 이번 결의 {formatExpenseResolutionAmount(totalAmount)} · 결의 후 잔액 {formatExpenseResolutionAmount(recommendationRemaining)}</p> : null}</div>
-        <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[var(--color-green-ink)]">자동 적용됨</span>
-      </div> : null}
-      <div className="mt-3 grid gap-3">
-        {allocations.map((allocation, index) => <div className="grid min-w-0 gap-2 rounded-lg bg-[var(--color-cloud-veil)] p-3 @lg:grid-cols-2 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px_minmax(0,1fr)_auto]" key={allocation.id}>
-          <label className="grid min-w-0 gap-1 text-xs font-bold">계정과목<select aria-label={`분할 계정과목 ${index + 1}`} className="h-9 min-w-0 w-full bg-white px-2" onChange={(event) => onChange(allocation.id, "accountTitle", event.target.value)} value={allocation.accountTitle}><option value="">선택</option>{accountOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
-          <label className="grid min-w-0 gap-1 text-xs font-bold">세부 예산항목<select aria-label={`분할 예산항목 ${index + 1}`} className="h-9 min-w-0 w-full bg-white px-2" onChange={(event) => onChange(allocation.id, "budgetItem", event.target.value)} value={allocation.budgetItem}><option value="">선택</option>{budgetItemOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
-          <label className="grid min-w-0 gap-1 text-xs font-bold">분할금액<input aria-label={`분할금액 ${index + 1}`} className="h-9 min-w-0 w-full bg-white px-2 text-right" min="0" onChange={(event) => onChange(allocation.id, "amount", event.target.value)} type="number" value={allocation.amount} /></label>
-          <label className="grid min-w-0 gap-1 text-xs font-bold">적요<input aria-label={`분할 적요 ${index + 1}`} className="h-9 min-w-0 w-full bg-white px-2" onChange={(event) => onChange(allocation.id, "description", event.target.value)} value={allocation.description} /></label>
-          <Button className="self-end" disabled={allocations.length === 1} onClick={() => onDelete(allocation.id)} type="button" variant="outline">삭제</Button>
-        </div>)}
-      </div>
-      {!matches ? <p className="mt-3 rounded-lg bg-[var(--color-sunset-soft)] px-3 py-2 text-sm font-bold text-[var(--color-tangerine)]">계정과목 분할금액 합계를 총지급액과 일치시켜주세요.</p> : null}
-    </section>
-  );
-}
-
-export function QuestionChoiceGroup({
-  label,
-  onChange,
-  options,
-  value,
-}: {
-  label: string;
-  onChange: (value: string) => void;
-  options: Array<{ description?: string; label: string; value: string }>;
-  value: string;
-}) {
-  return (
-    <fieldset>
-      <legend className="text-sm font-black text-[var(--color-midnight-ink)]">{label}</legend>
-      <div className="mt-3 grid gap-3 md:grid-cols-3">
-        {options.map((option) => {
-          const selected = option.value === value;
-          return (
-            <button
-              aria-label={option.label}
-              aria-pressed={selected}
-              className={`rounded-xl border px-4 py-3 text-left transition ${selected ? "border-[var(--color-deep-cobalt)] bg-white shadow-sm" : "border-[var(--color-soft-border)] bg-white/70 hover:bg-white"}`}
-              key={option.value}
-              onClick={() => onChange(option.value)}
-              type="button"
-            >
-              <span className="block text-sm font-bold text-[var(--color-midnight-ink)]">{option.label}</span>
-              {option.description ? <span className="mt-1 block text-xs font-semibold leading-5 text-[var(--color-stone)]">{option.description}</span> : null}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
-export function FormSection({ children, layout = "default", title }: { children: ReactNode; layout?: "compact" | "default"; title: string }) {
-  const gridClassName =
-    layout === "compact"
-      ? "grid gap-3 @lg:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4 [&_label>span]:text-xs [&_label>span]:font-bold [&_label>span]:text-[var(--color-stone)] [&_select]:h-12 [&_select]:rounded-lg [&_select]:px-4 [&_select]:text-base [&_select]:font-bold [&_select]:text-[var(--color-midnight-ink)]"
-      : "grid gap-3 @lg:grid-cols-2 [&_label>span]:text-xs [&_label>span]:font-bold [&_label>span]:text-[var(--color-stone)] [&_select]:h-12 [&_select]:rounded-lg [&_select]:px-4 [&_select]:text-base [&_select]:font-bold [&_select]:text-[var(--color-midnight-ink)]";
-
-  return (
-    <section className="rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] p-4">
-      <h3 className="mb-3 text-base font-bold">{title}</h3>
-      <div className={gridClassName}>{children}</div>
-    </section>
-  );
-}
-
-export function CollapsibleFormSection({ children, defaultOpen = false, summary, title }: { children: ReactNode; defaultOpen?: boolean; summary: string; title: string }) {
-  return (
-    <details className="rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] p-4" open={defaultOpen || undefined}>
-      <summary className="cursor-pointer list-none">
-        <div className="flex items-center justify-between gap-4">
-          <h3 className="text-base font-bold">{title}</h3>
-          <span className="text-right text-sm font-semibold text-[var(--color-stone)]">{summary}</span>
-        </div>
-      </summary>
-      <div className="mt-3 grid gap-3 border-t border-[var(--color-soft-border)] pt-3 @lg:grid-cols-2 [&_label>span]:text-xs [&_label>span]:font-bold [&_label>span]:text-[var(--color-stone)] [&_select]:h-12 [&_select]:rounded-lg [&_select]:px-4 [&_select]:text-base [&_select]:font-bold [&_select]:text-[var(--color-midnight-ink)]">
-        {children}
-      </div>
-    </details>
-  );
-}
-
-const fieldLabelClassName = "text-xs font-bold text-[var(--color-stone)]";
-const fieldWrapperClassName = "grid gap-1.5 text-sm font-semibold";
-const fieldControlClassName =
-  "h-12 rounded-lg border border-[var(--color-soft-border)] px-4 text-base font-bold text-[var(--color-midnight-ink)] placeholder:text-[var(--color-fog)] focus:border-[var(--color-sky-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--color-morning-tint)]";
-
-function ExpenseBudgetLinkPanel({ budgetSnapshot, form, details, profiles, onLink, onReasonChange }: {
-  budgetSnapshot: BudgetSnapshot;
-  form: ResolutionFormState;
-  details: OperatingExpenseDetail[];
-  profiles: Record<string, BudgetProfile>;
-  onLink: (detail: OperatingExpenseDetail) => void;
-  onReasonChange: (reason: string) => void;
-}) {
-  const choices = getExpenseBudgetLinkChoices(form, details, profiles);
-  const selected = choices.find(({ detail }) => detail.id === form.expenseDetailId && detail.budgetItem === form.budgetItem);
-  const first = choices[0];
-  const recommended = choices.length === 1 && first.detail.status === "CONFIRMED" && first.profile.mappingStatus === "CONFIRMED" ? first : undefined;
-  const overBudget = Boolean(selected && (budgetSnapshot.annualRemainingAmount ?? budgetSnapshot.remainingBudgetAmount) < 0);
-
-  return (
-    <section aria-labelledby="expense-budget-link-heading" className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 [&>label]:col-span-full">
-      <div>
-        <h3 className="text-sm font-black" id="expense-budget-link-heading">공식 예산 연결</h3>
-        <p className="mt-1 text-sm">귀속월 {form.budgetPeriod ? formatFinanceMonth(form.budgetPeriod) : "확인 필요"} · 계정과목 {form.accountAllocations[0]?.accountTitle || "미지정"}</p>
-      </div>
-      {recommended ? (
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm">
-          <p className="min-w-0 break-words"><strong>{recommended.detail.name}</strong> · {recommended.detail.budgetItem.split(">").map((part) => part.trim()).join(" > ")} · 연간 승인예산 {formatExpenseResolutionAmount(recommended.profile.currentAnnualBudgetAmount)}</p>
-          {selected ? <span role="status">선택됨 · 저장하면 반영돼.</span> : <Button onClick={() => onLink(recommended.detail)} size="sm" type="button" variant="outline">추천 예산 적용</Button>}
-        </div>
-      ) : choices.length > 0 ? (
-        <label className="grid gap-1 text-sm font-bold">
-          공식 예산 세부항목
-          <select className="min-w-0 rounded-lg border px-3 py-2 font-normal" onChange={(event) => {
-            const choice = choices.find(({ detail }) => detail.id === event.target.value);
-            if (choice) onLink(choice.detail);
-          }} value={selected?.detail.id ?? ""}>
-            <option disabled value="">예산 세부항목 선택</option>
-            {choices.map(({ detail, profile }) => <option key={detail.id} value={detail.id}>{detail.name} · {detail.budgetItem}{detail.status === "POLICY_REVIEW" || profile.mappingStatus === "POLICY_REVIEW" ? " · 정책 확인 필요" : ""}</option>)}
-          </select>
-        </label>
-      ) : <p className="text-sm text-[var(--color-stone)]">금액·계정·예산에서 계정과 예산 항목을 확인해줘.</p>}
-      {overBudget && budgetSnapshot.annualRemainingAmount !== undefined ? (
-        <p className="text-sm font-semibold text-[var(--color-tangerine)]">
-          연간 승인예산이 {formatExpenseResolutionAmount(-budgetSnapshot.annualRemainingAmount)} 부족해.{" "}
-          <Link className="underline" href="/basic-info/approval">예산 조정</Link>이 반영되면 다시 확인해줘.
-        </p>
-      ) : null}
-      {!selected || (overBudget && budgetSnapshot.annualRemainingAmount === undefined) || form.budgetOverReason ? (
-        <TextareaInput description={overBudget ? "이 결의의 예산 초과 사유를 적어줘." : "공식 예산을 연결할 수 없는 지출의 실제 사유를 적어줘."} id="expense-budget-link-reason" label={overBudget ? "예산초과 사유" : "예산 외 집행 사유"} onChange={onReasonChange} value={form.budgetOverReason} />
-      ) : null}
-    </section>
-  );
-}
-
-export function ExpenseResolutionBasicEditFields({ form, onReasonChange, onSubjectChange, onSingleItemChange, onAllocationChange, onBatchItemChange }: {
-  form: ResolutionFormState;
-  onReasonChange: (value: string) => void;
-  onSubjectChange: (value: string) => void;
-  onSingleItemChange: (id: string, key: keyof SingleExpenseItem, value: string) => void;
-  onAllocationChange: (id: string, key: keyof AccountAllocation, value: string) => void;
-  onBatchItemChange: (itemNo: number, key: keyof BatchExpenseItem, value: string) => void;
-}) {
-  const { title, suggestion } = getExpenseSubjectPresentation(form);
-  const purposeDraft = getExpensePurposeDraft(form);
-  return (
-    <section aria-label="기본 수정" className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 sm:p-5 [&>label]:col-span-full">
-      <h3 className="text-sm font-black">기본 수정</h3>
-      {form.resolutionType === "BATCH" ? (
-        form.batchItems.length > 0 && (
-          <CollapsibleFormSection defaultOpen={form.batchItems.length === 1} summary={`${form.batchItems.length}개 항목`} title="항목별 기본 수정">
-            {form.batchItems.map((item) => (
-              <fieldset className="grid min-w-0 grid-cols-1 gap-2 [&>label]:col-span-full" key={item.id}>
-                <legend className="text-xs font-bold">{item.itemNo}번 · {item.vendorName || "거래처 미입력"}</legend>
-                <TextInput label={`${item.itemNo}번 품목명`} onChange={(value) => onBatchItemChange(item.itemNo, "itemTitle", value)} value={item.itemTitle} />
-                <TextInput label={`${item.itemNo}번 내역 및 산출근거`} onChange={(value) => onBatchItemChange(item.itemNo, "description", value)} value={item.description} />
-                <TextareaInput label={`${item.itemNo}번 업무목적`} onChange={(value) => onBatchItemChange(item.itemNo, "businessPurpose", value)} value={item.businessPurpose} />
-              </fieldset>
-            ))}
-          </CollapsibleFormSection>
-        )
-      ) : (
-        <>
-          {form.singleItems.map((item, index) => (
-            <TextInput key={item.id} label={form.singleItems.length === 1 ? "품목명" : `${index + 1}번 품목명`} onChange={(value) => onSingleItemChange(item.id, "itemName", value)} value={item.itemName} />
-          ))}
-          {form.accountAllocations.map((allocation, index) => (
-            <TextInput key={allocation.id} label={form.accountAllocations.length === 1 ? "적요" : `${index + 1}번 적요 · ${allocation.accountTitle || "미지정"} · ${formatExpenseResolutionAmount(toNumber(allocation.amount))}`} onChange={(value) => onAllocationChange(allocation.id, "description", value)} value={allocation.description} />
-          ))}
-        </>
-      )}
-      <div className="min-w-0 space-y-1">
-        <div className="flex justify-end">
-          <Button disabled={!purposeDraft || purposeDraft === form.reason.trim()} onClick={() => onReasonChange(purposeDraft)} size="sm" type="button" variant="outline">업무목적 자동 작성</Button>
-        </div>
-        <TextareaInput description="무엇을 위해 지출했는지 적어주세요." id="expense-reason" label="업무목적" onChange={onReasonChange} value={form.reason} />
-      </div>
-      <TextInput id="expense-subject" label="건명 (필수)" maxLength={60} onChange={onSubjectChange} value={form.subject} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <p className="min-w-0 break-words"><span className="font-bold">건명 미리보기</span> · {title}</p>
-        {suggestion && suggestion.length <= 60 ? <Button onClick={() => onSubjectChange(suggestion)} size="sm" type="button" variant="outline">건명으로 적용</Button> : null}
-      </div>
-    </section>
-  );
-}
-
-export function TextInput({
-  id,
-  label,
-  maxLength,
-  onChange,
-  readOnly,
-  type = "text",
-  value,
-}: {
-  id?: string;
-  label: string;
-  maxLength?: number;
-  onChange?: (value: string) => void;
-  readOnly?: boolean;
-  type?: "date" | "number" | "text";
-  value: string;
-}) {
-  return (
-    <label className={fieldWrapperClassName}>
-      <span className={fieldLabelClassName}>{label}</span>
-      <input
-        className={`${fieldControlClassName} ${readOnly ? "bg-[var(--color-cloud-veil)] text-[var(--color-deep-cobalt)]" : "bg-white"}`}
-        id={id}
-        maxLength={maxLength}
-        onChange={(event) => onChange?.(event.target.value)}
-        readOnly={readOnly}
-        type={type}
-        value={value}
-      />
-    </label>
-  );
-}
-
-export function TextareaInput({ description, id, label, onChange, value }: { description?: string; id?: string; label: string; onChange: (value: string) => void; value: string }) {
-  const descriptionId = description && id ? `${id}-description` : undefined;
-  const labelId = descriptionId ? `${id}-label` : undefined;
-  return (
-    <label className={`${fieldWrapperClassName} min-w-0 md:col-span-2`}>
-      <span className={fieldLabelClassName} id={labelId}>{label}</span>
-      <textarea
-        aria-describedby={descriptionId}
-        aria-labelledby={labelId}
-        id={id}
-        className="min-h-28 w-full min-w-0 resize-y rounded-lg border border-[var(--color-soft-border)] bg-white px-4 py-3 text-base font-semibold leading-6 text-[var(--color-midnight-ink)] placeholder:text-[var(--color-fog)] focus:border-[var(--color-sky-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--color-morning-tint)]"
-        onChange={(event) => onChange(event.target.value)}
-        value={value}
-      />
-      {description ? <span className="text-xs font-normal text-[var(--color-stone)]" id={descriptionId}>{description}</span> : null}
-    </label>
-  );
-}
-
-export function BudgetRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--color-cloud-veil)] px-3 py-2">
-      <span className="font-semibold text-[var(--color-stone)]">{label}</span>
-      <span className="text-right font-bold text-[var(--color-midnight-ink)]">{value}</span>
-    </div>
-  );
-}
-
-export function SummaryTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
-      <p className="text-sm font-semibold text-[var(--color-stone)]">{label}</p>
-      <p className="mt-3 text-2xl font-bold">{value}</p>
-    </div>
   );
 }

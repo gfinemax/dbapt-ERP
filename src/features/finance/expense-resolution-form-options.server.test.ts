@@ -1,3 +1,4 @@
+vi.mock("next/cache", () => ({ unstable_cache: (load: unknown) => load }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -47,7 +48,7 @@ describe("expense resolution form options", () => {
     expect(mocks.approvalDocuments).toHaveBeenCalledWith("org-one", 50);
     expect(mocks.bankTransactions).toHaveBeenCalledWith("org-one", 500);
     expect(mocks.cardTransactions).toHaveBeenCalledWith("org-one", 50);
-    expect(mocks.expenseDetails).toHaveBeenCalledWith("org-one");
+    expect(mocks.expenseDetails).toHaveBeenCalledWith("org-one", expect.any(Number));
     expect(mocks.settings).toHaveBeenCalledWith("org-one");
     expect(mocks.nextResolutionNo).toHaveBeenCalledWith(expect.objectContaining({ organization_id: "org-one" }));
   });

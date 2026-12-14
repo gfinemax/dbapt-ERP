@@ -1,3 +1,4 @@
+vi.mock("next/cache", () => ({ unstable_cache: (load: unknown) => load }));
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
