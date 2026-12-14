@@ -253,10 +253,18 @@ function getFallbackExpensePrintPageCounts(itemCount: number) {
 }
 
 export function ExpenseResolutionPrintPreviewModal({
+  pdfGuide,
+  inline = false,
+  appendix,
+  includeEvidence = !inline,
   createEvidenceDownloadUrl,
   onClose,
   resolution,
 }: {
+  pdfGuide?: boolean;
+  inline?: boolean;
+  appendix?: ReactNode;
+  includeEvidence?: boolean;
   createEvidenceDownloadUrl?: (storagePath: string) => Promise<string>;
   onClose: () => void;
   resolution: ManagedExpenseResolution;
@@ -264,7 +272,7 @@ export function ExpenseResolutionPrintPreviewModal({
   const [isPreparingPrint, setIsPreparingPrint] = useState(false);
   const [printPreparationError, setPrintPreparationError] = useState("");
   const [evidencePrintPages, setEvidencePrintPages] = useState<ExpenseEvidencePrintPage[]>([]);
-  const [isEvidencePreparing, setIsEvidencePreparing] = useState(Boolean((resolution.evidenceFiles?.length ?? 0) && createEvidenceDownloadUrl));
+  const [isEvidencePreparing, setIsEvidencePreparing] = useState(Boolean(includeEvidence && (resolution.evidenceFiles?.length ?? 0) && createEvidenceDownloadUrl));
   const printStackRef = useRef<HTMLDivElement>(null);
   const continuationProbeRef = useRef<HTMLElement>(null);
   const [measuredPagination, setMeasuredPagination] = useState<{ key: string; pageCounts: number[] } | null>(null);
@@ -323,7 +331,7 @@ export function ExpenseResolutionPrintPreviewModal({
   const firstPageItems = printItemPages[0] ?? [];
   const continuationPages = printItemPages.slice(1);
   const totalPrintPages = 1 + continuationPages.length + evidencePrintPages.length;
-  const evidenceConnectionError = (resolution.evidenceFiles?.length ?? 0) > 0 && !createEvidenceDownloadUrl
+  const evidenceConnectionError = includeEvidence && (resolution.evidenceFiles?.length ?? 0) > 0 && !createEvidenceDownloadUrl
     ? "증빙 원본을 출력할 수 있도록 연결되지 않았습니다."
     : "";
   const displayedPrintError = printPreparationError || evidenceConnectionError;
@@ -353,6 +361,7 @@ export function ExpenseResolutionPrintPreviewModal({
       if (!firstPage || !continuationProbe || !firstBody || !probeBody || !firstFoot || !probeFoot || !firstFooter || !probeFooter || !reasonBlock) return;
       if (itemRows.length !== printExpenseItems.length) return;
 
+      const scale = inline ? firstPage.getBoundingClientRect().width / continuationProbe.getBoundingClientRect().width || 1 : 1;
       const getRowBudget = (page: HTMLElement, body: HTMLElement, foot: HTMLElement, footer: HTMLElement) => {
         const pageRect = page.getBoundingClientRect();
         const bodyRect = body.getBoundingClientRect();
@@ -360,8 +369,7 @@ export function ExpenseResolutionPrintPreviewModal({
         const footerRect = footer.getBoundingClientRect();
         const pageStyle = window.getComputedStyle(page);
         const paddingBottom = Number.parseFloat(pageStyle.paddingBottom) || 0;
-        const footerTop = pageRect.bottom - paddingBottom - footerRect.height;
-        return footerTop - bodyRect.top - footRect.height - 8;
+        return (pageRect.bottom - footerRect.height - bodyRect.top - footRect.height) / (page === firstPage ? scale : 1) - paddingBottom - 8;
       };
       const firstPageBudget = getRowBudget(firstPage, firstBody, firstFoot, firstFooter);
       const continuationPageBudget = getRowBudget(continuationProbe, probeBody, probeFoot, probeFooter);
@@ -369,7 +377,7 @@ export function ExpenseResolutionPrintPreviewModal({
       const finalBlockHeight = reasonBlock.getBoundingClientRect().height
         + (Number.parseFloat(reasonStyle.marginTop) || 0)
         + (Number.parseFloat(reasonStyle.marginBottom) || 0);
-      const rowHeights = itemRows.map((row) => row.getBoundingClientRect().height);
+      const rowHeights = itemRows.map((row) => row.getBoundingClientRect().height / scale);
 
       if (firstPageBudget <= 0 || continuationPageBudget <= 0 || finalBlockHeight <= 0 || rowHeights.some((height) => height <= 0)) return;
 
@@ -397,11 +405,11 @@ export function ExpenseResolutionPrintPreviewModal({
       window.cancelAnimationFrame(animationFrame);
       window.removeEventListener("resize", scheduleMeasurement);
     };
-  }, [paginationKey, printExpenseItems.length]);
+  }, [inline, paginationKey, printExpenseItems.length]);
 
   useEffect(() => {
     const evidenceFiles = resolution.evidenceFiles ?? [];
-    if (!evidenceFiles.length || !createEvidenceDownloadUrl) return;
+    if (!includeEvidence || !evidenceFiles.length || !createEvidenceDownloadUrl) return;
 
     let cancelled = false;
     void prepareExpenseEvidencePrintPages(evidenceFiles, createEvidenceDownloadUrl)
@@ -418,10 +426,10 @@ export function ExpenseResolutionPrintPreviewModal({
     return () => {
       cancelled = true;
     };
-  }, [createEvidenceDownloadUrl, resolution.evidenceFiles]);
+  }, [includeEvidence, createEvidenceDownloadUrl, resolution.evidenceFiles]);
 
   async function handleBrowserPrint() {
-    const printShell = document.querySelector<HTMLElement>(".print-modal-shell");
+    const printShell = printStackRef.current?.closest(".print-modal-shell");
     if (!printShell) return;
     setIsPreparingPrint(true);
     setPrintPreparationError("");
@@ -473,27 +481,7 @@ export function ExpenseResolutionPrintPreviewModal({
     }
   }
 
-  return createPortal(
-    <div className="print-modal-shell expense-resolution-document-shell fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-[var(--color-sky-wash)]/88 px-4 py-8" onClick={onClose}>
-      <section
-        aria-labelledby="expense-resolution-print-title"
-        aria-modal="true"
-        className="w-full max-w-4xl overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] shadow-[0_24px_80px_rgba(16,20,24,0.22)]"
-        onClick={(event) => event.stopPropagation()}
-        role="dialog"
-      >
-        <div className="expense-resolution-print-modal-header flex items-start justify-between gap-4 border-b border-[var(--color-soft-border)] px-6 py-5">
-          <div>
-            <h2 className="text-2xl font-bold" id="expense-resolution-print-title">
-              지출결의서 출력 미리보기
-            </h2>
-            <p className="mt-2 text-sm text-[var(--color-stone)]">A4 세로 보관용 문서를 확인합니다.</p>
-          </div>
-          <button aria-label="출력 미리보기 닫기" className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)]" onClick={onClose} type="button">
-            <X className="size-4" />
-          </button>
-        </div>
-
+  const pages = (
         <div className="print-expense-resolution expense-resolution-document-stack bg-[var(--color-cloud-veil)] p-6" ref={printStackRef}>
           <article className="erp-print-page expense-resolution-print-page expense-resolution-document-page mx-auto rounded-sm bg-white shadow-sm" data-expense-print-page="first">
             <header className="expense-resolution-print-header grid grid-cols-[1fr_70mm] items-center gap-6 border-b-2 border-[var(--color-midnight-ink)] pb-4">
@@ -592,17 +580,8 @@ export function ExpenseResolutionPrintPreviewModal({
             );
           })}
         </div>
-
-        <div className="expense-resolution-print-actions flex justify-end gap-2 border-t border-[var(--color-soft-border)] px-6 py-4">
-          {displayedPrintError ? <p className="mr-auto self-center text-sm font-bold text-[var(--color-tangerine)]" role="alert">{displayedPrintError}</p> : null}
-          <Button className="rounded-full" onClick={onClose} variant="outline">
-            닫기
-          </Button>
-          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={isPreparingPrint || isEvidencePreparing || Boolean(displayedPrintError)} onClick={() => void handleBrowserPrint()}>
-            {isEvidencePreparing ? "증빙 준비 중…" : isPreparingPrint ? "출력 스타일 준비 중…" : "브라우저 프린트"}
-          </Button>
-        </div>
-      </section>
+  );
+  const probe = (
       <article aria-hidden="true" className="erp-print-page expense-resolution-print-page expense-resolution-document-probe expense-resolution-pagination-probe" data-expense-print-page="continuation-probe" ref={continuationProbeRef}>
         <header className="border-b-2 border-[var(--color-midnight-ink)] pb-4">
           <div className="flex items-end justify-between gap-4">
@@ -620,6 +599,44 @@ export function ExpenseResolutionPrintPreviewModal({
         <ExpensePrintReasonEvidence allocationNotes={allocationNotes} evidenceText={evidenceText} postApprovalReason={postApprovalReason} reasonText={reasonText} resolution={resolution} warningTextClass={warningTextClass} />
         <ExpensePrintFooter page={1} resolutionNo={resolution.resolutionNo} totalPages={1} />
       </article>
+  );
+  if (inline) return <>{pages}{createPortal(probe, document.body)}</>;
+
+  return createPortal(
+    <div className="print-modal-shell expense-resolution-document-shell fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-[var(--color-sky-wash)]/88 px-4 py-8" onClick={onClose}>
+      <section
+        aria-labelledby="expense-resolution-print-title"
+        aria-modal="true"
+        className="w-full max-w-4xl overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] shadow-[0_24px_80px_rgba(16,20,24,0.22)]"
+        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+      >
+        <div className="expense-resolution-print-modal-header flex items-start justify-between gap-4 border-b border-[var(--color-soft-border)] px-6 py-5">
+          <div>
+            <h2 className="text-2xl font-bold" id="expense-resolution-print-title">
+              지출결의서 출력 미리보기
+            </h2>
+            <p className="mt-2 text-sm text-[var(--color-stone)]">{pdfGuide ? "브라우저 프린트에서 대상을 ‘PDF로 저장’으로 선택하세요." : "A4 세로 보관용 문서를 확인합니다."}</p>
+          </div>
+          <button aria-label="출력 미리보기 닫기" className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)]" onClick={onClose} type="button">
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {pages}
+        {appendix}
+
+        <div className="expense-resolution-print-actions flex justify-end gap-2 border-t border-[var(--color-soft-border)] px-6 py-4">
+          {displayedPrintError ? <p className="mr-auto self-center text-sm font-bold text-[var(--color-tangerine)]" role="alert">{displayedPrintError}</p> : null}
+          <Button className="rounded-full" onClick={onClose} variant="outline">
+            닫기
+          </Button>
+          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={isPreparingPrint || isEvidencePreparing || Boolean(displayedPrintError)} onClick={() => void handleBrowserPrint()}>
+            {isEvidencePreparing ? "증빙 준비 중…" : isPreparingPrint ? "출력 스타일 준비 중…" : "브라우저 프린트"}
+          </Button>
+        </div>
+      </section>
+      {probe}
     </div>,
     document.body,
   );
@@ -669,8 +686,8 @@ function ExpenseApprovalBox({ resolution }: { resolution: ManagedExpenseResoluti
   const approvalLine = getDocumentApprovalParticipants(resolution);
   const approvalBasisLabel = getExpenseApprovalBasisLabel(resolution, true);
   return (
-    <section aria-labelledby="expense-print-approval-heading" className="expense-resolution-print-approval min-w-0 self-end">
-      <h4 className="sr-only" id="expense-print-approval-heading">결재선</h4>
+    <section aria-label="결재선" className="expense-resolution-print-approval min-w-0 self-end">
+      <h4 className="sr-only">결재선</h4>
       {approvalLine.length ? <table className="ml-auto w-[219px] table-fixed border-collapse text-center text-[13px]">
         <colgroup>
           <col className="w-[18px]" />

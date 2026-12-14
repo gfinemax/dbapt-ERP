@@ -1,0 +1,178 @@
+"use client";
+
+import { ChevronDown, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
+import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
+import { ExpenseResolutionCorrectionForm, ExpenseCorrectionChanges } from "./expense-resolution-correction-form";
+import { formatExpenseResolutionAmount } from "./expense-resolution-data";
+import { normalizeExpenseTiming } from "./expense-resolution-domain";
+import { Badge, formatHistoryActor, getDisplayApprovalLine, getEvidenceRows, type ManagedExpenseResolution } from "./expense-resolution-page";
+import { ExpenseResolutionPrintPreviewModal } from "./expense-resolution-print-preview";
+import styles from "./expense-approval-review.module.css";
+
+type ReviewProps = Pick<ComponentProps<typeof ExpenseResolutionDetailModal>,
+  "resolution" | "actionError" | "actionSuccess" | "budgetDataError" | "canApprove" | "editHref" |
+  "onApprove" | "onReject" | "onClose" | "loadCorrectionOptions" | "onCorrect" | "onConfirmVoucher" | "onCreateVoucher" | "voucherHref"
+> & {
+  documentNavigation: ReactNode;
+  createEvidenceDownloadUrl?: (path: string) => Promise<string>;
+  processing: boolean;
+  autoAdvance: boolean;
+  setAutoAdvance: (enabled: boolean) => void;
+};
+
+function Original({ resolution, zoom }: { resolution: ManagedExpenseResolution; zoom: number }) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const element = viewport.current;
+    const sheet = element?.firstElementChild;
+    if (!element || !sheet || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth && sheet.clientWidth) setFit(element.clientWidth / sheet.clientWidth);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={viewport} className={styles.viewport} aria-label="결의서 원본 보기" role="region" tabIndex={0}>
+    <div className={styles.paper} style={{ zoom: fit * zoom }}>
+      <ExpenseResolutionPrintPreviewModal inline resolution={resolution} onClose={() => undefined} />
+    </div>
+  </div>;
+}
+
+function HistoryAppendix({ resolution }: { resolution: ManagedExpenseResolution }) {
+  return <section className={styles.appendix}>
+    <h2 className="mb-4 border-b-2 pb-3 text-xl font-bold">처리이력 · {resolution.resolutionNo}</h2>
+    {resolution.history.map(item => <div key={item.id} className="break-inside-avoid border-b py-3">
+      <strong>{item.actionAt} · {formatHistoryActor(item)} · {item.actionLabel}</strong>
+      {item.comment && <p className="whitespace-pre-wrap">{item.comment}</p>}
+      {item.changes && <ExpenseCorrectionChanges changes={item.changes} />}
+    </div>)}
+    {!resolution.history.length && <p>처리이력이 없습니다.</p>}
+  </section>;
+}
+
+type PrintScope = "document" | "evidence" | "history" | "pdf";
+
+export function ExpenseApprovalReview(props: ReviewProps) {
+  const { resolution, processing, actionSuccess, onClose, onCorrect, createEvidenceDownloadUrl } = props;
+  const [scope, setScope] = useState<PrintScope>();
+  const [full, setFull] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [correcting, setCorrecting] = useState(false);
+  const [fileError, setFileError] = useState("");
+  const menu = useRef<HTMLDetailsElement>(null);
+  const line = getDisplayApprovalLine(resolution).sort((a, b) => a.order - b.order);
+  const needsReview = line.length !== resolution.approvalLine.length || Boolean(getLegacyPendingExpenseApprovalRoute(resolution));
+  const canDecide = props.canApprove && !needsReview && resolution.approvalStatus === "승인대기";
+  const evidence = getEvidenceRows(resolution);
+  const budget = resolution.budgetSnapshot.budgetCheckStatus;
+  const warnings = [
+    !evidence.length && "증빙 미첨부",
+    props.budgetDataError ? "예산 조회 실패" : budget !== "정상" && (budget === "주의" ? "예산 주의" : budget),
+  ].filter(Boolean).join(" · ");
+
+  function preview(value: PrintScope) {
+    if (menu.current) menu.current.open = false;
+    setScope(value);
+  }
+
+  async function openEvidence(path: string) {
+    if (!createEvidenceDownloadUrl) return;
+    setFileError("");
+    const tab = window.open("about:blank", "_blank");
+    if (!tab) return setFileError("팝업을 허용한 후 다시 시도해 주세요.");
+    tab.opener = null;
+    try {
+      tab.location.replace(await createEvidenceDownloadUrl(path));
+    } catch {
+      tab.close();
+      setFileError("증빙을 열지 못했습니다. 다시 시도해 주세요.");
+    }
+  }
+
+  const decision = canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
+    {warnings && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">{warnings}</p>}
+    <div className="grid grid-cols-[1fr_1.3fr] gap-2">
+      <Button className="h-10 border-red-300 bg-white font-bold text-red-700 hover:bg-red-50" variant="outline" disabled={processing} onClick={props.onReject}>반려</Button>
+      <Button className="h-10 bg-slate-900 font-bold text-white" disabled={processing} onClick={event => { if (event.detail < 2) void props.onApprove(); }}>{processing ? "처리 중" : "승인"}</Button>
+    </div>
+    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+      <input className="size-4 accent-blue-600" type="checkbox" checked={props.autoAdvance} disabled={processing} onChange={event => props.setAutoAdvance(event.target.checked)} />
+      승인 후 다음 문서 열기
+    </label>
+  </div>;
+
+  return <div className={styles.overlay} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section inert={Boolean(scope)} className={styles.dialog} data-full={full} data-decision={Boolean(canDecide && !correcting && !full)}
+      role="dialog" aria-modal="true" aria-labelledby="review-title" onClick={event => event.stopPropagation()}
+      onPointerDown={event => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; }}
+      onKeyDown={event => {
+        if (event.key !== "Escape") return;
+        if (scope) setScope(undefined);
+        else if (menu.current?.open) menu.current.open = false;
+        else if (full) setFull(false);
+      }}>
+      <header className={styles.header}>
+        <div className={styles.title}>
+          <h2 id="review-title" className="text-lg font-black">지출결의서 상세</h2>
+          <strong>{resolution.resolutionNo}</strong>
+          <Badge value={resolution.approvalStatus} />
+          <strong className="text-xl tabular-nums">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</strong>
+        </div>
+        <div className={styles.tools}>
+          {!correcting && <>
+            {onCorrect && <Button variant="outline" onClick={() => setCorrecting(true)} disabled={processing}>회계검토 중 보완</Button>}
+            {props.editHref && <a className="text-sm font-semibold text-blue-700" href={props.editHref}>{resolution.approvalStatus === "작성중" ? "수정" : "수정 후 재요청"}</a>}
+            {resolution.voucherStatus === "전표확정" && <a href={props.voucherHref}>전표보기</a>}
+            <Button variant="outline" aria-pressed={full} onClick={() => setFull(!full)}>{full ? <Minimize2 /> : <Maximize2 />}{full ? "결재창 보기" : "전체보기"}</Button>
+            <details ref={menu} className={styles.menu} onBlur={event => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}>
+              <summary role="button"><Printer size={16} />인쇄하기<ChevronDown size={14} /></summary>
+              <div role="menu">
+                <button role="menuitem" aria-label="A4 출력 미리보기" onClick={() => preview("document")}>A4 출력 미리보기<span>지출결의서만</span></button>
+                <button role="menuitem" onClick={() => preview("evidence")}>결의서 + 증빙</button>
+                <button role="menuitem" onClick={() => preview("history")}>결의서 + 증빙 + 처리이력</button>
+                <button role="menuitem" aria-label="보관용 PDF 생성" onClick={() => preview("pdf")}>보관용 PDF 생성<span>인쇄 창에서 PDF로 저장</span></button>
+              </div>
+            </details>
+            {props.documentNavigation}
+          </>}
+          <Button variant="outline" size="icon" aria-label="상세 닫기" disabled={processing} onClick={onClose}><X /></Button>
+        </div>
+      </header>
+      {actionSuccess && <div className="bg-emerald-50 px-4 py-2 text-sm text-emerald-900" role="status">
+        <strong>{actionSuccess.label}</strong> <a className="underline" href={actionSuccess.href}>내 처리 이력 보기</a>
+      </div>}
+      {(props.actionError || fileError) && <p className="bg-red-50 px-4 py-2 text-sm text-red-800" role="alert">{props.actionError || fileError}</p>}
+      {correcting && onCorrect ? <ExpenseResolutionCorrectionForm accountingReview resolution={resolution}
+        loadOptions={props.loadCorrectionOptions} onClose={() => setCorrecting(false)} onSave={onCorrect} /> :
+        <ExpenseResolutionDetailWorkspace
+          resolution={resolution} approvalLine={line} approvalLineNeedsReview={needsReview} budgetDataError={props.budgetDataError}
+          canApprove={Boolean(canDecide)} canRequestApproval={false} onRequestApproval={() => undefined}
+          isCorporateCardPayment={normalizeExpenseTiming(resolution) === "REIMBURSEMENT" && resolution.expenseBurdenType === "CORPORATE_CARD"}
+          isApprovalActionPending={processing} initiallyShowHistory={false}
+          evidenceRows={evidence} onOpenEvidence={createEvidenceDownloadUrl ? openEvidence : undefined}
+          onConfirmVoucher={props.onConfirmVoucher} onCreateVoucher={props.onCreateVoucher}
+          timelineItems={[...resolution.history].sort((a,b) => b.actionAt.localeCompare(a.actionAt))}
+          transferReceiptAttached={resolution.paymentStatus === "지급완료" || resolution.transferReceiptStatus ? "첨부" : "미첨부"}
+          review={{
+            decision,
+            original: <Original resolution={resolution} zoom={zoom} />,
+            zoom: <div className={styles.zoom}>
+              <button aria-label="축소" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}><Minus size={15} /></button>
+              <button aria-label="너비 맞춤" onClick={() => setZoom(1)}>{zoom === 1 ? "너비 맞춤" : Math.round(zoom * 100) + "%"}</button>
+              <button aria-label="확대" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.25)}><Plus size={15} /></button>
+            </div>,
+          }} />}
+    </section>
+    {scope && <ExpenseResolutionPrintPreviewModal resolution={resolution} onClose={() => setScope(undefined)}
+      createEvidenceDownloadUrl={createEvidenceDownloadUrl} includeEvidence={scope !== "document"}
+      pdfGuide={scope === "pdf"}
+      appendix={scope === "history" ? <HistoryAppendix resolution={resolution} /> : undefined} />}
+  </div>;
+}

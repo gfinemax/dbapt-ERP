@@ -43,7 +43,7 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(screen.queryByRole("heading", { name: "지출결의서 상세" })).toBeNull();
   });
 
-  it("keeps a single decision bar, navigates and advances only after a successful approval", async () => {
+  it.each([true, false])("keeps one decision bar, navigates and respects auto-advance=%s after successful approval", async (advance) => {
     const documents = ["A", "B"].map(id => expenseResolutionFixture({
       id, resolutionNo: "DOC-" + id, approvalStatus: "승인대기", evidenceFiles: [],
       approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
@@ -61,18 +61,22 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(detail().getByRole("group", { name: "결재 처리" })).toHaveTextContent("증빙 미첨부");
     expect(detail().getByRole("button", { name: "이전 결의서" })).toBeDisabled();
     fireEvent.click(detail().getByRole("button", { name: "다음 결의서" }));
-    expect(detail().getByText("DOC-B")).toBeInTheDocument();
+    expect(detail().getByText("DOC-B", { selector: "strong" })).toBeInTheDocument();
     fireEvent.click(detail().getByRole("button", { name: "이전 결의서" }));
+    const toggle = detail().getByLabelText("승인 후 다음 문서 열기");
+    expect(toggle).toBeChecked();
+    if (!advance) fireEvent.click(toggle);
     fireEvent.click(detail().getByRole("button", { name: "반려" }));
     fireEvent.click(screen.getByRole("button", { name: "증빙자료를 첨부해 주세요." }));
     expect(screen.getByLabelText("반려사유")).toHaveValue("증빙자료를 첨부해 주세요.");
     fireEvent.click(screen.getByRole("button", { name: "취소" }));
     fireEvent.click(detail().getByRole("button", { name: "승인" }));
     expect(await detail().findByText("저장 실패")).toBeInTheDocument();
-    expect(detail().getByText("DOC-A")).toBeInTheDocument();
+    expect(detail().getByText("DOC-A", { selector: "strong" })).toBeInTheDocument();
     fireEvent.click(detail().getByRole("button", { name: "승인" }));
-    await waitFor(() => expect(detail().getByText("DOC-B")).toBeInTheDocument());
-    expect(detail().getByRole("button", { name: "다음 결의서" })).toBeDisabled();
+    await waitFor(() => expect(detail().getByRole("status")).toBeInTheDocument());
+    expect(detail().getByText(advance ? "DOC-B" : "DOC-A", { selector: "strong" })).toBeInTheDocument();
+    if (advance) expect(detail().getByRole("button", { name: "다음 결의서" })).toBeDisabled();
     expect(transition).toHaveBeenCalledTimes(2);
     expect(transition).toHaveBeenLastCalledWith(expect.objectContaining({ resolutionId: "A" }));
   });
@@ -152,9 +156,23 @@ describe("ExpenseApprovalInboxPage", () => {
     });
     render(<ExpenseApprovalInboxPage initialDetailId={resolution.id} initialResolutions={[resolution]} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "인쇄하기" }));
+    const paper = await screen.findByRole("region", { name: "결의서 원본 보기" });
+    expect(within(paper).getByText("핵심 결의정보")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "확대" }));
+    expect(screen.getByRole("button", { name: "너비 맞춤" })).toHaveTextContent("125%");
+    fireEvent.click(screen.getByRole("button", { name: "전체보기" }));
+    fireEvent.click(screen.getByRole("button", { name: "결재창 보기" }));
+    fireEvent.click(screen.getByRole("button", { name: "상세정보" }));
+    expect(screen.queryByRole("region", { name: "결의서 원본 보기" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "결의서 원본" }));
+    fireEvent.click(screen.getByRole("button", { name: "인쇄하기" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "A4 출력 미리보기" }));
     expect(await screen.findByRole("dialog", { name: "지출결의서 출력 미리보기" })).toBeInTheDocument();
+    expect(screen.queryByText(/처리이력 · 지결-/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "출력 미리보기 닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "인쇄하기" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "결의서 + 증빙 + 처리이력" }));
+    expect(await screen.findByText("처리이력 · 지결-2026-0033")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "출력 미리보기 닫기" }));
 
     fireEvent.click(screen.getByRole("button", { name: "인쇄하기" }));

@@ -201,7 +201,8 @@ function ExpenseApprovalFlowStrip({ approvalLine, resolution }: { approvalLine: 
 
 const detailSurface = "rounded-xl border border-[var(--color-soft-border)] bg-white";
 
-function ExpenseResolutionDetailWorkspace({
+export function ExpenseResolutionDetailWorkspace({
+  review,
   accountSubjectGuide,
   actionError,
   budgetLinkAction,
@@ -247,6 +248,7 @@ function ExpenseResolutionDetailWorkspace({
   onRequestApproval: () => void;
   resolution: ManagedExpenseResolution;
   timelineItems: ExpenseResolutionHistoryItem[];
+  review?: { original: ReactNode; zoom: ReactNode; decision: ReactNode };
   transferReceiptAttached: string;
   workspace?: boolean;
 }) {
@@ -279,10 +281,10 @@ function ExpenseResolutionDetailWorkspace({
           : undefined;
 
   const viewOptions: Array<{ label: string; value: ExpenseDetailView }> = [
-    { label: workspace ? "요약" : "전체요약", value: "overview" },
-    { label: workspace ? "지출내역" : `지출 ${itemCount}건`, value: "expenses" },
+    { label: review ? "결의서 원본" : workspace ? "요약" : "전체요약", value: "overview" },
+    { label: review ? "상세정보" : workspace ? "지출내역" : `지출 ${itemCount}건`, value: "expenses" },
     { label: workspace ? "증빙" : `증빙 ${evidenceRows.length}건`, value: "evidence" },
-    { label: workspace ? "처리이력" : `이력 ${timelineItems.length}건`, value: "history" },
+    { label: workspace ? "처리이력" : `${review ? "처리이력" : "이력"} ${timelineItems.length}건`, value: "history" },
   ];
   const firstAttachment = resolution.evidenceFiles?.[0];
   const Inspector = workspace ? "details" : "aside";
@@ -302,7 +304,9 @@ function ExpenseResolutionDetailWorkspace({
               {option.label}
             </button>
           ))}
+          {activeView === "overview" && review?.zoom}
         </nav>
+        {activeView === "overview" && review?.original}
 
         {workspace && approvalNotice ? <div className="mt-3 rounded-md bg-red-50 p-2 text-sm font-semibold text-red-700"><p role="alert">{approvalNotice}</p>{budgetLinkAction}</div> : null}
 
@@ -345,16 +349,16 @@ function ExpenseResolutionDetailWorkspace({
             ) : null}
           </>
         ) : null}
-        {(!workspace && activeView === "overview") || activeView === "expenses" ? (
+        {(!workspace && !review && activeView === "overview") || activeView === "expenses" ? (
           <>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-y border-[var(--color-soft-border)] bg-white/80 px-3 py-2 text-xs">
+            {!review && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-y border-[var(--color-soft-border)] bg-white/80 px-3 py-2 text-xs">
               <div className="flex items-center gap-3">
                 <span className="font-black text-[var(--color-midnight-ink)]">지출 형태</span>
                 <span className={`rounded-full px-3 py-1 font-bold ${!isMultipleExpense ? "bg-[var(--color-pressed-charcoal)] text-white" : "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]"}`}>단일 지출</span>
                 <span className={`rounded-full px-3 py-1 font-bold ${isMultipleExpense ? "bg-[var(--color-pressed-charcoal)] text-white" : "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]"}`}>다건 지출</span>
               </div>
               <p className="font-semibold text-[var(--color-stone)]">{isMultipleExpense ? `${itemCount}개 지출을 하나의 결의서로 검토합니다.` : "한 건의 핵심 지출정보를 우선 표시합니다."}</p>
-            </div>
+            </div>}
 
             {activeView === "overview" ? (
               <dl className="mt-3 grid grid-cols-2 overflow-hidden rounded-xl border border-blue-100 bg-blue-50/80 text-sm sm:grid-cols-3 lg:grid-cols-5">
@@ -477,7 +481,8 @@ function ExpenseResolutionDetailWorkspace({
         {nextAction ? (
           <section aria-labelledby="expense-next-action-title" className="sticky top-0 z-10 mb-4 rounded-xl border border-blue-200 bg-blue-50 p-3 shadow-sm">
             <h3 className="text-base font-black text-blue-950" id="expense-next-action-title">다음 할 일</h3>
-            <p className="mt-1 text-xs font-semibold text-blue-900">상단 단계는 상태 표시야.</p>
+
+            {!review && <p className="mt-1 text-xs font-semibold text-blue-900">상단 단계는 상태 표시야.</p>}
             <Button className="mt-3 w-full rounded-lg bg-[var(--color-pressed-charcoal)] text-white hover:bg-[var(--color-midnight-ink)]" onClick={nextAction.onClick}>{nextAction.label}</Button>
           </section>
         ) : null}
@@ -485,6 +490,7 @@ function ExpenseResolutionDetailWorkspace({
           <h3 className="text-base font-black" id="approval-inspector-title">{workspace ? "결재선" : "결재 진행"}</h3>
           {pendingRouteNeedsRefresh && previewRoute ? <p className="mt-1 text-xs font-semibold text-amber-900">수정 후 결재선 · {previewRoute.approvalLine.map(step => `${step.approver} ${step.role}`).join(" → ")}</p> : null}
           <ExpenseApprovalTimeline approvalLine={resolution.approvalStatus === "작성중" && previewRoute ? previewRoute.approvalLine : approvalLine} resolution={resolution} />
+          {review?.decision}
           <div className="mt-3 rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)]/55 p-3 empty:hidden">
             {approvalLineNeedsReview && !pendingRouteNeedsRefresh ? (
               <p className="text-xs font-semibold leading-5 text-amber-900">저장된 결재선이 기준일과 맞지 않습니다. 원문 결재일과 결재선을 확인해 주세요.</p>
@@ -512,8 +518,8 @@ function ExpenseResolutionDetailWorkspace({
 
         <ExpenseBudgetInspector approvalDocumentId={resolution.approvalDocumentId} approvalDocumentNo={resolution.approvalDocumentNo} budget={budget} budgetDataError={budgetDataError} budgetItem={resolution.budgetItem} budgetOverReason={resolution.budgetOverReason} linkedApproval={linkedApproval} />
 
-        <section className="mt-4 border-t border-[var(--color-soft-border)] pt-4" aria-labelledby="payment-inspector-title">
-          <h3 className="text-base font-black" id="payment-inspector-title">{bankPost ? "출금 · 증빙" : "지급 · 증빙"}</h3>
+        <details open={!review} className="mt-4 border-t border-[var(--color-soft-border)] pt-4">
+          <summary className="cursor-pointer text-sm font-bold">{bankPost ? "출금 · 증빙" : "지급 · 증빙"}</summary>
           <dl className="mt-3 grid gap-2 text-sm">
             <InspectorRow label={bankPost ? "출금상태" : "지급상태"} value={bankPost ? withdrawalStatus : resolution.paymentStatus} />
             <InspectorRow label={bankPost ? "실제 출금일" : "지급예정"} value={(bankPost ? resolution.actualExpenseDate : resolution.plannedPaymentDate) || "미정"} />
@@ -521,7 +527,7 @@ function ExpenseResolutionDetailWorkspace({
             {resolution.bankTransactions?.length ? <InspectorRow label="통장거래" value={`${resolution.bankTransactions.length}/${itemCount} 연결`} /> : resolution.bankTransactionId ? <InspectorRow label="통장거래" value="1건 연결" /> : null}
             {isCorporateCardPayment ? <InspectorRow label="결제수단" value={resolution.cardSettlementMode === "BANK_DIRECT" ? "법인카드 · 통장 건별출금" : "법인카드 · 카드사 합계청구"} /> : null}
           </dl>
-        </section>
+        </details>
 
         <div className="mt-4 border-t border-[var(--color-soft-border)] pt-2">
           <details className="border-b border-[var(--color-soft-border)] py-2 text-sm">
@@ -532,8 +538,8 @@ function ExpenseResolutionDetailWorkspace({
             <summary className="cursor-pointer list-none font-bold">연결정보</summary>
             <dl className="mt-2 grid gap-2 rounded-lg bg-[var(--color-cloud-veil)]/60 p-3"><InspectorRow label="관련계약" value={resolution.relatedContract || "없음"} /><InspectorRow label="관련회의" value={resolution.relatedMeeting || "없음"} /><InspectorRow label="관련전표" value={getRelatedVoucherNo(resolution)} /></dl>
           </details>
-          <button className="flex w-full items-center justify-between border-b border-[var(--color-soft-border)] py-3 text-left text-sm font-bold" onClick={() => setActiveView("history")} type="button"><span>처리이력</span><span className="text-[var(--color-stone)]">{timelineItems.length}건</span></button>
-          {hasRelatedInformation ? null : <p className="pt-2 text-xs text-[var(--color-stone)]">연결된 계약·회의·전표가 없습니다.</p>}
+          {!review && <button className="flex w-full items-center justify-between border-b border-[var(--color-soft-border)] py-3 text-left text-sm font-bold" onClick={() => setActiveView("history")} type="button"><span>처리이력</span><span className="text-[var(--color-stone)]">{timelineItems.length}건</span></button>}
+          {review || hasRelatedInformation ? null : <p className="pt-2 text-xs text-[var(--color-stone)]">연결된 계약·회의·전표가 없습니다.</p>}
         </div>
       </Inspector>
     </div>
@@ -577,7 +583,6 @@ export function ExpenseResolutionDetailModal({
   onEdit,
   onCreateVoucher,
   onOpenEvidence,
-  documentNavigation,
   onPrevious,
   onNext,
   onPrintArchive,
@@ -613,7 +618,6 @@ export function ExpenseResolutionDetailModal({
   onEdit?: () => void;
   onCreateVoucher?: () => void;
   onOpenEvidence?: (storagePath: string) => Promise<void>;
-  documentNavigation?: ReactNode;
   onPrevious?: () => void;
   onNext?: () => void;
   onPrintArchive: () => void;
@@ -725,7 +729,6 @@ export function ExpenseResolutionDetailModal({
             <p className="text-xl font-black">총 {formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            {!isCorrectionOpen && documentNavigation}
             <button aria-label="상세 닫기" className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)]" onClick={onClose} type="button">
               <X className="size-4" />
             </button>

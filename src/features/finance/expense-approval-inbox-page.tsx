@@ -20,13 +20,8 @@ import type { ApprovalTransitionRequest, ApprovalTransitionResult, BatchApproval
 import type { DisbursementTransitionRequest, DisbursementTransitionResult } from "./expense-disbursement-workflow";
 import { expenseResolutionHref } from "./expense-entry";
 
-const ExpenseResolutionPrintPreviewModal = dynamic(
-  () => import("./expense-resolution-print-preview").then((module) => module.ExpenseResolutionPrintPreviewModal),
-  { ssr: false },
-);
-
-const ExpenseResolutionDetailModal = dynamic(
-  () => import("./expense-resolution-detail-modal").then((module) => module.ExpenseResolutionDetailModal),
+const ExpenseApprovalReview = dynamic(
+  () => import("./expense-approval-review").then(module => module.ExpenseApprovalReview),
   {
     ssr: false,
     loading: () => (
@@ -118,7 +113,7 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
     setResolutions(initialResolutions ?? []);
   }
   const [selectedDetailId, setSelectedDetailId] = useState<string | null>(initialDetailId ?? null);
-  const [printPreviewTargetId, setPrintPreviewTargetId] = useState<string | null>(null);
+  const [autoAdvance, setAutoAdvance] = useState(true);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [workflowError, setWorkflowError] = useState("");
@@ -131,7 +126,6 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
   const selectedDetail = selectedDetailId ? resolutions.find((resolution) => resolution.id === selectedDetailId) ??
     (lastProcessed?.id === selectedDetailId ? lastProcessed : undefined) : undefined;
   const canAmendSelectedReview = Boolean(amendAccountingReview && selectedDetail && canAmendExpenseAccountingReview(selectedDetail, viewer));
-  const printPreviewTarget = printPreviewTargetId ? resolutions.find((resolution) => resolution.id === printPreviewTargetId) : undefined;
   const rejectTarget = rejectTargetId ? resolutions.find((resolution) => resolution.id === rejectTargetId) : undefined;
 
   const listed = pagination ? resolutions.filter(row => pagination.ids.includes(row.id)) : resolutions;
@@ -205,7 +199,7 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
       const transitioned = result.data;
       setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
       setSelectedIds((current) => current.filter((id) => id !== transitioned.id));
-      const advance = command === "APPROVE" && selectedDetailId === resolution.id && detailIndex >= 0;
+      const advance = autoAdvance && command === "APPROVE" && selectedDetailId === resolution.id && detailIndex >= 0;
       const next = advance ? sortedFiltered.slice(detailIndex + 1).find(row => canApproveExpense(row, viewer)) : undefined;
       const laterPage = advance && !next ? pagination?.nextPending : undefined;
       setSelectedDetailId(next?.id ?? transitioned.id);
@@ -500,9 +494,12 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
       </div>
 
       {selectedDetail ? (
-        <ExpenseResolutionDetailModal
+        <ExpenseApprovalReview
           key={selectedDetail.id}
-          accountingReview={canAmendSelectedReview}
+          autoAdvance={autoAdvance}
+          setAutoAdvance={setAutoAdvance}
+          processing={processing || navigating}
+          createEvidenceDownloadUrl={createEvidenceDownloadUrl}
           actionError={rejectTarget ? undefined : workflowError}
           documentNavigation={position && (
             <nav aria-label="결의서 이동" className="flex items-center gap-1">
@@ -529,24 +526,14 @@ export function ExpenseApprovalInboxPage({ pagination, viewer, amendAccountingRe
               ? { ...saved, workflowTransactionId: item.workflowTransactionId }
               : item));
           } : undefined}
-          onConfirmVoucher={() => confirmVoucher(selectedDetail.id)}
-          onCreateVoucher={() => createVoucher(selectedDetail.id)}
-          onPrintArchive={() => setPrintPreviewTargetId(selectedDetail.id)}
-          onPrintPreview={() => setPrintPreviewTargetId(selectedDetail.id)}
+          onConfirmVoucher={transitionDisbursement ? () => confirmVoucher(selectedDetail.id) : undefined}
+          onCreateVoucher={transitionDisbursement ? () => createVoucher(selectedDetail.id) : undefined}
           onReject={() => openRejectModal(selectedDetail.id)}
-          onRequestApproval={() => undefined}
           resolution={selectedDetail}
           voucherHref={`/finance?resolutionId=${selectedDetail.id}`}
         />
       ) : null}
 
-      {printPreviewTarget ? (
-        <ExpenseResolutionPrintPreviewModal
-          createEvidenceDownloadUrl={createEvidenceDownloadUrl}
-          onClose={() => setPrintPreviewTargetId(null)}
-          resolution={printPreviewTarget}
-        />
-      ) : null}
 
       {rejectTarget ? (
         <RejectReasonModal
