@@ -103,9 +103,202 @@ function isPercentStat(
   return stat.kind === "percent";
 }
 
+type ApprovalData = ReturnType<typeof buildApprovalDashboard>;
+type ApprovalSource = ApprovalData | Promise<ApprovalData>;
+
+function ApprovalOverview({ data }: { data: ApprovalSource }) {
+  const approvalDashboard = "then" in data ? use(data) : data;
+  return <>
+    <section
+      aria-label="기안·결재 업무 요약"
+      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+    >
+      {approvalDashboard.cards.map((card) => (
+        <Link
+          className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5 shadow-[var(--shadow-air)] transition hover:-translate-y-0.5"
+          href={card.href}
+          key={card.label}
+        >
+          <p className="text-sm font-bold text-[var(--color-stone)]">
+            {card.label}
+          </p>
+          <p className="mt-2 text-3xl font-bold">{card.count}건</p>
+          <p className="mt-2 text-xs text-[var(--color-deep-cobalt)]">
+            {card.note}
+          </p>
+        </Link>
+      ))}
+    </section>
+
+    <section className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">기안·결재 오늘의 업무</h2>
+          <p className="text-sm text-[var(--color-stone)]">
+            결재·의결·집행에서 바로 처리할 항목이야.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
+            href="/approval/new"
+          >
+            기안 작성
+          </Link>
+          <Link
+            className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
+            href="/approval/new?type=EXPENSE"
+          >
+            지출품의 작성
+          </Link>
+          <Link
+            className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
+            href="/finance/exp"
+          >
+            지출결의서 작성
+          </Link>
+          <Link
+            className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
+            href="/approval/small-expense"
+          >
+            소액경비 등록
+          </Link>
+        </div>
+      </div>
+      {!approvalDashboard.tasks.length ? (
+        <p className="mt-4 rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm text-[var(--color-stone)]">
+          현재 처리할 기안 업무가 없어.
+        </p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[920px] text-left text-sm">
+            <thead>
+              <tr className="text-xs text-[var(--color-stone)]">
+                {[
+                  "우선순위",
+                  "문서명",
+                  "기안번호",
+                  "현재 상태",
+                  "금액",
+                  "처리기한",
+                  "담당자",
+                  "실행",
+                ].map((label) => (
+                  <th className="px-3 py-2" key={label}>
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--color-soft-border)]">
+              {approvalDashboard.tasks.map((document) => {
+                const priority =
+                  document.isUrgent || document.isOutOfBudget
+                    ? "긴급"
+                    : document.meetingStatus === "REQUIRED" ||
+                        document.approvalStatus === "REVISION_REQUESTED"
+                      ? "주의"
+                      : "일반";
+                const action =
+                  document.meetingStatus === "REQUIRED"
+                    ? "안건 확인"
+                    : document.approvalStatus === "REVISION_REQUESTED"
+                      ? "보완"
+                      : document.approvalStatus === "APPROVED" &&
+                          !document.expenseResolutionId
+                        ? "지출결의서 생성"
+                        : "검토";
+                return (
+                  <tr key={document.id}>
+                    <td className="px-3 py-3">
+                      <span
+                        className={`rounded-full px-2 py-1 text-xs font-bold ${priority === "긴급" ? "bg-[var(--color-sunset-soft)] text-red-800" : priority === "주의" ? "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]" : "bg-[var(--color-cloud-veil)]"}`}
+                      >
+                        {priority}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 font-bold">
+                      {document.title}
+                    </td>
+                    <td className="px-3 py-3">{document.documentNo}</td>
+                    <td className="px-3 py-3">
+                      {approvalStatusLabels[document.approvalStatus]}
+                    </td>
+                    <td className="px-3 py-3">
+                      {document.amount.toLocaleString("ko-KR")}원
+                    </td>
+                    <td className="px-3 py-3">
+                      {document.paymentDueDate ??
+                        document.desiredExecutionDate ??
+                        "-"}
+                    </td>
+                    <td className="px-3 py-3">
+                      {document.approvalSteps.find(
+                        (step) => step.status === "PENDING",
+                      )?.approverLabel ?? document.drafterLabel}
+                    </td>
+                    <td className="px-3 py-3">
+                      <Link
+                        className="font-bold text-[var(--color-deep-cobalt)]"
+                        href={`/approval/${document.id}`}
+                      >
+                        {action}
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  </>;
+}
+
+function ApprovalAlerts({ data }: { data: ApprovalSource }) {
+  const approvalDashboard = "then" in data ? use(data) : data;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {approvalDashboard.alerts.length
+        ? approvalDashboard.alerts.map((warning) => (
+            <Link
+              className="rounded-xl border border-[var(--color-soft-border)] bg-white p-4"
+              href={warning.href}
+              key={`${warning.documentId}-${warning.label}`}
+            >
+              <span
+                className={`mb-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${warning.severity === "긴급" ? toneClasses.orange : toneClasses.mustard}`}
+              >
+                {warning.severity} · {warning.label}
+              </span>
+              <p className="text-sm leading-6 text-[var(--color-stone)]">
+                {warning.detail}
+              </p>
+            </Link>
+          ))
+        : dashboardWarnings.map((warning) => (
+            <article
+              className="rounded-xl border border-[var(--color-soft-border)] bg-white p-4"
+              key={warning.title}
+            >
+              <span
+                className={`mb-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${toneClasses[warning.tone]}`}
+              >
+                {warning.title}
+              </span>
+              <p className="text-sm leading-6 text-[var(--color-stone)]">
+                {warning.detail}
+              </p>
+            </article>
+          ))}
+    </div>
+  );
+}
+
 type DashboardPageProps = {
   approvalBudget?: ApprovalBudgetSummary | Promise<ApprovalBudgetSummary | null>;
-  approvalDashboard?: ReturnType<typeof buildApprovalDashboard>;
+  approvalDashboard?: ApprovalSource;
   dashboardStats?: DashboardStat[] | Promise<DashboardStat[]>;
   logoutAction?: () => Promise<void>;
   userLabel?: string;
@@ -156,150 +349,9 @@ export function DashboardPage({
           <DashboardMetrics stats={stats} />
         </Suspense>
 
-        <section
-          aria-label="기안·결재 업무 요약"
-          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-        >
-          {approvalDashboard.cards.map((card) => (
-            <Link
-              className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5 shadow-[var(--shadow-air)] transition hover:-translate-y-0.5"
-              href={card.href}
-              key={card.label}
-            >
-              <p className="text-sm font-bold text-[var(--color-stone)]">
-                {card.label}
-              </p>
-              <p className="mt-2 text-3xl font-bold">{card.count}건</p>
-              <p className="mt-2 text-xs text-[var(--color-deep-cobalt)]">
-                {card.note}
-              </p>
-            </Link>
-          ))}
-        </section>
-
-        <section className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-bold">기안·결재 오늘의 업무</h2>
-              <p className="text-sm text-[var(--color-stone)]">
-                결재·의결·집행에서 바로 처리할 항목이야.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link
-                className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
-                href="/approval/new"
-              >
-                기안 작성
-              </Link>
-              <Link
-                className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
-                href="/approval/new?type=EXPENSE"
-              >
-                지출품의 작성
-              </Link>
-              <Link
-                className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
-                href="/finance/exp"
-              >
-                지출결의서 작성
-              </Link>
-              <Link
-                className="rounded-full border border-[var(--color-soft-border)] px-3 py-2 text-xs font-bold"
-                href="/approval/small-expense"
-              >
-                소액경비 등록
-              </Link>
-            </div>
-          </div>
-          {!approvalDashboard.tasks.length ? (
-            <p className="mt-4 rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm text-[var(--color-stone)]">
-              현재 처리할 기안 업무가 없어.
-            </p>
-          ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[920px] text-left text-sm">
-                <thead>
-                  <tr className="text-xs text-[var(--color-stone)]">
-                    {[
-                      "우선순위",
-                      "문서명",
-                      "기안번호",
-                      "현재 상태",
-                      "금액",
-                      "처리기한",
-                      "담당자",
-                      "실행",
-                    ].map((label) => (
-                      <th className="px-3 py-2" key={label}>
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--color-soft-border)]">
-                  {approvalDashboard.tasks.map((document) => {
-                    const priority =
-                      document.isUrgent || document.isOutOfBudget
-                        ? "긴급"
-                        : document.meetingStatus === "REQUIRED" ||
-                            document.approvalStatus === "REVISION_REQUESTED"
-                          ? "주의"
-                          : "일반";
-                    const action =
-                      document.meetingStatus === "REQUIRED"
-                        ? "안건 확인"
-                        : document.approvalStatus === "REVISION_REQUESTED"
-                          ? "보완"
-                          : document.approvalStatus === "APPROVED" &&
-                              !document.expenseResolutionId
-                            ? "지출결의서 생성"
-                            : "검토";
-                    return (
-                      <tr key={document.id}>
-                        <td className="px-3 py-3">
-                          <span
-                            className={`rounded-full px-2 py-1 text-xs font-bold ${priority === "긴급" ? "bg-[var(--color-sunset-soft)] text-red-800" : priority === "주의" ? "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]" : "bg-[var(--color-cloud-veil)]"}`}
-                          >
-                            {priority}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3 font-bold">
-                          {document.title}
-                        </td>
-                        <td className="px-3 py-3">{document.documentNo}</td>
-                        <td className="px-3 py-3">
-                          {approvalStatusLabels[document.approvalStatus]}
-                        </td>
-                        <td className="px-3 py-3">
-                          {document.amount.toLocaleString("ko-KR")}원
-                        </td>
-                        <td className="px-3 py-3">
-                          {document.paymentDueDate ??
-                            document.desiredExecutionDate ??
-                            "-"}
-                        </td>
-                        <td className="px-3 py-3">
-                          {document.approvalSteps.find(
-                            (step) => step.status === "PENDING",
-                          )?.approverLabel ?? document.drafterLabel}
-                        </td>
-                        <td className="px-3 py-3">
-                          <Link
-                            className="font-bold text-[var(--color-deep-cobalt)]"
-                            href={`/approval/${document.id}`}
-                          >
-                            {action}
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        <Suspense fallback={<div role="status" className="min-h-80 rounded-2xl bg-white p-5">결재 문서를 불러오는 중…</div>}>
+          <ApprovalOverview data={approvalDashboard} />
+        </Suspense>
 
         <CashFlowProcessingWidget
           onOpenSettings={() => setIsPeriodModalOpen(true)}
@@ -320,40 +372,9 @@ export function DashboardPage({
               </div>
               <TriangleAlert className="size-5 text-[var(--color-tangerine)]" />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {approvalDashboard.alerts.length
-                ? approvalDashboard.alerts.map((warning) => (
-                    <Link
-                      className="rounded-xl border border-[var(--color-soft-border)] bg-white p-4"
-                      href={warning.href}
-                      key={`${warning.documentId}-${warning.label}`}
-                    >
-                      <span
-                        className={`mb-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${warning.severity === "긴급" ? toneClasses.orange : toneClasses.mustard}`}
-                      >
-                        {warning.severity} · {warning.label}
-                      </span>
-                      <p className="text-sm leading-6 text-[var(--color-stone)]">
-                        {warning.detail}
-                      </p>
-                    </Link>
-                  ))
-                : dashboardWarnings.map((warning) => (
-                    <article
-                      className="rounded-xl border border-[var(--color-soft-border)] bg-white p-4"
-                      key={warning.title}
-                    >
-                      <span
-                        className={`mb-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${toneClasses[warning.tone]}`}
-                      >
-                        {warning.title}
-                      </span>
-                      <p className="text-sm leading-6 text-[var(--color-stone)]">
-                        {warning.detail}
-                      </p>
-                    </article>
-                  ))}
-            </div>
+            <Suspense fallback={<p role="status">주의 항목을 확인하는 중…</p>}>
+              <ApprovalAlerts data={approvalDashboard} />
+            </Suspense>
           </div>
 
           <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">

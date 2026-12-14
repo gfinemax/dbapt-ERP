@@ -30,8 +30,8 @@ function readIds(raw: string | null): QuickMenuId[] {
   } catch { /* Invalid preferences do not prevent navigation. */ }
   return defaultQuickMenuIds;
 }
-type Props = { badges?: Record<string, number> };
-export function ErpQuickMenu({ badges = {} }: Props) {
+type Props = { localOnly?: boolean; badges?: Record<string, number> };
+export function ErpQuickMenu({ badges = {}, localOnly = false }: Props) {
   const name = "즐겨찾기";
   const badgeIdPrefix = useId();
   const raw = useSyncExternalStore(subscribe, snapshot, () => null);
@@ -41,12 +41,13 @@ export function ErpQuickMenu({ badges = {} }: Props) {
   const [showAll, setShowAll] = useState(false);
   const [notice, setNotice] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!localOnly);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const [revision, setRevision] = useState(0);
   const editButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    if (localOnly) return;
     let active = true;
     void loadQuickMenuPreferencesAction().then((preference) => {
       if (!active) return;
@@ -61,7 +62,7 @@ export function ErpQuickMenu({ badges = {} }: Props) {
       setLoading(false);
     });
     return () => { active = false; };
-  }, [reload]);
+  }, [localOnly, reload]);
   function closeEditor() {
     setEditing(false);
     editButton.current?.focus();

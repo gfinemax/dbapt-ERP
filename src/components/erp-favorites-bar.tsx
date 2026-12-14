@@ -53,6 +53,6 @@ export function ErpFavoritesBar({ accountKey }: { accountKey: string }) {
     "결재함": approvals?.accountKey === accountKey ? approvals.count : 0,
   };
   return <div data-erp-global-favorites className="sticky top-0 z-40 bg-[var(--color-paper-white)] text-[var(--color-midnight-ink)] shadow-sm print:hidden">
-    <ErpQuickMenu key={scope} badges={badges} />
+    <ErpQuickMenu key={scope} localOnly={accountKey === "anonymous"} badges={badges} />
   </div>;
 }

@@ -1,4 +1,4 @@
-type ReadOperation = "expense-list" | "expense-budget-profiles" | "expense-inbox" | "dashboard" | "dashboard-members" | "dashboard-budget" | "dashboard-documents";
+type ReadOperation = "login-auth" | "login-membership" | "expense-list" | "expense-budget-profiles" | "expense-inbox" | "dashboard" | "dashboard-members" | "dashboard-budget" | "dashboard-documents";
 
 // Never log query text, identifiers, financial values or the returned records.
 export async function measureServerRead<T>(operation: ReadOperation, read: () => Promise<T>): Promise<T> {

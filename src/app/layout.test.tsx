@@ -86,8 +86,8 @@ describe("global favorites layout", () => {
   });
   it("keeps default links available on login screens and on authentication lookup failure", async () => {
     mocks.identity.mockRejectedValueOnce(new Error("offline"));
-    mocks.load.mockResolvedValueOnce({ authenticated: false, menuIds: null, revision: 0 });
     render(await pageBody("로그인"));
+    expect(mocks.load).not.toHaveBeenCalled();
     await loaded();
     expect(screen.getByRole("link", { name: "즐겨찾기 전표" })).toBeVisible();
     expect(mocks.badges).not.toHaveBeenCalled();

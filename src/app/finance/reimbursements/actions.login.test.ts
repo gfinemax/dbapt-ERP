@@ -45,7 +45,7 @@ describe("reimbursementLogin",()=>{
     mocks.limit.mockResolvedValue({data:[{user_id:"auth-user"}],error:null});
     await expect(reimbursementLogin(form())).resolves.toEqual({ok:true,message:"로그인했어."});
     expect(mocks.setCookie).toHaveBeenCalledWith("erp-reimbursement-access","token",expect.objectContaining({httpOnly:true,sameSite:"lax",path:"/",maxAge:3600}));
-    expect(mocks.revalidate).toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
   it("converts a four-digit initial PIN before authenticating",async()=>{
     mocks.signIn.mockResolvedValue({data:{session:null,user:null},error:{code:"invalid_credentials",status:400}});

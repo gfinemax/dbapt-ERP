@@ -1,6 +1,12 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "./page";
+import { listDashboardDocuments } from "@/features/approval/approval-repository";
+
+vi.mock("@/features/approval/approval-repository", () => ({
+  listDashboardDocuments: vi.fn(async () => []),
+  getApprovalBudgetSummary: vi.fn(async () => ({ approved: 0, available: 0, executed: 0, reserved: 0 })),
+}));
 import { fetchPeopleOnMembersTable } from "@/lib/peopleon/members-table";
 import { reimbursementIdentity } from "@/features/finance/reimbursement-auth";
 
@@ -59,6 +65,19 @@ describe("home route", () => {
     expect(screen.getByText("운영 관리자")).toBeInTheDocument();
   });
 
+  it("shows the signed-in navigation while approval documents are still pending", async () => {
+    let complete!: () => void;
+    vi.mocked(listDashboardDocuments).mockReturnValueOnce(new Promise(resolve => {
+      complete = () => resolve([]);
+    }));
+    await act(async () => { render(await Home()); });
+    expect(screen.getByText("운영 관리자")).toBeVisible();
+    expect(screen.getByRole("button", { name: "사이드바 닫기" })).toBeEnabled();
+    expect(screen.getByText("결재 문서를 불러오는 중…")).toBeVisible();
+    await act(async () => { complete(); });
+    expect(screen.queryByText("결재 문서를 불러오는 중…")).toBeNull();
+  });
+
   it("requires the shared ERP session before rendering dashboard data", async () => {
     vi.mocked(reimbursementIdentity).mockResolvedValueOnce(null);
 
@@ -67,5 +86,6 @@ describe("home route", () => {
     expect(screen.getByRole("heading", { name: "ERP 로그인" })).toBeInTheDocument();
     expect(screen.getAllByText("로그인 필요").length).toBeGreaterThan(0);
     expect(fetchPeopleOnMembersTable).not.toHaveBeenCalled();
+    expect(listDashboardDocuments).not.toHaveBeenCalled();
   });
 });

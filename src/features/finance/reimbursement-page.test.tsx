@@ -261,13 +261,13 @@ describe("reimbursement login",()=>{
   await waitFor(()=>expect(screen.getByRole("status")).toHaveTextContent("이메일 또는 비밀번호가 올바르지 않아."));
   expect(mocks.refresh).not.toHaveBeenCalled();
  });
- it("refreshes only after a successful authenticated and authorized login",async()=>{
+ it("uses the successful login response without a second page refresh",async()=>{
   mocks.login.mockResolvedValue({ok:true,message:"로그인했어."});
   render(<ReimbursementLogin/>);
   fireEvent.change(screen.getByRole("textbox",{name:"이메일"}),{target:{value:"user@example.com"}});
   fireEvent.change(screen.getByLabelText("비밀번호"),{target:{value:"valid-password"}});
   fireEvent.click(screen.getByRole("button",{name:"로그인"}));
-  await waitFor(()=>expect(mocks.refresh).toHaveBeenCalled());
-  expect(screen.getByRole("status")).toHaveTextContent("로그인했어.");
+  await waitFor(()=>expect(screen.getByRole("status")).toHaveTextContent("로그인했어."));
+  expect(mocks.refresh).not.toHaveBeenCalled();
  });
 });

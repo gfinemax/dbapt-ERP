@@ -9,8 +9,8 @@ describe("reimbursement authorization",()=>{
   await expect(requireReimbursementIdentity()).rejects.toThrow("로그인"); expect(mocks.query).not.toHaveBeenCalled();
  });
  it("rejects an invalid access token before reading roles",async()=>{
-  mocks.token="invalid";mocks.getUser.mockResolvedValue({data:{user:null},error:new Error("invalid")});
-  await expect(requireReimbursementIdentity()).rejects.toThrow("로그인");expect(mocks.getUser).toHaveBeenCalledTimes(2);expect(mocks.query).not.toHaveBeenCalled();
+  mocks.token="invalid";mocks.getUser.mockResolvedValue({data:{user:null},error:{status:401}});
+  await expect(requireReimbursementIdentity()).rejects.toThrow("로그인");expect(mocks.getUser).toHaveBeenCalledTimes(1);expect(mocks.query).not.toHaveBeenCalled();
  });
  it("recovers from a transient Auth lookup failure",async()=>{
   mocks.token="verified-token";mocks.getUser.mockResolvedValueOnce({data:{user:null},error:new Error("temporary")}).mockResolvedValueOnce({data:{user:{id:"auth-user"}},error:null});

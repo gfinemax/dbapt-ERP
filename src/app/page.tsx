@@ -36,12 +36,14 @@ export default async function Home() {
 
   const dashboardStats = measureServerRead("dashboard-members", registeredMemberCount).then(buildDashboardStats);
   const approvalBudget = measureServerRead("dashboard-budget", getApprovalBudgetSummary).catch(() => null);
-  const approvalDocuments = await measureServerRead("dashboard-documents", listDashboardDocuments).catch(() => []);
+  const approvalDashboard = measureServerRead("dashboard-documents", listDashboardDocuments)
+    .catch(() => [])
+    .then(buildApprovalDashboard);
 
   return (
     <DashboardPage
       approvalBudget={approvalBudget}
-      approvalDashboard={buildApprovalDashboard(approvalDocuments)}
+      approvalDashboard={approvalDashboard}
       dashboardStats={dashboardStats}
       logoutAction={reimbursementLogout}
       userLabel={member.display_name}
