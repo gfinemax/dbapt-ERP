@@ -1038,7 +1038,9 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.change(editor.getByLabelText("분할 계정과목 1"), { target: { value: "업무추진비" } });
     fireEvent.change(editor.getByLabelText("분할 예산항목 1"), { target: { value: "업무추진비" } });
     expect(editor.getByText("업무추진비 · 2026년 10월 예산")).toBeInTheDocument();
-    expect(editor.getByText(/연간 예산 600,000원/)).toBeInTheDocument();
+    const budgetSummary = editor.getByRole("heading", { name: "예산 현황" }).closest("section")!;
+    expect(within(budgetSummary).getByText("연간 승인예산")).toBeInTheDocument();
+    expect(within(budgetSummary).getByText("600,000원")).toBeInTheDocument();
 
     fireEvent.click(editor.getByRole("button", { name: "승인요청 검토" }));
     fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
@@ -1622,7 +1624,7 @@ describe("ExpenseResolutionPage", () => {
     expect(within(dialog).getByRole("heading", { name: "증빙자료·OCR 결과" })).toBeInTheDocument();
     expect(within(dialog).getByRole("heading", { name: "품목/용역 내역" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "기본정보 수정" })).toBeInTheDocument();
-    expect(within(dialog).getByText("이번 달 예산현황")).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "예산 현황" })).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "다음 단계" }));
     expect(within(dialog).getByText("승인 전 확인")).toBeInTheDocument();
