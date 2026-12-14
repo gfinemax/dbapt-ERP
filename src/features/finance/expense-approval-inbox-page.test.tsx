@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
 
 describe("ExpenseApprovalInboxPage", () => {
   beforeEach(() => {
+    sessionStorage.clear();
     navigation.push.mockReset();
     navigation.refresh.mockReset();
   });
@@ -65,6 +66,38 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(screen.queryByRole("heading", { name: "지출결의서 상세" })).toBeNull();
   });
 
+  it("restores the final viewed row after Escape and reload without adding it to batch approval", async () => {
+    const rows = ["A", "B"].map(id => expenseResolutionFixture({
+      id, resolutionNo: "DOC-" + id, approvalStatus: "승인대기",
+      approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } },
+      ] },
+    }));
+    const viewer = { user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE" as const], active: true };
+    const props = { initialResolutions: rows, viewer, pagination: inboxPage(rows, rows, {}) };
+    window.history.replaceState(null, "", "/approval/inbox?type=expense&id=A&page=1");
+    const view = render(<ExpenseApprovalInboxPage {...props} initialDetailId="A" />);
+    fireEvent.click(await screen.findByRole("button", { name: "다음 결의서" }));
+    const row = () => screen.getByLabelText("DOC-B 일괄 선택").closest("tr")!;
+    const scroll = vi.fn();
+    row().scrollIntoView = scroll;
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(window.location.search).toBe("?type=expense&page=1");
+    expect(row()).toHaveAttribute("aria-current", "true");
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "nearest" }));
+    expect(within(row()).getByRole("link", { name: "DOC-B" })).toHaveFocus();
+    expect(screen.getByLabelText("DOC-B 일괄 선택")).not.toBeChecked();
+    view.unmount();
+    const restored = render(<ExpenseApprovalInboxPage {...props} />);
+    await waitFor(() => expect(row()).toHaveAttribute("aria-current", "true"));
+    restored.unmount();
+    render(<ExpenseApprovalInboxPage {...props} viewer={{ ...viewer, organization_id: "other" }} />);
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    expect(row()).not.toHaveAttribute("aria-current");
+    window.history.replaceState(null, "", "/");
+  });
+
   it.each([true, false])("keeps one decision bar, navigates and respects auto-advance=%s after successful approval", async (advance) => {
     const documents = ["A", "B"].map(id => expenseResolutionFixture({
       id, resolutionNo: "DOC-" + id, approvalStatus: "승인대기", evidenceFiles: [],
@@ -99,6 +132,8 @@ describe("ExpenseApprovalInboxPage", () => {
     await waitFor(() => expect(detail().getByRole("status")).toBeInTheDocument());
     expect(detail().getByText(advance ? "DOC-B" : "DOC-A", { selector: "strong" })).toBeInTheDocument();
     if (advance) expect(detail().getByRole("button", { name: "다음 결의서" })).toBeDisabled();
+    fireEvent.click(detail().getByRole("button", { name: "상세 닫기" }));
+    expect(screen.getByLabelText("DOC-B 일괄 선택").closest("tr")).toHaveAttribute("aria-current", "true");
     expect(transition).toHaveBeenCalledTimes(2);
     expect(transition).toHaveBeenLastCalledWith(expect.objectContaining({ resolutionId: "A" }));
   });

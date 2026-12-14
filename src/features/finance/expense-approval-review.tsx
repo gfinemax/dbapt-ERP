@@ -127,6 +127,18 @@ function ReviewContent(props: ReviewProps) {
   const evidence = getEvidenceRows(resolution);
   const mobile = useSyncExternalStore(subscribeToWidth, () => window.matchMedia?.(narrowScreen).matches ?? false, () => false);
 
+  useEffect(() => {
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || processing || correcting) return;
+      if (scope) setScope(undefined);
+      else if (menu.current?.open) menu.current.open = false;
+      else if (full) setFull(false);
+      else onClose();
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [correcting, full, onClose, processing, scope]);
+
   function preview(value: PrintScope) {
     if (menu.current) menu.current.open = false;
     setScope(value);
@@ -165,13 +177,7 @@ function ReviewContent(props: ReviewProps) {
   return <div className={styles.overlay} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section inert={Boolean(scope)} className={styles.dialog} data-full={full}
       role="dialog" aria-modal="true" aria-labelledby="review-title" onClick={event => event.stopPropagation()}
-      onPointerDown={event => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; }}
-      onKeyDown={event => {
-        if (event.key !== "Escape") return;
-        if (scope) setScope(undefined);
-        else if (menu.current?.open) menu.current.open = false;
-        else if (full) setFull(false);
-      }}>
+      onPointerDown={event => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; }}>
       <header className={styles.header}>
         <div className={styles.title}>
           <h2 id="review-title" className="text-lg font-black">지출결의서 상세</h2>

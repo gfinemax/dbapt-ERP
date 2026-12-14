@@ -70,6 +70,12 @@
 .list td:first-child input { vertical-align: middle; cursor: pointer; }
 .list td:first-child input:disabled { cursor: default; }
 .list tbody tr:last-child { border-bottom: none; }
+.list tbody tr[aria-current="true"] {
+  background-color: #eaf1f9;
+  box-shadow: inset 4px 0 #23466e;
+  scroll-margin-top: 9rem;
+  scroll-margin-bottom: 1rem;
+}
 .list td a:hover { color: #1d4ed8; }
 .actions { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
 .actions button:not(:disabled):hover { border-color: currentColor; }

@@ -48,7 +48,9 @@ export function inboxPage(index: InboxIndexRow[], pending: { id: string; totalPa
   matches.sort(compareInboxDates(sort));
   const size = 30;
   const pages = Math.max(1, Math.ceil(matches.length / size));
-  const page = Math.min(pages, Math.max(1, Math.floor(Number(query.page)) || 1));
+  const linkedIndex = query.id && !query.page ? matches.findIndex(row => row.id === query.id) : -1;
+  const page = linkedIndex >= 0 ? Math.floor(linkedIndex / size) + 1
+    : Math.min(pages, Math.max(1, Math.floor(Number(query.page)) || 1));
   const offset = (page - 1) * size;
   const nextPendingIndex = matches.findIndex((row, index) => index >= page * size && mine.has(row.id));
   const ids = matches.slice(offset, page * size).map(row => row.id);

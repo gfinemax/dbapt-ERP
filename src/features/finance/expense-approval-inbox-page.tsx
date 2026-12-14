@@ -70,6 +70,37 @@ function Badge({ value }: { value: string }) {
 
 
 
+function useReviewPosition(viewer?: ReimbursementMember) {
+  const key = viewer ? "erp.inbox.review:" + viewer.organization_id + ":" + viewer.user_id : null;
+  const [position, setPosition] = useState<{ key: string | null; id: string }>();
+
+  useEffect(() => {
+    if (!key) return;
+    const frame = requestAnimationFrame(() => {
+      try {
+        const id = sessionStorage.getItem(key);
+        if (id) setPosition({ key, id });
+      } catch { /* Storage may be disabled. */ }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [key]);
+
+  function remember(id: string) {
+    setPosition({ key, id });
+    if (key) {
+      try { sessionStorage.setItem(key, id); } catch { /* Keep the in-memory position. */ }
+    }
+  }
+
+  const restoreRow = useCallback((row: HTMLTableRowElement | null) => {
+    if (!row || document.activeElement?.matches('input[type="search"], input[type="text"], input:not([type])')) return;
+    row.querySelector<HTMLAnchorElement>('a[tabindex="0"]')?.focus({ preventScroll: true });
+    row.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, []);
+
+  return { rememberedId: position?.key === key ? position.id : undefined, remember, restoreRow };
+}
+
 export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, transitionDisbursement, embedded = false, initialDetailId }: {
   amendAccountingReview?: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
   loadAccountingReviewOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
@@ -114,11 +145,12 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
     setResolutions(initialResolutions ?? []);
   }
   const [selectedDetailId, setSelectedDetailId] = useState<string | null>(initialDetailId ?? null);
+  const { rememberedId, remember, restoreRow } = useReviewPosition(viewer);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [workflowError, setWorkflowError] = useState("");
-  const [actionSuccess, setActionSuccess] = useState<{ label: string; resolution?: ManagedExpenseResolution }>();
+  const [actionSuccess, setActionSuccess] = useState<{ label: string; resolution?: ManagedExpenseResolution; returnId?: string }>();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchReferenceDate, setBatchReferenceDate] = useState("");
@@ -163,6 +195,21 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
     }
   }
 
+  function closeDetail() {
+    if (busy.current || navigating || rejectTargetId || !selectedDetail) return;
+    const id = detailIndex >= 0 ? selectedDetail.id : actionSuccess?.returnId;
+    if (id) remember(id);
+    setWorkflowError("");
+    setSelectedDetailId(null);
+    // A deep link or cross-page navigation can leave the modal ID in the URL.
+    const url = new URL(window.location.href);
+    if (initialDetailId && url.searchParams.get("id") === initialDetailId) {
+      url.searchParams.delete("id");
+      if (pagination && pagination.page > 1) url.searchParams.set("page", String(pagination.page));
+      window.history.replaceState(null, "", url);
+    }
+  }
+
   function toggleDateSort(key: InboxDateSort["key"]) {
     if (pagination) return navigate(1, filter, { key, direction: dateSort.key === key && dateSort.direction === "desc" ? "asc" : "desc" });
     setDateSort((current) => current.key === key
@@ -198,7 +245,10 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       const laterPage = advance && !next ? pagination?.nextPending : undefined;
       setSelectedDetailId(next?.id ?? transitioned.id);
       const label = next ? `${resolution.resolutionNo} 승인 완료 · 다음 결재 문서를 열었습니다.` : command === "APPROVE" ? "승인했어." : "반려했어.";
-      setActionSuccess({ label, resolution: transitioned });
+      const index = sortedFiltered.findIndex(row => row.id === resolution.id);
+      const returnId = index < 0 ? undefined : sortedFiltered[index + 1]?.id
+        ?? pagination?.nextId ?? sortedFiltered[index - 1]?.id ?? pagination?.previousId;
+      setActionSuccess({ label, resolution: transitioned, returnId });
       notifyExpenseApprovalChanged();
       if (laterPage) navigate(laterPage.page, filter, dateSort, laterPage.id);
       else router.refresh();
@@ -413,13 +463,16 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
               {sortedFiltered.map((resolution) => {
                 const canApprove = !!viewer && canApproveExpense(resolution, viewer);
 
+                const highlighted = !selectedDetail && rememberedId === resolution.id;
                 const detail = {
                   href: "/approval/inbox?" + new URLSearchParams({ type: "expense", id: resolution.id }),
                   onOpen: () => openDetail(resolution.id),
                 };
 
                   return (
-                    <tr className="hover:bg-blue-50/70 focus-within:bg-blue-50/70 has-checked:bg-blue-50" key={resolution.id}>
+                    <tr key={resolution.id} ref={highlighted ? restoreRow : undefined}
+                      aria-current={highlighted ? "true" : undefined}
+                      className="hover:bg-blue-50/70 focus-within:bg-blue-50/70 has-checked:bg-blue-50">
                       <td className="px-3 py-4 text-center">
                         <input
                           aria-label={`${resolution.resolutionNo} 일괄 선택`}
@@ -514,7 +567,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
             ? expenseResolutionHref({ resolutionId: selectedDetail.id, mode: "edit" })
             : undefined}
           onApprove={() => approveResolution(selectedDetail.id)}
-          onClose={() => { if (!busy.current && !navigating) { setWorkflowError(""); setSelectedDetailId(null); } }}
+          onClose={closeDetail}
           loadCorrectionOptions={canAmendSelectedReview ? loadAccountingReviewOptions : undefined}
           onCorrect={amendAccountingReview && canAmendSelectedReview ? async input => {
             const saved = await amendAccountingReview(input);

@@ -12,6 +12,12 @@ const rows = Array.from({ length: 65 }, (_, i) => ({
 const pending = rows.slice(0, 43);
 
 describe("expense inbox paging", () => {
+  it("opens a direct link on the page containing the document", () => {
+    const result = inboxPage(rows, pending, { id: "27" });
+    expect(result.page).toBe(2);
+    expect(result.ids).toContain("27");
+  });
+
   it("keeps totals global and a linked document outside the selectable page", () => {
     const result = inboxPage(rows, pending, { page: "2", id: "0" });
     expect(result.ids).toEqual(pending.slice(15, 28).map(row => row.id));
