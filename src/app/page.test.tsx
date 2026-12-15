@@ -106,7 +106,7 @@ describe("home route", () => {
     render(await Home());
 
     expect(screen.getByRole("heading", { name: "ERP 로그인" })).toBeInTheDocument();
-    expect(screen.getAllByText("로그인 필요").length).toBeGreaterThan(0);
+    expect(screen.queryByText("로그인 필요")).not.toBeInTheDocument();
     expect(fetchPeopleOnMembersTable).not.toHaveBeenCalled();
     expect(listDashboardDocuments).not.toHaveBeenCalled();
   });

@@ -320,19 +320,14 @@ export function ErpShell({ approvalCount, activeDetailLabel, activeLabel = "대�
               >
                 <Bell className="size-4" />
               </button>
-              {userLabel === "로그인 필요" ? (
-                <Link
-                  className="rounded-full bg-[var(--color-pressed-charcoal)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-deep-cobalt)] focus-visible:outline-2 focus-visible:outline-offset-2"
-                  href="/"
-                >
-                  {userLabel}
-                </Link>
-              ) : (
-                <div className="rounded-full bg-[var(--color-pressed-charcoal)] px-4 py-2 text-sm font-semibold text-white">
-                  {userLabel}
-                </div>
+              {userLabel !== "로그인 필요" && (
+                <>
+                  <div className="rounded-full bg-[var(--color-pressed-charcoal)] px-4 py-2 text-sm font-semibold text-white">
+                    {userLabel}
+                  </div>
+                  <LogoutButton fallbackAction={logoutAction} />
+                </>
               )}
-              {userLabel !== "로그인 필요" && <LogoutButton fallbackAction={logoutAction} />}
             </div>
           </div>
         </header>

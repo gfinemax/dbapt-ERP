@@ -21,9 +21,11 @@ async function renderShell(element: ReactElement) {
 describe("ErpShell", () => {
   beforeEach(() => { clearFinanceBadgesCache(); localStorage.clear(); navigation.badges.mockReset().mockResolvedValue({}); });
 
-  it("links the logged-out user label to the ERP login screen", async () => {
+  it("keeps help and notifications without account controls when signed out", async () => {
     await renderShell(<ErpShell><p>로그인 전 화면</p></ErpShell>);
-    expect(screen.getByRole("link", { name: "로그인 필요" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "도움말" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "알림" })).toBeInTheDocument();
+    expect(screen.queryByText("로그인 필요")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "로그아웃" })).not.toBeInTheDocument();
   });
 
