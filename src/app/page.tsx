@@ -32,7 +32,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     return (
       <ErpShell userLabel="로그인 필요">
         <ReimbursementLogin
-          description="대시보드와 회계·자금 업무에 같은 계정을 사용해. 한 번 로그인하면 메뉴를 이동해도 로그인 상태가 유지돼."
+          description="대시보드와 회계·자금 업무에 사용하는 ERP 계정으로 로그인해 주세요."
           error={authenticationError}
           title="ERP 로그인"
         />

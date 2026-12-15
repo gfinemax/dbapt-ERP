@@ -252,14 +252,59 @@ describe("reimbursement login",()=>{
   expect(screen.getByRole("alert")).toHaveTextContent("정산 권한을 확인하지 못했습니다.");
   expect(screen.queryByLabelText("비밀번호")).not.toBeInTheDocument();
  });
- it("shows the safe authentication result instead of a production server digest",async()=>{
-  mocks.login.mockResolvedValue({ok:false,message:"이메일 또는 비밀번호가 올바르지 않아."});
-  render(<ReimbursementLogin/>);
-  fireEvent.change(screen.getByRole("textbox",{name:"이메일"}),{target:{value:"user@example.com"}});
-  fireEvent.change(screen.getByLabelText("비밀번호"),{target:{value:"wrong-password"}});
-  fireEvent.click(screen.getByRole("button",{name:"로그인"}));
-  await waitFor(()=>expect(screen.getByRole("status")).toHaveTextContent("이메일 또는 비밀번호가 올바르지 않아."));
-  expect(mocks.refresh).not.toHaveBeenCalled();
+ it("clears a failed login message when the user edits their credentials", async () => {
+   mocks.login.mockResolvedValue({ ok: false, message: "이메일 또는 비밀번호가 올바르지 않아." });
+   render(<ReimbursementLogin />);
+   const email = screen.getByRole("textbox", { name: "이메일" });
+   const password = screen.getByLabelText("비밀번호");
+   fireEvent.change(email, { target: { value: "user@example.com" } });
+   fireEvent.change(password, { target: { value: "wrong-password" } });
+   fireEvent.click(screen.getByRole("button", { name: "로그인" }));
+
+   const status = screen.getByRole("status");
+   await waitFor(() => expect(status).toHaveTextContent("이메일 또는 비밀번호가 올바르지 않아."));
+   fireEvent.change(password, { target: { value: "corrected-password" } });
+
+   expect(status).toBeEmptyDOMElement();
+   expect(email).toHaveValue("user@example.com");
+   expect(mocks.refresh).not.toHaveBeenCalled();
+ });
+ it("masks the password and blocks a second submission while login is pending", async () => {
+   let finishLogin!: (result: { ok: boolean; message: string }) => void;
+   mocks.login.mockReturnValue(new Promise((resolve) => { finishLogin = resolve; }));
+   render(<ReimbursementLogin />);
+   const email = screen.getByRole("textbox", { name: "이메일" });
+   const password = screen.getByLabelText("비밀번호");
+   fireEvent.change(email, { target: { value: "user@example.com" } });
+   fireEvent.change(password, { target: { value: "1234" } });
+   fireEvent.click(screen.getByRole("button", { name: "비밀번호 표시" }));
+   fireEvent.click(screen.getByRole("button", { name: "로그인" }));
+
+   expect(screen.getByRole("button", { name: "로그인 중…" })).toBeDisabled();
+   expect(email).toHaveAttribute("readonly");
+   expect(password).toHaveAttribute("readonly");
+   expect(password).toHaveAttribute("type", "password");
+   expect((mocks.login.mock.calls[0][0] as FormData).get("password")).toBe("1234");
+   fireEvent.submit(screen.getByRole("form"));
+   expect(mocks.login).toHaveBeenCalledOnce();
+
+   finishLogin({ ok: true, message: "로그인했어." });
+   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("로그인했어."));
+ });
+ it("shows and hides the entered PIN without submitting the form", () => {
+   render(<ReimbursementLogin />);
+   const password = screen.getByLabelText("비밀번호");
+   expect(password).toHaveAttribute("type", "password");
+   fireEvent.change(password, { target: { value: "1234" } });
+
+   fireEvent.click(screen.getByRole("button", { name: "비밀번호 표시" }));
+   expect(password).toHaveAttribute("type", "text");
+   expect(password).toHaveValue("1234");
+
+   fireEvent.click(screen.getByRole("button", { name: "비밀번호 숨기기" }));
+   expect(password).toHaveAttribute("type", "password");
+   expect(password).toHaveValue("1234");
+   expect(mocks.login).not.toHaveBeenCalled();
  });
  it("uses the successful login response without a second page refresh",async()=>{
   mocks.login.mockResolvedValue({ok:true,message:"로그인했어."});
