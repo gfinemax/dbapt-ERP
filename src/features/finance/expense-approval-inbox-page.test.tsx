@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
-import { loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/inbox/voucher-review";
+import { linkExpenseDebit, loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/inbox/voucher-review";
 import { inboxPage } from "./expense-inbox-list";
 import { transitionExpenseApproval } from "./expense-approval-workflow";
 import { ExpenseApprovalInboxPage } from "./expense-approval-inbox-page";
@@ -9,7 +9,7 @@ import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
 
 const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
-vi.mock("@/app/approval/inbox/voucher-review", () => ({ loadBankVoucherReview: vi.fn() }));
+vi.mock("@/app/approval/inbox/voucher-review", () => ({ loadBankVoucherReview: vi.fn(), linkExpenseDebit: vi.fn() }));
 vi.mock("next/navigation", async importOriginal => ({
   ...await importOriginal<typeof import("next/navigation")>(), useRouter: () => navigation,
 }));
@@ -17,6 +17,7 @@ vi.mock("next/navigation", async importOriginal => ({
 describe("ExpenseApprovalInboxPage", () => {
   beforeEach(() => {
     sessionStorage.clear();
+    vi.mocked(linkExpenseDebit).mockReset().mockResolvedValue({ ok: true });
     vi.mocked(loadBankVoucherReview).mockReset().mockResolvedValue({ state: "unavailable" });
     const preferences = new Map<string, string>();
     vi.stubGlobal("localStorage", { getItem: preferences.get.bind(preferences), setItem: preferences.set.bind(preferences) });
@@ -633,6 +634,62 @@ describe("ExpenseApprovalInboxPage", () => {
       referenceDate: "2026-02-01",
     })));
     expect(await screen.findByText("2건을 승인했어.")).toBeInTheDocument();
+  });
+
+  function renderDebitReview(conflict: boolean) {
+    const step = { order: 1, role: "최종결재", approver: "안동연" };
+    const row = expenseResolutionFixture({
+      id: "pending-36", resolutionNo: "DOC-36", bankTransactionId: "t", expenseKind: "BANK_POST_APPROVAL",
+      totalPaymentAmount: 48000, approvalStatus: "승인대기", currentApprover: "안동연 최종결재",
+      approvalLine: [{ ...step, status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 7, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: step },
+      ] },
+    });
+    const candidates = [{ id: "meal", reason: "결의서 명칭 일치 · 통장 분류 일치" }];
+    if (conflict) candidates.push({ id: "general", reason: "예산 연결" });
+    vi.mocked(loadBankVoucherReview)
+      .mockResolvedValueOnce({ state: "accounts", missingDebit: true, missingCredit: false, selection: {
+        version: 7,
+        accounts: [{ id: "meal", name: "복리후생비(식대)", code: "MEAL" }, { id: "general", name: "복리후생비", code: "GEN" }],
+        withdrawals: [{ id: "t", description: "육전식당", amount: 48000, candidates }],
+      } })
+      .mockResolvedValueOnce({ state: "accounts", missingDebit: false, missingCredit: false, debitNames: ["복리후생비(식대)"] });
+    const transition = vi.fn();
+    render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} transitionApproval={transition}
+      viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["ADMIN"], active: true }} />);
+    return transition;
+  }
+
+  it("requires a choice when the budget and the withdrawal suggest different accounts, then reloads without approving", async () => {
+    const transition = renderDebitReview(true);
+    const save = await screen.findByRole("button", { name: "차변 연결" });
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /GEN.*예산 연결/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /MEAL.*통장 분류 일치/ }));
+    expect(linkExpenseDebit).not.toHaveBeenCalled();
+    fireEvent.click(save);
+    expect(await screen.findByText("연결된 차변 계정 · 복리후생비(식대)")).toBeVisible();
+    expect(linkExpenseDebit).toHaveBeenCalledWith({ resolutionId: "pending-36", transactionId: "t", amount: 48000, version: 7, accountId: "meal" });
+    expect(screen.queryByText("차변 계정과목 미연결")).toBeNull();
+    expect(transition).not.toHaveBeenCalled();
+  });
+
+  it("preselects a sole candidate, permits an override, and retries a failed save by reading only", async () => {
+    const transition = renderDebitReview(false);
+    vi.mocked(linkExpenseDebit).mockResolvedValueOnce({ ok: false, error: "통장거래가 변경되었습니다." });
+    const radio = await screen.findByRole("radio", { name: /MEAL/ });
+    expect(radio).toBeChecked();
+    fireEvent.change(screen.getByLabelText("다른 차변 계정과목 선택"), { target: { value: "general" } });
+    expect(radio).not.toBeChecked();
+    expect(linkExpenseDebit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "차변 연결" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("통장거래가 변경되었습니다.");
+    expect(linkExpenseDebit).toHaveBeenCalledWith(expect.objectContaining({ accountId: "general" }));
+    fireEvent.click(screen.getByRole("button", { name: "다시 조회" }));
+    expect(await screen.findByText("차변·대변 계정 연결 완료")).toBeVisible();
+    expect(linkExpenseDebit).toHaveBeenCalledTimes(1);
+    expect(transition).not.toHaveBeenCalled();
   });
 
   it.each([false, true])("reads the bank voucher after final approval even if the response lacks its number (confirmed=%s)", async confirmed => {

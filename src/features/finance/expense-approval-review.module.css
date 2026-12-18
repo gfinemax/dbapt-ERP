@@ -221,6 +221,7 @@
 .receipt a { justify-self: start; }
 .voucher {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 12px 14px;
   margin-bottom: 16px;
@@ -247,6 +248,31 @@
 }
 .voucher a:hover { border-color: var(--accent); }
 .voucher a svg { width: 14px; height: 14px; }
+.debitPicker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin-top: 6px;
+  min-width: 0;
+  color: var(--ink);
+}
+.debitPicker legend { font-weight: 700; padding-bottom: 4px; }
+.debitPicker label, .debitPicker select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.debitPicker label { display: flex; align-items: center; gap: 9px; }
+.debitPicker label > span { min-width: 0; }
+.debitPicker label:has(:checked) { border-color: var(--accent); background: var(--soft); }
+.debitPicker input { flex: none; accent-color: var(--accent); }
+.debitPicker :is(small, p, span span) { color: var(--muted); }
+.debitPicker > button { width: 100%; background: var(--accent); color: white; font-weight: 700; }
+.debitPicker p[role=alert] { color: var(--danger); }
 .statuses { display: flex; flex-wrap: wrap; gap: 6px; }
 .statuses span {
   display: inline-flex;

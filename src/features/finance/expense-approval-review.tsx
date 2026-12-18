@@ -11,6 +11,7 @@ import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
 import { formatHistoryActor, getDisplayApprovalLine, getDocumentApprovalParticipants, getEvidenceRows, type ManagedExpenseResolution } from "./expense-resolution-page";
 import { ExpenseResolutionPrintPreviewModal } from "./expense-resolution-print-preview";
+import { ExpenseDebitPicker, type LinkExpenseDebit } from "./expense-debit-picker";
 import styles from "./expense-approval-review.module.css";
 
 type ReviewProps = Pick<ComponentProps<typeof ExpenseResolutionDetailModal>,
@@ -26,6 +27,7 @@ type ReviewProps = Pick<ComponentProps<typeof ExpenseResolutionDetailModal>,
   setAutoAdvance: (enabled: boolean) => void;
   approvedOrder?: number;
   onNextPending?: () => void;
+  onLinkDebit: LinkExpenseDebit;
 };
 
 function Original({ resolution, zoom }: { resolution: ManagedExpenseResolution; zoom: number }) {
@@ -112,16 +114,22 @@ function accountIssue({ missingDebit, missingCredit }: { missingDebit: boolean; 
   return sides && `${sides} 계정과목 미연결`;
 }
 
-function VoucherPanel({ data, retry, approved, total }: {
-  data?: BankVoucherReview; retry: () => void; approved: boolean; total: number;
+function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit }: {
+  data?: BankVoucherReview; retry: () => void; resolution: ManagedExpenseResolution; disabled: boolean; onLinkDebit: LinkExpenseDebit;
 }) {
+  const approved = resolution.approvalStatus === "승인완료";
+  const total = resolution.totalPaymentAmount;
   const label = approved ? "전표 처리 결과" : "전표 계정 확인";
   if (!data) return <p className="mb-3 text-sm text-slate-600">{label} 조회 중…</p>;
   if (data.state === "accounts" && !approved) {
     const issue = accountIssue(data);
     return <section aria-label={label} className={styles.voucher} data-tone={issue ? "warning" : "success"}>
       <strong>{issue ? <CircleAlert /> : <CircleCheck />}{issue || "차변·대변 계정 연결 완료"}</strong>
-      {issue && <p>최종 승인 후 전표초안으로 남습니다. {data.missingDebit && "통장거래의 지출 계정을 확인해 주세요."} {data.missingCredit && "출금계좌의 연결 계정을 확인해 주세요."}</p>}
+      {data.debitNames?.length ? <p role="status">연결된 차변 계정 · {data.debitNames.join(", ")}</p> : null}
+      {data.missingDebit && <p>통장거래의 지출 계정이 확정되지 않았습니다. 이대로 최종 승인하면 전표초안으로 남습니다.</p>}
+      {data.selection ? <ExpenseDebitPicker resolutionId={resolution.id} selection={data.selection} disabled={disabled}
+        onLink={onLinkDebit} retry={retry} /> : data.missingDebit && <p>은행거래 관리자가 출금 내역의 계정 분류를 확인해야 합니다.</p>}
+      {data.missingCredit && <p>출금계좌의 대변 연결 계정을 확인해 주세요.{!data.missingDebit && " 이대로 최종 승인하면 전표초안으로 남습니다."}</p>}
     </section>;
   }
   if (data.state !== "vouchers" || !approved) {
@@ -347,8 +355,8 @@ function ReviewContent(props: ReviewProps) {
           transferReceiptAttached={resolution.paymentStatus === "지급완료" || resolution.transferReceiptStatus ? "첨부" : "미첨부"}
           review={{
             hasApprovalResult: Boolean(receipt),
-            voucher: voucher.enabled && <VoucherPanel data={voucher.data} retry={voucher.retry}
-              approved={resolution.approvalStatus === "승인완료"} total={resolution.totalPaymentAmount} />,
+            voucher: voucher.enabled && <VoucherPanel data={voucher.data} retry={voucher.retry} resolution={resolution}
+              disabled={!canDecide || processing || Boolean(props.needsReload)} onLinkDebit={props.onLinkDebit} />,
             voucherNumbers: voucher.data?.state === "vouchers" ? voucher.data.vouchers.map(v => v.number).join(", ") : undefined,
             decision: mobile ? null : decision,
             original: <Original resolution={resolution} zoom={zoom} />,

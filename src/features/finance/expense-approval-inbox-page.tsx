@@ -11,6 +11,7 @@ import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 
 import { ErpShell } from "@/components/erp-shell";
+import { linkExpenseDebit, type DebitLinkInput } from "@/app/approval/inbox/voucher-review";
 import { Button } from "@/components/ui/button";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
@@ -313,6 +314,22 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
         : "결재 처리 결과를 확인하지 못했습니다. 새로고침 후 처리이력을 확인해 주세요.");
       return false;
     } finally { busy.current = false; setProcessing(false); }
+  }
+
+  async function linkDebit(input: DebitLinkInput) {
+    if (busy.current || navigating || input.resolutionId !== selectedDetailId) return "다른 작업이 진행 중입니다.";
+    busy.current = true;
+    setProcessing(true);
+    try {
+      const result = await linkExpenseDebit(input);
+      return result.ok ? undefined : result.error;
+    } catch (error) {
+      if (unstable_isUnrecognizedActionError(error)) return "화면이 업데이트되었습니다. 새로고침 후 다시 확인해 주세요.";
+      return "저장 결과를 확인할 수 없습니다. 다시 조회해 주세요.";
+    } finally {
+      busy.current = false;
+      setProcessing(false);
+    }
   }
 
   async function approveResolution(id: string) {
@@ -662,6 +679,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
             ? expenseResolutionHref({ resolutionId: selectedDetail.id, mode: "edit" })
             : undefined}
           onApprove={() => approveResolution(selectedDetail.id)}
+          onLinkDebit={linkDebit}
           onClose={closeDetail}
           loadCorrectionOptions={canAmendSelectedReview ? loadAccountingReviewOptions : undefined}
           onCorrect={amendAccountingReview && canAmendSelectedReview ? async input => {

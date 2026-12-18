@@ -1,7 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { loadBankVoucherReview } from "./voucher-review";
+import { linkExpenseDebit, loadBankVoucherReview } from "./voucher-review";
 
-const mocks = vi.hoisted(() => ({ record: vi.fn(), from: vi.fn() }));
+const mocks = vi.hoisted(() => ({ record: vi.fn(), from: vi.fn(), save: vi.fn() }));
+vi.mock("@/features/finance/bank-transaction-repository", () => ({ saveBankTransactionReview: mocks.save }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({
   requireExpenseRecord: mocks.record,
   expenseDb: () => ({ schema: () => ({ from: mocks.from }) }),
@@ -11,6 +13,7 @@ function table(data: unknown[], error: unknown = null) {
   return {
     select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(),
     order: vi.fn().mockResolvedValue({ data, error }), in: vi.fn().mockResolvedValue({ data, error }),
+    maybeSingle: vi.fn().mockResolvedValue({ data: data[0] ?? null, error }),
   };
 }
 const actor = { active: true, organization_id: "org", permissions: ["APPROVE"] };
@@ -19,6 +22,7 @@ const resolution = { id: "r", expenseKind: "BANK_POST_APPROVAL", approvalStatus:
 beforeEach(() => {
   mocks.record.mockReset().mockResolvedValue({ actor, resolution });
   mocks.from.mockReset();
+  mocks.save.mockReset();
 });
 
 it("reads committed vouchers for the authorized organization and derives the missing side from the journal", async () => {
@@ -74,3 +78,88 @@ it("does not disclose voucher information to an expense editor without inbox per
   expect(await loadBankVoucherReview("r")).toEqual({ state: "unavailable" });
   expect(mocks.from).not.toHaveBeenCalled();
 });
+
+const access = {
+  actor: { ...actor, permissions: ["ADMIN"], user_id: "chair" },
+  binding: { version: 7, steps: [{ order: 1, approver_user_id: "chair" }] },
+  resolution: {
+    ...resolution, approvalStatus: "승인대기", resolutionNo: "DOC-36", bankTransactionId: "t", expenseItems: [],
+    approvalLine: [{ status: "결재대기" }], budgetId: "budget", representativeAccountTitle: "복리후생비(식대)",
+  },
+};
+const withdrawal = {
+  id: "t", description: "식당", transacted_at: "2026-02-02", bank_account_id: "cash", withdrawal_amount: 48000,
+  classification_status: "UNREVIEWED", confirmed_account_subject_id: null, uploaded_account_title: "복리후생비(식대)",
+};
+const input = { transactionId: "t", accountId: "meal", resolutionId: "r", version: 7, amount: 48000 };
+
+it("shows distinct budget and exact-name candidates without saving either", async () => {
+  mocks.record.mockResolvedValue(access);
+  const choices = table([{ id: "meal", name: "복리후생비(식대)", code: "MEAL" }, { id: "general", name: "복리후생비", code: "GEN" }]);
+  const links = { ...table([]), data: [{ account_subject_id: "general" }], error: null };
+  mocks.from.mockReturnValueOnce(table([withdrawal])).mockReturnValueOnce(table([]))
+    .mockReturnValueOnce(choices).mockReturnValueOnce(links);
+  const review = await loadBankVoucherReview("r");
+  expect(review).toMatchObject({ state: "accounts", missingDebit: true, selection: {
+    version: 7, withdrawals: [{ id: "t", amount: 48000, candidates: [
+      { id: "meal", reason: "결의서 명칭 일치 · 통장 분류 일치" }, { id: "general", reason: "예산 연결" },
+    ] }],
+  } });
+  expect(links.eq).toHaveBeenCalledWith("budget_id", "budget");
+  expect(links.eq).toHaveBeenCalledWith("organization_id", "org");
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it("uses only transaction-specific recommendations on a resolution covering multiple withdrawals", async () => {
+  mocks.record.mockResolvedValue({ ...access, resolution: { ...access.resolution, expenseItems: [{ bankTransactionId: "t2" }] } });
+  mocks.from.mockReturnValueOnce(table([withdrawal, {
+    ...withdrawal, id: "t2", transacted_at: "2026-02-03", uploaded_account_title: null,
+    classification_status: "RECOMMENDED", recommended_account_subject_id: "general",
+  }])).mockReturnValueOnce(table([])).mockReturnValueOnce(table([
+    { id: "meal", name: "복리후생비(식대)", code: "MEAL" }, { id: "general", name: "복리후생비", code: "GEN" },
+  ]));
+  expect(await loadBankVoucherReview("r")).toMatchObject({ state: "accounts", selection: { withdrawals: [
+    { id: "t", description: "2026-02-02 · 식당", candidates: [{ id: "meal", reason: "통장 분류 일치" }] },
+    { id: "t2", description: "2026-02-03 · 식당", candidates: [{ id: "general", reason: "은행거래 추천" }] },
+  ] } });
+  expect(mocks.from).not.toHaveBeenCalledWith("account_subject_budget_links");
+});
+
+it("uses the signed-in admin and only confirms the selected bank transaction, preserving its note", async () => {
+  mocks.record.mockResolvedValue(access);
+  const subject = table([{ id: "meal" }]);
+  const bank = table([{ ...withdrawal, classification_note: "기존 메모" }]);
+  mocks.from.mockReturnValueOnce(subject).mockReturnValueOnce(bank);
+  mocks.save.mockResolvedValue({ transaction_id: "t", account_subject_id: "meal", classification_status: "CONFIRMED" });
+  expect(await linkExpenseDebit(input)).toEqual({ ok: true });
+  for (const query of [bank, subject]) expect(query.eq).toHaveBeenCalledWith("organization_id", "org");
+  expect(subject.eq).toHaveBeenCalledWith("is_active", true);
+  expect(subject.eq).toHaveBeenCalledWith("subject_type", "지출");
+  expect(subject.eq).toHaveBeenCalledWith("normal_balance", "차변");
+  expect(mocks.save).toHaveBeenCalledWith("org", "chair", {
+    action: "CONFIRM", ruleScope: "SINGLE", transactionId: "t", accountSubjectId: "meal", adminNote: "기존 메모",
+  });
+});
+
+it("rejects an unrelated transaction, stale document, wrong actor, or insufficient permission", async () => {
+  mocks.record.mockResolvedValue(access);
+  expect((await linkExpenseDebit({ ...input, transactionId: "other" })).ok).toBe(false);
+  expect((await linkExpenseDebit({ ...input, version: 6 })).ok).toBe(false);
+  mocks.record.mockResolvedValueOnce({ ...access, actor: { ...access.actor, user_id: "other" } });
+  expect((await linkExpenseDebit(input)).ok).toBe(false);
+  mocks.record.mockResolvedValueOnce({ ...access, actor: { ...access.actor, permissions: ["APPROVE"] } });
+  expect((await linkExpenseDebit(input)).ok).toBe(false);
+  mocks.record.mockResolvedValueOnce({ ...access, resolution: { ...access.resolution, approvalStatus: "승인완료" } });
+  expect((await linkExpenseDebit(input)).ok).toBe(false);
+  expect(mocks.from).not.toHaveBeenCalled();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it.each([{ confirmed_account_subject_id: "already" }, { classification_status: "EXCLUDED" }, { withdrawal_amount: 1 }])(
+  "stops when the original withdrawal has changed: %o", async change => {
+    mocks.record.mockResolvedValue(access);
+    mocks.from.mockReturnValueOnce(table([{ id: "meal" }])).mockReturnValueOnce(table([{ ...withdrawal, ...change }]));
+    expect((await linkExpenseDebit(input)).ok).toBe(false);
+    expect(mocks.save).not.toHaveBeenCalled();
+  },
+);
