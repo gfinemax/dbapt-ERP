@@ -248,7 +248,10 @@ export function ExpenseResolutionDetailWorkspace({
   onRequestApproval: () => void;
   resolution: ManagedExpenseResolution;
   timelineItems: ExpenseResolutionHistoryItem[];
-  review?: { original: ReactNode; zoom: ReactNode; decision: ReactNode; hasApprovalResult?: boolean };
+  review?: {
+    original: ReactNode; zoom: ReactNode; decision: ReactNode; hasApprovalResult?: boolean;
+    voucher?: ReactNode; voucherNumbers?: string;
+  };
   transferReceiptAttached: string;
   workspace?: boolean;
 }) {
@@ -478,6 +481,7 @@ export function ExpenseResolutionDetailWorkspace({
       <Inspector className={workspace ? `mx-4 mb-4 ${detailSurface} p-3` : "min-h-0 overflow-y-auto border-t border-[var(--color-soft-border)] bg-white p-4 xl:border-t-0 xl:border-l"} aria-label="결재 및 예산 판단">
         {workspace ? <summary className="mb-2 cursor-pointer text-sm font-bold">결재선·예산·지급 정보</summary> : null}
         {workspace ? <p className="mb-3 text-xs font-semibold text-slate-600">{getExpenseApprovalBasisLabel(resolution)}</p> : null}
+        {review?.voucher}
         {nextAction ? (
           <section aria-labelledby="expense-next-action-title" className="sticky top-0 z-10 mb-4 rounded-xl border border-blue-200 bg-blue-50 p-3 shadow-sm">
             <h3 className="text-base font-black text-blue-950" id="expense-next-action-title">다음 할 일</h3>
@@ -512,7 +516,7 @@ export function ExpenseResolutionDetailWorkspace({
             {resolution.approvalStatus === "승인대기" && !canApprove && !approvalLineNeedsReview && !review?.hasApprovalResult ? (
               <p className="text-xs font-semibold leading-5 text-[var(--color-stone)]">현재 결재자는 <strong className="text-[var(--color-midnight-ink)]">{resolution.currentApprover ?? approvalLine.find((step) => step.status === "결재대기")?.approver ?? "지정 결재자"}</strong>입니다. 해당 결재자 계정에서 승인·반려할 수 있습니다.</p>
             ) : null}
-            {resolution.approvalStatus === "승인완료" ? <p className="text-xs font-bold text-[var(--color-green-ink)]">{bankPost ? "최종결재 완료 · 기존 출금으로 전표 처리" : resolution.paymentStatus === "지급완료" ? "모든 결재와 지급이 완료됐어. 전표 단계로 진행해." : "모든 결재가 완료됐어. 지급 단계로 진행해."}</p> : null}
+            {resolution.approvalStatus === "승인완료" && !review?.voucher ? <p className="text-xs font-bold text-[var(--color-green-ink)]">{bankPost ? "최종결재 완료 · 기존 출금으로 전표 처리" : resolution.paymentStatus === "지급완료" ? "모든 결재와 지급이 완료됐어. 전표 단계로 진행해." : "모든 결재가 완료됐어. 지급 단계로 진행해."}</p> : null}
           </div>
         </section>
 
@@ -536,7 +540,7 @@ export function ExpenseResolutionDetailWorkspace({
           </details>
           <details className="border-b border-[var(--color-soft-border)] py-2 text-sm">
             <summary className="cursor-pointer list-none font-bold">연결정보</summary>
-            <dl className="mt-2 grid gap-2 rounded-lg bg-[var(--color-cloud-veil)]/60 p-3"><InspectorRow label="관련계약" value={resolution.relatedContract || "없음"} /><InspectorRow label="관련회의" value={resolution.relatedMeeting || "없음"} /><InspectorRow label="관련전표" value={getRelatedVoucherNo(resolution)} /></dl>
+            <dl className="mt-2 grid gap-2 rounded-lg bg-[var(--color-cloud-veil)]/60 p-3"><InspectorRow label="관련계약" value={resolution.relatedContract || "없음"} /><InspectorRow label="관련회의" value={resolution.relatedMeeting || "없음"} /><InspectorRow label="관련전표" value={review?.voucherNumbers ?? getRelatedVoucherNo(resolution)} /></dl>
           </details>
           {!review && <button className="flex w-full items-center justify-between border-b border-[var(--color-soft-border)] py-3 text-left text-sm font-bold" onClick={() => setActiveView("history")} type="button"><span>처리이력</span><span className="text-[var(--color-stone)]">{timelineItems.length}건</span></button>}
           {review || hasRelatedInformation ? null : <p className="pt-2 text-xs text-[var(--color-stone)]">연결된 계약·회의·전표가 없습니다.</p>}

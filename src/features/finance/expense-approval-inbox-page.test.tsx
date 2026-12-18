@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
+import { loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/inbox/voucher-review";
 import { inboxPage } from "./expense-inbox-list";
 import { transitionExpenseApproval } from "./expense-approval-workflow";
 import { ExpenseApprovalInboxPage } from "./expense-approval-inbox-page";
@@ -7,11 +9,15 @@ import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
 
 const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
+vi.mock("@/app/approval/inbox/voucher-review", () => ({ loadBankVoucherReview: vi.fn() }));
+vi.mock("next/navigation", async importOriginal => ({
+  ...await importOriginal<typeof import("next/navigation")>(), useRouter: () => navigation,
+}));
 
 describe("ExpenseApprovalInboxPage", () => {
   beforeEach(() => {
     sessionStorage.clear();
+    vi.mocked(loadBankVoucherReview).mockReset().mockResolvedValue({ state: "unavailable" });
     const preferences = new Map<string, string>();
     vi.stubGlobal("localStorage", { getItem: preferences.get.bind(preferences), setItem: preferences.set.bind(preferences) });
     navigation.replace.mockReset();
@@ -520,6 +526,55 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(screen.getByText("지결-2026-0001")).toBeInTheDocument();
   });
 
+  it.each(["approve", "reject", "batch", "network"])("handles a failed %s request without replaying the decision", async mode => {
+    const step = { approver: "장현제", order: 1, role: "회계검토" };
+    const row = expenseResolutionFixture({
+      id: "review-149", resolutionNo: "지결-2026-0149", actualExpenseDate: "2026-08-03",
+      approvalStatus: "승인대기", currentApprover: "장현제 회계검토",
+      approvalLine: [{ ...step, status: "결재대기" }],
+      authorization: { author_user_id: "writer", version: 1, steps: [{ order: 1, approver_user_id: "reviewer", legacy_step: step }] },
+    });
+    const failure = mode === "network" ? new TypeError("Failed to fetch") : new UnrecognizedActionError("old build");
+    const transition = vi.fn().mockRejectedValue(failure);
+    const pagination = inboxPage([row], [row], { period: "2026-08", q: "0149", sort: "createdAt.desc" });
+    render(<ExpenseApprovalInboxPage initialResolutions={[row]} pagination={pagination}
+      initialDetailId={mode === "batch" ? undefined : row.id}
+      viewer={{ user_id: "reviewer", organization_id: "org", display_name: "장현제", permissions: ["APPROVE"], active: true }}
+      transitionApproval={transition} transitionBatchApproval={transition} />);
+    if (mode === "batch") {
+      fireEvent.click(screen.getByLabelText("지결-2026-0149 일괄 선택"));
+      fireEvent.click(screen.getByRole("button", { name: "선택 1건 일괄 승인" }));
+      fireEvent.click(screen.getByRole("button", { name: "1건 승인" }));
+    } else {
+      const dialog = within(await screen.findByRole("dialog", { name: "지출결의서 상세" }));
+      fireEvent.click(dialog.getByRole("button", { name: mode === "reject" ? "반려" : "승인" }));
+      if (mode === "reject") {
+        fireEvent.change(screen.getByLabelText("반려사유"), { target: { value: "증빙 확인" } });
+        fireEvent.click(screen.getByRole("button", { name: "반려 처리" }));
+      }
+    }
+    const alert = await screen.findByRole("alert");
+    expect(transition).toHaveBeenCalledTimes(1);
+    expect(navigation.refresh).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: "승인 결과" })).toBeNull();
+    if (mode === "network") {
+      expect(alert).toHaveTextContent("처리이력을 확인");
+      expect(within(alert).queryByRole("link")).toBeNull();
+      return;
+    }
+    expect(alert).toHaveTextContent("화면이 업데이트");
+    const link = within(alert).getByRole("link", { name: mode === "batch" ? "결재함 다시 열기" : "지결-2026-0149 다시 열기" });
+    const target = new URL((link as HTMLAnchorElement).href);
+    expect(target.pathname).toBe("/approval/inbox");
+    expect(target.searchParams.get("id")).toBe(mode === "batch" ? null : row.id);
+    expect(target.searchParams.get("period")).toBe("2026-08");
+    expect(target.searchParams.get("sort")).toBe("createdAt.desc");
+    expect(target.searchParams.get("q")).toBe("0149");
+    if (mode === "reject") expect(screen.getByLabelText("반려사유")).toHaveValue("증빙 확인");
+    const submit = mode === "batch" ? "1건 승인" : mode === "reject" ? "반려 처리" : "승인";
+    expect(within(alert.closest('[role="dialog"]')!).getByRole("button", { name: submit })).toBeDisabled();
+  });
+
   it("opens a rejected document from the pending list and keeps it available after refresh", async () => {
     const step = { approver: "장현제", order: 1, role: "회계검토" };
     const resolution = expenseResolutionFixture({
@@ -578,6 +633,78 @@ describe("ExpenseApprovalInboxPage", () => {
       referenceDate: "2026-02-01",
     })));
     expect(await screen.findByText("2건을 승인했어.")).toBeInTheDocument();
+  });
+
+  it.each([false, true])("reads the bank voucher after final approval even if the response lacks its number (confirmed=%s)", async confirmed => {
+    const step = { order: 1, role: "최종결재", approver: "안동연" };
+    const rows = ["bank-a", "bank-b"].map(id => expenseResolutionFixture({
+      id, resolutionNo: "DOC-" + id, bankTransactionId: id, expenseKind: "BANK_POST_APPROVAL",
+      totalPaymentAmount: 2750, approvalStatus: "승인대기", currentApprover: "안동연 최종결재",
+      approvalLine: [{ ...step, status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: step },
+      ] },
+    }));
+    const saved = transitionExpenseApproval({ resolution: rows[0], command: "APPROVE", actorLabel: "안동연 최종결재" });
+    expect(saved.voucherNo).toBeUndefined();
+    const transition = vi.fn().mockResolvedValue({ ok: true, data: saved });
+    const disbursement = vi.fn();
+    const voucher = { id: "v-52", number: "지출-2026-AUTO-000052", amount: 2750, confirmed, missingDebit: !confirmed, missingCredit: false };
+    vi.mocked(loadBankVoucherReview)
+      .mockResolvedValueOnce({ state: "accounts", missingDebit: !confirmed, missingCredit: false })
+      .mockResolvedValueOnce({ state: "vouchers", vouchers: [voucher] });
+    render(<ExpenseApprovalInboxPage initialDetailId={rows[0].id} initialResolutions={rows}
+      transitionDisbursement={disbursement} transitionApproval={transition}
+      viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE"], active: true }} />);
+    const accounts = await screen.findByRole("region", { name: "전표 계정 확인" });
+    expect(accounts).toHaveTextContent(confirmed ? "차변·대변 계정 연결 완료" : "차변 계정과목 미연결");
+    const detail = () => within(screen.getByRole("dialog", { name: "지출결의서 상세" }));
+    fireEvent.click(detail().getByRole("button", { name: "승인" }));
+    const panel = within(await screen.findByRole("region", { name: "전표 처리 결과" }));
+    expect(panel.getByText(confirmed ? "전표 자동확정 완료" : "전표초안 자동생성 완료")).toBeVisible();
+    expect(panel.getByText(voucher.number)).toBeVisible();
+    expect(panel.getByText("2,750원")).toBeVisible();
+    if (!confirmed) expect(panel.getByText("차변 계정과목 미연결")).toBeVisible();
+    const link = panel.getByRole("link", { name: confirmed ? "전표 보기" : "전표초안 보기" });
+    expect(link).toHaveAttribute("href", "/finance?voucherId=v-52");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(detail().queryByRole("button", { name: /전표초안 생성|전표확정/ })).toBeNull();
+    fireEvent.click(detail().getByRole("button", { name: "다음 결의서 보기" }));
+    expect(detail().getByText("DOC-bank-b", { selector: "strong" })).toBeVisible();
+    expect(detail().queryByText(voucher.number)).toBeNull();
+    expect(transition).toHaveBeenCalledTimes(1);
+    expect(disbursement).not.toHaveBeenCalled();
+  });
+
+  it("retries only the ledger read and provides a separate link for every linked voucher", async () => {
+    const row = expenseResolutionFixture({ expenseKind: "BANK_POST_APPROVAL", approvalStatus: "승인완료",
+      paymentStatus: "지급완료", totalPaymentAmount: 5000 });
+    const vouchers = [true, false].map((confirmed, i) => ({
+      id: "v-" + i, number: "지출-AUTO-" + i, amount: 2500, confirmed, missingDebit: false, missingCredit: !confirmed,
+    }));
+    vi.mocked(loadBankVoucherReview).mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce({ state: "vouchers", vouchers });
+    const disbursement = vi.fn();
+    render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} transitionDisbursement={disbursement} />);
+    fireEvent.click(await screen.findByRole("button", { name: "다시 조회" }));
+    expect(await screen.findByText("전표확정 1건 · 초안 1건")).toBeVisible();
+    expect(screen.getByText("대변 계정과목 미연결")).toBeVisible();
+    expect(screen.getByRole("link", { name: "전표 보기" })).toHaveAttribute("href", "/finance?voucherId=v-0");
+    expect(screen.getByRole("link", { name: "전표초안 보기" })).toHaveAttribute("href", "/finance?voucherId=v-1");
+    expect(disbursement).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late voucher response after changing documents", async () => {
+    const rows = ["bank", "another"].map(id => expenseResolutionFixture({
+      id, resolutionNo: id, approvalStatus: "승인완료", expenseKind: "BANK_POST_APPROVAL", paymentStatus: "지급완료",
+    }));
+    let finish!: (data: BankVoucherReview) => void;
+    vi.mocked(loadBankVoucherReview).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ state: "unlinked" });
+    render(<ExpenseApprovalInboxPage initialResolutions={rows} pagination={inboxPage(rows, [], { filter: "전체" })} initialDetailId="bank" />);
+    fireEvent.click(await screen.findByRole("button", { name: "다음 결의서" }));
+    expect(await screen.findByText("연결된 전표가 없습니다")).toBeVisible();
+    await act(async () => { finish({ state: "unavailable" }); });
+    expect(screen.getByText("연결된 전표가 없습니다")).toBeVisible();
   });
 
   it.each([false, true])("creates and confirms a voucher even when the approved document left the inbox (%s)", async (justApproved) => {

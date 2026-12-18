@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { compareInboxDates, defaultInboxSort, inboxFilters, type InboxDateSort, type InboxPagination } from "./expense-inbox-list";
 import { type ReactNode, Fragment, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 
 import { ErpShell } from "@/components/erp-shell";
@@ -146,15 +146,18 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
   const [folded, setFolded] = useState<string[]>([]);
   const monthly = pagination?.view === "monthly";
   const [navigating, startNavigation] = useTransition();
-  const navigate = useCallback((page: number, status = filter, sort = dateSort, id?: string, view = pagination?.view, period = pagination?.period) => {
+  const inboxHref = useCallback((page: number, status = filter, sort = dateSort, id?: string, view = pagination?.view, period = pagination?.period) => {
     const params = new URLSearchParams({ type: "expense", filter: status, page: String(page) });
     if (view) params.set("view", view);
     if (period) params.set("period", period);
     if (id) params.set("id", id);
     if (search) params.set("q", search);
     params.set("sort", sort.key + "." + sort.direction);
-    startNavigation(() => router.replace("/approval/inbox?" + params, { scroll: false }));
-  }, [dateSort, filter, router, search, pagination?.view, pagination?.period]);
+    return "/approval/inbox?" + params;
+  }, [dateSort, filter, search, pagination?.view, pagination?.period]);
+  const navigate = useCallback((...args: Parameters<typeof inboxHref>) => {
+    startNavigation(() => router.replace(inboxHref(...args), { scroll: false }));
+  }, [inboxHref, router]);
   useEffect(() => {
     if (!pagination || search === pagination.search) return;
     const timer = setTimeout(() => navigate(1), 350);
@@ -172,7 +175,15 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
   const { autoAdvance, setAutoAdvance } = useAutoAdvance(viewer);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
-  const [workflowError, setWorkflowError] = useState("");
+  const [workflowError, setWorkflowError] = useState<string | { reloadHref: string; documentNo?: string }>("");
+  const needsReload = typeof workflowError !== "string";
+  // A full navigation loads the new action references without replaying the decision.
+  const errorNotice = needsReload ? <>
+    화면이 업데이트되어 결재 요청이 처리되지 않았습니다. 최신 화면에서 내용을 확인한 후 다시 처리해 주세요.{" "}
+    <a className="font-bold underline" href={workflowError.reloadHref}>
+      {workflowError.documentNo ? `${workflowError.documentNo} 다시 열기` : "결재함 다시 열기"}
+    </a>
+  </> : workflowError;
   const [actionSuccess, setActionSuccess] = useState<{
     label: string;
     resolution?: ManagedExpenseResolution;
@@ -296,8 +307,10 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       if (advance && laterPage) navigate(laterPage.page, filter, dateSort, laterPage.id);
       else router.refresh();
       return true;
-    } catch {
-      setWorkflowError("결재 상태를 변경하지 못했습니다. 새로고침 후 다시 시도해주세요.");
+    } catch (error) {
+      setWorkflowError(unstable_isUnrecognizedActionError(error)
+        ? { reloadHref: inboxHref(pagination?.page ?? 1, filter, dateSort, resolution.id), documentNo: resolution.resolutionNo }
+        : "결재 처리 결과를 확인하지 못했습니다. 새로고침 후 처리이력을 확인해 주세요.");
       return false;
     } finally { busy.current = false; setProcessing(false); }
   }
@@ -309,6 +322,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
 
   function openBatchApproval() {
     if (!selectedPending.length) return;
+    setWorkflowError("");
     const expenseMonths = [...new Set(selectedPending.map((resolution) => resolution.actualExpenseDate?.slice(0, 7)).filter(Boolean))];
     const month = expenseMonths.length === 1 ? expenseMonths[0]! : undefined;
     setBatchReferenceDate(month ? firstDayOfNextMonth(month) : new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }));
@@ -348,8 +362,10 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       setActionSuccess({ label: `${transitioned.length}건을 승인했어.` });
       notifyExpenseApprovalChanged();
       router.refresh();
-    } catch {
-      setWorkflowError("일괄 결재를 처리하지 못했습니다. 새로고침 후 다시 시도해주세요.");
+    } catch (error) {
+      setWorkflowError(unstable_isUnrecognizedActionError(error)
+        ? { reloadHref: inboxHref(pagination?.page ?? 1) }
+        : "일괄 결재 결과를 확인하지 못했습니다. 새로고침 후 처리이력을 확인해 주세요.");
     } finally {
       busy.current = false;
       setProcessing(false);
@@ -412,7 +428,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
   return (
     <Container {...(embedded ? {} : { userLabel: currentApproverLabel, activeDetailLabel: "지출 승인함", activeLabel: "회계·자금", activeWorkspaceLabel: "전표·증빙" })}>
       {dataLoadError ? <div className="mx-auto mb-4 max-w-[1480px] rounded-xl border border-[var(--color-tangerine)]/30 bg-[var(--color-sunset-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">{dataLoadError}</div> : null}
-      {workflowError && !selectedDetail && !rejectTarget ? <div className="mx-auto mb-4 max-w-[1480px] rounded-xl border border-[var(--color-tangerine)]/30 bg-[var(--color-sunset-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">{workflowError}</div> : null}
+      {errorNotice && !selectedDetail && !rejectTarget && !batchOpen ? <div className="mx-auto mb-4 max-w-[1480px] rounded-xl border border-[var(--color-tangerine)]/30 bg-[var(--color-sunset-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">{errorNotice}</div> : null}
       <div className={styles.workspace}>
         {!embedded && <h1 className="text-2xl font-bold">지출결의 승인</h1>}
         {embedded ? <section aria-label="지출결의 현황" className="flex flex-wrap items-baseline justify-between gap-2 px-1 text-sm font-semibold text-slate-600">
@@ -578,7 +594,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                           {canApprove && <>
                           <button
                             className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-deep-cobalt)] disabled:cursor-not-allowed disabled:opacity-40"
-                            disabled={processing || navigating}
+                            disabled={processing || navigating || needsReload}
                             onClick={() => approveResolution(resolution.id)}
                             type="button"
                           >
@@ -586,7 +602,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                           </button>
                           <button
                             className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-tangerine)] disabled:cursor-not-allowed disabled:opacity-40"
-                            disabled={processing || navigating}
+                            disabled={processing || navigating || needsReload}
                             onClick={() => openRejectModal(resolution.id)}
                             type="button"
                           >
@@ -626,7 +642,8 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
           onNextPending={nextPending ? () => openDetail(nextPending.id, nextPending.page) : undefined}
           processing={processing || navigating}
           createEvidenceDownloadUrl={createEvidenceDownloadUrl}
-          actionError={rejectTarget ? undefined : workflowError}
+          actionError={rejectTarget ? undefined : errorNotice}
+          needsReload={needsReload}
           documentNavigation={position && (
             <nav aria-label="결의서 이동" className="flex items-center gap-1">
               <span aria-live="polite" className="mr-1 text-sm font-semibold tabular-nums text-slate-600">{position}</span>
@@ -664,7 +681,8 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
 
       {rejectTarget ? (
         <RejectReasonModal
-          error={workflowError}
+          error={errorNotice}
+          needsReload={needsReload}
           processing={processing}
           onCancel={() => { if (!processing) closeRejectModal(); }}
           onChange={setRejectionReason}
@@ -684,7 +702,8 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
             <label className="mt-5 block text-sm font-bold">업무 기준일<input className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2" onChange={(event) => setBatchReferenceDate(event.target.value)} type="date" value={batchReferenceDate} /></label>
             <label className="mt-4 block text-sm font-bold">일괄 승인 사유<textarea className="mt-2 min-h-24 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm leading-6" maxLength={300} onChange={(event) => setBatchReason(event.target.value)} value={batchReason} /></label>
             <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">한 건이라도 결재자·상태·계정 연결이 달라졌으면 전체 승인이 취소돼.</p>
-            <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setBatchOpen(false)} type="button" variant="outline">취소</Button><Button disabled={processing || !batchReferenceDate || !batchReason.trim()} onClick={approveSelectedBatch} type="button">{processing ? "검증 중..." : `${selectedPending.length}건 승인`}</Button></div>
+            {errorNotice && <p role="alert" className="mt-3 text-sm text-red-800">{errorNotice}</p>}
+            <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setBatchOpen(false)} type="button" variant="outline">취소</Button><Button disabled={processing || needsReload || !batchReferenceDate || !batchReason.trim()} onClick={approveSelectedBatch} type="button">{processing ? "검증 중..." : `${selectedPending.length}건 승인`}</Button></div>
           </div>
         </div>
       ) : null}
@@ -700,6 +719,7 @@ function firstDayOfNextMonth(month: string) {
 
 function RejectReasonModal({
   error,
+  needsReload,
   processing,
   onCancel,
   onChange,
@@ -707,7 +727,8 @@ function RejectReasonModal({
   reason,
   resolutionNo,
 }: {
-  error: string;
+  error: ReactNode;
+  needsReload: boolean;
   processing: boolean;
   onCancel: () => void;
   onChange: (value: string) => void;
@@ -758,7 +779,7 @@ function RejectReasonModal({
           <Button className="rounded-full" onClick={onCancel} variant="outline">
             취소
           </Button>
-          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={processing || !reason.trim()} onClick={onSubmit}>
+          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={processing || needsReload || !reason.trim()} onClick={onSubmit}>
             반려 처리
           </Button>
         </div>

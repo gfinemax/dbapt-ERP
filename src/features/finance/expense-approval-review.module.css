@@ -219,6 +219,34 @@
 .receipt dt { color: var(--muted); }
 .receipt dd { font-weight: 600; overflow-wrap: anywhere; }
 .receipt a { justify-self: start; }
+.voucher {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.voucher strong, .voucher a { display: flex; align-items: center; gap: 6px; }
+.voucher strong { font-size: 14px; }
+.voucher svg { width: 16px; height: 16px; flex: none; }
+.voucher ul { max-height: 200px; overflow: auto; }
+.voucher li + li { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.voucher li p { margin-top: 3px; color: var(--warning); }
+.voucher a {
+  width: fit-content;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  color: var(--accent);
+  font-weight: 650;
+}
+.voucher a:hover { border-color: var(--accent); }
+.voucher a svg { width: 14px; height: 14px; }
 .statuses { display: flex; flex-wrap: wrap; gap: 6px; }
 .statuses span {
   display: inline-flex;

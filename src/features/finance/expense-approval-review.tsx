@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowRight, Check, CircleAlert, CircleCheck, ChevronDown, LoaderCircle, Undo2, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, CircleCheck, ChevronDown, ExternalLink, LoaderCircle, Undo2, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
 import { Suspense, use, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/inbox/voucher-review";
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
 import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
 import { ExpenseResolutionCorrectionForm, ExpenseCorrectionChanges } from "./expense-resolution-correction-form";
@@ -13,10 +14,12 @@ import { ExpenseResolutionPrintPreviewModal } from "./expense-resolution-print-p
 import styles from "./expense-approval-review.module.css";
 
 type ReviewProps = Pick<ComponentProps<typeof ExpenseResolutionDetailModal>,
-  "resolution" | "actionError" | "actionSuccess" | "budgetDataError" | "canApprove" | "editHref" |
+  "resolution" | "actionSuccess" | "budgetDataError" | "canApprove" | "editHref" |
   "onApprove" | "onReject" | "onClose" | "loadCorrectionOptions" | "onCorrect" | "onConfirmVoucher" | "onCreateVoucher" | "voucherHref"
 > & {
   documentNavigation: ReactNode;
+  actionError?: ReactNode;
+  needsReload?: boolean;
   createEvidenceDownloadUrl?: (path: string) => Promise<string>;
   processing: boolean;
   autoAdvance: boolean;
@@ -84,6 +87,76 @@ function DecisionStatus({ resolution, budgetDataError }: Pick<ReviewProps, "reso
     {files.length > receipts && <span className={styles.connected}><CircleCheck aria-hidden size={15} />{linked || receipts ? "기타 증빙" : "증빙"} {files.length - receipts}건 첨부</span>}
     {budgetWarning && <span className={styles.attention}><CircleAlert aria-hidden size={15} />{budgetWarning}</span>}
   </div>;
+}
+
+function useBankVoucherReview(resolution: ManagedExpenseResolution) {
+  const enabled = resolution.expenseKind === "BANK_POST_APPROVAL"
+    && ["승인대기", "승인완료"].includes(resolution.approvalStatus);
+  const [attempt, setAttempt] = useState(0);
+  const key = enabled ? [resolution.id, resolution.approvalStatus, resolution.authorization?.version, attempt].join(":") : "";
+  const [result, setResult] = useState<{ key: string; data: BankVoucherReview }>();
+  useEffect(() => {
+    if (!key) return;
+    let cancelled = false;
+    loadBankVoucherReview(resolution.id).then(
+      data => { if (!cancelled) setResult({ key, data }); },
+      () => { if (!cancelled) setResult({ key, data: { state: "unavailable" } }); },
+    );
+    return () => { cancelled = true; };
+  }, [key, resolution.id]);
+  return { enabled, data: result?.key === key ? result.data : undefined, retry: () => setAttempt(n => n + 1) };
+}
+
+function accountIssue({ missingDebit, missingCredit }: { missingDebit: boolean; missingCredit: boolean }) {
+  const sides = [missingDebit && "차변", missingCredit && "대변"].filter(Boolean).join("·");
+  return sides && `${sides} 계정과목 미연결`;
+}
+
+function VoucherPanel({ data, retry, approved, total }: {
+  data?: BankVoucherReview; retry: () => void; approved: boolean; total: number;
+}) {
+  const label = approved ? "전표 처리 결과" : "전표 계정 확인";
+  if (!data) return <p className="mb-3 text-sm text-slate-600">{label} 조회 중…</p>;
+  if (data.state === "accounts" && !approved) {
+    const issue = accountIssue(data);
+    return <section aria-label={label} className={styles.voucher} data-tone={issue ? "warning" : "success"}>
+      <strong>{issue ? <CircleAlert /> : <CircleCheck />}{issue || "차변·대변 계정 연결 완료"}</strong>
+      {issue && <p>최종 승인 후 전표초안으로 남습니다. {data.missingDebit && "통장거래의 지출 계정을 확인해 주세요."} {data.missingCredit && "출금계좌의 연결 계정을 확인해 주세요."}</p>}
+    </section>;
+  }
+  if (data.state !== "vouchers" || !approved) {
+    return <section aria-label={label} className={styles.voucher} data-tone="warning">
+      <strong><CircleAlert />{data.state === "unlinked" ? (approved ? "연결된 전표가 없습니다" : "출금 원본 연결 확인 필요") : "전표 상태를 확인할 수 없습니다"}</strong>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className="cursor-pointer font-semibold underline" onClick={retry}>다시 조회</button>
+        {approved && <a href="/finance" target="_blank" rel="noopener noreferrer">전표관리 열기 <ExternalLink /></a>}
+      </div>
+    </section>;
+  }
+  const { vouchers } = data;
+  const confirmed = vouchers.filter(v => v.confirmed).length;
+  const mismatch = vouchers.reduce((sum, v) => sum + v.amount, 0) !== total;
+  const complete = confirmed === vouchers.length && !mismatch;
+  const automatic = vouchers.every(v => v.number.includes("-AUTO-"));
+  const title = mismatch ? "전표 합계 확인 필요" : confirmed && !complete
+    ? `전표확정 ${confirmed}건 · 초안 ${vouchers.length - confirmed}건`
+    : complete ? (automatic ? "전표 자동확정 완료" : "전표확정 완료")
+      : (automatic ? "전표초안 자동생성 완료" : "전표초안 생성 완료");
+  return <section aria-label={label} className={styles.voucher} data-tone={complete ? "success" : "warning"}>
+    <strong>{complete ? <CircleCheck /> : <CircleAlert />}{title}</strong>
+    {mismatch && <p>전표 합계가 결의금액과 다릅니다. 연결된 출금 내역을 확인해 주세요.</p>}
+    <ul>
+      {vouchers.map(v => <li key={v.id}>
+        <div className="flex flex-wrap justify-between gap-x-2 font-semibold text-slate-800">
+          <span>{v.number}</span><span>{formatExpenseResolutionAmount(v.amount)}</span>
+        </div>
+        {accountIssue(v) && <p>{accountIssue(v)}</p>}
+        <a href={`/finance?voucherId=${encodeURIComponent(v.id)}`} target="_blank" rel="noopener noreferrer">
+          {v.confirmed ? "전표 보기" : "전표초안 보기"} <ExternalLink aria-hidden />
+        </a>
+      </li>)}
+    </ul>
+  </section>;
 }
 
 function approvalReceipt(resolution: ManagedExpenseResolution, order: number) {
@@ -159,6 +232,8 @@ function BudgetReview({ budgets, ...props }: BudgetReviewProps) {
 
 function ReviewContent(props: ReviewProps) {
   const { resolution, processing, actionSuccess, onClose, onCorrect, createEvidenceDownloadUrl } = props;
+  const voucher = useBankVoucherReview(resolution);
+  const bankPost = resolution.expenseKind === "BANK_POST_APPROVAL";
   const [scope, setScope] = useState<PrintScope>();
   const [full, setFull] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -208,12 +283,12 @@ function ReviewContent(props: ReviewProps) {
     canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
     <DecisionStatus resolution={resolution} budgetDataError={props.budgetDataError} />
     <div className={styles.actions}>
-      <Button className={styles.approve} disabled={processing}
+      <Button className={styles.approve} disabled={processing || props.needsReload}
         onClick={event => { if (event.detail < 2) void props.onApprove(); }}>
         {processing ? <><LoaderCircle aria-hidden className="animate-spin" />처리 중</> : <><Check aria-hidden strokeWidth={2.5} />승인</>}
       </Button>
       <Button className={styles.reject}
-        variant="outline" disabled={processing} onClick={props.onReject}><Undo2 aria-hidden />반려</Button>
+        variant="outline" disabled={processing || props.needsReload} onClick={props.onReject}><Undo2 aria-hidden />반려</Button>
     </div>
     <label className="flex w-fit cursor-pointer items-center gap-2 py-1 text-sm font-medium text-slate-700">
       <input className="size-4" type="checkbox" checked={props.autoAdvance} disabled={processing} onChange={event => props.setAutoAdvance(event.target.checked)} />
@@ -234,9 +309,10 @@ function ReviewContent(props: ReviewProps) {
         </div>
         <div className={styles.tools}>
           {!correcting && <>
-            {onCorrect && <Button variant="outline" onClick={() => setCorrecting(true)} disabled={processing}>회계검토 중 보완</Button>}
+            {onCorrect && <Button variant="outline" onClick={() => setCorrecting(true)} disabled={processing || props.needsReload}>회계검토 중 보완</Button>}
             {props.editHref && <a className="text-sm font-semibold" href={props.editHref}>{resolution.approvalStatus === "작성중" ? "수정" : "수정 후 재요청"}</a>}
-            {resolution.voucherStatus === "전표확정" && <a href={props.voucherHref}>전표보기</a>}
+            {!bankPost && props.voucherHref && (resolution.voucherStatus === "전표확정" || resolution.voucherStatus === "전표초안") &&
+              <a href={props.voucherHref} target="_blank" rel="noopener noreferrer">{resolution.voucherStatus === "전표초안" ? "전표초안 보기" : "전표보기"}</a>}
             <Button variant="outline" aria-pressed={full} onClick={() => setFull(!full)}>{full ? <Minimize2 /> : <Maximize2 />}{full ? "결재창 보기" : "전체보기"}</Button>
             <details ref={menu} className={styles.menu} onBlur={event => {
               if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
@@ -266,11 +342,14 @@ function ReviewContent(props: ReviewProps) {
           isCorporateCardPayment={normalizeExpenseTiming(resolution) === "REIMBURSEMENT" && resolution.expenseBurdenType === "CORPORATE_CARD"}
           isApprovalActionPending={processing} initiallyShowHistory={false}
           evidenceRows={evidence} onOpenEvidence={createEvidenceDownloadUrl ? openEvidence : undefined}
-          onConfirmVoucher={props.onConfirmVoucher} onCreateVoucher={props.onCreateVoucher}
+          onConfirmVoucher={bankPost ? undefined : props.onConfirmVoucher} onCreateVoucher={bankPost ? undefined : props.onCreateVoucher}
           timelineItems={[...resolution.history].sort((a,b) => b.actionAt.localeCompare(a.actionAt))}
           transferReceiptAttached={resolution.paymentStatus === "지급완료" || resolution.transferReceiptStatus ? "첨부" : "미첨부"}
           review={{
             hasApprovalResult: Boolean(receipt),
+            voucher: voucher.enabled && <VoucherPanel data={voucher.data} retry={voucher.retry}
+              approved={resolution.approvalStatus === "승인완료"} total={resolution.totalPaymentAmount} />,
+            voucherNumbers: voucher.data?.state === "vouchers" ? voucher.data.vouchers.map(v => v.number).join(", ") : undefined,
             decision: mobile ? null : decision,
             original: <Original resolution={resolution} zoom={zoom} />,
             zoom: <div className={styles.zoom}>
