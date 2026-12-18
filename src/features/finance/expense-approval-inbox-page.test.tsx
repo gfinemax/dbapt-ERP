@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inboxPage } from "./expense-inbox-list";
+import { transitionExpenseApproval } from "./expense-approval-workflow";
 import { ExpenseApprovalInboxPage } from "./expense-approval-inbox-page";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
@@ -11,9 +12,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
 describe("ExpenseApprovalInboxPage", () => {
   beforeEach(() => {
     sessionStorage.clear();
+    const preferences = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: preferences.get.bind(preferences), setItem: preferences.set.bind(preferences) });
+    navigation.replace.mockReset();
     navigation.push.mockReset();
     navigation.refresh.mockReset();
   });
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it("shows the list before the official budget arrives and then opens the updated detail", async () => {
     const row = expenseResolutionFixture({ id: "pending-budget", approvalStatus: "승인대기",
@@ -100,14 +105,16 @@ describe("ExpenseApprovalInboxPage", () => {
 
   it.each([true, false])("keeps one decision bar, navigates and respects auto-advance=%s after successful approval", async (advance) => {
     const documents = ["A", "B"].map(id => expenseResolutionFixture({
-      id, resolutionNo: "DOC-" + id, approvalStatus: "승인대기", evidenceFiles: [],
+      id, resolutionNo: "DOC-" + id, approvalStatus: "승인대기", evidenceFiles: [], currentApprover: "안동연 조합장",
       approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
       authorization: { author_user_id: "author", version: 1, steps: [
         { order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } },
       ] },
     }));
     const transition = vi.fn().mockResolvedValueOnce({ ok: false, error: "저장 실패" })
-      .mockResolvedValueOnce({ ok: true, data: { ...documents[0], approvalStatus: "승인완료", currentApprover: undefined } });
+      .mockResolvedValueOnce({ ok: true, data: transitionExpenseApproval({
+        resolution: documents[0], command: "APPROVE", actorLabel: "안동연 조합장", transitionedAt: "2026-12-19 14:32",
+      }) });
     render(<ExpenseApprovalInboxPage initialDetailId="A" initialResolutions={documents} transitionApproval={transition}
       viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE"], active: true }} />);
     const detail = () => within(screen.getByRole("dialog", { name: "지출결의서 상세" }));
@@ -119,8 +126,8 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(detail().getByText("DOC-B", { selector: "strong" })).toBeInTheDocument();
     fireEvent.click(detail().getByRole("button", { name: "이전 결의서" }));
     const toggle = detail().getByLabelText("승인 후 다음 문서 열기");
-    expect(toggle).toBeChecked();
-    if (!advance) fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    if (advance) fireEvent.click(toggle);
     fireEvent.click(detail().getByRole("button", { name: "반려" }));
     fireEvent.click(screen.getByRole("button", { name: "증빙자료를 첨부해 주세요." }));
     expect(screen.getByLabelText("반려사유")).toHaveValue("증빙자료를 첨부해 주세요.");
@@ -131,11 +138,103 @@ describe("ExpenseApprovalInboxPage", () => {
     fireEvent.click(detail().getByRole("button", { name: "승인" }));
     await waitFor(() => expect(detail().getByRole("status")).toBeInTheDocument());
     expect(detail().getByText(advance ? "DOC-B" : "DOC-A", { selector: "strong" })).toBeInTheDocument();
-    if (advance) expect(detail().getByRole("button", { name: "다음 결의서" })).toBeDisabled();
+    if (!advance) {
+      const receipt = within(detail().getByRole("group", { name: "승인 결과" }));
+      expect(detail().getByText("최종 승인 완료")).toBeVisible();
+      expect(receipt.getByText("안동연 조합장")).toBeVisible();
+      expect(receipt.getByText("2026-12-19 14:32")).toBeVisible();
+      expect(receipt.queryByText("다음 결재자")).toBeNull();
+      expect(detail().queryByRole("button", { name: "승인" })).toBeNull();
+      fireEvent.click(receipt.getByRole("button", { name: "다음 결의서 보기" }));
+    }
+    expect(detail().getByText("DOC-B", { selector: "strong" })).toBeVisible();
+    expect(detail().queryByRole("group", { name: "승인 결과" })).toBeNull();
+    expect(detail().getByRole("button", { name: "다음 결의서" })).toBeDisabled();
     fireEvent.click(detail().getByRole("button", { name: "상세 닫기" }));
     expect(screen.getByLabelText("DOC-B 일괄 선택").closest("tr")).toHaveAttribute("aria-current", "true");
     expect(transition).toHaveBeenCalledTimes(2);
     expect(transition).toHaveBeenLastCalledWith(expect.objectContaining({ resolutionId: "A" }));
+  });
+
+  it.each([true, false])("keeps the signed original and opens the next assignment across a page boundary (refreshed=%s)", async (refreshed) => {
+    const review = { approver: "장현제", order: 1, role: "회계검토" };
+    const final = { approver: "안동연", order: 2, role: "최종결재" };
+    const rows = Array.from({ length: 31 }, (_, i) => expenseResolutionFixture({
+      id: String(i), resolutionNo: "DOC-" + i, approvalStatus: "승인대기", currentApprover: "장현제 회계검토",
+      approvalLine: [{ ...review, status: "결재대기" }, { ...final, status: "대기" }],
+      approvalParticipants: [
+        { name: "장현제", title: "이사", action: "회계검토", approvalOrder: 1 },
+        { name: "오학동", title: "사무국장", action: "작성" },
+        { name: "안동연", title: "조합장", action: "최종결재", approvalOrder: 2 },
+      ],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "reviewer", legacy_step: review },
+        { order: 2, approver_user_id: "chair", legacy_step: final },
+      ] },
+    }));
+    const saved = transitionExpenseApproval({
+      resolution: rows[29], command: "APPROVE", actorLabel: "장현제 회계검토", transitionedAt: "2026-12-19 14:32",
+    });
+    saved.history[0].actorTitle = "";
+    const props = {
+      viewer: { user_id: "reviewer", organization_id: "org", display_name: "장현제", permissions: ["APPROVE" as const], active: true },
+      transitionApproval: vi.fn().mockResolvedValue({ ok: true, data: saved }),
+      initialResolutions: rows.slice(0, 30), pagination: inboxPage(rows, rows, {}), initialDetailId: "29",
+    };
+    const { rerender } = render(<ExpenseApprovalInboxPage {...props} />);
+    const detail = () => within(screen.getByRole("dialog", { name: "지출결의서 상세" }));
+    fireEvent.click(await screen.findByRole("button", { name: "상세정보" }));
+    fireEvent.click(detail().getByRole("button", { name: "승인" }));
+    await screen.findByRole("group", { name: "승인 결과" });
+    expect(navigation.replace).not.toHaveBeenCalled();
+    if (refreshed) {
+      const remaining = rows.filter(row => row.id !== "29");
+      rerender(<ExpenseApprovalInboxPage {...props} initialResolutions={remaining} pagination={inboxPage(remaining, remaining, {})} />);
+    }
+    expect(detail().getByText("회계검토 완료")).toBeVisible();
+    const receipt = within(detail().getByRole("group", { name: "승인 결과" }));
+    expect(receipt.getByText("장현제 이사")).toBeVisible();
+    expect(receipt.getByText("회계검토 승인")).toBeVisible();
+    expect(receipt.getByText("안동연 조합장")).toBeVisible();
+    expect(detail().getByText("2/3 단계 완료")).toBeVisible();
+    expect(detail().getByRole("button", { name: "처리이력 1건" })).toBeVisible();
+    const original = within(detail().getByRole("region", { name: "결의서 원본 보기" }));
+    expect(original.getByText("장현제").closest("td")).toHaveTextContent("장현제승인회계검토12.19 14:32");
+    expect(original.getByText("안동연").closest("td")).toHaveTextContent("서명란");
+    fireEvent.click(receipt.getByRole("button", { name: "다음 결의서 보기" }));
+    if (refreshed) {
+      expect(detail().getByText("DOC-30", { selector: "strong" })).toBeVisible();
+    } else {
+      const target = new URL(navigation.replace.mock.calls[0][0], window.location.origin);
+      expect(target.searchParams.get("page")).toBe("1");
+      expect(target.searchParams.get("id")).toBe("30");
+    }
+  });
+
+  it("remembers the opt-in only for the same organization and user", async () => {
+    const row = expenseResolutionFixture({
+      approvalStatus: "승인대기",
+      approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: { approver: "안동연", role: "조합장", order: 1 } },
+      ] },
+    });
+    const viewer = { user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE" as const], active: true };
+    const mount = (organization_id = "org") => render(<ExpenseApprovalInboxPage viewer={{ ...viewer, organization_id }}
+      initialDetailId={row.id} initialResolutions={[row]} />);
+    const toggle = () => screen.getByLabelText("승인 후 다음 문서 열기");
+    const first = mount();
+    fireEvent.click(await screen.findByLabelText("승인 후 다음 문서 열기"));
+    first.unmount();
+    const other = mount("other");
+    expect(toggle()).not.toBeChecked();
+    other.unmount();
+    const second = mount();
+    expect(toggle()).toBeChecked();
+    fireEvent.click(toggle());
+    second.unmount();
+    mount();
+    expect(toggle()).not.toBeChecked();
   });
 
   it("shows linked withdrawals separately from receipts and puts approval first", async () => {
@@ -400,7 +499,7 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(screen.getByText("2026-07-10")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "승인" }));
     expect(await screen.findByText(shortage)).toBeInTheDocument();
-    expect(screen.queryByText("승인했어.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "승인 결과" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "승인" }));
     await waitFor(() => expect(transitionApproval).toHaveBeenCalledWith(expect.objectContaining({
       actorLabel: "오학동 사무국장",
@@ -409,9 +508,10 @@ describe("ExpenseApprovalInboxPage", () => {
       expectedStatus: "승인대기",
       resolutionId: resolution.id,
     })));
-    expect(await screen.findByText("승인했어.")).toBeInTheDocument();
+    expect(await screen.findByText("승인이 완료되었습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "다음 결의서 보기" })).toBeNull();
     expect(screen.getByRole("link", { name: "내 처리 이력 보기" })).toHaveAttribute("href", `/finance/expense-resolutions?scope=processed&resolutionId=${resolution.id}`);
-    fireEvent.click(screen.getByRole("button", { name: "상세 닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "목록으로" }));
     fireEvent.click(screen.getByRole("button", { name: "전체" }));
     expect(await screen.findByText("안동연 조합장")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: "지출결의 검색" }), { target: { value: "존재하지않는거래처" } });
@@ -480,7 +580,7 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(await screen.findByText("2건을 승인했어.")).toBeInTheDocument();
   });
 
-  it("creates and confirms a voucher through the server disbursement transition", async () => {
+  it.each([false, true])("creates and confirms a voucher even when the approved document left the inbox (%s)", async (justApproved) => {
     const resolution = expenseResolutionFixture({
       approvalStatus: "승인완료",
       id: "voucher-test-1",
@@ -492,12 +592,25 @@ describe("ExpenseApprovalInboxPage", () => {
     const transitionDisbursement = vi.fn()
       .mockResolvedValueOnce({ data: { ...resolution, voucherNo: "지출-2026-0001", voucherStatus: "전표초안" }, ok: true })
       .mockResolvedValueOnce({ data: { ...resolution, voucherNo: "지출-2026-0001", voucherStatus: "전표확정" }, ok: true });
-    render(<ExpenseApprovalInboxPage
-      initialDetailId={resolution.id}
-      initialResolutions={[resolution]}
-      transitionDisbursement={transitionDisbursement}
-      viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연 조합장", permissions: ["APPROVE", "PAY"], active: true }}
-    />);
+    const step = { order: 1, role: "조합장", approver: "안동연" };
+    const pending = expenseResolutionFixture({
+      id: resolution.id, approvalStatus: "승인대기", approvalLine: [{ ...step, status: "결재대기" }],
+      authorization: { author_user_id: "author", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: step },
+      ] },
+    });
+    const props = {
+      initialDetailId: resolution.id, transitionDisbursement,
+      transitionApproval: vi.fn().mockResolvedValue({ ok: true, data: resolution }),
+      viewer: { user_id: "chair", organization_id: "org", display_name: "안동연 조합장", permissions: ["APPROVE" as const, "PAY" as const], active: true },
+    };
+    const { rerender } = render(<ExpenseApprovalInboxPage {...props} initialResolutions={[justApproved ? pending : resolution]} />);
+    if (justApproved) {
+      const dialog = await screen.findByRole("dialog", { name: "지출결의서 상세" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "승인" }));
+      await screen.findByRole("group", { name: "승인 결과" });
+      rerender(<ExpenseApprovalInboxPage {...props} initialResolutions={[]} />);
+    }
 
     fireEvent.click(within(await screen.findByRole("region", { name: "다음 할 일" })).getByRole("button", { name: "전표초안 생성" }));
     await waitFor(() => expect(transitionDisbursement).toHaveBeenNthCalledWith(1, expect.objectContaining({

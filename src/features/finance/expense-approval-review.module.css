@@ -198,6 +198,27 @@
 .paper { width: 210mm; margin-inline: auto; }
 .paper :global(.expense-resolution-document-stack) { background: transparent; padding: 0; }
 .decision { display: grid; gap: 10px; margin: 14px 0; }
+.receipt {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #edf7f3;
+  color: var(--success);
+  font-size: 14px;
+}
+.receipt p { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.receipt dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.receipt dt { color: var(--muted); }
+.receipt dd { font-weight: 600; overflow-wrap: anywhere; }
+.receipt a { justify-self: start; }
 .statuses { display: flex; flex-wrap: wrap; gap: 6px; }
 .statuses span {
   display: inline-flex;
@@ -254,5 +275,7 @@
     box-shadow: 0 -2px 12px #0f172a14;
     gap: 6px;
   }
+  .receipt { gap: 4px; padding: 8px 12px; }
+  .receipt dl { row-gap: 2px; }
   .menu > div { position: fixed; top: auto; margin-top: 4px; right: 12px; max-height: 50dvh; overflow: auto; }
 }

@@ -727,7 +727,10 @@ function ExpenseApprovalBox({ resolution }: { resolution: ManagedExpenseResoluti
               const processedAt = formatApprovalDateTime(step.processedAt);
               return (
                 <td className="h-[58px] border border-[var(--color-midnight-ink)] px-0.5 py-0.5" key={`approval-${step.name}`}>
-                  <span className="block font-bold">{step.name}</span>
+                  <span className="block font-bold">
+                    {step.name}
+                    {step.statusLabel === "승인완료" && <span className="ml-0.5 inline-block rounded-sm border border-current px-0.5 align-middle text-[8px] leading-tight text-emerald-800">승인</span>}
+                  </span>
                   <span className="block text-[9px] font-semibold text-[var(--color-stone)]">{step.action}</span>
                   <span className="expense-approval-timestamp block text-[9px] leading-tight tabular-nums">{processedAt || step.statusLabel}</span>
                 </td>

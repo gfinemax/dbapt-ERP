@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleAlert, CircleCheck, ChevronDown, LoaderCircle, Undo2, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, CircleCheck, ChevronDown, LoaderCircle, Undo2, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
 import { Suspense, use, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
@@ -8,7 +8,7 @@ import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } f
 import { ExpenseResolutionCorrectionForm, ExpenseCorrectionChanges } from "./expense-resolution-correction-form";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
-import { formatHistoryActor, getDisplayApprovalLine, getEvidenceRows, type ManagedExpenseResolution } from "./expense-resolution-page";
+import { formatHistoryActor, getDisplayApprovalLine, getDocumentApprovalParticipants, getEvidenceRows, type ManagedExpenseResolution } from "./expense-resolution-page";
 import { ExpenseResolutionPrintPreviewModal } from "./expense-resolution-print-preview";
 import styles from "./expense-approval-review.module.css";
 
@@ -21,6 +21,8 @@ type ReviewProps = Pick<ComponentProps<typeof ExpenseResolutionDetailModal>,
   processing: boolean;
   autoAdvance: boolean;
   setAutoAdvance: (enabled: boolean) => void;
+  approvedOrder?: number;
+  onNextPending?: () => void;
 };
 
 function Original({ resolution, zoom }: { resolution: ManagedExpenseResolution; zoom: number }) {
@@ -84,6 +86,48 @@ function DecisionStatus({ resolution, budgetDataError }: Pick<ReviewProps, "reso
   </div>;
 }
 
+function approvalReceipt(resolution: ManagedExpenseResolution, order: number) {
+  const participants = getDocumentApprovalParticipants(resolution);
+  const step = resolution.approvalLine.find(step => step.order === order);
+  const approved = participants.find(person => person.approvalOrder === order);
+  const entry = resolution.history.findLast(item => item.actionType === "APPROVED");
+  const actor = entry ? formatHistoryActor(entry) : step?.approver;
+  const next = resolution.approvalLine.find(step => step.status === "결재대기");
+  const pending = next && participants.find(person => person.approvalOrder === next.order && person.name === next.approver);
+  const final = resolution.approvalStatus === "승인완료";
+  const role = approved?.action ?? step?.role;
+  const action = role === "회계검토" || role === "검토" ? role : undefined;
+  return {
+    status: final ? "최종 승인 완료" : action ? `${action} 완료` : "승인 완료",
+    actor: approved && actor === approved.name && approved.title !== approved.action ? `${actor} ${approved.title}` : actor,
+    time: step?.processedAt ?? entry?.actionAt ?? resolution.approvedAt,
+    result: final ? "최종 승인" : action ? `${action} 승인` : "승인",
+    next: final ? undefined : pending ? `${pending.name} ${pending.title}` : resolution.currentApprover,
+  };
+}
+
+function ApprovalReceipt({ receipt, onNextPending, onClose, processing, actionSuccess }:
+  Pick<ReviewProps, "onNextPending" | "onClose" | "processing" | "actionSuccess"> & { receipt: ReturnType<typeof approvalReceipt> }) {
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => { result.current?.focus({ preventScroll: true }); }, []);
+  return <div className={styles.decision} role="group" aria-label="승인 결과" ref={result} tabIndex={-1}>
+    <div className={styles.receipt}>
+      <p role="status"><CircleCheck aria-hidden size={18} />승인이 완료되었습니다.</p>
+      <dl>
+        <dt>승인자</dt><dd>{receipt.actor || "기록 없음"}</dd>
+        <dt>승인일시</dt><dd>{receipt.time || "기록 없음"}</dd>
+        <dt>처리결과</dt><dd>{receipt.result}</dd>
+        {receipt.next && <><dt>다음 결재자</dt><dd>{receipt.next}</dd></>}
+      </dl>
+      {actionSuccess?.href && <a className="text-xs font-semibold underline" href={actionSuccess.href}>내 처리 이력 보기</a>}
+    </div>
+    <div className={styles.actions}>
+      {onNextPending && <Button className={styles.approve} disabled={processing} onClick={onNextPending}>다음 결의서 보기 <ArrowRight aria-hidden /></Button>}
+      <Button variant="outline" className="only:col-span-full" disabled={processing} onClick={onClose}>목록으로</Button>
+    </div>
+  </div>;
+}
+
 export type InboxBudgets = Promise<{
   snapshots: Record<string, ManagedExpenseResolution["budgetSnapshot"]>;
   error?: string;
@@ -123,7 +167,8 @@ function ReviewContent(props: ReviewProps) {
   const menu = useRef<HTMLDetailsElement>(null);
   const line = getDisplayApprovalLine(resolution).sort((a, b) => a.order - b.order);
   const needsReview = line.length !== resolution.approvalLine.length || Boolean(getLegacyPendingExpenseApprovalRoute(resolution));
-  const canDecide = props.canApprove && !needsReview && resolution.approvalStatus === "승인대기";
+  const receipt = props.approvedOrder !== undefined ? approvalReceipt(resolution, props.approvedOrder) : undefined;
+  const canDecide = !receipt && props.canApprove && !needsReview && resolution.approvalStatus === "승인대기";
   const evidence = getEvidenceRows(resolution);
   const mobile = useSyncExternalStore(subscribeToWidth, () => window.matchMedia?.(narrowScreen).matches ?? false, () => false);
 
@@ -158,7 +203,9 @@ function ReviewContent(props: ReviewProps) {
     }
   }
 
-  const decision = canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
+  const decision = receipt ? <ApprovalReceipt receipt={receipt} onNextPending={props.onNextPending}
+    onClose={onClose} processing={processing} actionSuccess={actionSuccess} /> :
+    canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
     <DecisionStatus resolution={resolution} budgetDataError={props.budgetDataError} />
     <div className={styles.actions}>
       <Button className={styles.approve} disabled={processing}
@@ -182,7 +229,7 @@ function ReviewContent(props: ReviewProps) {
         <div className={styles.title}>
           <h2 id="review-title" className="text-lg font-black">지출결의서 상세</h2>
           <strong>{resolution.resolutionNo}</strong>
-          <span className={styles.state} data-status={resolution.approvalStatus}>{resolution.approvalStatus}</span>
+          <span className={styles.state} data-status={receipt ? "승인완료" : resolution.approvalStatus}>{receipt?.status ?? resolution.approvalStatus}</span>
           <strong className="text-xl tabular-nums">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</strong>
         </div>
         <div className={styles.tools}>
@@ -207,7 +254,7 @@ function ReviewContent(props: ReviewProps) {
           <Button variant="outline" size="icon" aria-label="상세 닫기" disabled={processing} onClick={onClose}><X /></Button>
         </div>
       </header>
-      {actionSuccess && <div className="bg-emerald-50 px-4 py-2 text-sm text-emerald-900" role="status">
+      {actionSuccess && !receipt && <div className="bg-emerald-50 px-4 py-2 text-sm text-emerald-900" role="status">
         <strong>{actionSuccess.label}</strong> <a className="underline" href={actionSuccess.href}>내 처리 이력 보기</a>
       </div>}
       {(props.actionError || fileError) && <p className="bg-red-50 px-4 py-2 text-sm text-red-800" role="alert">{props.actionError || fileError}</p>}
@@ -223,6 +270,7 @@ function ReviewContent(props: ReviewProps) {
           timelineItems={[...resolution.history].sort((a,b) => b.actionAt.localeCompare(a.actionAt))}
           transferReceiptAttached={resolution.paymentStatus === "지급완료" || resolution.transferReceiptStatus ? "첨부" : "미첨부"}
           review={{
+            hasApprovalResult: Boolean(receipt),
             decision: mobile ? null : decision,
             original: <Original resolution={resolution} zoom={zoom} />,
             zoom: <div className={styles.zoom}>

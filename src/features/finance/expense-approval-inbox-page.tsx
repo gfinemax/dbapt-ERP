@@ -68,7 +68,26 @@ function Badge({ value }: { value: string }) {
   return <span className={`inline-flex whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold ${classes[value] ?? classes.작성중}`}>{value}</span>;
 }
 
+function useAutoAdvance(viewer?: ReimbursementMember) {
+  const key = viewer && `erp.inbox.autoAdvance:${viewer.organization_id}:${viewer.user_id}`;
+  function readPreference() {
+    try {
+      return { key, enabled: Boolean(key && typeof window !== "undefined" && localStorage.getItem(key) === "true") };
+    } catch {
+      return { key, enabled: false };
+    }
+  }
+  const [preference, setPreference] = useState(readPreference);
+  if (preference.key !== key) setPreference(readPreference());
 
+  function setAutoAdvance(enabled: boolean) {
+    setPreference({ key, enabled });
+    if (key) {
+      try { localStorage.setItem(key, String(enabled)); } catch { /* Keep the in-memory setting. */ }
+    }
+  }
+  return { autoAdvance: preference.enabled, setAutoAdvance };
+}
 
 function useReviewPosition(viewer?: ReimbursementMember) {
   const key = viewer ? "erp.inbox.review:" + viewer.organization_id + ":" + viewer.user_id : null;
@@ -150,18 +169,27 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
   }
   const [selectedDetailId, setSelectedDetailId] = useState<string | null>(initialDetailId ?? null);
   const { rememberedId, remember, restoreRow } = useReviewPosition(viewer);
-  const [autoAdvance, setAutoAdvance] = useState(true);
+  const { autoAdvance, setAutoAdvance } = useAutoAdvance(viewer);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [workflowError, setWorkflowError] = useState("");
-  const [actionSuccess, setActionSuccess] = useState<{ label: string; resolution?: ManagedExpenseResolution; returnId?: string }>();
+  const [actionSuccess, setActionSuccess] = useState<{
+    label: string;
+    resolution?: ManagedExpenseResolution;
+    returnId?: string;
+    approvedOrder?: number;
+    nextPending?: { id: string; page?: number };
+  }>();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchReferenceDate, setBatchReferenceDate] = useState("");
   const [batchReason, setBatchReason] = useState("");
   const lastProcessed = actionSuccess?.resolution;
-  const selectedDetail = selectedDetailId ? resolutions.find((resolution) => resolution.id === selectedDetailId) ??
-    (lastProcessed?.id === selectedDetailId ? lastProcessed : undefined) : undefined;
+  const approvedOrder = lastProcessed?.id === selectedDetailId ? actionSuccess?.approvedOrder : undefined;
+  const nextPending = actionSuccess?.nextPending;
+  // Keep the saved result on screen even when the refreshed inbox no longer contains it.
+  const selectedDetail = lastProcessed?.id === selectedDetailId ? lastProcessed
+    : resolutions.find(resolution => resolution.id === selectedDetailId);
   const canAmendSelectedReview = Boolean(amendAccountingReview && selectedDetail && canAmendExpenseAccountingReview(selectedDetail, viewer));
   const rejectTarget = rejectTargetId ? resolutions.find((resolution) => resolution.id === rejectTargetId) : undefined;
 
@@ -189,13 +217,13 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
   const position = detailIndex < 0 ? undefined
     : `${(pagination?.offset ?? 0) + detailIndex + 1} / ${pagination?.total ?? sortedFiltered.length}`;
 
-  function openDetail(id: string) {
+  function openDetail(id: string, page?: number) {
     if (busy.current || navigating) return;
     setWorkflowError("");
-    setActionSuccess(undefined);
     if (pagination && !pagination.ids.includes(id)) {
-      navigate(pagination.page + (id === pagination.previousId ? -1 : 1), filter, dateSort, id);
+      navigate(page ?? pagination.page + (id === pagination.previousId ? -1 : 1), filter, dateSort, id);
     } else {
+      setActionSuccess(undefined);
       setSelectedDetailId(id);
     }
   }
@@ -249,17 +277,23 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       const transitioned = result.data;
       setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
       setSelectedIds((current) => current.filter((id) => id !== transitioned.id));
-      const advance = autoAdvance && command === "APPROVE" && selectedDetailId === resolution.id && detailIndex >= 0;
-      const next = advance ? sortedFiltered.slice(detailIndex + 1).find(row => canApproveExpense(row, viewer)) : undefined;
-      const laterPage = advance && !next ? pagination?.nextPending : undefined;
-      setSelectedDetailId(next?.id ?? transitioned.id);
-      const label = next ? `${resolution.resolutionNo} 승인 완료 · 다음 결재 문서를 열었습니다.` : command === "APPROVE" ? "승인했어." : "반려했어.";
+      // Capture the next assignment before refresh removes this row from the pending list.
       const index = sortedFiltered.findIndex(row => row.id === resolution.id);
+      const approved = command === "APPROVE";
+      const hasPosition = approved && index >= 0;
+      const next = hasPosition ? sortedFiltered.slice(index + 1).find(row => canApproveExpense(row, viewer)) : undefined;
+      const laterPage = hasPosition && !next ? pagination?.nextPending : undefined;
+      const advance = approved && autoAdvance && selectedDetailId === resolution.id;
+      setSelectedDetailId(advance && next ? next.id : transitioned.id);
       const returnId = index < 0 ? undefined : sortedFiltered[index + 1]?.id
         ?? pagination?.nextId ?? sortedFiltered[index - 1]?.id ?? pagination?.previousId;
-      setActionSuccess({ label, resolution: transitioned, returnId });
+      setActionSuccess({
+        label: approved ? "승인 완료" : "반려했어.", resolution: transitioned, returnId,
+        nextPending: next ? { id: next.id, page: pagination?.page } : laterPage,
+        approvedOrder: approved ? resolution.approvalLine.find(step => step.status === "결재대기")?.order : undefined,
+      });
       notifyExpenseApprovalChanged();
-      if (laterPage) navigate(laterPage.page, filter, dateSort, laterPage.id);
+      if (advance && laterPage) navigate(laterPage.page, filter, dateSort, laterPage.id);
       else router.refresh();
       return true;
     } catch {
@@ -342,6 +376,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       }
       const transitioned = result.data;
       setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
+      setActionSuccess(current => current?.resolution?.id === transitioned.id ? { ...current, resolution: transitioned } : current);
       notifyExpenseApprovalChanged();
       router.refresh();
       return true;
@@ -349,16 +384,6 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       setWorkflowError(error instanceof Error ? error.message : "전표 상태를 변경하지 못했습니다.");
       return false;
     } finally { busy.current = false; setProcessing(false); }
-  }
-
-  async function createVoucher(id: string) {
-    const resolution = resolutions.find((item) => item.id === id);
-    if (resolution) await runDisbursementTransition(resolution, "VOUCHER_CREATE");
-  }
-
-  async function confirmVoucher(id: string) {
-    const resolution = resolutions.find((item) => item.id === id);
-    if (resolution) await runDisbursementTransition(resolution, "VOUCHER_CONFIRM");
   }
 
   function openRejectModal(id: string) {
@@ -592,11 +617,13 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       )}
       {selectedDetail ? (
         <ExpenseApprovalReview
-          key={selectedDetail.id}
+          key={`${selectedDetail.id}:${approvedOrder ?? "review"}`}
           // A locally updated document already has a newer snapshot than the initial read.
           budgets={initialResolutions?.includes(selectedDetail) ? budgets : undefined}
           autoAdvance={autoAdvance}
           setAutoAdvance={setAutoAdvance}
+          approvedOrder={approvedOrder}
+          onNextPending={nextPending ? () => openDetail(nextPending.id, nextPending.page) : undefined}
           processing={processing || navigating}
           createEvidenceDownloadUrl={createEvidenceDownloadUrl}
           actionError={rejectTarget ? undefined : workflowError}
@@ -608,7 +635,8 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
             </nav>
           )}
           actionSuccess={lastProcessed && actionSuccess ? {
-            label: actionSuccess.label,
+            label: lastProcessed.id === selectedDetail.id ? actionSuccess.label
+              : `${lastProcessed.resolutionNo} 승인 완료 · 다음 결재 문서를 열었습니다.`,
             href: expenseResolutionHref({ scope: "processed", resolutionId: lastProcessed.id }),
           } : undefined}
           budgetDataError={budgetDataError}
@@ -625,8 +653,8 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
               ? { ...saved, workflowTransactionId: item.workflowTransactionId }
               : item));
           } : undefined}
-          onConfirmVoucher={transitionDisbursement ? () => confirmVoucher(selectedDetail.id) : undefined}
-          onCreateVoucher={transitionDisbursement ? () => createVoucher(selectedDetail.id) : undefined}
+          onConfirmVoucher={transitionDisbursement ? () => runDisbursementTransition(selectedDetail, "VOUCHER_CONFIRM") : undefined}
+          onCreateVoucher={transitionDisbursement ? () => runDisbursementTransition(selectedDetail, "VOUCHER_CREATE") : undefined}
           onReject={() => openRejectModal(selectedDetail.id)}
           resolution={selectedDetail}
           voucherHref={`/finance?resolutionId=${selectedDetail.id}`}
