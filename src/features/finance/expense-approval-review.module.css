@@ -54,8 +54,19 @@
 }
 .state[data-status="승인완료"] { color: var(--success); background: #edf7f3; }
 .state[data-status="반려"] { color: var(--danger); background: #fff1f1; }
-.tools a { color: var(--muted); font-weight: 600; margin-right: 4px; }
-.tools a:hover { color: var(--accent); text-decoration: underline; }
+.secondaryAction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.secondaryAction:hover:not(:disabled) { color: var(--accent); text-decoration: underline; }
+.secondaryAction:disabled { opacity: .5; cursor: default; }
 .tools button:not([role=menuitem]), .tools summary, .zoom button {
   color: var(--ink);
   border: 1px solid var(--line);
@@ -287,6 +298,17 @@
 .attention { color: var(--warning); background: #fff5e7; }
 .decision input { accent-color: var(--accent); }
 .decision label { color: var(--muted); }
+.decision .amend {
+  width: 100%;
+  height: 42px;
+  border: 1px solid #b3cde8;
+  border-radius: 10px;
+  background: #f5f9ff;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 700;
+}
+.decision .amend:hover { border-color: #80a9d2; background: #e8f2ff; }
 .actions .approve { background: var(--accent); color: white; }
 .actions .approve:hover { background: var(--ink); }
 .actions .reject { color: var(--danger); border-color: #e4c6c7; background: white; }

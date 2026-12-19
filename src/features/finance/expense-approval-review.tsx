@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, Check, CircleAlert, CircleCheck, ChevronDown, ExternalLink, LoaderCircle, Undo2, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, CircleAlert, CircleCheck, ChevronDown, ExternalLink, LoaderCircle, Pencil, Undo2, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Suspense, use, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/inbox/voucher-review";
@@ -262,6 +263,7 @@ function BudgetReview({ budgets, ...props }: BudgetReviewProps) {
 
 function ReviewContent(props: ReviewProps) {
   const { resolution, processing, actionSuccess, onClose, onCorrect, createEvidenceDownloadUrl } = props;
+  const router = useRouter();
   const voucher = useBankVoucherReview(resolution);
   const bankPost = resolution.expenseKind === "BANK_POST_APPROVAL";
   const [scope, setScope] = useState<PrintScope>();
@@ -279,6 +281,12 @@ function ReviewContent(props: ReviewProps) {
   const mobile = useSyncExternalStore(subscribeToWidth, () => window.matchMedia?.(narrowScreen).matches ?? false, () => false);
 
   useEffect(() => {
+    if (!amendment) return;
+    const timer = window.setTimeout(() => setAmendment(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [amendment]);
+
+  useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented || processing || correcting) return;
       if (scope) setScope(undefined);
@@ -293,6 +301,13 @@ function ReviewContent(props: ReviewProps) {
   function preview(value: PrintScope) {
     if (menu.current) menu.current.open = false;
     setScope(value);
+  }
+
+  function openFullEdit() {
+    if (!props.editHref || processing || props.needsReload) return;
+    if (window.confirm(`${resolution.resolutionNo} 전체 수정 화면을 열까요?\n\n수정 내용을 저장하면 현재 결재 진행이 초기화되고 문서가 작성중으로 돌아갑니다. 저장 후 다시 승인 요청해야 합니다.`)) {
+      router.push(props.editHref);
+    }
   }
 
   async function openEvidence(path: string) {
@@ -313,6 +328,11 @@ function ReviewContent(props: ReviewProps) {
     onClose={onClose} processing={processing} actionSuccess={actionSuccess} /> :
     canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
     <DecisionStatus resolution={resolution} budgetDataError={props.budgetDataError} />
+    {onCorrect && <Button type="button" variant="outline" className={styles.amend}
+      disabled={processing || props.needsReload} title="현재 결재 단계를 유지하고 계정·예산과 지출 내용을 보완합니다"
+      onClick={() => { setAmendment(""); setCorrecting(true); }}>
+      <Pencil aria-hidden />결의서 보완
+    </Button>}
     <div className={styles.actions}>
       <Button className={styles.approve} disabled={processing || props.needsReload}
         onClick={event => { if (event.detail < 2) void props.onApprove(); }}>
@@ -340,10 +360,6 @@ function ReviewContent(props: ReviewProps) {
         </div>
         <div className={styles.tools}>
           {!correcting && <>
-            {onCorrect && <Button variant="outline" title="현재 결재 단계를 유지하고 계정·예산과 지출 내용을 보완합니다" onClick={() => { setAmendment(""); setCorrecting(true); }} disabled={processing || props.needsReload}>회계검토 중 보완</Button>}
-            {props.editHref && <a className="text-sm font-semibold" href={props.editHref} title={resolution.approvalStatus === "승인대기" ? "수정 저장 시 작성중으로 돌아가며 다시 상신해야 합니다" : undefined}>{resolution.approvalStatus === "작성중" ? "수정" : "수정 후 재요청"}</a>}
-            {!bankPost && props.voucherHref && (resolution.voucherStatus === "전표확정" || resolution.voucherStatus === "전표초안") &&
-              <a href={props.voucherHref} target="_blank" rel="noopener noreferrer">{resolution.voucherStatus === "전표초안" ? "전표초안 보기" : "전표보기"}</a>}
             <Button variant="outline" aria-pressed={full} onClick={() => setFull(!full)}>{full ? <Minimize2 /> : <Maximize2 />}{full ? "결재창 보기" : "전체보기"}</Button>
             <details ref={menu} className={styles.menu} onBlur={event => {
               if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
@@ -389,6 +405,18 @@ function ReviewContent(props: ReviewProps) {
               disabled={!canDecide || processing || Boolean(props.needsReload)} onLinkDebit={props.onLinkDebit} />,
             voucherNumbers: voucher.data?.state === "vouchers" ? voucher.data.vouchers.map(v => v.number).join(", ") : undefined,
             decision: mobile ? null : decision,
+            footer: <>
+              {!bankPost && props.voucherHref && (resolution.voucherStatus === "전표확정" || resolution.voucherStatus === "전표초안") &&
+                <a className={styles.secondaryAction} href={props.voucherHref} target="_blank" rel="noopener noreferrer">
+                  {resolution.voucherStatus === "전표초안" ? "전표초안 보기" : "전표보기"} <ExternalLink aria-hidden size={15} />
+                </a>}
+              {props.editHref && (resolution.approvalStatus === "승인대기"
+                ? <button type="button" className={styles.secondaryAction} disabled={processing || props.needsReload}
+                    onClick={openFullEdit}>전체 수정 후 재요청 <ArrowUpRight aria-hidden size={16} /></button>
+                : <a className={styles.secondaryAction} href={props.editHref}>
+                    {resolution.approvalStatus === "작성중" ? "수정" : "전체 수정 후 재요청"} <ArrowUpRight aria-hidden size={16} />
+                  </a>)}
+            </>,
             original: <Original resolution={resolution} zoom={zoom} />,
             zoom: <div className={styles.zoom}>
               <button aria-label="축소" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}><Minus size={15} /></button>

@@ -252,7 +252,7 @@ export function ExpenseResolutionDetailWorkspace({
   timelineItems: ExpenseResolutionHistoryItem[];
   review?: {
     original: ReactNode; zoom: ReactNode; decision: ReactNode; hasApprovalResult?: boolean;
-    voucher?: ReactNode; voucherNumbers?: string; voucherBelow?: boolean;
+    voucher?: ReactNode; voucherNumbers?: string; voucherBelow?: boolean; footer?: ReactNode;
   };
   transferReceiptAttached: string;
   workspace?: boolean;
@@ -548,6 +548,7 @@ export function ExpenseResolutionDetailWorkspace({
           {!review && <button className="flex w-full items-center justify-between border-b border-[var(--color-soft-border)] py-3 text-left text-sm font-bold" onClick={() => setActiveView("history")} type="button"><span>처리이력</span><span className="text-[var(--color-stone)]">{timelineItems.length}건</span></button>}
           {review || hasRelatedInformation ? null : <p className="pt-2 text-xs text-[var(--color-stone)]">연결된 계약·회의·전표가 없습니다.</p>}
         </div>
+        {review?.footer}
       </Inspector>
     </div>
   );
