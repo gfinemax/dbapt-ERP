@@ -474,6 +474,62 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).not.toHaveBeenCalled();
   });
 
+  it("corrects the actual two-withdrawal postage document and prints the saved budget without approving", async () => {
+    const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
+    const banks = [
+      { id: "first", itemId: "a", name: "통신비", amount: 63720, transactionDate: "2026-08-03", status: "CONFIRMED", stamp: "1" },
+      { id: "second", itemId: "b", name: "통신비", amount: 7240, transactionDate: "2026-08-07", status: "CONFIRMED", stamp: "2" },
+    ];
+    const row = expenseResolutionFixture({
+      approvalStatus: "승인대기", currentApprover: "검토자 회계검토", expenseKind: "BANK_POST_APPROVAL",
+      approvalLine: [{ ...steps[0], status: "결재대기" }, { ...steps[1], status: "대기" }],
+      authorization: { author_user_id: "author", version: 2, steps: steps.map(step => ({
+        order: step.order, approver_user_id: step.approver, legacy_step: step,
+      })) },
+      resolutionNo: "지결-2026-0115", operatingAccount: "도서인쇄비", vendorName: "우정사업본부(우체국)",
+      subject: "2026년 8월 우체국 통신비 일괄 사후 지출결의", reason: "우정사업본부(우체국) 통신비 2건",
+      operationExpenseDetail: "통신비", budgetItem: "제세공과금>통신비", totalPaymentAmount: 70960, resolutionType: "BATCH", representativeAccountTitle: "통신비",
+      expenseItems: banks.map((bank, i) => ({ id: bank.itemId, itemNo: i + 1, itemTitle: bank.transactionDate + " 우정사업본부(우체국) 통신비",
+        bankTransactionId: bank.id, totalAmount: bank.amount, accountTitle: "통신비", businessPurpose: "우체국 통신비",
+        expenseDate: bank.transactionDate, vendorName: "우정사업본부(우체국)", budgetItem: "통신비", description: bank.transactionDate + " 통신비 원본 연결", memo: "",
+        actualSpender: "", currentRequestAmount: bank.amount, supplyAmount: String(bank.amount), vatAmount: "0",
+        allocatedBudget: 0, budgetStatus: "NORMAL", executedAmount: 0, remainingBudget: 0, overBudgetAmount: 0,
+        overBudgetReason: "", evidenceFileName: "", evidenceKind: "NONE", evidenceStatus: "NONE", evidenceType: "",
+        expenseType: "기타", paymentMethod: "계좌이체", paymentStatus: "지급전",
+      })),
+    });
+    const classification = { accountId: "print", budgetId: "post", detailId: "mail" };
+    const options = { banks, options: [{ ...classification, accountName: "도서인쇄비", budgetName: "일반운영비>도서인쇄비", detailName: "인쇄·우편비" }] };
+    const amend = vi.fn(async ({ patch }) => ({
+      ...row, operatingAccount: undefined, subject: patch.subject, reason: patch.reason,
+      budgetItem: options.options[0].budgetName, expenseDetailId: classification.detailId,
+      operationExpenseDetail: options.options[0].detailName, representativeAccountTitle: "도서인쇄비",
+      expenseItems: row.expenseItems.map(item => ({ ...item, itemTitle: patch.itemNames[item.id],
+        businessPurpose: patch.itemPurposes[item.id], description: item.expenseDate + " 우편발송비 원본 연결",
+        budgetItem: options.options[0].budgetName, accountTitle: "도서인쇄비" })),
+    }));
+    const transition = vi.fn();
+    render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} amendAccountingReview={amend}
+      transitionApproval={transition} loadAccountingReviewOptions={async () => options}
+      viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["ADMIN"], user_id: "검토자" }} />);
+    expect(await screen.findByRole("region", { name: "결의서 원본 보기" })).toHaveTextContent("통신비");
+    fireEvent.click(screen.getByRole("button", { name: "도서인쇄비로 보완" }));
+    expect(await screen.findByText("2행 내역")).toBeVisible();
+    expect(amend).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "보완 저장" }));
+    const paper = await screen.findByRole("region", { name: "결의서 원본 보기" });
+    expect(paper).toHaveTextContent("도서인쇄비(인쇄·우편비)");
+    expect(paper).toHaveTextContent("우편발송비 원본 연결");
+    expect(paper).not.toHaveTextContent("통신비");
+    expect(paper).toHaveTextContent("70,960");
+    expect(amend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ revision: 2, patch: {
+      classification, banks, postage: true, subject: "2026년 8월 우체국 우편발송비 일괄 사후 지출결의",
+      reason: "우정사업본부(우체국) 우편발송비 2건", itemPurposes: { a: "우체국 우편발송비", b: "우체국 우편발송비" },
+      itemNames: { a: "2026-08-03 우정사업본부(우체국) 우편발송비", b: "2026-08-07 우정사업본부(우체국) 우편발송비" },
+    } }));
+    expect(transition).not.toHaveBeenCalled();
+  });
+
   it("reviews all withdrawals together and sends the complete snapshot without approving", async () => {
     const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
     const banks = [

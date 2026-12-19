@@ -8,6 +8,7 @@ import { loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/in
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
 import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
 import { ExpenseResolutionCorrectionForm, ExpenseCorrectionChanges } from "./expense-resolution-correction-form";
+import { needsPostageReview, postageReview } from "./expense-postage-review";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
 import { formatHistoryActor, getDisplayApprovalLine, getDocumentApprovalParticipants, getEvidenceRows, type ManagedExpenseResolution } from "./expense-resolution-page";
@@ -269,7 +270,32 @@ function ReviewContent(props: ReviewProps) {
   const [scope, setScope] = useState<PrintScope>();
   const [full, setFull] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const [correcting, setCorrecting] = useState(false);
+  const [editing, setCorrecting] = useState(false);
+  const [postage, setPostage] = useState<ReturnType<typeof postageReview>>();
+  const [pendingPostage, setPendingPostage] = useState(false);
+  const postageLock = useRef(false);
+  const correcting = editing || Boolean(postage) || pendingPostage;
+  async function handlePostage() {
+    if (postageLock.current || !onCorrect || !props.loadCorrectionOptions) return;
+    postageLock.current = true;
+    setPendingPostage(true);
+    setFileError("");
+    setAmendment("");
+    try {
+      if (!postage) {
+        setPostage(postageReview(resolution, await props.loadCorrectionOptions(resolution.id)));
+      } else {
+        await onCorrect(postage.input);
+        setPostage(undefined);
+        setAmendment("우편발송비를 도서인쇄비로 저장했습니다. 회계검토 단계가 유지됩니다.");
+      }
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : "우편발송비 보완 내용을 확인해 주세요.");
+    } finally {
+      postageLock.current = false;
+      setPendingPostage(false);
+    }
+  }
   const [amendment, setAmendment] = useState("");
   const [fileError, setFileError] = useState("");
   const menu = useRef<HTMLDetailsElement>(null);
@@ -347,7 +373,7 @@ function ReviewContent(props: ReviewProps) {
     </label>
   </div>;
 
-  return <div className={styles.overlay} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className={styles.overlay} onClick={event => { if (!pendingPostage && event.target === event.currentTarget) onClose(); }}>
     <section inert={Boolean(scope)} className={styles.dialog} data-full={full}
       role="dialog" aria-modal="true" aria-labelledby="review-title" onClick={event => event.stopPropagation()}
       onPointerDown={event => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; }}>
@@ -374,7 +400,7 @@ function ReviewContent(props: ReviewProps) {
             </details>
             {props.documentNavigation}
           </>}
-          <Button variant="outline" size="icon" aria-label="상세 닫기" disabled={processing} onClick={onClose}><X /></Button>
+          <Button variant="outline" size="icon" aria-label="상세 닫기" disabled={processing || pendingPostage} onClick={onClose}><X /></Button>
         </div>
       </header>
       {actionSuccess && !receipt && <div className="bg-emerald-50 px-4 py-2 text-sm text-emerald-900" role="status">
@@ -382,7 +408,24 @@ function ReviewContent(props: ReviewProps) {
       </div>}
       {(props.actionError || fileError) && <p className="bg-red-50 px-4 py-2 text-sm text-red-800" role="alert">{props.actionError || fileError}</p>}
       {amendment && !correcting && !receipt && <p role="status" className="bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900">{amendment}</p>}
-      {correcting && onCorrect ? <ExpenseResolutionCorrectionForm accountingReview resolution={resolution}
+      {!correcting && needsPostageReview(resolution) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 px-4 py-2 text-sm text-amber-950">
+          <p><strong>우편발송비 · 도서인쇄비</strong>　원본 예산은 아직 통신비입니다. 회계검토자가 보완을 저장하면 원본과 연결된 출금 {resolution.expenseItems.length}건이 함께 변경됩니다.</p>
+          {canDecide && onCorrect && props.loadCorrectionOptions && <Button disabled={processing || props.needsReload}
+            onClick={() => void handlePostage()}>도서인쇄비로 보완</Button>}
+        </div>
+      )}
+      {postage ? <section className="min-h-0 flex-1 overflow-y-auto bg-slate-50 px-5 py-3">
+        <h3 className="mb-2 text-lg font-bold">우편발송비 보완안 · 저장 전</h3>
+        <p className="mb-3 text-sm">{postage.input.reason} · {resolution.expenseItems.length}건 · {formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</p>
+        <ExpenseCorrectionChanges changes={postage.changes} />
+        <div className="sticky bottom-0 flex items-center justify-end gap-3 bg-white p-3">
+          <span className="text-sm">저장 후에도 회계검토 단계가 유지됩니다.</span>
+          <Button variant="outline" disabled={pendingPostage} onClick={() => { setPostage(undefined); setFileError(""); }}>취소</Button>
+          <Button disabled={pendingPostage || processing || props.needsReload} onClick={() => void handlePostage()}>{pendingPostage ? "저장 중" : "보완 저장"}</Button>
+        </div>
+      </section> : pendingPostage ? <p className="p-5" role="status">연결된 출금과 예산을 확인하고 있습니다.</p>
+      : editing && onCorrect ? <ExpenseResolutionCorrectionForm accountingReview resolution={resolution}
         loadOptions={props.loadCorrectionOptions} onClose={() => setCorrecting(false)} onSave={async input => {
           await onCorrect(input);
           const count = input.patch.banks?.length ?? (input.patch.bank ? 1 : 0);

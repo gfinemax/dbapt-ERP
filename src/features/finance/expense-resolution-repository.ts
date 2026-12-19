@@ -259,13 +259,14 @@ export async function listExpenseApprovalInboxCandidatesFromSupabase(
   const size = 200;
   for (let from = 0; ; from += size) {
     const { data, error } = await supabase.schema("finance").from("expense_resolutions")
-      .select("resolution_data,binding:expense_authorization_bindings!inner(author_user_id,steps,version)")
+      .select("resolution_data,operating_account_2026,binding:expense_authorization_bindings!inner(author_user_id,steps,version)")
       .eq("organization_id", actor.organization_id).eq("binding.organization_id", actor.organization_id)
       .contains("binding.steps", JSON.stringify([{ approver_user_id: actor.user_id }]))
       .eq("approval_status", "승인대기").is("deleted_at", null)
       .order("updated_at", { ascending: false }).order("id").range(from, from + size - 1);
     if (error) throw new Error(error.message);
-    for (const row of data ?? []) candidates.push({ ...row.resolution_data, authorization: row.binding });
+    for (const row of data ?? []) candidates.push({ ...row.resolution_data, authorization: row.binding,
+      operatingAccount: row.operating_account_2026 ?? undefined });
     if (!data || data.length < size) return candidates;
   }
 }
@@ -300,14 +301,16 @@ export async function loadExpenseInboxPage(actor: ReimbursementMember, query: In
   const snapshots = new Map(candidates.map(row => [row.id, row]));
   const missing = ids.filter(id => !snapshots.has(id));
   if (missing.length) {
-    const { data, error } = await documents().select(expenseResolutionSelect)
+    const { data, error } = await documents().select("resolution_data,operating_account_2026")
       .eq("organization_id", actor.organization_id).is("deleted_at", null).in("id", missing);
     if (error) throw new Error(error.message);
-    for (const row of data ?? []) snapshots.set(row.resolution_data.id, row.resolution_data);
+    for (const row of data ?? []) snapshots.set(row.resolution_data.id, {
+      ...row.resolution_data, operatingAccount: row.operating_account_2026 ?? undefined,
+    });
   }
   const pageRows = ids.flatMap(id => {
     const resolution = snapshots.get(id);
-    return resolution ? [{ resolution_data: resolution }] : [];
+    return resolution ? [{ resolution_data: resolution, operating_account_2026: resolution.operatingAccount }] : [];
   });
   const rows = pageRows.length ? await hydrateExpenseResolutionRows(supabase, actor, pageRows) : [];
   return { rows, pagination };

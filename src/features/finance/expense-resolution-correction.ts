@@ -33,6 +33,7 @@ export type ExpenseCorrectionInput = {
   key: string;
   reason: string;
   patch: ReviewLinks & {
+    postage?: true;
     subject?: string;
     reason?: string;
     memo?: string;
