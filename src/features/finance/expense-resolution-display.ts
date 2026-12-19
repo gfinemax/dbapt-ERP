@@ -150,14 +150,16 @@ export function getSingleExpensePrintDescription(resolution: ManagedExpenseResol
   const vendorName = resolution.vendorName.trim();
   const savedItemName = item.itemName ?? "";
   const separator = savedItemName.indexOf(" / ");
-  // Imported bank drafts use an account/vendor label as the initial item name.
+  // An explicit review edit can still look like an imported "account / vendor" label.
   const generatedLabel = resolution.expenseKind === "BANK_POST_APPROVAL"
     && resolution.singleItems?.length === 1
     && item.id === `${resolution.id}-item-1`
     && item.memo?.startsWith("조합통장 계좌이체 원본 연결.")
     && separator > 0
     && vendorName
-    && savedItemName.slice(separator + 3) === vendorName;
+    && savedItemName.slice(separator + 3) === vendorName
+    && !resolution.history.some(entry => entry.changes?.some(change =>
+      change.label.endsWith("품목명") && change.after === savedItemName));
   const itemName = generatedLabel && accountTitle ? `${accountTitle} / ${vendorName}` : savedItemName;
   return item.memo ? `${itemName}\n${item.memo}` : itemName;
 }

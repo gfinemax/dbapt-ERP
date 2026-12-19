@@ -439,20 +439,21 @@ describe("ExpenseApprovalInboxPage", () => {
       authorization: { author_user_id: "author", version: 2, steps: steps.map(step => ({
         order: step.order, approver_user_id: step.approver, legacy_step: step,
       })) },
-      totalPaymentAmount: 70000, bankTransactionId: "tx", representativeAccountTitle: "수도광열비",
-      singleItems: [createSingleExpenseItem({ id: "it", itemName: "수도광열비 / 대청에너지", unitPrice: "70000" })],
+      totalPaymentAmount: 70000, bankTransactionId: "tx", vendorName: "대청에너지", representativeAccountTitle: "수도광열비",
+      singleItems: [createSingleExpenseItem({ id: "it", itemName: "여비교통비 / 대청에너지", unitPrice: "70000" })],
     });
     const bank = { id: "tx", name: "수도광열비", accountId: "utilities", amount: 70000, status: "CONFIRMED", stamp: "1" };
     const classification = { accountId: "fuel", budgetId: "travel", detailId: "transport" };
     const options = { bank, options: [{ ...classification, accountName: "여비교통비(주유)",
-      budgetName: "제세공과금>여비교통비", detailName: "여비·교통·주차비", itemNames: { it: "여비교통비(주유) / 대청에너지" } }] };
+      budgetName: "제세공과금>여비교통비", detailName: "여비·교통·주차비" },
+      { ...classification, accountId: "parent", accountName: "여비교통비", budgetName: "제세공과금>여비교통비", detailName: "여비·교통·주차비" }] };
     const amend = vi.fn().mockResolvedValue(row);
     render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} amendAccountingReview={amend}
       loadAccountingReviewOptions={async () => options}
       viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["ADMIN"], user_id: "검토자" }} />);
     fireEvent.click(await screen.findByRole("button", { name: "회계검토 중 보완" }));
-    fireEvent.click(screen.getByRole("button", { name: "계정과목·예산 보완" }));
     const select = await screen.findByLabelText("계정과목 · 예산 · 세부항목");
+    expect(screen.getByText(/품목명만 수정하면/)).toBeVisible();
     fireEvent.change(select, { target: { value: "1" } });
     const name = screen.getByLabelText("1행 품목명");
     expect(name).toHaveValue("여비교통비(주유) / 대청에너지");
@@ -463,8 +464,11 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(amend).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "다시 수정" }));
     fireEvent.change(select, { target: { value: "" } });
-    expect(name).toHaveValue("수도광열비 / 대청에너지");
+    expect(name).toHaveValue("여비교통비 / 대청에너지");
     fireEvent.change(name, { target: { value: "업무 차량 주유" } });
+    fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
+    expect(screen.getByText(/품목명을 바꿔도/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "다시 수정" }));
     fireEvent.change(select, { target: { value: "1" } });
     expect(name).toHaveValue("업무 차량 주유");
     fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
@@ -473,6 +477,7 @@ describe("ExpenseApprovalInboxPage", () => {
       revision: 2, patch: { classification, bank, itemNames: { it: "업무 차량 주유" } },
     })));
     expect(linkExpenseDebit).not.toHaveBeenCalled();
+    expect(await screen.findByText(/연결된 출금 1건을 함께 저장/)).toBeVisible();
   });
 
   it("lets the current reviewer amend classification without advancing approval", async () => {
@@ -495,7 +500,6 @@ describe("ExpenseApprovalInboxPage", () => {
       loadAccountingReviewOptions: loadOptions, transitionApproval: transition };
     const { rerender } = render(<ExpenseApprovalInboxPage {...props} viewer={reviewer} />);
     fireEvent.click(await screen.findByRole("button", { name: "회계검토 중 보완" }));
-    fireEvent.click(screen.getByRole("button", { name: "계정과목·예산 보완" }));
     fireEvent.change(await screen.findByLabelText("계정과목 · 예산 · 세부항목"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("보완 사유"), { target: { value: "증빙 확인" } });
     fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));

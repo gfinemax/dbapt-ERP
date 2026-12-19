@@ -40,6 +40,22 @@ export type ExpenseCorrectionInput = {
 
 export type ExpenseCorrectionOptions = { options: ExpenseCorrectionOption[]; blockedReason?: string; bank?: ReviewBank };
 
+export function reviewItemName(
+  resolution: ManagedExpenseResolution, item: { id: string; name: string },
+  options: ExpenseCorrectionOptions | undefined, selected: ExpenseCorrectionOption | undefined,
+) {
+  if (!selected) return item.name;
+  const proposed = selected.itemNames?.[item.id];
+  if (proposed) return proposed;
+  // A previous name-only edit may already have replaced the original account prefix.
+  const vendor = resolution.vendorName.trim();
+  if (options?.bank && resolution.singleItems?.length === 1 && vendor
+    && options.options.some(option => item.name === `${option.accountName} / ${vendor}`)) {
+    return `${selected.accountName} / ${vendor}`;
+  }
+  return item.name;
+}
+
 export const purposeField = { name: "reason", label: "업무목적", maxLength: 4000 } as const;
 export const additionalFields = [
   { name: "subject", label: "건명", maxLength: 60 },

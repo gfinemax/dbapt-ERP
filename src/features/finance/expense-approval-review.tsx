@@ -268,6 +268,7 @@ function ReviewContent(props: ReviewProps) {
   const [full, setFull] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [correcting, setCorrecting] = useState(false);
+  const [amendment, setAmendment] = useState("");
   const [fileError, setFileError] = useState("");
   const menu = useRef<HTMLDetailsElement>(null);
   const line = getDisplayApprovalLine(resolution).sort((a, b) => a.order - b.order);
@@ -339,8 +340,8 @@ function ReviewContent(props: ReviewProps) {
         </div>
         <div className={styles.tools}>
           {!correcting && <>
-            {onCorrect && <Button variant="outline" onClick={() => setCorrecting(true)} disabled={processing || props.needsReload}>회계검토 중 보완</Button>}
-            {props.editHref && <a className="text-sm font-semibold" href={props.editHref}>{resolution.approvalStatus === "작성중" ? "수정" : "수정 후 재요청"}</a>}
+            {onCorrect && <Button variant="outline" title="현재 결재 단계를 유지하고 계정·예산과 지출 내용을 보완합니다" onClick={() => { setAmendment(""); setCorrecting(true); }} disabled={processing || props.needsReload}>회계검토 중 보완</Button>}
+            {props.editHref && <a className="text-sm font-semibold" href={props.editHref} title={resolution.approvalStatus === "승인대기" ? "수정 저장 시 작성중으로 돌아가며 다시 상신해야 합니다" : undefined}>{resolution.approvalStatus === "작성중" ? "수정" : "수정 후 재요청"}</a>}
             {!bankPost && props.voucherHref && (resolution.voucherStatus === "전표확정" || resolution.voucherStatus === "전표초안") &&
               <a href={props.voucherHref} target="_blank" rel="noopener noreferrer">{resolution.voucherStatus === "전표초안" ? "전표초안 보기" : "전표보기"}</a>}
             <Button variant="outline" aria-pressed={full} onClick={() => setFull(!full)}>{full ? <Minimize2 /> : <Maximize2 />}{full ? "결재창 보기" : "전체보기"}</Button>
@@ -364,8 +365,14 @@ function ReviewContent(props: ReviewProps) {
         <strong>{actionSuccess.label}</strong> <a className="underline" href={actionSuccess.href}>내 처리 이력 보기</a>
       </div>}
       {(props.actionError || fileError) && <p className="bg-red-50 px-4 py-2 text-sm text-red-800" role="alert">{props.actionError || fileError}</p>}
+      {amendment && !correcting && !receipt && <p role="status" className="bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900">{amendment}</p>}
       {correcting && onCorrect ? <ExpenseResolutionCorrectionForm accountingReview resolution={resolution}
-        loadOptions={props.loadCorrectionOptions} onClose={() => setCorrecting(false)} onSave={onCorrect} /> :
+        loadOptions={props.loadCorrectionOptions} onClose={() => setCorrecting(false)} onSave={async input => {
+          await onCorrect(input);
+          setAmendment(input.patch.bank ? "계정·예산과 연결된 출금 1건을 함께 저장했습니다. 회계검토 단계가 유지됩니다."
+            : input.patch.classification ? "계정·예산을 저장했습니다. 회계검토 단계가 유지됩니다."
+            : "보완 내용을 저장했습니다. 계정·예산은 변경하지 않았습니다.");
+        }} /> :
         <ExpenseResolutionDetailWorkspace
           resolution={resolution} approvalLine={line} approvalLineNeedsReview={needsReview} budgetDataError={props.budgetDataError}
           canApprove={Boolean(canDecide)} canRequestApproval={false} onRequestApproval={() => undefined}

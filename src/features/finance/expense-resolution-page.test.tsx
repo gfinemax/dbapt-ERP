@@ -516,6 +516,14 @@ describe("ExpenseResolutionPage", () => {
     expect(preview().queryByText(/소모품비 \/ 쿠팡/)).not.toBeInTheDocument();
     expect(importedItem.itemName).toBe("소모품비 / 쿠팡");
 
+    const reviewed = "여비교통비 / 쿠팡";
+    rerender(<ExpenseResolutionPrintPreviewModal onClose={onClose} resolution={{
+      ...resolution, singleItems: [{ ...importedItem, itemName: reviewed }],
+      history: [{ id: "review", actionAt: "2026-12-19", actionType: "UPDATED", actionLabel: "회계검토 중 보완",
+        actorName: "검토자", actorTitle: "", changes: [{ label: "소모품비 / 쿠팡 · 품목명", before: importedItem.itemName, after: reviewed }] }],
+    }} />);
+    expect(preview().getByText(/여비교통비 \/ 쿠팡/)).toHaveTextContent(importedItem.memo);
+
     rerender(<ExpenseResolutionPrintPreviewModal onClose={onClose} resolution={{
       ...resolution, singleItems: [{ ...importedItem, itemName: "지반조사 협조 감사물품" }],
     }} />);
