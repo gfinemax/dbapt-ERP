@@ -159,7 +159,7 @@ function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit }: {
     ? `전표확정 ${confirmed}건 · 초안 ${vouchers.length - confirmed}건`
     : complete ? (automatic ? "전표 자동확정 완료" : "전표확정 완료")
       : (automatic ? "전표초안 자동생성 완료" : "전표초안 생성 완료");
-  return <section aria-label={label} className={styles.voucher} data-tone={complete ? "success" : "warning"}>
+  const panel = <section aria-label={label} className={styles.voucher} data-tone={complete ? "success" : "warning"}>
     <strong>{complete ? <CircleCheck /> : <CircleAlert />}{title}</strong>
     <p>{paymentLabel(resolution)} · 부가세 {formatExpenseResolutionAmount(resolution.vat)}</p>
     {!complete && <a href={`/finance/vat-review?q=${encodeURIComponent(resolution.resolutionNo)}`} target="_blank" rel="noopener noreferrer">부가세 검토·보완 <ExternalLink /></a>}
@@ -176,6 +176,11 @@ function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit }: {
       </li>)}
     </ul>
   </section>;
+  if (!automatic || confirmed || mismatch) return panel;
+  return <details key={resolution.id} className="mt-4 border-t pt-4">
+    <summary>전표 정보</summary>
+    <div className="mt-3">{panel}</div>
+  </details>;
 }
 
 function approvalReceipt(resolution: ManagedExpenseResolution, order: number) {

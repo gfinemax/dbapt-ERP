@@ -717,6 +717,13 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(accounts).toHaveTextContent(confirmed ? "차변·대변 계정 연결 완료" : "차변 계정과목 미연결");
     const detail = () => within(screen.getByRole("dialog", { name: "지출결의서 상세" }));
     fireEvent.click(detail().getByRole("button", { name: "승인" }));
+    if (!confirmed) {
+      const summary = await screen.findByText("전표 정보", { selector: "summary" });
+      expect(detail().getByRole("group", { name: "승인 결과" })).toBeVisible();
+      expect(detail().getByText("전표초안 자동생성 완료")).not.toBeVisible();
+      expect(detail().getByText("부가세 검토·보완")).not.toBeVisible();
+      fireEvent.click(summary);
+    }
     const panel = within(await screen.findByRole("region", { name: "전표 처리 결과" }));
     expect(panel.getByText(confirmed ? "전표 자동확정 완료" : "전표초안 자동생성 완료")).toBeVisible();
     expect(panel.getByText(voucher.number)).toBeVisible();
@@ -725,12 +732,27 @@ describe("ExpenseApprovalInboxPage", () => {
     const link = panel.getByRole("link", { name: confirmed ? "전표 보기" : "전표초안 보기" });
     expect(link).toHaveAttribute("href", "/finance?voucherId=v-52");
     expect(link).toHaveAttribute("target", "_blank");
+    if (!confirmed) {
+      expect(panel.getByRole("link", { name: "부가세 검토·보완" })).toBeVisible();
+      fireEvent.click(detail().getByText("전표 정보", { selector: "summary" }));
+      expect(link).not.toBeVisible();
+    }
     expect(detail().queryByRole("button", { name: /전표초안 생성|전표확정/ })).toBeNull();
     fireEvent.click(detail().getByRole("button", { name: "다음 결의서 보기" }));
     expect(detail().getByText("DOC-bank-b", { selector: "strong" })).toBeVisible();
     expect(detail().queryByText(voucher.number)).toBeNull();
     expect(transition).toHaveBeenCalledTimes(1);
     expect(disbursement).not.toHaveBeenCalled();
+  });
+
+  it("keeps a mismatched automatic draft visible without expanding voucher information", async () => {
+    const row = expenseResolutionFixture({ expenseKind: "BANK_POST_APPROVAL", approvalStatus: "승인완료",
+      paymentStatus: "지급완료", totalPaymentAmount: 5000 });
+    vi.mocked(loadBankVoucherReview).mockResolvedValueOnce({ state: "vouchers", vouchers: [
+      { id: "v", number: "지출-AUTO-1", amount: 2500, confirmed: false, missingDebit: false, missingCredit: false },
+    ] });
+    render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} />);
+    expect(await screen.findByText("전표 합계 확인 필요")).toBeVisible();
   });
 
   it("retries only the ledger read and provides a separate link for every linked voucher", async () => {
