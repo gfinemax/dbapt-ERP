@@ -31,6 +31,7 @@ async function openClassificationPicker() {
 describe("ExpenseApprovalInboxPage", () => {
   beforeEach(() => {
     sessionStorage.clear();
+    vi.stubGlobal("open", vi.fn(() => null));
     vi.mocked(loadReviewQueue).mockReset().mockResolvedValue([]);
     vi.mocked(loadReviewDocument).mockReset();
     vi.mocked(linkExpenseDebit).mockReset().mockResolvedValue({ ok: true });
@@ -479,7 +480,7 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).not.toHaveBeenCalled();
   });
 
-  async function openReviewQueue() {
+  async function openReviewQueue(child?: Window) {
     const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
     const rows = ["첫 거래처", "내용 확인됨", "페이지 밖"].map((vendorName, index) => expenseResolutionFixture({
       id: "row-" + index, resolutionNo: "지결-" + index, approvalStatus: "승인대기", actualExpenseDate: "2026-09-01",
@@ -498,10 +499,79 @@ describe("ExpenseApprovalInboxPage", () => {
       amendAccountingReview={amend} transitionApproval={transition}
       viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["APPROVE"], user_id: "검토자" }} />);
     fireEvent.click(await screen.findByRole("button", { name: "결의서 보완" }));
-    const editor = within(screen.getByRole("dialog", { name: "지출결의서 보완" }));
+    const editor = within(within(child?.document.body ?? document.body).getByRole("dialog", { name: "지출결의서 보완" }));
     await editor.findByRole("button", { name: "검토 목록 열기" });
     return { editor, amend, transition };
   }
+
+  it("keeps the original in the ERP and saves from a separate window without approving", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const popup = frame.contentWindow!;
+    const focus = vi.spyOn(popup, "focus").mockImplementation(() => {});
+    const close = vi.spyOn(popup, "close").mockImplementation(() => {});
+    vi.mocked(window.open).mockReturnValueOnce(popup);
+    try {
+      const { editor, amend, transition } = await openReviewQueue(popup);
+      expect(window.open).toHaveBeenCalledExactlyOnceWith("about:blank", "_blank", expect.stringContaining("popup"));
+      expect(screen.getByRole("dialog", { name: "결의서 원본" })).toHaveTextContent("지결-0");
+      expect(screen.queryByRole("textbox", { name: "건명" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "보완 창 보기" }));
+      expect(focus).toHaveBeenCalledTimes(2);
+      fireEvent.click(editor.getByLabelText("저장 후 다음 건 열기"));
+      fireEvent.change(editor.getByLabelText("건명"), { target: { value: "서류 구입" } });
+      fireEvent.change(editor.getByLabelText("보완 사유"), { target: { value: "영수증 확인" } });
+      fireEvent.click(editor.getByRole("button", { name: "변경 내용 확인" }));
+      fireEvent.click(editor.getByRole("button", { name: "보완 저장" }));
+      await screen.findByRole("button", { name: "결의서 보완" });
+      expect(close).toHaveBeenCalledOnce();
+      expect(amend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "row-0", patch: { subject: "서류 구입" } }));
+      expect(transition).not.toHaveBeenCalled();
+    } finally {
+      frame.remove();
+    }
+  });
+
+  it("moves the review window within the viewport without losing edits or dragging toolbar buttons", async () => {
+    const { editor, amend, transition } = await openReviewQueue();
+    const dialog = screen.getByRole("dialog", { name: "지출결의서 보완" });
+    const title = editor.getByRole("heading", { name: "지출결의서 보완" });
+    const header = title.closest("header")!;
+    header.setPointerCapture = vi.fn();
+    dialog.getBoundingClientRect = () => new DOMRect(100, 80, 1000, 740);
+    const width = vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1200);
+    const height = vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(900);
+    const pointer = { pointerId: 3, isPrimary: true, button: 0, clientX: 150, clientY: 100 };
+    try {
+      fireEvent.change(editor.getByLabelText("건명"), { target: { value: "보완 중인 건명" } });
+      fireEvent.pointerDown(editor.getByRole("button", { name: "보완 닫기" }), pointer);
+      expect(header.setPointerCapture).not.toHaveBeenCalled();
+      fireEvent.pointerDown(title, pointer);
+      expect(header.setPointerCapture).toHaveBeenCalledWith(3);
+      fireEvent.pointerMove(header, { ...pointer, clientX: 200, clientY: 75 });
+      expect(dialog.style.translate).toBe("50px -25px");
+      fireEvent.pointerMove(header, { ...pointer, clientX: -100, clientY: 950 });
+      expect(dialog.style.translate).toBe("-100px 80px");
+      fireEvent.lostPointerCapture(header, pointer);
+      fireEvent.pointerMove(header, pointer);
+      expect(dialog.style.translate).toBe("-100px 80px");
+      fireEvent.doubleClick(title);
+      expect(dialog.style.translate).toBe("");
+      fireEvent.keyDown(title, { key: "ArrowRight" });
+      expect(dialog.style.translate).toBe("24px 0px");
+      fireEvent.keyDown(title, { key: "Home" });
+      expect(dialog.style.translate).toBe("");
+      fireEvent.keyDown(title, { key: "ArrowDown" });
+      fireEvent(window, new Event("resize"));
+      expect(dialog.style.translate).toBe("");
+      expect(editor.getByLabelText("건명")).toHaveValue("보완 중인 건명");
+      expect(amend).not.toHaveBeenCalled();
+      expect(transition).not.toHaveBeenCalled();
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+    }
+  });
 
   it("filters the review queue across pages and protects an unsaved document", async () => {
     const { editor, amend } = await openReviewQueue();

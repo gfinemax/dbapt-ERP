@@ -8,7 +8,8 @@ import { loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/in
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
 import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
 import { ExpenseCorrectionChanges } from "./expense-resolution-correction-form";
-import { ExpenseReviewWorkspace } from "./expense-review-workspace";
+import { ExpenseReviewWorkspace, ReviewPaper } from "./expense-review-workspace";
+import { openReviewWindow } from "./expense-review-window";
 import { needsPostageReview, postageReview } from "./expense-postage-review";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
@@ -34,26 +35,6 @@ type ReviewProps = Pick<ComponentProps<typeof ExpenseResolutionDetailModal>,
   onNextPending?: () => void;
   onLinkDebit: LinkExpenseDebit;
 };
-
-function Original({ resolution, zoom }: { resolution: ManagedExpenseResolution; zoom: number }) {
-  const viewport = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(1);
-  useEffect(() => {
-    const element = viewport.current;
-    const sheet = element?.firstElementChild;
-    if (!element || !sheet || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (element.clientWidth && sheet.clientWidth) setFit(element.clientWidth / sheet.clientWidth);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return <div ref={viewport} className={styles.viewport} aria-label="결의서 원본 보기" role="region" tabIndex={0}>
-    <div className={styles.paper} style={{ zoom: fit * zoom }}>
-      <ExpenseResolutionPrintPreviewModal inline resolution={resolution} onClose={() => undefined} />
-    </div>
-  </div>;
-}
 
 function HistoryAppendix({ resolution }: { resolution: ManagedExpenseResolution }) {
   return <section className={styles.appendix}>
@@ -270,11 +251,11 @@ function ReviewContent(props: ReviewProps) {
   const [scope, setScope] = useState<PrintScope>();
   const [full, setFull] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const [editing, setCorrecting] = useState(false);
+  const [editing, setCorrecting] = useState<ReturnType<typeof openReviewWindow>>();
   const [postage, setPostage] = useState<ReturnType<typeof postageReview>>();
   const [pendingPostage, setPendingPostage] = useState(false);
   const postageLock = useRef(false);
-  const correcting = editing || Boolean(postage) || pendingPostage;
+  const correcting = Boolean(editing || postage || pendingPostage);
   async function handlePostage() {
     if (postageLock.current || !onCorrect || !props.loadCorrectionOptions) return;
     postageLock.current = true;
@@ -350,10 +331,10 @@ function ReviewContent(props: ReviewProps) {
     }
   }
 
-  if (editing && onCorrect) return <ExpenseReviewWorkspace resolution={resolution}
+  if (editing && onCorrect) return <ExpenseReviewWorkspace resolution={resolution} popup={editing.popup}
     loadOptions={props.loadCorrectionOptions} onSave={onCorrect}
     onClose={(id, message) => {
-      setCorrecting(false);
+      setCorrecting(undefined);
       if (id !== resolution.id) onClose();
       else if (message) setAmendment(message);
     }} />;
@@ -364,7 +345,7 @@ function ReviewContent(props: ReviewProps) {
     <DecisionStatus resolution={resolution} budgetDataError={props.budgetDataError} />
     {onCorrect && <Button type="button" variant="outline" className={styles.amend}
       disabled={processing || props.needsReload} title="현재 결재 단계를 유지하고 계정·예산과 지출 내용을 보완합니다"
-      onClick={() => { setAmendment(""); setCorrecting(true); }}>
+      onClick={() => { setAmendment(""); setCorrecting(openReviewWindow()); }}>
       <Pencil aria-hidden />결의서 보완
     </Button>}
     <div className={styles.actions}>
@@ -461,7 +442,9 @@ function ReviewContent(props: ReviewProps) {
                     {resolution.approvalStatus === "작성중" ? "수정" : "전체 수정 후 재요청"} <ArrowUpRight aria-hidden size={16} />
                   </a>)}
             </>,
-            original: <Original resolution={resolution} zoom={zoom} />,
+            original: <ReviewPaper className={styles.viewport} zoom={zoom}>
+              <ExpenseResolutionPrintPreviewModal inline resolution={resolution} onClose={() => undefined} />
+            </ReviewPaper>,
             zoom: <div className={styles.zoom}>
               <button aria-label="축소" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}><Minus size={15} /></button>
               <button aria-label="너비 맞춤" onClick={() => setZoom(1)}>{zoom === 1 ? "너비 맞춤" : Math.round(zoom * 100) + "%"}</button>

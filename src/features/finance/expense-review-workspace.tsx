@@ -1,7 +1,8 @@
 "use client";
 
-import { ChevronDown, ChevronLeft, ChevronRight, List, LockKeyhole, Paperclip, Search, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, List, LockKeyhole, Paperclip, Search, X } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { loadReviewDocument, loadReviewQueue } from "@/app/approval/inbox/expense-review";
 import { buildCorrectionPreview, correctionItems, reviewItemName, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { ClassificationPicker, ExpenseCorrectionChanges, useCorrectionOptions } from "./expense-resolution-correction-form";
@@ -13,16 +14,103 @@ import styles from "./expense-review-workspace.module.css";
 
 type Props = {
   resolution: ManagedExpenseResolution;
+  popup?: Window | null;
   loadOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   onSave: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
   onClose: (id: string, message?: string) => void;
 };
 
+const Original = lazy(() => import("./expense-resolution-print-preview").then(m => ({ default: m.ExpenseResolutionPrintPreviewModal })));
 const money = (amount: number) => amount.toLocaleString("ko-KR") + "원";
 const normalize = (text: string) => text.replace(/\s/g, "").toLowerCase();
 
-export function ExpenseReviewWorkspace({ resolution, loadOptions, onSave, onClose }: Props) {
+export function ReviewPaper({ children, className, zoom = 1 }: {
+  children: React.ReactNode; className?: string; zoom?: number;
+}) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const element = viewport.current;
+    const sheet = element?.firstElementChild;
+    if (!element || !sheet || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth && sheet.clientWidth) setFit(element.clientWidth / sheet.clientWidth);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={viewport} className={className} aria-label="결의서 원본 보기" role="region" tabIndex={0}>
+    <div className={styles.sheet} style={{ zoom: fit * zoom }}>{children}</div>
+  </div>;
+}
+
+function useReviewDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const drag = useRef<{ pointer: number; x: number; y: number } | null>(null);
+
+  function center() {
+    drag.current = null;
+    if (dialog.current) dialog.current.style.translate = "";
+  }
+
+  useEffect(() => {
+    const element = dialog.current!;
+    if (element.showModal) element.showModal();
+    else element.open = true;
+    window.addEventListener("resize", center);
+    return () => {
+      window.removeEventListener("resize", center);
+      element.close?.();
+    };
+  }, []);
+
+  function move(left: number, top: number) {
+    const element = dialog.current!;
+    const { width, height } = element.getBoundingClientRect();
+    // The fixed dialog is centered by its auto margins. Translate relative to that origin.
+    const x = Math.max(0, (document.documentElement.clientWidth - width) / 2);
+    const y = Math.max(0, (document.documentElement.clientHeight - height) / 2);
+    element.style.translate = Math.min(x, Math.max(-x, left - x)) + "px " + Math.min(y, Math.max(-y, top - y)) + "px";
+  }
+
+  const handle: React.HTMLAttributes<HTMLElement> = {
+    onPointerDown(event) {
+      if (event.button !== 0 || !event.isPrimary || (event.target as Element).closest("nav") || window.innerWidth <= 760) return;
+      const rect = dialog.current!.getBoundingClientRect();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      drag.current = { pointer: event.pointerId, x: event.clientX - rect.left, y: event.clientY - rect.top };
+    },
+    onPointerMove(event) {
+      const start = drag.current;
+      if (start?.pointer === event.pointerId) move(event.clientX - start.x, event.clientY - start.y);
+    },
+    onLostPointerCapture(event) {
+      if (drag.current?.pointer === event.pointerId) drag.current = null;
+    },
+    onDoubleClick(event) {
+      if (!(event.target as Element).closest("nav")) center();
+    },
+    onKeyDown(event) {
+      if ((event.target as Element).closest("nav")) return;
+      const { left, top } = dialog.current!.getBoundingClientRect();
+      switch (event.key) {
+        case "ArrowLeft": move(left - 24, top); break;
+        case "ArrowRight": move(left + 24, top); break;
+        case "ArrowUp": move(left, top - 24); break;
+        case "ArrowDown": move(left, top + 24); break;
+        case "Home": center(); break;
+        default: return;
+      }
+      event.preventDefault();
+    },
+  };
+  return { dialog, handle };
+}
+
+export function ExpenseReviewWorkspace({ resolution, popup: target, loadOptions, onSave, onClose }: Props) {
+  const [popup] = useState(() => target && !target.closed ? target : null);
+  const original = useRef<HTMLDialogElement>(null);
+  const { dialog, handle } = useReviewDialog();
   const activeRow = useRef<HTMLButtonElement>(null);
   const listToggle = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -47,15 +135,45 @@ export function ExpenseReviewWorkspace({ resolution, loadOptions, onSave, onClos
   const previous = visible[index - 1];
 
   useEffect(() => {
-    const element = dialog.current!;
-    if (element.showModal) element.showModal();
-    else element.open = true;
+    if (!popup) return;
+    const parent = original.current!;
+    const child = popup.document;
+    // Include the styles loaded with the lazy editor as well as the ERP theme.
+    const stylesheets = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'), node =>
+      child.head.appendChild(child.importNode(node, true)));
+    if (parent.showModal) parent.showModal();
+    else parent.open = true;
+    popup.focus();
+    const closeChild = () => popup.close();
+    window.addEventListener("pagehide", closeChild);
+    return () => {
+      window.removeEventListener("pagehide", closeChild);
+      parent.close?.();
+      stylesheets.forEach(node => node.remove());
+      // React may replay effects without actually unmounting the dialog.
+      queueMicrotask(() => { if (!parent.isConnected && !popup.closed) closeChild(); });
+    };
+  }, [popup]);
+
+  useEffect(() => {
+    if (!popup) return;
+    popup.document.querySelector("title")?.replaceChildren("지출결의서 보완 · " + current.resolutionNo);
+    const closed = () => onClose(current.id);
+    popup.addEventListener("pagehide", closed);
+    return () => popup.removeEventListener("pagehide", closed);
+  }, [popup, current.id, current.resolutionNo, onClose]);
+
+  useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
       if (dirty.current || locked.current) { event.preventDefault(); event.returnValue = true; }
     }
     window.addEventListener("beforeunload", warn);
-    return () => { element.close?.(); window.removeEventListener("beforeunload", warn); };
-  }, []);
+    popup?.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      popup?.removeEventListener("beforeunload", warn);
+    };
+  }, [popup]);
 
   useEffect(() => {
     if (listState !== "loading") return;
@@ -82,7 +200,7 @@ export function ExpenseReviewWorkspace({ resolution, loadOptions, onSave, onClos
   }, [listOpen]);
 
   function mayLeave() {
-    return !locked.current && (!dirty.current || window.confirm("저장하지 않은 보완 내용이 있습니다. 변경 내용을 버릴까요?"));
+    return !locked.current && (!dirty.current || (popup ?? window).confirm("저장하지 않은 보완 내용이 있습니다. 변경 내용을 버릴까요?"));
   }
 
   function close() {
@@ -152,7 +270,7 @@ export function ExpenseReviewWorkspace({ resolution, loadOptions, onSave, onClos
     }
   }
 
-  return <dialog ref={dialog} className={styles.workspace} aria-labelledby="review-editor-title"
+  const editor = <dialog ref={dialog} className={styles.workspace} data-detached={!!popup} aria-labelledby="review-editor-title"
     onCancel={event => {
       if (event.target !== event.currentTarget) return;
       event.preventDefault();
@@ -184,8 +302,10 @@ export function ExpenseReviewWorkspace({ resolution, loadOptions, onSave, onClos
       </div>
     </aside>
     <div className={styles.main} inert={listOpen}>
-      <header className={styles.heading}>
-        <h2 id="review-editor-title">지출결의서 보완</h2><span>{entry.number}</span><b>{current.approvalStatus}</b>
+      <header className={styles.heading} {...(popup ? {} : handle)}>
+        <h2 id="review-editor-title" tabIndex={popup ? undefined : 0} title={popup ? undefined : "끌거나 방향키로 이동 · 두 번 클릭하거나 Home 키로 가운데 정렬"}>
+          {!popup && <GripVertical aria-hidden size={18} />}지출결의서 보완
+        </h2><span>{entry.number}</span><b>{current.approvalStatus}</b>
         <strong>{money(entry.amount)}</strong>
         <nav aria-label="검토 문서 이동">
           {visible.length > 1 && <>
@@ -205,6 +325,24 @@ export function ExpenseReviewWorkspace({ resolution, loadOptions, onSave, onClos
         advance={advance} setAdvance={next ? setAdvance : undefined} />
     </div>
   </dialog>;
+  if (!popup) return editor;
+  return <>
+    <dialog ref={original} className={styles.original} aria-label="결의서 원본" onCancel={event => {
+      event.preventDefault();
+      popup.focus();
+    }}>
+      <header>
+        <strong>결의서 원본 · {entry.number}</strong>
+        <button type="button" onClick={() => popup.focus()}>보완 창 보기</button>
+      </header>
+      <ReviewPaper key={current.id} className={styles.paper}>
+        <Suspense fallback={<p role="status">원본을 불러오는 중…</p>}>
+          <Original inline resolution={current} onClose={() => undefined} />
+        </Suspense>
+      </ReviewPaper>
+    </dialog>
+    {createPortal(editor, popup.document.body)}
+  </>;
 }
 
 type EditorProps = Pick<Props, "resolution" | "loadOptions"> & {

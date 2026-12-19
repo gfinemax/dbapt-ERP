@@ -17,6 +17,7 @@ import type { ExpenseFactConfirmation, ExpenseFactConfirmationInput } from "./ex
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
 import { ExpenseCorrectionChanges, ExpenseResolutionCorrectionForm } from "./expense-resolution-correction-form";
+import { openReviewWindow } from "./expense-review-window";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { getExpenseDisplayTiming, getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
@@ -660,7 +661,8 @@ export function ExpenseResolutionDetailModal({
   const [isApprovalActionPending, setIsApprovalActionPending] = useState(false);
   const [isManageMenuOpen, setIsManageMenuOpen] = useState(false);
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
-  const [isCorrectionOpen, setIsCorrectionOpen] = useState(false);
+  const [correction, setCorrection] = useState<ReturnType<typeof openReviewWindow>>();
+  const isCorrectionOpen = Boolean(correction);
   const timelineItems = [...resolution.history].sort((first, second) =>
     historySort === "asc" ? first.actionAt.localeCompare(second.actionAt) : second.actionAt.localeCompare(first.actionAt),
   );
@@ -764,13 +766,13 @@ export function ExpenseResolutionDetailModal({
         ) : null}
         {isCorrectionOpen && onCorrect && accountingReview ? (
           <Suspense fallback={<p role="status">보완 화면을 불러오는 중…</p>}>
-            <ReviewWorkspace resolution={resolution} loadOptions={loadCorrectionOptions} onSave={onCorrect}
-              onClose={id => { setIsCorrectionOpen(false); if (id !== resolution.id) onClose(); }} />
+            <ReviewWorkspace resolution={resolution} popup={correction?.popup} loadOptions={loadCorrectionOptions} onSave={onCorrect}
+              onClose={id => { setCorrection(undefined); if (id !== resolution.id) onClose(); }} />
           </Suspense>
         ) : isCorrectionOpen && onCorrect ? (
           <ExpenseResolutionCorrectionForm
             loadOptions={loadCorrectionOptions}
-            onClose={() => setIsCorrectionOpen(false)}
+            onClose={() => setCorrection(undefined)}
             onSave={onCorrect}
             resolution={resolution}
           />
@@ -1093,7 +1095,7 @@ export function ExpenseResolutionDetailModal({
           <p role="alert" className="max-h-24 shrink-0 overflow-y-auto bg-red-50 px-5 py-2 text-sm font-semibold text-red-800">{actionError}</p>
         )}
         {!isCorrectionOpen ? <div className="flex flex-none flex-wrap items-center justify-end gap-2 border-t border-[var(--color-soft-border)] bg-white px-3 py-2 sm:px-5 sm:py-3">
-          {onCorrect ? <Button className="rounded-full" onClick={() => setIsCorrectionOpen(true)} type="button" variant="outline">{accountingReview ? "회계검토 중 보완" : "정정"}</Button> : null}
+          {onCorrect ? <Button className="rounded-full" onClick={() => setCorrection(accountingReview ? openReviewWindow() : { popup: null })} type="button" variant="outline">{accountingReview ? "회계검토 중 보완" : "정정"}</Button> : null}
           {onCreateFactConfirmation ? <Button className="rounded-full" onClick={() => onCreateFactConfirmation()} variant="outline">지출사실확인서 작성</Button> : null}
           <div className="relative">
             <Button
