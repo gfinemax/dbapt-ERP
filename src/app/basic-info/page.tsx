@@ -70,6 +70,7 @@ export default async function BasicInfoRoute({ searchParams }: BasicInfoRoutePro
 
   return (
     <BusinessPartnerPage
+      canTransitionBudget={accountSubjectActor?.permissions?.includes("ADMIN")}
       businessPartnerLoadError={businessPartnerLoadError}
       accountSubjectAccessError={accountSubjectAccessError}
       createAccountSubjects={

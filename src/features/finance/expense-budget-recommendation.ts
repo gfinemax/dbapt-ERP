@@ -1,7 +1,7 @@
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
 
 export type ExpenseBudgetRecommendation = {
-  accountTitle: "인건비" | "사업추진비" | "업무추진비" | "운영비";
+  accountTitle: string;
   budgetItem: string;
   confidence: "높음" | "보통";
   detailCode?: string;
@@ -10,7 +10,7 @@ export type ExpenseBudgetRecommendation = {
 };
 
 type RecommendationRule = {
-  accountTitle: ExpenseBudgetRecommendation["accountTitle"];
+  accountTitle: "인건비" | "사업추진비" | "업무추진비" | "운영비";
   budgetItem: string;
   detailCode?: string;
   keywords: string[];
@@ -89,6 +89,11 @@ export function recommendOperatingExpenseDetail(
     ? details.find((item) => item.code === recommendation.detailCode)
     : undefined;
   const sameBudget = details.filter((item) => item.budgetItem === recommendation.budgetItem);
+  const mapped = sameBudget.filter(item => item.accountTitle && item.status === "CONFIRMED");
+  if (mapped.length === 1 && detail?.status !== "POLICY_REVIEW") {
+    const target = mapped[0];
+    return { detail: target, recommendation: { ...recommendation, accountTitle: target.accountTitle!, detailCode: target.code } };
+  }
   const resolved = detail ?? (sameBudget.length === 1 ? sameBudget[0] : undefined);
   return resolved ? { detail: resolved, recommendation } : null;
 }

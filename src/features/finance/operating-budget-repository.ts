@@ -36,6 +36,7 @@ export async function listOperatingExpenseDetails(organizationId?: string, fisca
     budgetId: row.budget_id,
     code: row.code,
     groupName: row.group_name,
+    ...(row.code.startsWith("OP26-") ? { accountTitle: row.group_name.split(" > ")[1] } : {}),
     name: row.name,
     status: row.status,
     policyNote: row.policy_note || undefined,

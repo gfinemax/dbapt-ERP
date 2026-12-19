@@ -1,4 +1,5 @@
 import { measureServerRead } from "@/lib/measure-server-read";
+import { readOperatingPrint } from "@/app/basic-info/operating-2026/actions";
 import { ExpenseResolutionPage } from "@/features/finance/expense-resolution-page";
 import { previewDraftDebit } from "./debit-preview";
 import { amendExpenseAccountingReviewAction, autoLinkExpenseAccountsAction, correctApprovedExpenseResolutionAction, loadApprovedExpenseCorrectionOptionsAction, loadExpenseAccountingReviewOptionsAction, loadExpenseAccountSubjectsAction } from "./actions";
@@ -134,6 +135,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       loadFormOptions={loadExpenseResolutionFormOptionsAction}
       loadResolutionDetail={loadExpenseResolutionDetailAction}
       initialBudgetProfiles={initialBudgetProfiles}
+      loadOperatingPrint={readOperatingPrint}
       budgetDataError={budgetDataError}
       persistResolution={saveExpenseResolutionAction}
       saveFactConfirmation={saveExpenseFactConfirmationAction}

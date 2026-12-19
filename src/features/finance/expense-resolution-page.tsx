@@ -2293,6 +2293,7 @@ function scopeButtonClass(active: boolean) {
 }
 
 export function ExpenseResolutionPage({
+  loadOperatingPrint,
   viewer,
   previewDebit,
   createEvidenceDownloadUrl,
@@ -2355,6 +2356,7 @@ export function ExpenseResolutionPage({
   initialCardTransactions?: CorporateCardTransactionCandidate[];
   initialApprovalDocuments?: ApprovalDocumentCandidate[];
   initialBudgetProfiles?: Record<string, BudgetProfile>;
+  loadOperatingPrint?: typeof import("@/app/basic-info/operating-2026/actions").readOperatingPrint;
   budgetDataError?: string;
   initialExpenseDetails?: OperatingExpenseDetail[];
   directExpenseSettings?: ExpenseComplianceSettings;
@@ -2987,7 +2989,8 @@ export function ExpenseResolutionPage({
         if (current.accountAllocations.length === 1) {
           nextState.accountAllocations = current.accountAllocations.map((allocation) => ({
             ...allocation,
-            accountTitle: value.split(" > ")[0] || allocation.accountTitle,
+            accountTitle: formOptions.expenseDetails.find(d => d.id === current.expenseDetailId && d.budgetItem === value)?.accountTitle
+              ?? (value.split(" > ")[0] || allocation.accountTitle),
             budgetItem: value,
           }));
         }
@@ -3381,7 +3384,7 @@ export function ExpenseResolutionPage({
       bankPaymentLabel: current.bankPaymentLabel || (/현금카드|캐시카드/.test(ocr.cardMethod ?? "")
         ? "캐시카드(즉시출금)" : ocr.cardMethod === "체크카드" ? "체크카드(즉시출금)" : undefined),
       budgetItem: expenseDetailSelectionRef.current === "AUTO" ? expenseDetailRecommendation?.detail.budgetItem ?? budgetRecommendation?.budgetItem ?? current.budgetItem : current.budgetItem,
-      budgetRecommendation: expenseDetailSelectionRef.current === "AUTO" ? budgetRecommendation : current.budgetRecommendation,
+      budgetRecommendation: expenseDetailSelectionRef.current === "AUTO" ? expenseDetailRecommendation?.recommendation ?? budgetRecommendation : current.budgetRecommendation,
       budgetPeriod: ocr.documentDate?.slice(0, 7) ?? current.budgetPeriod,
       plannedPaymentDate: ocr.documentDate ?? current.plannedPaymentDate,
       evidenceKind,
@@ -3403,7 +3406,7 @@ export function ExpenseResolutionPage({
       accountAllocations: expenseDetailSelectionRef.current === "AUTO" && budgetRecommendation && current.accountAllocations.length === 1
         ? current.accountAllocations.map((allocation) => ({
             ...allocation,
-            accountTitle: budgetRecommendation.accountTitle,
+            accountTitle: expenseDetailRecommendation?.detail.accountTitle ?? budgetRecommendation.accountTitle,
             budgetItem: budgetRecommendation.budgetItem,
             description: ocr.itemName ?? allocation.description,
           }))
@@ -4162,7 +4165,7 @@ export function ExpenseResolutionPage({
           budgetRecommendation: null,
           expenseDetailId: detail.id,
           operationExpenseDetail: detail.name,
-          accountAllocations: current.accountAllocations.map((allocation) => ({ ...allocation, budgetItem: detail.budgetItem })),
+          accountAllocations: current.accountAllocations.map((allocation) => ({ ...allocation, accountTitle: detail.accountTitle ?? allocation.accountTitle, budgetItem: detail.budgetItem })),
         }));
       }} /> : undefined}
       formState={formState}
@@ -4452,7 +4455,7 @@ export function ExpenseResolutionPage({
       ) : null}
 
       {isOperatingBudgetPrintOpen ? (
-        <OperatingBudgetPrintModal budgetProfiles={initialBudgetProfiles} onClose={() => setIsOperatingBudgetPrintOpen(false)} />
+        <OperatingBudgetPrintModal budgetProfiles={initialBudgetProfiles} loadOperatingPrint={loadOperatingPrint} onClose={() => setIsOperatingBudgetPrintOpen(false)} />
       ) : null}
     </ErpShell>
     </BudgetProfilesContext.Provider>

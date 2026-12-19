@@ -101,6 +101,7 @@ export function BusinessPartnerPage({
   initialItems,
   initialSection,
   manageAccountSubject,
+  canTransitionBudget,
   updateBusinessPartner,
   updateBankAccount,
 }: {
@@ -119,6 +120,7 @@ export function BusinessPartnerPage({
   initialItems?: RegisteredItem[];
   initialSection?: BasicInfoSection;
   manageAccountSubject?: ManageAccountSubject;
+  canTransitionBudget?: boolean;
   updateBusinessPartner?: UpdateBusinessPartner;
   updateBankAccount?: UpdateBankAccount;
 } = {}) {
@@ -168,6 +170,7 @@ export function BusinessPartnerPage({
           <CreditCardSection cards={creditCards} onAdd={() => setModalType("card")} />
         ) : activeSection === "account-subjects" ? (
           <AccountSubjectSection
+            canTransitionBudget={canTransitionBudget}
             accessError={accountSubjectAccessError}
             onAdd={() => { setEditingAccountSubject(null); setModalError(null); setModalType("account-subject"); }}
             onEdit={(subject) => { setEditingAccountSubject(subject); setModalError(null); setModalType("account-subject"); }}
@@ -387,6 +390,7 @@ function ItemSection({ items, onAdd }: { items: RegisteredItem[]; onAdd: () => v
 }
 
 function AccountSubjectSection({
+  canTransitionBudget,
   accessError,
   onAdd,
   onEdit,
@@ -395,6 +399,7 @@ function AccountSubjectSection({
   subjects,
 }: {
   accessError?: string;
+  canTransitionBudget?: boolean;
   onAdd: () => void;
   onEdit: (subject: RegisteredAccountSubject) => void;
   onRegister: (recommendations: DisplayAccountSubjectRecommendation[]) => Promise<void>;
@@ -456,6 +461,11 @@ function AccountSubjectSection({
             <Plus className="size-4" />
             ERP 계정과목 추가
           </Button>
+          {canTransitionBudget && (
+            <Link className="inline-flex items-center rounded-full bg-blue-50 px-4 py-2 text-sm font-bold text-blue-800 hover:bg-blue-100" href="/basic-info/operating-2026">
+              2026년 예산·계정 전환
+            </Link>
+          )}
           <Button
             className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]"
             disabled={selectedRecommendations.length === 0 || isSaving}

@@ -1,6 +1,9 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { budgetProfilePeriodKey, isBudgetProfilePeriodKey } from "./budget-profile-lookup";
+import type { readOperatingPrint } from "@/app/basic-info/operating-2026/actions";
 
 import { Button } from "@/components/ui/button";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
@@ -17,14 +20,15 @@ type OperatingBudgetPrintRow = {
 };
 
 export function getOperatingBudgetPrintRows(budgetProfiles: Record<string, BudgetProfile>): OperatingBudgetPrintRow[] {
-  return Object.entries(budgetProfiles).map(([key, profile]) => {
-    const monthlyAmounts = Array.from({ length: 12 }, () => profile.monthlyBudgetAmount);
+  return Object.entries(budgetProfiles).filter(([key]) => !isBudgetProfilePeriodKey(key)).map(([key, profile]) => {
+    const monthlyAmounts = Array.from({ length: 12 }, (_, index) =>
+      budgetProfiles[budgetProfilePeriodKey(key, "2026-" + String(index + 1).padStart(2, "0"))]?.monthlyBudgetAmount ?? profile.monthlyBudgetAmount);
 
     return {
       annualAmount: profile.currentAnnualBudgetAmount,
       calculationBasis: profile.calculationBasis,
       itemLabel: key.replace("운영비 > ", ""),
-      monthlyAmount: profile.monthlyBudgetAmount,
+      monthlyAmount: Math.round(profile.currentAnnualBudgetAmount / 12),
       monthlyAmounts,
       previousAnnualAmount: profile.previousAnnualBudgetAmount,
       quarterlyAmounts: [0, 1, 2, 3].map((quarterIndex) =>
@@ -36,16 +40,46 @@ export function getOperatingBudgetPrintRows(budgetProfiles: Record<string, Budge
 
 export function OperatingBudgetPrintModal({
   budgetProfiles,
+  loadOperatingPrint,
   onClose,
 }: {
   budgetProfiles: Record<string, BudgetProfile>;
+  loadOperatingPrint?: typeof readOperatingPrint;
   onClose: () => void;
 }) {
-  const rows = getOperatingBudgetPrintRows(budgetProfiles);
+  const [report, setReport] = useState<OperatingBudgetPrintRow[]>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!loadOperatingPrint) return;
+    let cancelled = false;
+    loadOperatingPrint().then(data => {
+      if (cancelled) return;
+      setReport(data.map(({ label, basis, annual, months }) => ({
+        itemLabel: label, calculationBasis: basis, annualAmount: Number(annual),
+        monthlyAmounts: months.map(Number), monthlyAmount: Math.round(annual / 12),
+        previousAnnualAmount: 0, quarterlyAmounts: [0, 3, 6, 9].map(i =>
+          months.slice(i, i + 3).reduce((sum, n) => sum + Number(n), 0)),
+      })));
+    }).catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, [loadOperatingPrint]);
+  const rows = loadOperatingPrint ? report ?? [] : getOperatingBudgetPrintRows(budgetProfiles);
   const monthlyTotals = Array.from({ length: 12 }, (_, monthIndex) => rows.reduce((sum, row) => sum + row.monthlyAmounts[monthIndex], 0));
   const quarterlyTotals = [0, 1, 2, 3].map((quarterIndex) => rows.reduce((sum, row) => sum + row.quarterlyAmounts[quarterIndex], 0));
   const previousAnnualTotal = rows.reduce((sum, row) => sum + row.previousAnnualAmount, 0);
   const annualTotal = rows.reduce((sum, row) => sum + row.annualAmount, 0);
+
+  function renderRow(row: OperatingBudgetPrintRow) {
+    return <tr key={row.itemLabel} className="text-right">
+      <th className="text-left">{row.itemLabel}</th>
+      <td className="font-semibold">{formatExpenseResolutionAmount(row.monthlyAmount)}</td>
+      {row.monthlyAmounts.map((n, i) => <td key={i}>{formatExpenseResolutionAmount(n)}</td>)}
+      {row.quarterlyAmounts.map((n, i) => <td className="bg-[var(--color-cloud-veil)] font-semibold" key={i}>{formatExpenseResolutionAmount(n)}</td>)}
+      <td>{loadOperatingPrint ? "—" : formatExpenseResolutionAmount(row.previousAnnualAmount)}</td>
+      <td className="font-bold">{formatExpenseResolutionAmount(row.annualAmount)}</td>
+      <td className="text-left text-[var(--color-stone)]">{row.calculationBasis}</td>
+    </tr>;
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[var(--color-sky-wash)]/88 px-4 py-8" onClick={onClose}>
@@ -68,7 +102,9 @@ export function OperatingBudgetPrintModal({
           </button>
         </div>
 
-        <div className="p-6">
+        {loadOperatingPrint && !report ? <p className="p-6" role="status">
+          {failed ? "월별 승인 예산을 불러오지 못했습니다. 예산표를 다시 열어 주세요." : "월별 승인 예산을 불러오는 중입니다."}
+        </p> : <div className="p-6">
           <div className="erp-print-page rounded-xl border border-[var(--color-soft-border)] bg-white p-6">
             <header className="border-b-2 border-[var(--color-midnight-ink)] pb-5 text-center">
               <h3 className="text-3xl font-bold tracking-normal">2026년 운영비 예산표</h3>
@@ -80,72 +116,43 @@ export function OperatingBudgetPrintModal({
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <h4 className="text-lg font-bold">운영비 월별·분기별 내역</h4>
               <div className="flex gap-2 text-sm font-semibold text-[var(--color-stone)]">
-                <span className="rounded-full bg-[var(--color-cloud-veil)] px-3 py-1">월 예산 {formatExpenseResolutionAmount(monthlyTotals[0])}</span>
+                <span className="rounded-full bg-[var(--color-cloud-veil)] px-3 py-1">월평균 {formatExpenseResolutionAmount(Math.round(annualTotal / 12))}</span>
                 <span className="rounded-full bg-[var(--color-cloud-veil)] px-3 py-1">연간 {formatExpenseResolutionAmount(annualTotal)}</span>
               </div>
             </div>
 
             <div className="mt-3 overflow-x-auto">
-              <table aria-label="운영비 월별 분기별 예산표" className="w-full min-w-[1680px] border-collapse text-sm">
+              <table aria-label="운영비 월별 분기별 예산표" className="w-full min-w-[1680px] border-collapse text-sm [&_td]:px-2 [&_th]:px-3 [&_tr>*]:border [&_tr>*]:border-[var(--color-soft-border)] [&_tr>*]:py-2">
                 <thead className="bg-[var(--color-cloud-veil)] text-xs font-bold text-[var(--color-stone)]">
                   <tr>
-                    <th className="border border-[var(--color-soft-border)] px-3 py-2" rowSpan={2}>항목</th>
-                    <th className="border border-[var(--color-soft-border)] px-3 py-2" rowSpan={2}>월 예산</th>
-                    <th className="border border-[var(--color-soft-border)] px-3 py-2" colSpan={12}>월별 내역</th>
-                    <th className="border border-[var(--color-soft-border)] px-3 py-2" colSpan={4}>분기별 합계</th>
-                    <th className="border border-[var(--color-soft-border)] px-3 py-2" rowSpan={2}>2025년(전기)</th>
-                    <th className="border border-[var(--color-soft-border)] px-3 py-2" rowSpan={2}>2026년(당기)</th>
-                    <th className="border border-[var(--color-soft-border)] px-3 py-2" rowSpan={2}>내역 및 산출근거</th>
+                    <th rowSpan={2}>항목</th>
+                    <th rowSpan={2}>월평균</th>
+                    <th colSpan={12}>월별 내역</th>
+                    <th colSpan={4}>분기별 합계</th>
+                    <th rowSpan={2}>2025년(전기)</th>
+                    <th rowSpan={2}>2026년(당기)</th>
+                    <th rowSpan={2}>내역 및 산출근거</th>
                   </tr>
                   <tr>
-                    {Array.from({ length: 12 }, (_, index) => (
-                      <th className="border border-[var(--color-soft-border)] px-2 py-2 text-center" key={`month-head-${index + 1}`}>{index + 1}월</th>
-                    ))}
-                    {["1분기", "2분기", "3분기", "4분기"].map((quarter) => (
-                      <th className="border border-[var(--color-soft-border)] px-2 py-2 text-center" key={quarter}>{quarter}</th>
-                    ))}
+                    {Array.from({ length: 16 }, (_, i) => <th key={i}>{i < 12 ? (i + 1) + "월" : (i - 11) + "분기"}</th>)}
                   </tr>
                 </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr className="bg-white" key={row.itemLabel}>
-                      <th className="border border-[var(--color-soft-border)] px-3 py-2 text-left font-bold">{row.itemLabel}</th>
-                      <td className="border border-[var(--color-soft-border)] px-3 py-2 text-right font-semibold">{formatExpenseResolutionAmount(row.monthlyAmount)}</td>
-                      {row.monthlyAmounts.map((amount, index) => (
-                        <td className="border border-[var(--color-soft-border)] px-2 py-2 text-right" key={`${row.itemLabel}-${index + 1}`}>{formatExpenseResolutionAmount(amount)}</td>
-                      ))}
-                      {row.quarterlyAmounts.map((amount, index) => (
-                        <td className="border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] px-2 py-2 text-right font-semibold" key={`${row.itemLabel}-q${index + 1}`}>{formatExpenseResolutionAmount(amount)}</td>
-                      ))}
-                      <td className="border border-[var(--color-soft-border)] px-3 py-2 text-right font-semibold">{formatExpenseResolutionAmount(row.previousAnnualAmount)}</td>
-                      <td className="border border-[var(--color-soft-border)] px-3 py-2 text-right font-bold">{formatExpenseResolutionAmount(row.annualAmount)}</td>
-                      <td className="border border-[var(--color-soft-border)] px-3 py-2 text-left text-[var(--color-stone)]">{row.calculationBasis}</td>
-                    </tr>
-                  ))}
-                </tbody>
+                <tbody>{rows.map(renderRow)}</tbody>
                 <tfoot className="bg-[var(--color-cloud-veil)] font-bold">
-                  <tr>
-                    <th className="border border-[var(--color-soft-border)] px-3 py-2 text-left">소계</th>
-                    <td className="border border-[var(--color-soft-border)] px-3 py-2 text-right">{formatExpenseResolutionAmount(monthlyTotals[0])}</td>
-                    {monthlyTotals.map((amount, index) => (
-                      <td className="border border-[var(--color-soft-border)] px-2 py-2 text-right" key={`total-month-${index + 1}`}>{formatExpenseResolutionAmount(amount)}</td>
-                    ))}
-                    {quarterlyTotals.map((amount, index) => (
-                      <td className="border border-[var(--color-soft-border)] px-2 py-2 text-right" key={`total-quarter-${index + 1}`}>{formatExpenseResolutionAmount(amount)}</td>
-                    ))}
-                    <td className="border border-[var(--color-soft-border)] px-3 py-2 text-right">{formatExpenseResolutionAmount(previousAnnualTotal)}</td>
-                    <td className="border border-[var(--color-soft-border)] px-3 py-2 text-right">{formatExpenseResolutionAmount(annualTotal)}</td>
-                    <td className="border border-[var(--color-soft-border)] px-3 py-2 text-left">운영비 소계</td>
-                  </tr>
+                  {renderRow({
+                    itemLabel: "소계", calculationBasis: "운영비 소계", monthlyAmount: Math.round(annualTotal / 12),
+                    monthlyAmounts: monthlyTotals, quarterlyAmounts: quarterlyTotals,
+                    previousAnnualAmount: previousAnnualTotal, annualAmount: annualTotal,
+                  })}
                 </tfoot>
               </table>
             </div>
           </div>
-        </div>
+        </div>}
 
         <div className="flex justify-end gap-2 border-t border-[var(--color-soft-border)] px-6 py-4">
           <Button className="rounded-full" onClick={onClose} variant="outline">닫기</Button>
-          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={() => window.print()}>브라우저 프린트</Button>
+          <Button disabled={!rows.length} className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={() => window.print()}>브라우저 프린트</Button>
         </div>
       </section>
     </div>

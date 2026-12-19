@@ -72,6 +72,10 @@ import {
   type VoucherCreationMode,
 } from "./expense-resolution-page";
 
+const expenseFieldClass = "h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm";
+const expenseLabelClass = "grid gap-1 text-sm font-semibold";
+const expenseHintClass = "text-xs font-bold text-[var(--color-stone)]";
+
 export function ExpenseResolutionCreateModal({
   bankTransactionCandidates,
   cardTransactionCandidates,
@@ -186,6 +190,7 @@ export function ExpenseResolutionCreateModal({
     ? buildExpenseApprovalRoute(route, approvalReferenceDate)
     : undefined;
   const operatingExpenseDetailOptions = Array.from(new Set(expenseDetails.length ? [...expenseDetails.map((detail) => detail.name), formState.operationExpenseDetail].filter(Boolean) : legacyOperatingExpenseDetailOptions));
+  const chartDetails = expenseDetails.filter(detail => detail.accountTitle);
   const budgetItemOptions = Array.from(new Set([
     ...Object.keys(budgetProfiles).filter((key) => !isBudgetProfilePeriodKey(key)),
     formState.budgetItem,
@@ -630,7 +635,7 @@ export function ExpenseResolutionCreateModal({
               <div className="rounded-xl border border-[var(--color-deep-cobalt)]/30 bg-[var(--color-morning-tint)] px-5 py-4" role="status">
                 <div className="flex items-center justify-between gap-3">
                   <p className="font-bold text-[var(--color-deep-cobalt)]">AI 영수증 분석 중 · {latestOcrProgress.progress}%</p>
-                  <span className="text-xs font-bold text-[var(--color-stone)]">{ocrElapsedSeconds}초</span>
+                  <span className={expenseHintClass}>{ocrElapsedSeconds}초</span>
                 </div>
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-white"><div className="h-full rounded-full bg-[var(--color-deep-cobalt)] transition-all" style={{ width: `${latestOcrProgress.progress}%` }} /></div>
                 <ol className="mt-4 grid gap-2 text-sm">
@@ -860,11 +865,11 @@ export function ExpenseResolutionCreateModal({
               <p className="rounded-lg border border-[var(--color-soft-border)] bg-white px-4 py-3 text-sm font-semibold text-[var(--color-stone)] col-span-full">
                 작성자는 로그인 사용자 기준으로 자동 입력되며 결재선과 별도로 관리됩니다.
               </p>
-              <label className="grid gap-1 text-sm font-semibold">
+              <label className={expenseLabelClass}>
                 <span>프로젝트/사업과제</span>
                 <select
                   id="expense-project-name"
-                  className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                  className={expenseFieldClass}
                   onChange={(event) => onChange("projectName", event.target.value)}
                   value={formState.projectName}
                 >
@@ -880,7 +885,7 @@ export function ExpenseResolutionCreateModal({
                 <span>건명 (필수)</span>
                 <input
                   id="expense-subject"
-                  className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                  className={expenseFieldClass}
                   maxLength={60}
                   onChange={(event) => onChange("subject", event.target.value)}
                   placeholder="예: 정기총회 준비, 7월 사무실 비품구매"
@@ -888,9 +893,9 @@ export function ExpenseResolutionCreateModal({
                 />
               </label> : null}
               {formState.expenseTiming === "ADVANCE" ? (
-                <label className="grid gap-1 text-sm font-semibold">
+                <label className={expenseLabelClass}>
                   <span>집행방식</span>
-                  <select aria-label="집행방식" className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm" onChange={(event) => onChange("executionMethod", event.target.value as ExecutionMethod)} value={formState.executionMethod}>
+                  <select aria-label="집행방식" className={expenseFieldClass} onChange={(event) => onChange("executionMethod", event.target.value as ExecutionMethod)} value={formState.executionMethod}>
                     <option value="VENDOR_DIRECT">거래처 직접지급</option>
                     <option value="EMPLOYEE_ADVANCE">담당자 선지급</option>
                     <option value="CORPORATE_CARD">법인카드 사용승인</option>
@@ -899,9 +904,9 @@ export function ExpenseResolutionCreateModal({
                 </label>
               ) : null}
               {formState.expenseTiming === "REIMBURSEMENT" && !isBankPostApproval ? (
-                <label className="grid gap-1 text-sm font-semibold">
+                <label className={expenseLabelClass}>
                   <span>비용부담 유형</span>
-                  <select aria-label="비용부담 유형" className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm" onChange={(event) => onChange("expenseBurdenType", event.target.value as ExpenseBurdenType)} value={formState.expenseBurdenType}>
+                  <select aria-label="비용부담 유형" className={expenseFieldClass} onChange={(event) => onChange("expenseBurdenType", event.target.value as ExpenseBurdenType)} value={formState.expenseBurdenType}>
                     <option value="EMPLOYEE_PREPAID">임직원 개인 선결제</option>
                     <option value="VENDOR_UNPAID">거래처 미지급 청구</option>
                     <option value="CORPORATE_CARD">법인카드 결제</option>
@@ -913,7 +918,7 @@ export function ExpenseResolutionCreateModal({
               {formState.expenseTiming === "SETTLEMENT" ? (
                 <label className="grid gap-1 text-sm font-semibold @lg:col-span-2">
                   <span>원 사전결의</span>
-                  <select aria-label="원 사전결의" className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm" onChange={(event) => onChange("originalResolutionId", event.target.value)} value={formState.originalResolutionId}>
+                  <select aria-label="원 사전결의" className={expenseFieldClass} onChange={(event) => onChange("originalResolutionId", event.target.value)} value={formState.originalResolutionId}>
                     <option value="">정산할 결의 선택</option>
                     {settlementCandidates.map((resolution) => <option key={resolution.id} value={resolution.id}>{resolution.resolutionNo} · {getResolutionSubject(resolution)} · {getEmployeeAdvanceSourceFacts(resolution).blockedReason ? "실제 지급 내역 확인 필요" : formatExpenseResolutionAmount(resolution.actualPaidAmount!)}</option>)}
                   </select>
@@ -923,10 +928,10 @@ export function ExpenseResolutionCreateModal({
               ) : null}
               {isBatch ? (
                 <>
-                  <label className="grid gap-1 text-sm font-semibold">
+                  <label className={expenseLabelClass}>
                     <span>지급처리 방식</span>
                     <select
-                      className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                      className={expenseFieldClass}
                       onChange={(event) => onChange("batchPaymentMode", event.target.value as BatchPaymentMode)}
                       value={formState.batchPaymentMode}
                     >
@@ -934,10 +939,10 @@ export function ExpenseResolutionCreateModal({
                       <option value="ITEM">항목별 지급</option>
                     </select>
                   </label>
-                  <label className="grid gap-1 text-sm font-semibold">
+                  <label className={expenseLabelClass}>
                     <span>전표 생성 방식</span>
                     <select
-                      className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                      className={expenseFieldClass}
                       onChange={(event) => onChange("voucherCreationMode", event.target.value as VoucherCreationMode)}
                       value={formState.voucherCreationMode}
                     >
@@ -951,10 +956,10 @@ export function ExpenseResolutionCreateModal({
               {currentStep === 2 ? (
               <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-4 py-3 col-span-full">
                 <div className="mb-4 grid gap-3 rounded-lg bg-[var(--color-cloud-veil)] p-3 text-sm @lg:grid-cols-2 @5xl:grid-cols-4">
-                  <div><p className="text-xs font-bold text-[var(--color-stone)]">프로젝트</p><p className="mt-1 font-bold">{formState.projectName || "미선택"}</p></div>
-                  <div><p className="text-xs font-bold text-[var(--color-stone)]">{isBankPostApproval ? "출금 원본" : "지급대상"}</p><p className="mt-1 font-bold">{isBankPostApproval ? bankSourceStatus : selectedPaymentTarget.label}</p></div>
-                  <div><p className="text-xs font-bold text-[var(--color-stone)]">비용부담</p><p className="mt-1 font-bold">{getExpenseBurdenLabel(formState.expenseBurdenType)}</p></div>
-                  <div className="flex items-end justify-between gap-2">{isBankPostApproval ? <p className="font-bold">추가 지급 없음</p> : <div><p className="text-xs font-bold text-[var(--color-stone)]">지급계좌</p><p className="mt-1 font-bold">{formState.paymentBank || "미입력"} {maskAccountNumber(formState.paymentAccountNo)}</p></div>}<Button onClick={() => setCurrentStep(1)} size="sm" type="button" variant="outline">기본정보 수정</Button></div>
+                  <div><p className={expenseHintClass}>프로젝트</p><p className="mt-1 font-bold">{formState.projectName || "미선택"}</p></div>
+                  <div><p className={expenseHintClass}>{isBankPostApproval ? "출금 원본" : "지급대상"}</p><p className="mt-1 font-bold">{isBankPostApproval ? bankSourceStatus : selectedPaymentTarget.label}</p></div>
+                  <div><p className={expenseHintClass}>비용부담</p><p className="mt-1 font-bold">{getExpenseBurdenLabel(formState.expenseBurdenType)}</p></div>
+                  <div className="flex items-end justify-between gap-2">{isBankPostApproval ? <p className="font-bold">추가 지급 없음</p> : <div><p className={expenseHintClass}>지급계좌</p><p className="mt-1 font-bold">{formState.paymentBank || "미입력"} {maskAccountNumber(formState.paymentAccountNo)}</p></div>}<Button onClick={() => setCurrentStep(1)} size="sm" type="button" variant="outline">기본정보 수정</Button></div>
                 </div>
                  {formState.expenseTiming !== "ADVANCE" && !isBankPostApproval ? <div className="mb-4 grid gap-3 @lg:grid-cols-2"><TextInput label={getExpenseDateLabel(formState.expenseTiming)} onChange={(value) => onChange("plannedPaymentDate", value)} type="date" value={formState.plannedPaymentDate} /><TextInput label="거래처명" onChange={(value) => onChange("vendorName", value)} value={formState.vendorName} /></div> : null}
                  <section className="mb-4 rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] p-4">
@@ -982,7 +987,7 @@ export function ExpenseResolutionCreateModal({
                 {!isBatch ? (
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-bold text-[var(--color-stone)]">지출정보 요약</p>
+                      <p className={expenseHintClass}>지출정보 요약</p>
                       <p className="mt-2 text-base font-bold text-[var(--color-midnight-ink)]">{getExpenseInfoSummary(formState)}</p>
                       <p className="mt-1 text-sm font-semibold text-[var(--color-deep-cobalt)]">증빙 권장: {formState.evidenceType}</p>
                     </div>
@@ -998,10 +1003,10 @@ export function ExpenseResolutionCreateModal({
 
                 {!isBatch && isExpenseDetailOpen ? (
                   <div className="mt-3 grid min-w-0 gap-3 @lg:grid-cols-2 @5xl:grid-cols-4 [&>*]:min-w-0 [&_input]:min-w-0 [&_input]:w-full [&_select]:min-w-0 [&_select]:w-full">
-                    <label className="grid gap-1 text-sm font-semibold">
+                    <label className={expenseLabelClass}>
                       <span>지출구분</span>
                       <select
-                        className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                        className={expenseFieldClass}
                         onChange={(event) => onChange("expenseType", event.target.value as ExpenseResolutionType)}
                         value={formState.expenseType}
                       >
@@ -1012,10 +1017,27 @@ export function ExpenseResolutionCreateModal({
                         ))}
                       </select>
                     </label>
-                    <label className="grid gap-1 text-sm font-semibold">
+                    <label className={expenseLabelClass}>
                       <span>운영비 세부구분</span>
-                      <select
-                        className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                      {chartDetails.length ? <select
+                        className="h-10 min-w-0 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                        value={formState.expenseDetailId}
+                        onChange={event => {
+                          const detail = chartDetails.find(d => d.id === event.target.value);
+                          if (!detail) return;
+                          onChange("expenseDetailId", detail.id);
+                          onChange("operationExpenseDetail", detail.name);
+                          onChange("budgetItem", detail.budgetItem);
+                        }}
+                      >
+                        {!chartDetails.some(d => d.id === formState.expenseDetailId) && (
+                          <option value={formState.expenseDetailId}>{formState.operationExpenseDetail || "계정과 세목 선택"}</option>
+                        )}
+                        {chartDetails.map(d => <option key={d.id} value={d.id}>
+                          {d.groupName}{d.name === d.accountTitle ? "" : " > " + d.name} ({d.budgetItem})
+                        </option>)}
+                      </select> : <select
+                        className={expenseFieldClass}
                         onChange={(event) => { const detail=expenseDetails.find((item)=>item.name===event.target.value); onChange("operationExpenseDetail", event.target.value); onChange("expenseDetailId",detail?.id??""); if(detail)onChange("budgetItem",detail.budgetItem); }}
                         value={formState.operationExpenseDetail}
                       >
@@ -1024,12 +1046,12 @@ export function ExpenseResolutionCreateModal({
                             {option}{expenseDetails.find((detail)=>detail.name===option)?.status==="POLICY_REVIEW"?" · 정책 확인 필요":""}
                           </option>
                         ))}
-                      </select>
+                      </select>}
                     </label>
-                    <label className="grid gap-1 text-sm font-semibold">
+                    <label className={expenseLabelClass}>
                       <span>예산항목</span>
                       <select
-                        className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                        className={expenseFieldClass}
                         onChange={(event) => onChange("budgetItem", event.target.value)}
                         value={formState.budgetItem}
                       >
@@ -1054,7 +1076,7 @@ export function ExpenseResolutionCreateModal({
                       </select>
                     </label>}
                     <SingleExpenseItemsEditor items={formState.singleItems} onAdd={onAddSingleItem} onChange={onSingleItemChange} onDelete={onDeleteSingleItem} />
-                    <AccountAllocationEditor allocations={formState.accountAllocations} allocationTotal={accountAllocationTotal} budgetRecommendation={formState.budgetRecommendation} onAdd={onAddAccountAllocation} onChange={onAccountAllocationChange} onDelete={onDeleteAccountAllocation} totalAmount={totalAmount} />
+                    <AccountAllocationEditor chartAccounts={chartDetails.map(d => d.accountTitle!)} allocations={formState.accountAllocations} allocationTotal={accountAllocationTotal} budgetRecommendation={formState.budgetRecommendation} onAdd={onAddAccountAllocation} onChange={onAccountAllocationChange} onDelete={onDeleteAccountAllocation} totalAmount={totalAmount} />
                   </div>
                 ) : null}
 
@@ -1093,6 +1115,7 @@ export function ExpenseResolutionCreateModal({
 
             {currentStep === 2 && isBatch ? (
               <BatchExpenseItemsSection
+                accounts={Array.from(new Set([...chartDetails.map(d => d.accountTitle!), ...accountTitleOptions]))}
                 batchSummary={batchSummary}
                 items={batchSummary.items}
                 onAddBatchItem={onAddBatchItem}
@@ -1109,10 +1132,10 @@ export function ExpenseResolutionCreateModal({
               <FormSection title="담당자 선지급 정보">
                 <TextInput label="선지급일" onChange={(value) => onChange("advancePaidAt", value)} type="date" value={formState.advancePaidAt} />
                 <TextInput label="선지급받는 사람" onChange={(value) => onChange("advancePayer", value)} value={formState.advancePayer} />
-                <label className="grid gap-1 text-sm font-semibold">
+                <label className={expenseLabelClass}>
                   <span>선지급 방법</span>
                   <select
-                    className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                    className={expenseFieldClass}
                     onChange={(event) => onChange("advancePaymentMethod", event.target.value as PaymentMethod)}
                     value={formState.advancePaymentMethod}
                   >
@@ -1142,10 +1165,10 @@ export function ExpenseResolutionCreateModal({
                 <TextInput label="선지급일" onChange={(value) => onChange("advancePaidAt", value)} type="date" value={formState.advancePaidAt} />
                 <TextInput label="선지급액" onChange={(value) => onChange("advancePaidAmount", value)} type="number" value={formState.advancePaidAmount} />
                 <TextInput label="실제 사용액" onChange={(value) => onChange("actualUsedAmount", value)} readOnly={isBatch && formState.inputMethod === "EVIDENCE_OCR"} type="number" value={formState.actualUsedAmount} />
-                <label className="grid gap-1 text-sm font-semibold">
+                <label className={expenseLabelClass}>
                   <span>차액 처리</span>
                   <select
-                    className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                    className={expenseFieldClass}
                     disabled={isBatch && formState.inputMethod === "EVIDENCE_OCR"}
                     onChange={(event) => onChange("settlementDifferenceAction", event.target.value as ResolutionFormState["settlementDifferenceAction"])}
                     value={formState.settlementDifferenceAction}
@@ -1192,14 +1215,14 @@ export function ExpenseResolutionCreateModal({
                 </fieldset>
               ) : null}
               {vendorRegistrationNotice ? <p className="rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-sprout)] px-4 py-3 text-sm font-bold text-[var(--color-green-ink)]">{vendorRegistrationNotice}</p> : null}
-              <label className="grid gap-1 text-sm font-semibold"><span>증빙 유형</span><select className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3" onChange={(event) => onChange("evidenceKind", event.target.value as EvidenceKind)} value={formState.evidenceKind}><option value="E_TAX_INVOICE">전자세금계산서</option><option value="INVOICE">계산서</option><option value="CARD_RECEIPT">카드매출전표</option><option value="CASH_RECEIPT">현금영수증</option><option value="SIMPLE_RECEIPT">간이영수증</option><option value="BANK_TRANSFER">계좌이체확인증</option><option value="TRANSACTION_STATEMENT">거래명세서</option><option value="BILL">청구서</option><option value="EXPENSE_FACT_CONFIRMATION">지출사실확인서</option><option value="OTHER_ALTERNATIVE">기타 대체증빙</option><option value="NONE">증빙 없음</option></select></label>
-              <label className="grid gap-1 text-sm font-semibold"><span>증빙 상태</span><select className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3" onChange={(event) => onChange("evidenceStatus", event.target.value as EvidenceStatus)} value={formState.evidenceStatus}><option value="QUALIFIED">적격증빙</option><option value="GENERAL">일반증빙</option><option value="ALTERNATIVE">대체증빙</option><option value="DEFICIENT">증빙불비</option><option value="NONE">증빙 없음</option></select></label>
+              <label className={expenseLabelClass}><span>증빙 유형</span><select className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3" onChange={(event) => onChange("evidenceKind", event.target.value as EvidenceKind)} value={formState.evidenceKind}><option value="E_TAX_INVOICE">전자세금계산서</option><option value="INVOICE">계산서</option><option value="CARD_RECEIPT">카드매출전표</option><option value="CASH_RECEIPT">현금영수증</option><option value="SIMPLE_RECEIPT">간이영수증</option><option value="BANK_TRANSFER">계좌이체확인증</option><option value="TRANSACTION_STATEMENT">거래명세서</option><option value="BILL">청구서</option><option value="EXPENSE_FACT_CONFIRMATION">지출사실확인서</option><option value="OTHER_ALTERNATIVE">기타 대체증빙</option><option value="NONE">증빙 없음</option></select></label>
+              <label className={expenseLabelClass}><span>증빙 상태</span><select className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3" onChange={(event) => onChange("evidenceStatus", event.target.value as EvidenceStatus)} value={formState.evidenceStatus}><option value="QUALIFIED">적격증빙</option><option value="GENERAL">일반증빙</option><option value="ALTERNATIVE">대체증빙</option><option value="DEFICIENT">증빙불비</option><option value="NONE">증빙 없음</option></select></label>
               {formState.evidenceKind === "EXPENSE_FACT_CONFIRMATION" ? <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900 col-span-full">지출사실확인서는 지출결의서를 대체하지 않으며 적격증빙으로 처리되지 않습니다.</p> : null}
               <TextInput label="출력 증빙·대체증빙 설명" onChange={(value) => onChange("missingEvidenceReason", value)} value={formState.missingEvidenceReason} />
-              <label className="grid gap-1 text-sm font-semibold">
+              <label className={expenseLabelClass}>
                 <span>거래 증빙 종류</span>
                 <select
-                  className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                  className={expenseFieldClass}
                   onChange={(event) => onChange("evidenceType", event.target.value as EvidenceType)}
                   value={formState.evidenceType}
                 >
@@ -1282,7 +1305,7 @@ export function ExpenseResolutionCreateModal({
               <label className="grid gap-1 text-sm font-semibold @lg:col-span-2">
                 <span>지급대상</span>
                 <select
-                  className="h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
+                  className={expenseFieldClass}
                   onChange={(event) => onChange("paymentTargetId", event.target.value)}
                   value={formState.paymentTargetId}
                 >
@@ -1294,7 +1317,7 @@ export function ExpenseResolutionCreateModal({
                 </select>
               </label>
               <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-4 py-3 @lg:col-span-2">
-                <p className="text-xs font-bold text-[var(--color-stone)]">{selectedPaymentTarget.sourceLabel}</p>
+                <p className={expenseHintClass}>{selectedPaymentTarget.sourceLabel}</p>
                 <p className="mt-2 text-base font-bold text-[var(--color-midnight-ink)]">{getPaymentTargetSummary(selectedPaymentTarget, formState)}</p>
                 <p className="mt-1 break-keep text-sm font-semibold text-[var(--color-stone)]">
                   {selectedPaymentTarget.id === "manual"
@@ -1503,6 +1526,7 @@ export function ExpenseResolutionCreateModal({
 }
 
 function BatchExpenseItemsSection({
+  accounts,
   batchSummary,
   items,
   onAddBatchItem,
@@ -1514,6 +1538,7 @@ function BatchExpenseItemsSection({
   showBusinessPurpose,
 }: {
   batchSummary: ReturnType<typeof summarizeBatchItems>;
+  accounts: string[];
   items: BatchExpenseItem[];
   onAddBatchItem: () => void;
   onAttachBatchEvidence: (itemNo: number, file: File) => void | Promise<void>;
@@ -1575,7 +1600,7 @@ function BatchExpenseItemsSection({
               <BatchInput ariaLabel={`${item.itemNo}행 지출예정일`} label="지출예정일" type="date" value={item.expenseDate} onChange={(value) => onBatchItemChange(item.itemNo, "expenseDate", value)} />
               <BatchInput ariaLabel={`${item.itemNo}행 거래처`} label="거래처" value={item.vendorName} onChange={(value) => onBatchItemChange(item.itemNo, "vendorName", value)} />
               <BatchInput ariaLabel={`${item.itemNo}행 실제 지출자`} label="실제 지출자" value={item.actualSpender} onChange={(value) => onBatchItemChange(item.itemNo, "actualSpender", value)} />
-              <BatchSelect ariaLabel={`${item.itemNo}행 계정항목`} label="계정항목" options={accountTitleOptions} value={item.accountTitle} onChange={(value) => onBatchItemChange(item.itemNo, "accountTitle", value)} />
+              <BatchSelect ariaLabel={`${item.itemNo}행 계정항목`} label="계정항목" options={accounts} value={item.accountTitle} onChange={(value) => onBatchItemChange(item.itemNo, "accountTitle", value)} />
               <BatchSelect ariaLabel={`${item.itemNo}행 지급상태`} label="지급상태" options={["지급전", "지급대기", "지급완료", "보류"]} value={item.paymentStatus} onChange={(value) => onBatchItemChange(item.itemNo, "paymentStatus", value)} />
               <BatchSelect ariaLabel={`${item.itemNo}행 지출구분`} label="지출구분" options={expenseResolutionTypeOptions} value={item.expenseType} onChange={(value) => onBatchItemChange(item.itemNo, "expenseType", value)} />
               <BatchSelect ariaLabel={`${item.itemNo}행 예산항목`} label="예산항목" options={batchBudgetItemOptions} value={item.budgetItem} onChange={(value) => onBatchItemChange(item.itemNo, "budgetItem", value)} />
@@ -1589,7 +1614,7 @@ function BatchExpenseItemsSection({
               <BatchSelect ariaLabel={`${item.itemNo}행 증빙상태`} label="증빙상태" options={["QUALIFIED", "GENERAL", "ALTERNATIVE", "DEFICIENT", "NONE"]} value={item.evidenceStatus} onChange={(value) => onBatchItemChange(item.itemNo, "evidenceStatus", value)} />
               <BatchInput ariaLabel={`${item.itemNo}행 증빙파일명`} className="@5xl:col-span-2" label="증빙파일명" value={item.evidenceFileName} onChange={(value) => onBatchItemChange(item.itemNo, "evidenceFileName", value)} />
               <div className="rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] px-4 py-3">
-                <p className="text-xs font-bold text-[var(--color-stone)]">합계</p>
+                <p className={expenseHintClass}>합계</p>
                 <p className="mt-2 text-lg font-bold">{formatExpenseResolutionAmount(item.totalAmount)}</p>
               </div>
             </div>
@@ -1633,7 +1658,7 @@ function BatchInput({
 }) {
   return (
     <label className={`grid min-w-0 gap-1 text-sm font-semibold ${className}`}>
-      <span className="text-xs font-bold text-[var(--color-stone)]">{label}</span>
+      <span className={expenseHintClass}>{label}</span>
       <input
         aria-label={ariaLabel}
         className="h-10 w-full min-w-0 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold text-[var(--color-midnight-ink)]"
@@ -1648,7 +1673,7 @@ function BatchInput({
 function BatchSelect({ ariaLabel, label, onChange, options, value }: { ariaLabel: string; label: string; onChange: (value: string) => void; options: readonly string[]; value: string }) {
   return (
     <label className="grid min-w-0 gap-1 text-sm font-semibold">
-      <span className="text-xs font-bold text-[var(--color-stone)]">{label}</span>
+      <span className={expenseHintClass}>{label}</span>
       <select aria-label={ariaLabel} className="h-10 w-full min-w-0 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold text-[var(--color-midnight-ink)]" onChange={(event) => onChange(event.target.value)} value={value}>
         {options.map((option) => (
           <option key={option} value={option}>

@@ -83,9 +83,10 @@ export function SingleExpenseItemsEditor({ items, onAdd, onChange, onDelete }: {
   );
 }
 
-export function AccountAllocationEditor({ allocations, allocationTotal, budgetRecommendation, onAdd, onChange, onDelete, totalAmount }: { allocations: AccountAllocation[]; allocationTotal: number; budgetRecommendation: ExpenseBudgetRecommendation | null; onAdd: () => void; onChange: (id: string, key: keyof AccountAllocation, value: string) => void; onDelete: (id: string) => void; totalAmount: number }) {
+export function AccountAllocationEditor({ chartAccounts = [], allocations, allocationTotal, budgetRecommendation, onAdd, onChange, onDelete, totalAmount }: { chartAccounts?: string[]; allocations: AccountAllocation[]; allocationTotal: number; budgetRecommendation: ExpenseBudgetRecommendation | null; onAdd: () => void; onChange: (id: string, key: keyof AccountAllocation, value: string) => void; onDelete: (id: string) => void; totalAmount: number }) {
   const budgetProfiles = useContext(BudgetProfilesContext);
   const accountOptions = Array.from(new Set([
+    ...chartAccounts,
     ...expenseResolutionTypeOptions,
     ...accountTitleOptions,
     ...allocations.map((allocation) => allocation.accountTitle),

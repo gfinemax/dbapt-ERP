@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { recommendExpenseBudget, recommendOperatingExpenseDetail } from "./expense-budget-recommendation";
 
 describe("expense budget recommendation", () => {
+  it("uses the activated chart and preserves the underlying approved budget", () => {
+    const detail = { id: "print", budgetId: "budget", budgetItem: "일반운영비>도서인쇄비", name: "도서인쇄비", code: "OP26-13",
+      groupName: "운영비 > 도서인쇄비", accountTitle: "도서인쇄비", status: "CONFIRMED" as const, quickExpenseEligible: true };
+    expect(recommendOperatingExpenseDetail([detail], { itemName: "소식지 인쇄" })).toMatchObject({
+      detail: { id: "print" }, recommendation: { accountTitle: "도서인쇄비", budgetItem: detail.budgetItem },
+    });
+  });
   it("keeps business promotion expense as 업무추진비 rather than 사업추진비", () => {
     expect(recommendExpenseBudget({ subject: "업무추진비 축하화환" })).toMatchObject({
       accountTitle: "업무추진비", budgetItem: "업무추진비", detailCode: "BUSINESS-PROMOTION",

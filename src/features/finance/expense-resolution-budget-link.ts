@@ -27,7 +27,7 @@ export function getExpenseBudgetLinkChoices(form: ResolutionFormState, details: 
   if (!period || form.resolutionType !== "SINGLE" || form.accountAllocations.length !== 1) return [];
   const account = form.accountAllocations[0].accountTitle.trim();
   return details.flatMap((detail) => {
-    const accountMatches = account && detail.budgetItem.split(">").at(-1)?.trim() === account;
+    const accountMatches = account && (detail.accountTitle ?? detail.budgetItem.split(">").at(-1)?.trim()) === account;
     if (!detail.budgetId || (!accountMatches && detail.id !== form.expenseDetailId)) return [];
     const profile = resolveBudgetProfileById(detail.budgetId, period, profiles);
     if (!profile || (profile.monthlyBudgetAmount <= 0 && profile.currentAnnualBudgetAmount <= 0)) return [];
