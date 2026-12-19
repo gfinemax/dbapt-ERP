@@ -1,0 +1,340 @@
+"use client";
+
+import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, List, Search, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { loadReviewDocument, loadReviewQueue } from "@/app/approval/inbox/expense-review";
+import { buildCorrectionPreview, correctionItems, reviewItemName, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
+import { ClassificationPicker, ExpenseCorrectionChanges, useCorrectionOptions } from "./expense-resolution-correction-form";
+import { getExpenseSubjectPresentation } from "./expense-resolution-display";
+import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import { reviewEntry, type ReviewEntry } from "./expense-review-queue";
+import styles from "./expense-review-workspace.module.css";
+
+type Props = {
+  resolution: ManagedExpenseResolution;
+  loadOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
+  onSave: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
+  onClose: (id: string, message?: string) => void;
+};
+
+const money = (amount: number) => amount.toLocaleString("ko-KR") + "원";
+const normalize = (text: string) => text.replace(/\s/g, "").toLowerCase();
+
+export function ExpenseReviewWorkspace({ resolution, loadOptions, onSave, onClose }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const activeRow = useRef<HTMLButtonElement>(null);
+  const [current, setCurrent] = useState(resolution);
+  const [queue, setQueue] = useState(() => [reviewEntry(resolution)]);
+  const [query, setQuery] = useState("");
+  const [onlyNeeded, setOnlyNeeded] = useState(queue[0].needsDetail);
+  const [advance, setAdvance] = useState(true);
+  const [listOpen, setListOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [savedVersion, setSavedVersion] = useState(0);
+  const [error, setError] = useState("");
+  const [listState, setListState] = useState<"loading" | "ready" | "error">("loading");
+  const dirty = useRef(false);
+  const locked = useRef(false);
+  const entry = reviewEntry(current);
+  const visible = queue.filter(row => (!onlyNeeded || row.needsDetail)
+    && normalize(row.vendor + " " + row.number).includes(normalize(query)));
+  const index = visible.findIndex(row => row.id === current.id);
+  const next = index >= 0 ? visible[index + 1] : undefined;
+  const previous = visible[index - 1];
+
+  useEffect(() => {
+    const element = dialog.current!;
+    if (element.showModal) element.showModal();
+    else element.open = true;
+    function warn(event: BeforeUnloadEvent) {
+      if (dirty.current || locked.current) { event.preventDefault(); event.returnValue = true; }
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => { element.close?.(); window.removeEventListener("beforeunload", warn); };
+  }, []);
+
+  useEffect(() => {
+    if (listState !== "loading") return;
+    let active = true;
+    loadReviewQueue().then(rows => {
+      if (!active) return;
+      const selected = reviewEntry(current);
+      setQueue(rows.some(row => row.id === selected.id)
+        ? rows.map(row => row.id === selected.id ? selected : row) : [selected, ...rows]);
+      setListState("ready");
+    }, () => { if (active) setListState("error"); });
+    return () => { active = false; };
+  }, [listState, current]);
+
+  useEffect(() => {
+    activeRow.current?.scrollIntoView?.({ block: "nearest" });
+  }, [index, listOpen, current.id]);
+
+  function mayLeave() {
+    return !locked.current && (!dirty.current || window.confirm("저장하지 않은 보완 내용이 있습니다. 변경 내용을 버릴까요?"));
+  }
+
+  function close() {
+    if (mayLeave()) onClose(current.id);
+  }
+
+  function showSaved(saved: ManagedExpenseResolution) {
+    setCurrent(saved);
+    setSavedVersion(version => version + 1);
+    if (!reviewEntry(saved).needsDetail) setOnlyNeeded(false);
+  }
+
+  async function select(row?: ReviewEntry) {
+    if (!row) return;
+    if (row.id === current.id) { setListOpen(false); return; }
+    if (!mayLeave()) return;
+    locked.current = true;
+    setPending(true);
+    setError("");
+    try {
+      const loaded = await loadReviewDocument(row.id);
+      if (loaded.id !== row.id) throw new Error();
+      dirty.current = false;
+      setCurrent(loaded);
+      setListOpen(false);
+      setNotice("");
+    } catch {
+      setListOpen(false);
+      setError("선택한 결의서를 열지 못했습니다. 검토 권한과 연결 상태를 확인해 주세요.");
+    } finally {
+      locked.current = false;
+      setPending(false);
+    }
+  }
+
+  async function save(input: ExpenseCorrectionInput) {
+    if (locked.current || input.id !== current.id) return;
+    locked.current = true;
+    setPending(true);
+    setError("");
+    setNotice("");
+    try {
+      const saved = await onSave(input);
+      dirty.current = false;
+      const count = input.patch.banks?.length ?? (input.patch.bank ? 1 : 0);
+      const message = count ? `계정·예산과 연결된 출금 ${count}건을 함께 저장했습니다. 회계검토 단계가 유지됩니다.`
+        : input.patch.classification ? "계정·예산을 저장했습니다. 회계검토 단계가 유지됩니다."
+        : "보완 내용을 저장했습니다. 계정·예산은 변경하지 않았습니다.";
+      setQueue(rows => rows.map(row => row.id === saved.id ? reviewEntry(saved) : row));
+      setNotice(`${current.resolutionNo} · ${message}`);
+      if (!advance || !next) {
+        if (saved.id === resolution.id) onClose(saved.id, message);
+        else showSaved(saved);
+        return;
+      }
+      try {
+        const loaded = await loadReviewDocument(next.id);
+        if (loaded.id !== next.id) throw new Error();
+        setCurrent(loaded);
+      } catch {
+        showSaved(saved);
+        setError("저장은 완료됐지만 다음 결의서를 열지 못했습니다. 목록에서 다시 선택해 주세요.");
+      }
+    } finally {
+      locked.current = false;
+      setPending(false);
+    }
+  }
+
+  return <dialog ref={dialog} className={styles.workspace} aria-labelledby="review-editor-title"
+    onCancel={event => {
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault();
+      if (listOpen) setListOpen(false);
+      else close();
+    }}>
+    <aside className={styles.sidebar} aria-label="검토 대기 목록" data-open={listOpen}>
+      <div className={styles.filters}>
+        <h3>검토 대기 <span>{listState === "loading" ? "…" : visible.length}</span>
+          <button type="button" className={styles.mobile} onClick={() => setListOpen(false)} aria-label="검토 목록 닫기"><X /></button>
+        </h3>
+        <label className={styles.search}><Search size={17} />
+          <input type="search" aria-label="거래처 검색" placeholder="거래처 검색" value={query} disabled={pending} onChange={e => setQuery(e.target.value)} />
+        </label>
+        <div className={styles.tabs}>
+          <button type="button" disabled={pending} aria-pressed={onlyNeeded} onClick={() => setOnlyNeeded(true)}>확인 필요</button>
+          <button type="button" disabled={pending} aria-pressed={!onlyNeeded} onClick={() => setOnlyNeeded(false)}>전체</button>
+        </div>
+      </div>
+      <div className={styles.list}>
+        {listState === "error" && <button type="button" onClick={() => setListState("loading")}>목록 다시 불러오기</button>}
+        {visible.map(row => <button key={row.id} type="button" disabled={pending}
+          aria-current={row.id === current.id ? "true" : undefined} ref={row.id === current.id ? activeRow : undefined}
+          title={row.number} onClick={() => void select(row)}>
+          <strong>{row.vendor}</strong><b>{money(row.amount)}</b>
+          <small>{row.date} · {row.number}</small>
+        </button>)}
+        {!visible.length && listState === "ready" && <p role="status">조건에 맞는 결의서가 없습니다.</p>}
+      </div>
+    </aside>
+    <div className={styles.main}>
+      <header className={styles.heading}>
+        <button type="button" className={styles.mobile} aria-label="검토 목록 열기" onClick={() => setListOpen(true)}><List /></button>
+        <h2 id="review-editor-title">지출결의서 보완</h2><span>{entry.number}</span><b>{current.approvalStatus}</b>
+        <button className={styles.icon} type="button" aria-label="보완 닫기" disabled={pending} onClick={close}><X size={19} /></button>
+      </header>
+      <div className={styles.facts}>
+        <div><strong>{entry.vendor}</strong><span>{entry.date}</span><b>{money(entry.amount)}</b></div>
+        <nav aria-label="검토 문서 이동">
+          <button className={styles.icon} aria-label="이전 검토 문서" type="button" disabled={!previous || pending} onClick={() => void select(previous)}><ChevronLeft /></button>
+          <span aria-live="polite">{index < 0 ? "–" : index + 1} / {visible.length}</span>
+          <button className={styles.icon} aria-label="다음 검토 문서" type="button" disabled={!next || pending} onClick={() => void select(next)}><ChevronRight /></button>
+        </nav>
+      </div>
+      {notice && <p role="status" className={styles.notice}>{notice}</p>}
+      {error && <p role="alert" className={styles.error}>{error}</p>}
+      <ReviewEditor key={current.id + ":" + savedVersion} resolution={current} loadOptions={loadOptions}
+        pending={pending} onCancel={close} onSave={save} onDirty={() => { dirty.current = true; }}
+        advance={advance} setAdvance={setAdvance} />
+    </div>
+  </dialog>;
+}
+
+type EditorProps = Pick<Props, "resolution" | "loadOptions"> & {
+  onSave: (input: ExpenseCorrectionInput) => Promise<void>;
+  onDirty: () => void;
+  onCancel: () => void;
+  pending: boolean;
+  advance: boolean;
+  setAdvance: (value: boolean) => void;
+};
+
+function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pending, advance, setAdvance }: EditorProps) {
+  const state = useCorrectionOptions(resolution.id, loadOptions, true);
+  const { options, selected } = state;
+  const { title, needsDetail } = getExpenseSubjectPresentation(resolution);
+  const items = correctionItems(resolution);
+  const batch = resolution.resolutionType === "BATCH";
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState<Extract<ReturnType<typeof buildCorrectionPreview>, { input: ExpenseCorrectionInput }>>();
+  const subject = useRef<HTMLInputElement>(null);
+  const changes = useRef<HTMLDivElement>(null);
+  const account = selected?.accountName || resolution.accountAllocations?.[0]?.accountTitle || resolution.representativeAccountTitle || "미지정";
+  const budget = selected?.budgetName || resolution.budgetItem || "미지정";
+
+  useEffect(() => {
+    if (preview) changes.current?.focus();
+    else subject.current?.focus();
+  }, [preview]);
+  useEffect(() => { if (state.choice) onDirty(); }, [state.choice, onDirty]);
+
+  function review(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = buildCorrectionPreview(resolution, true, options, new FormData(event.currentTarget));
+    if ("error" in result) { setError(result.error ?? ""); return; }
+    setError("");
+    setPreview(result);
+  }
+
+  async function confirm() {
+    if (!preview || pending) return;
+    setError("");
+    try { await onSave(preview.input); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "보완 내용을 저장하지 못했습니다."); }
+  }
+
+  const itemFields = items.map(item => <div key={item.id} className={styles.item}>
+    <div className={styles.line}>
+      <label htmlFor={"name-" + item.id}>{items.length > 1 && item.number + "행 "}품목명</label>
+      <input id={"name-" + item.id} aria-label={item.number + "행 품목명"} name={"name:" + item.id} maxLength={4000}
+        value={names[item.id] ?? reviewItemName(resolution, item, options, selected)}
+        onChange={event => setNames({ ...names, [item.id]: event.target.value })} />
+    </div>
+    {batch && <div className={styles.line}>
+      <label htmlFor={"item-" + item.id}>{item.number}행 업무목적</label>
+      <textarea id={"item-" + item.id} name={"item:" + item.id} defaultValue={item.purpose} maxLength={4000} rows={2} />
+    </div>}
+  </div>);
+
+  return <>
+    <form id="expense-review-form" className={styles.fields} hidden={!!preview} onSubmit={review} onChange={onDirty}>
+      <fieldset disabled={pending}>
+        <div className={styles.line}>
+          <div><label htmlFor="review-subject">건명</label>{needsDetail &&
+            <span className={styles.flag} title="저장된 건명은 자동 생성되었습니다. 실제 지출 내용을 확인해 건명을 수정해 주세요.">
+              <CircleAlert size={14} />확인 필요
+            </span>}</div>
+          <input id="review-subject" name="subject" ref={subject} maxLength={60} defaultValue={needsDetail ? title : resolution.subject ?? ""} />
+        </div>
+        {items.length > 1 ? <details className={styles.more}><summary>지출 항목 보완 · {items.length}건<ChevronDown /></summary>{itemFields}</details> : itemFields}
+        <div className={styles.line}>
+          <span>계정과목</span>
+          <div className={styles.classification}>
+            {options?.options.length ? <ClassificationPicker state={state}>
+              <span>{account}<ChevronDown /></span><strong>예산</strong><span>{budget}<ChevronDown /></span><b>분류 변경</b>
+            </ClassificationPicker> : <div>{account}　/　예산 · {budget}</div>}
+            {state.loading && <p role="status">계정 불러오는 중…</p>}
+            {state.optionsError && <p role="alert">{state.optionsError} <button type="button" onClick={state.retry}>다시 조회</button></p>}
+            {options && !options.options.length && <p role="status">{options.blockedReason ?? "선택할 수 있는 확정 계정·예산 연결이 없습니다."}</p>}
+            {selected ? <p>세부항목 · {selected.detailName}</p> : !!options?.options.length &&
+              <p>품목명만 수정하면 계정과 예산은 그대로 유지됩니다.</p>}
+            {options?.banks && <div className="grid gap-2 rounded-lg bg-blue-50 p-3 text-slate-800">
+              <strong>연결된 출금 {options.banks.length}건 · 합계 {resolution.totalPaymentAmount.toLocaleString("ko-KR")}원</strong>
+              <p>{selected ? "선택한 계정을 모든 출금에 함께 적용합니다. 최종 승인 시 전표 차변에 반영됩니다." : "계정과목을 선택하면 아래 출금 전체에 적용됩니다."}</p>
+              <ol className="max-h-52 overflow-y-auto">
+                {options.banks.map((bank, index) => (
+                  <li className="flex flex-wrap justify-between gap-x-3 border-t py-1 tabular-nums" key={bank.id}>
+                    <span>{index + 1}. {bank.transactionDate} · {bank.amount.toLocaleString("ko-KR")}원</span>
+                    <span>{bank.name}{selected && <strong> → {selected.accountName}</strong>}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>}
+            {selected && options?.bank && <p className="rounded-lg bg-blue-50 p-3 text-slate-800">
+              연결된 출금 1건만 반영 · {options.bank.amount.toLocaleString("ko-KR")}원<br />
+              통장 계정 {options.bank.name} → {selected.accountName} · 최종 승인 시 전표 차변에 반영
+            </p>}
+          </div>
+        </div>
+        <div className={styles.line}>
+          <label htmlFor="review-purpose">업무목적</label>
+          <textarea id="review-purpose" name="reason" defaultValue={resolution.reason ?? ""} maxLength={4000} rows={3} />
+        </div>
+        <details className={styles.more}>
+          <summary>내부메모 <span>(선택)</span><ChevronDown /></summary>
+          <textarea name="memo" aria-label="내부메모" defaultValue={resolution.memo ?? ""} maxLength={4000} rows={2} />
+        </details>
+        <div className={styles.line}>
+          <label className={styles.required} htmlFor="review-reason">보완 사유</label>
+          <div>
+            <textarea id="review-reason" name="correctionReason" value={reason} maxLength={500} required minLength={2}
+              placeholder="변경 이유를 입력해 주세요" rows={2} onChange={event => setReason(event.target.value)} />
+            <div className={styles.quick}>빠른 입력
+              {["거래 내용 확인 후 수정", "계정과목 재분류", "예산 항목 변경"].map(text =>
+                <button type="button" key={text} onClick={() => {
+                  if (!reason.includes(text)) setReason([reason.trim(), text].filter(Boolean).join(" · ").slice(0, 500));
+                  onDirty();
+                }}>{text}</button>)}
+            </div>
+          </div>
+        </div>
+      </fieldset>
+    </form>
+    {preview && <div className={styles.changes} ref={changes} tabIndex={-1}>
+      <h3>변경 내용 확인</h3>
+      <ExpenseCorrectionChanges changes={preview.changes} />
+      {preview.input.patch.itemNames && !preview.input.patch.classification &&
+        <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">품목명을 바꿔도 계정·예산은 유지됩니다. 계정 변경은 ‘다시 수정’에서 선택하세요.</p>}
+      <p className="whitespace-pre-wrap"><strong>보완 사유</strong> {preview.input.reason}</p>
+    </div>}
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+    <footer className={styles.footer}>
+      <label><input type="checkbox" checked={advance} disabled={pending} onChange={event => setAdvance(event.target.checked)} />저장 후 다음 건 열기</label>
+      {preview ? <>
+        <button type="button" disabled={pending} onClick={() => { setPreview(undefined); setError(""); }}>다시 수정</button>
+        <button type="button" disabled={pending} onClick={() => void confirm()}>{pending ? "저장 중…" : "보완 저장"}</button>
+      </> : <>
+        <button type="button" disabled={pending} onClick={onCancel}>취소</button>
+        <button type="submit" form="expense-review-form" disabled={pending}>변경 내용 확인</button>
+      </>}
+    </footer>
+  </>;
+}

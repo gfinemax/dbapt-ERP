@@ -688,6 +688,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
             setResolutions(current => current.map(item => item.id === saved.id
               ? { ...saved, workflowTransactionId: item.workflowTransactionId }
               : item));
+            return saved;
           } : undefined}
           onConfirmVoucher={transitionDisbursement ? () => runDisbursementTransition(selectedDetail, "VOUCHER_CONFIRM") : undefined}
           onCreateVoucher={transitionDisbursement ? () => runDisbursementTransition(selectedDetail, "VOUCHER_CREATE") : undefined}

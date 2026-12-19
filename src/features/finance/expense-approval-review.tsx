@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/inbox/voucher-review";
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
 import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
-import { ExpenseResolutionCorrectionForm, ExpenseCorrectionChanges } from "./expense-resolution-correction-form";
+import { ExpenseCorrectionChanges } from "./expense-resolution-correction-form";
+import { ExpenseReviewWorkspace } from "./expense-review-workspace";
 import { needsPostageReview, postageReview } from "./expense-postage-review";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
@@ -351,6 +352,14 @@ function ReviewContent(props: ReviewProps) {
     }
   }
 
+  if (editing && onCorrect) return <ExpenseReviewWorkspace resolution={resolution}
+    loadOptions={props.loadCorrectionOptions} onSave={onCorrect}
+    onClose={(id, message) => {
+      setCorrecting(false);
+      if (id !== resolution.id) onClose();
+      else if (message) setAmendment(message);
+    }} />;
+
   const decision = receipt ? <ApprovalReceipt receipt={receipt} onNextPending={props.onNextPending}
     onClose={onClose} processing={processing} actionSuccess={actionSuccess} /> :
     canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
@@ -425,15 +434,7 @@ function ReviewContent(props: ReviewProps) {
           <Button variant="outline" disabled={pendingPostage} onClick={() => { setPostage(undefined); setFileError(""); }}>취소</Button>
           <Button disabled={pendingPostage || processing || props.needsReload} onClick={() => void handlePostage()}>{pendingPostage ? "저장 중" : "보완 저장"}</Button>
         </div>
-      </section> : pendingPostage ? <p className="p-5" role="status">연결된 출금과 예산을 확인하고 있습니다.</p>
-      : editing && onCorrect ? <ExpenseResolutionCorrectionForm accountingReview resolution={resolution}
-        loadOptions={props.loadCorrectionOptions} onClose={() => setCorrecting(false)} onSave={async input => {
-          await onCorrect(input);
-          const count = input.patch.banks?.length ?? (input.patch.bank ? 1 : 0);
-          setAmendment(count ? `계정·예산과 연결된 출금 ${count}건을 함께 저장했습니다. 회계검토 단계가 유지됩니다.`
-            : input.patch.classification ? "계정·예산을 저장했습니다. 회계검토 단계가 유지됩니다."
-            : "보완 내용을 저장했습니다. 계정·예산은 변경하지 않았습니다.");
-        }} /> :
+      </section> : pendingPostage ? <p className="p-5" role="status">연결된 출금과 예산을 확인하고 있습니다.</p> :
         <ExpenseResolutionDetailWorkspace
           resolution={resolution} approvalLine={line} approvalLineNeedsReview={needsReview} budgetDataError={props.budgetDataError}
           canApprove={Boolean(canDecide)} canRequestApproval={false} onRequestApproval={() => undefined}

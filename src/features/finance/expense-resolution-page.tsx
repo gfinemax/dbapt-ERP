@@ -4387,6 +4387,7 @@ export function ExpenseResolutionPage({
             setResolutions((current) => current.map((item) => item.id === saved.id
               ? { ...saved, authorization: saved.authorization ?? item.authorization, workflowTransactionId: item.workflowTransactionId }
               : item));
+            return saved;
           } : undefined}
           linkedApproval={formOptions.approvalDocuments.find((document) => document.id === selectedDetail.approvalDocumentId)}
           onApprove={() => approveResolution(selectedDetail.id)}

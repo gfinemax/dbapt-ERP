@@ -7,9 +7,12 @@ import { transitionExpenseApproval } from "./expense-approval-workflow";
 import { ExpenseApprovalInboxPage } from "./expense-approval-inbox-page";
 import { createSingleExpenseItem, type ManagedExpenseResolution } from "./expense-resolution-page";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
+import { reviewEntry } from "./expense-review-queue";
+import { loadReviewDocument, loadReviewQueue } from "@/app/approval/inbox/expense-review";
 
 const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/app/approval/inbox/voucher-review", () => ({ loadBankVoucherReview: vi.fn(), linkExpenseDebit: vi.fn() }));
+vi.mock("@/app/approval/inbox/expense-review", () => ({ loadReviewQueue: vi.fn(), loadReviewDocument: vi.fn() }));
 vi.mock("next/navigation", async importOriginal => ({
   ...await importOriginal<typeof import("next/navigation")>(), useRouter: () => navigation,
 }));
@@ -28,6 +31,8 @@ async function openClassificationPicker() {
 describe("ExpenseApprovalInboxPage", () => {
   beforeEach(() => {
     sessionStorage.clear();
+    vi.mocked(loadReviewQueue).mockReset().mockResolvedValue([]);
+    vi.mocked(loadReviewDocument).mockReset();
     vi.mocked(linkExpenseDebit).mockReset().mockResolvedValue({ ok: true });
     vi.mocked(loadBankVoucherReview).mockReset().mockResolvedValue({ state: "unavailable" });
     const preferences = new Map<string, string>();
@@ -474,6 +479,89 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).not.toHaveBeenCalled();
   });
 
+  async function openReviewQueue() {
+    const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
+    const rows = ["첫 거래처", "내용 확인됨", "페이지 밖"].map((vendorName, index) => expenseResolutionFixture({
+      id: "row-" + index, resolutionNo: "지결-" + index, approvalStatus: "승인대기", actualExpenseDate: "2026-09-01",
+      vendorName, subject: index === 1 ? "직접 작성한 건명" : `2026-09-01 ${vendorName} 사후결의`,
+      expenseKind: "BANK_POST_APPROVAL", currentApprover: "검토자 회계검토",
+      approvalLine: [{ ...steps[0], status: "결재대기" }, { ...steps[1], status: "대기" }],
+      authorization: { author_user_id: "author", version: index + 1, steps: steps.map(step => ({
+        order: step.order, approver_user_id: step.approver, legacy_step: step,
+      })) },
+    }));
+    vi.mocked(loadReviewQueue).mockResolvedValue(rows.map(reviewEntry));
+    vi.mocked(loadReviewDocument).mockImplementation(async id => rows.find(row => row.id === id)!);
+    const amend = vi.fn().mockResolvedValue({ ...rows[0], subject: "서류 구입" });
+    const transition = vi.fn();
+    render(<ExpenseApprovalInboxPage initialDetailId={rows[0].id} initialResolutions={[rows[0]]}
+      amendAccountingReview={amend} transitionApproval={transition}
+      viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["APPROVE"], user_id: "검토자" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "결의서 보완" }));
+    const editor = within(screen.getByRole("dialog", { name: "지출결의서 보완" }));
+    await editor.findByRole("button", { name: /페이지 밖/ });
+    return { editor, amend, transition };
+  }
+
+  it("filters the review queue across pages and protects an unsaved document", async () => {
+    const { editor, amend } = await openReviewQueue();
+    expect(editor.queryByRole("button", { name: /내용 확인됨/ })).toBeNull();
+    fireEvent.click(editor.getByRole("button", { name: "전체" }));
+    expect(editor.getByRole("button", { name: /내용 확인됨/ })).toBeVisible();
+    fireEvent.change(editor.getByLabelText("거래처 검색"), { target: { value: "페이지밖" } });
+    expect(editor.queryByRole("button", { name: /첫 거래처/ })).toBeNull();
+    fireEvent.change(editor.getByLabelText("건명"), { target: { value: "아직 수정 중" } });
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal("confirm", confirm);
+    fireEvent.click(editor.getByRole("button", { name: /페이지 밖/ }));
+    fireEvent.click(editor.getByRole("button", { name: "취소" }));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(loadReviewDocument).not.toHaveBeenCalled();
+    expect(editor.getByLabelText("건명")).toHaveValue("아직 수정 중");
+    confirm.mockReturnValue(true);
+    fireEvent.click(editor.getByRole("button", { name: /페이지 밖/ }));
+    await editor.findByDisplayValue("페이지 밖 · 지출내용 확인 필요");
+    expect(amend).not.toHaveBeenCalled();
+  });
+
+  it("advances only after successful review save, without approving or carrying fields over", async () => {
+    const { editor, amend, transition } = await openReviewQueue();
+    amend.mockRejectedValueOnce(new Error("저장 실패"));
+    fireEvent.change(editor.getByLabelText("건명"), { target: { value: "서류 구입" } });
+    fireEvent.change(editor.getByLabelText("보완 사유"), { target: { value: "영수증 확인" } });
+    fireEvent.click(editor.getByRole("button", { name: "거래 내용 확인 후 수정" }));
+    fireEvent.click(editor.getByRole("button", { name: "변경 내용 확인" }));
+    fireEvent.click(editor.getByRole("button", { name: "보완 저장" }));
+    await editor.findByText("저장 실패");
+    expect(loadReviewDocument).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", { name: "보완 저장" }));
+    await editor.findByDisplayValue("페이지 밖 · 지출내용 확인 필요");
+    expect(amend).toHaveBeenLastCalledWith(expect.objectContaining({ id: "row-0", revision: 1,
+      reason: "영수증 확인 · 거래 내용 확인 후 수정", patch: { subject: "서류 구입" } }));
+    expect(loadReviewDocument).toHaveBeenCalledExactlyOnceWith("row-2");
+    expect(editor.getByLabelText("보완 사유")).toHaveValue("");
+    expect(transition).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("does not replay a saved amendment when next is unavailable (advance=%s)", async advance => {
+    const { editor, amend } = await openReviewQueue();
+    vi.mocked(loadReviewDocument).mockRejectedValueOnce(new Error("권한 변경"));
+    if (!advance) fireEvent.click(editor.getByLabelText("저장 후 다음 건 열기"));
+    fireEvent.change(editor.getByLabelText("건명"), { target: { value: "서류 구입" } });
+    fireEvent.click(editor.getByRole("button", { name: "거래 내용 확인 후 수정" }));
+    fireEvent.click(editor.getByRole("button", { name: "변경 내용 확인" }));
+    fireEvent.click(editor.getByRole("button", { name: "보완 저장" }));
+    if (advance) {
+      await editor.findByText(/저장은 완료됐지만 다음 결의서/);
+      expect(editor.queryByRole("button", { name: "보완 저장" })).toBeNull();
+      expect(editor.getByLabelText("건명")).toHaveValue("서류 구입");
+    } else {
+      await screen.findByRole("button", { name: "결의서 보완" });
+      expect(loadReviewDocument).not.toHaveBeenCalled();
+    }
+    expect(amend).toHaveBeenCalledOnce();
+  });
+
   it("shows the same review prompt in the original, A4 preview and review form without saving it", async () => {
     const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
     const subject = "2026-09-01 지에스25 뉴대방등용 사후결의";
@@ -502,7 +590,7 @@ describe("ExpenseApprovalInboxPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "출력 미리보기 닫기" }));
     fireEvent.click(screen.getByRole("button", { name: "결의서 보완" }));
     expect(screen.getByRole("textbox", { name: "건명" })).toHaveValue(displayedSubject);
-    expect(screen.getByText(/저장된 건명은 자동 생성되었습니다/)).toBeVisible();
+    expect(screen.getByTitle(/저장된 건명은 자동 생성되었습니다/)).toBeVisible();
     fireEvent.change(screen.getByLabelText("보완 사유"), { target: { value: "영수증 요청" } });
     fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
     expect(screen.getByText("변경된 항목이 없어.")).toBeVisible();

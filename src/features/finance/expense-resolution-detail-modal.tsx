@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, MoreHorizontal, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ApprovalDocumentCandidate } from "@/features/approval/approval-domain";
@@ -40,6 +40,8 @@ import {
   type ExpenseResolutionHistoryItem,
   type ManagedExpenseResolution,
 } from "./expense-resolution-page";
+
+const ReviewWorkspace = lazy(() => import("./expense-review-workspace").then(mod => ({ default: mod.ExpenseReviewWorkspace })));
 
 const ExpenseBudgetInspector = dynamic(
   () => import("./expense-budget-inspector").then((module) => module.ExpenseBudgetInspector),
@@ -624,7 +626,7 @@ export function ExpenseResolutionDetailModal({
   onCancelApproval?: () => void;
   onCancelVoucher?: () => void;
   onClose: () => void;
-  onCorrect?: (input: ExpenseCorrectionInput) => Promise<void>;
+  onCorrect?: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
   onConfirmVoucher?: () => void;
   onCreateFactConfirmation?: (detailItem?: BatchExpenseItem) => void;
   onDelete?: () => void;
@@ -760,9 +762,13 @@ export function ExpenseResolutionDetailModal({
             {actionSuccess.href ? <Link className="underline" href={actionSuccess.href}>내 처리 이력 보기</Link> : null}
           </div>
         ) : null}
-        {isCorrectionOpen && onCorrect ? (
+        {isCorrectionOpen && onCorrect && accountingReview ? (
+          <Suspense fallback={<p role="status">보완 화면을 불러오는 중…</p>}>
+            <ReviewWorkspace resolution={resolution} loadOptions={loadCorrectionOptions} onSave={onCorrect}
+              onClose={id => { setIsCorrectionOpen(false); if (id !== resolution.id) onClose(); }} />
+          </Suspense>
+        ) : isCorrectionOpen && onCorrect ? (
           <ExpenseResolutionCorrectionForm
-            accountingReview={accountingReview}
             loadOptions={loadCorrectionOptions}
             onClose={() => setIsCorrectionOpen(false)}
             onSave={onCorrect}
