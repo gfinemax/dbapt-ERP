@@ -2,6 +2,13 @@ import type { ManagedExpenseResolution, ResolutionFormState, SingleExpenseItem }
 import { normalizeExpenseTiming, type ExpenseTiming } from "./expense-resolution-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 
+export function receiptCount(files: ManagedExpenseResolution["evidenceFiles"]) {
+  return (files ?? []).filter(file => {
+    const type = file.ocrData?.normalizedEvidenceType || file.evidenceType;
+    return ["영수증", "현금영수증", "카드매출전표", "신용카드매출전표"].includes(type);
+  }).length;
+}
+
 export function isPostApprovalResolution(resolution: {
   expenseKind?: string;
   isPostApproval?: boolean;

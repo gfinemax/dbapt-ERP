@@ -499,26 +499,30 @@ describe("ExpenseApprovalInboxPage", () => {
       viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["APPROVE"], user_id: "검토자" }} />);
     fireEvent.click(await screen.findByRole("button", { name: "결의서 보완" }));
     const editor = within(screen.getByRole("dialog", { name: "지출결의서 보완" }));
-    await editor.findByRole("button", { name: /페이지 밖/ });
+    await editor.findByRole("button", { name: "검토 목록 열기" });
     return { editor, amend, transition };
   }
 
   it("filters the review queue across pages and protects an unsaved document", async () => {
     const { editor, amend } = await openReviewQueue();
+    expect(editor.queryByRole("complementary", { name: "검토 대기 목록" })).toBeNull();
+    fireEvent.change(editor.getByLabelText("건명"), { target: { value: "아직 수정 중" } });
+    fireEvent.click(editor.getByRole("button", { name: "검토 목록 열기" }));
     expect(editor.queryByRole("button", { name: /내용 확인됨/ })).toBeNull();
     fireEvent.click(editor.getByRole("button", { name: "전체" }));
     expect(editor.getByRole("button", { name: /내용 확인됨/ })).toBeVisible();
     fireEvent.change(editor.getByLabelText("거래처 검색"), { target: { value: "페이지밖" } });
     expect(editor.queryByRole("button", { name: /첫 거래처/ })).toBeNull();
-    fireEvent.change(editor.getByLabelText("건명"), { target: { value: "아직 수정 중" } });
     const confirm = vi.fn().mockReturnValue(false);
     vi.stubGlobal("confirm", confirm);
     fireEvent.click(editor.getByRole("button", { name: /페이지 밖/ }));
+    fireEvent.click(editor.getByRole("button", { name: "검토 목록 닫기" }));
     fireEvent.click(editor.getByRole("button", { name: "취소" }));
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(loadReviewDocument).not.toHaveBeenCalled();
     expect(editor.getByLabelText("건명")).toHaveValue("아직 수정 중");
     confirm.mockReturnValue(true);
+    fireEvent.click(editor.getByRole("button", { name: "검토 목록 열기" }));
     fireEvent.click(editor.getByRole("button", { name: /페이지 밖/ }));
     await editor.findByDisplayValue("페이지 밖 · 지출내용 확인 필요");
     expect(amend).not.toHaveBeenCalled();
@@ -569,7 +573,8 @@ describe("ExpenseApprovalInboxPage", () => {
     const reason = "2026-09-01 조합 운영계좌에서 지급된 지에스25 뉴대방등용 거래를 개별 사후결의함.";
     const row = expenseResolutionFixture({
       id: "er_2026_0174", resolutionNo: "지결-2026-0174", vendorName: "지에스25 뉴대방등용",
-      subject, reason, actualExpenseDate: "2026-09-01", totalPaymentAmount: 24000,
+      subject, reason, actualExpenseDate: "2026-09-01", totalPaymentAmount: 24000, paymentMethod: "계좌이체",
+      budgetItem: "복리후생비", evidenceFiles: [],
       expenseKind: "BANK_POST_APPROVAL", resolutionType: "SINGLE", approvalStatus: "승인대기",
       accountAllocations: [{ id: "a", description: reason, amount: "24000", accountTitle: "복리후생비(식대)", budgetItem: "복리후생비" }],
       currentApprover: "검토자 회계검토", approvalLine: [{ ...steps[0], status: "결재대기" }, { ...steps[1], status: "대기" }],
@@ -590,6 +595,12 @@ describe("ExpenseApprovalInboxPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "출력 미리보기 닫기" }));
     fireEvent.click(screen.getByRole("button", { name: "결의서 보완" }));
     expect(screen.getByRole("textbox", { name: "건명" })).toHaveValue(displayedSubject);
+    const source = screen.getByRole("region", { name: "출금 원본" });
+    for (const value of ["24,000원", "2026-09-01", "지에스25 뉴대방등용", "계좌이체", "복리후생비(식대)", "영수증 미첨부"]) {
+      expect(source).toHaveTextContent(value);
+    }
+    expect(within(source).queryByRole("textbox")).toBeNull();
+    expect(within(screen.getByRole("region", { name: "보완 내용" })).getByLabelText("보완 사유")).toBeRequired();
     expect(screen.getByTitle(/저장된 건명은 자동 생성되었습니다/)).toBeVisible();
     fireEvent.change(screen.getByLabelText("보완 사유"), { target: { value: "영수증 요청" } });
     fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
@@ -721,7 +732,7 @@ describe("ExpenseApprovalInboxPage", () => {
       loadAccountingReviewOptions={async () => options}
       viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["ADMIN"], user_id: "검토자" }} />);
     fireEvent.click(await screen.findByRole("button", { name: "결의서 보완" }));
-    expect(await screen.findByText(/품목명만 수정하면/)).toBeVisible();
+    expect(await screen.findByText("분류 변경")).toBeVisible();
     const picker = await openClassificationPicker();
     expect(picker.getByRole("button", { name: /기존 분류 유지/, pressed: true })).toBeVisible();
     expect(picker.getByRole("button", { name: /^여비교통비 제세공과금/ })).toBeVisible();
@@ -729,6 +740,7 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(screen.queryByRole("dialog", { name: "계정과목 · 예산 · 세부항목" })).toBeNull();
     const name = screen.getByLabelText("1행 품목명");
     expect(name).toHaveValue("여비교통비(주유) / 대청에너지");
+    expect(screen.getByText("변경 예정").parentElement).toHaveTextContent("여비교통비(주유)");
     expect(screen.getByText(/연결된 출금 1건만 반영/)).toHaveTextContent("70,000원");
     fireEvent.change(screen.getByLabelText("보완 사유"), { target: { value: "주유 영수증 확인" } });
     fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));

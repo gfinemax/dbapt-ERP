@@ -16,6 +16,7 @@ import { formatHistoryActor, getDisplayApprovalLine, getDocumentApprovalParticip
 import { ExpenseResolutionPrintPreviewModal } from "./expense-resolution-print-preview";
 import { ExpenseDebitPicker, type LinkExpenseDebit } from "./expense-debit-picker";
 import { paymentLabel } from "./expense-tax";
+import { receiptCount } from "./expense-resolution-display";
 import styles from "./expense-approval-review.module.css";
 
 type ReviewProps = Pick<ComponentProps<typeof ExpenseResolutionDetailModal>,
@@ -79,10 +80,7 @@ function subscribeToWidth(notify: () => void) {
 function DecisionStatus({ resolution, budgetDataError }: Pick<ReviewProps, "resolution" | "budgetDataError">) {
   const linked = resolution.bankTransactions?.length || Number(Boolean(resolution.bankTransactionId));
   const files = resolution.evidenceFiles ?? [];
-  const receipts = files.filter(file => {
-    const type = file.ocrData?.normalizedEvidenceType || file.evidenceType;
-    return ["영수증", "현금영수증", "카드매출전표", "신용카드매출전표"].includes(type);
-  }).length;
+  const receipts = receiptCount(files);
   const budget = resolution.budgetSnapshot.budgetCheckStatus;
   const budgetWarning = budgetDataError ? "예산 조회 실패" : budget !== "정상" && (budget === "주의" ? "예산 주의" : budget);
 
