@@ -1192,7 +1192,7 @@ describe("ExpenseResolutionPage", () => {
     expect(detail.getByText("승인대기")).toBeInTheDocument();
   });
 
-  it("shares the expense title across the list, detail and print with a separate post-approval label", async () => {
+  it("shares the saved subject across list, detail and print while keeping the purpose separate", async () => {
     vi.useRealTimers();
     const resolution = expenseResolutionFixture({
       actualExpenseDate: "2026-10-31",
@@ -1207,19 +1207,20 @@ describe("ExpenseResolutionPage", () => {
 
     render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
 
-    const row = screen.getByRole("button", { name: "TEST-0001 유관기관 행사 축하 화환 구입 상세보기" });
+    const row = screen.getByRole("button", { name: "TEST-0001 2026-10-31 축하화환 사후결의 상세보기" });
     fireEvent.click(row);
     const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
     expect(detail.getByText("사후결의", { exact: true })).toBeInTheDocument();
     const flow = within(detail.getByRole("list", { name: "결의 진행 단계" }));
     expect(flow.getByText("기존 출금 확인")).toBeInTheDocument();
     expect(flow.queryByText("지급", { exact: true })).not.toBeInTheDocument();
-    expect(detail.getByRole("heading", { name: /유관기관 행사 축하 화환 구입/ })).toBeInTheDocument();
+    expect(detail.getByRole("heading", { name: /2026-10-31 축하화환 사후결의/ })).toBeInTheDocument();
     fireEvent.click(detail.getByRole("button", { name: "인쇄하기" }));
     fireEvent.click(detail.getByRole("menuitem", { name: "A4 출력 미리보기" }));
     const printDialog = within(await screen.findByRole("dialog", { name: "지출결의서 출력 미리보기" }));
     expect(printDialog.getByText("사후 지출결의")).toBeInTheDocument();
-    expect(printDialog.getByText("건명").nextElementSibling).toHaveTextContent(resolution.reason);
+    expect(printDialog.getByText("건명").nextElementSibling).toHaveTextContent(resolution.subject);
+    expect(printDialog.getByText("업무목적").nextElementSibling).toHaveTextContent(resolution.reason);
     expect(printDialog.getByText("사후결의 사유").nextElementSibling).toHaveTextContent(resolution.postApprovalReason!);
   });
 

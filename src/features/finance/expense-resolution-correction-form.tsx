@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { additionalFields, buildCorrectionPreview, correctionItems, groupCorrectionChoices, purposeField, reviewItemName } from "./expense-resolution-correction";
+import { getExpenseSubjectPresentation } from "./expense-resolution-display";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import styles from "./expense-resolution-correction-form.module.css";
 
@@ -34,6 +35,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
   const operation = accountingReview ? "보완" : "정정";
   const batch = resolution.resolutionType === "BATCH";
   const items = correctionItems(resolution);
+  const needsDetail = accountingReview && getExpenseSubjectPresentation(resolution).needsDetail;
 
   function choose(value: string) {
     setChoice(value);
@@ -164,9 +166,10 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
           <textarea aria-describedby="expense-correction-purpose-help" className={fieldClass} defaultValue={resolution.reason ?? ""} id="expense-correction-purpose" maxLength={purposeField.maxLength} name={purposeField.name} rows={4} />
           <p className="text-xs text-[var(--color-stone)]" id="expense-correction-purpose-help">무엇을 위해 지출했는지 적어주세요.</p>
         </div>
-        <details className="rounded-lg border p-3">
+        <details className="rounded-lg border p-3" open={needsDetail || undefined}>
           <summary className="cursor-pointer text-sm font-bold">건명·내부메모 {operation}</summary>
           <div className="mt-3 grid gap-3">
+            {needsDetail && <p className="text-sm text-amber-800">저장된 건명은 자동 생성되었습니다. 실제 지출 내용을 확인해 건명을 수정해 주세요.</p>}
             {additionalFields.map(({ name, label, maxLength }) => (
               <label className="grid gap-1 text-sm font-bold" key={name}>
                 {label}

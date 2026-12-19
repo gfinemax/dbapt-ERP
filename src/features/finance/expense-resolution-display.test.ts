@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getBudgetOverageAmount,
   getExpensePurposeDraft,
+  getExpenseSubjectPresentation,
   getResolutionAccountTitle,
   getResolutionSubject,
   getResolutionOverBudgetAmount,
@@ -48,9 +49,9 @@ describe("expense resolution purpose draft", () => {
       accountAllocations: [{ ...importedDraft.accountAllocations[0], description: "카누 미니 원두커피믹스 150개 구입" }],
     });
     expect(reason).toBe("카누 미니 원두커피믹스 150개 구입\n이미 집행된 지출에 대한 사후결의임.");
-    expect(getResolutionSubject(expenseResolutionFixture({
+    expect(getExpenseSubjectPresentation(expenseResolutionFixture({
       ...importedDraft, reason, subject: "2026-10-27 쿠팡 사후결의",
-    }))).toBe("카누 미니 원두커피믹스 150개 구입");
+    }))).toEqual({ title: "2026-10-27 쿠팡 사후결의", suggestion: "카누 미니 원두커피믹스 150개 구입" });
   });
 });
 
@@ -131,33 +132,33 @@ describe("expense resolution list display", () => {
   };
   const importedPurpose = "2026-10-28 조합 운영계좌에서 지급된 쿠팡 거래를 개별 사후결의함.";
 
-  it("uses a specific purpose as the list title for a generated single-expense subject", () => {
-    expect(getResolutionSubject(expenseResolutionFixture({
-      ...importedBankExpense, reason: "복사지 구입",
-    }))).toBe("복사지 구입");
+  it("keeps the stored subject until the writer applies a suggested purpose", () => {
+    const row = expenseResolutionFixture({ ...importedBankExpense, reason: "복사지 구입" });
+    expect(getResolutionSubject(row)).toBe(importedBankExpense.subject);
+    expect(getExpenseSubjectPresentation(row)).toEqual({ title: importedBankExpense.subject, suggestion: "복사지 구입" });
   });
 
   it("uses a specific allocation memo when the purpose starts with imported boilerplate", () => {
-    expect(getResolutionSubject(expenseResolutionFixture({
+    expect(getExpenseSubjectPresentation(expenseResolutionFixture({
       ...importedBankExpense,
       reason: `${importedPurpose} (롤화장지 지반조사 협조 지주 감사물품 구입)`,
       accountAllocations: [{
         id: "allocation", accountTitle: "업무추진비", amount: "57270", budgetItem: "업무추진비",
         description: "롤화장지 구입 (지반조사 협조 지주 감사물품 구입)",
       }],
-    }))).toBe("롤화장지 구입 (지반조사 협조 지주 감사물품 구입)");
+    }))).toEqual({ title: importedBankExpense.subject, suggestion: "롤화장지 구입 (지반조사 협조 지주 감사물품 구입)" });
   });
 
   it("extracts the purpose added to an imported description", () => {
-    expect(getResolutionSubject(expenseResolutionFixture({
+    expect(getExpenseSubjectPresentation(expenseResolutionFixture({
       ...importedBankExpense, reason: `${importedPurpose} (지주 감사물품 구입)`,
-    }))).toBe("지주 감사물품 구입");
+    }))).toEqual({ title: importedBankExpense.subject, suggestion: "지주 감사물품 구입" });
   });
 
   it("marks an imported title with no specific expense description for review", () => {
-    expect(getResolutionSubject(expenseResolutionFixture({
+    expect(getExpenseSubjectPresentation(expenseResolutionFixture({
       ...importedBankExpense, reason: importedPurpose, operationExpenseDetail: "소모품비",
-    }))).toBe("쿠팡 · 지출내용 확인 필요");
+    }))).toEqual({ title: importedBankExpense.subject, needsDetail: true });
   });
 
   it("preserves manually written and batch titles", () => {

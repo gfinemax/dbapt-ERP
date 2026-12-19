@@ -474,6 +474,37 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).not.toHaveBeenCalled();
   });
 
+  it("shows the same imported subject in the original, A4 preview and review form without saving a placeholder", async () => {
+    const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
+    const subject = "2026-09-01 지에스25 뉴대방등용 사후결의";
+    const reason = "2026-09-01 조합 운영계좌에서 지급된 지에스25 뉴대방등용 거래를 개별 사후결의함.";
+    const row = expenseResolutionFixture({
+      id: "er_2026_0174", resolutionNo: "지결-2026-0174", vendorName: "지에스25 뉴대방등용",
+      subject, reason, actualExpenseDate: "2026-09-01", totalPaymentAmount: 24000,
+      expenseKind: "BANK_POST_APPROVAL", resolutionType: "SINGLE", approvalStatus: "승인대기",
+      accountAllocations: [{ id: "a", description: reason, amount: "24000", accountTitle: "복리후생비(식대)", budgetItem: "복리후생비" }],
+      currentApprover: "검토자 회계검토", approvalLine: [{ ...steps[0], status: "결재대기" }, { ...steps[1], status: "대기" }],
+      authorization: { author_user_id: "writer", version: 2, steps: steps.map(step => ({
+        order: step.order, approver_user_id: step.approver, legacy_step: step,
+      })) },
+    });
+    const amend = vi.fn();
+    render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} amendAccountingReview={amend}
+      viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["ADMIN"], user_id: "검토자" }} />);
+    const paper = await screen.findByRole("region", { name: "결의서 원본 보기" });
+    expect(within(paper).getByText("건명").nextElementSibling?.textContent).toBe(subject);
+    expect(paper).not.toHaveTextContent("지출내용 확인 필요");
+    fireEvent.click(screen.getByRole("button", { name: "인쇄하기" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "A4 출력 미리보기" }));
+    const preview = await screen.findByRole("dialog", { name: "지출결의서 출력 미리보기" });
+    expect(within(preview).getByText("건명").nextElementSibling?.textContent).toBe(subject);
+    fireEvent.click(screen.getByRole("button", { name: "출력 미리보기 닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "결의서 보완" }));
+    expect(screen.getByRole("textbox", { name: "건명" })).toHaveValue(subject);
+    expect(screen.getByText(/저장된 건명은 자동 생성되었습니다/)).toBeVisible();
+    expect(amend).not.toHaveBeenCalled();
+  });
+
   it("corrects the actual two-withdrawal postage document and prints the saved budget without approving", async () => {
     const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
     const banks = [

@@ -256,7 +256,7 @@ export function ExpenseResolutionBasicEditFields({ form, onReasonChange, onSubje
   onAllocationChange: (id: string, key: keyof AccountAllocation, value: string) => void;
   onBatchItemChange: (itemNo: number, key: keyof BatchExpenseItem, value: string) => void;
 }) {
-  const { title, suggestion } = getExpenseSubjectPresentation(form);
+  const { suggestion, needsDetail } = getExpenseSubjectPresentation(form);
   const purposeDraft = getExpensePurposeDraft(form);
   return (
     <section aria-label="기본 수정" className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 sm:p-5 [&>label]:col-span-full">
@@ -291,10 +291,11 @@ export function ExpenseResolutionBasicEditFields({ form, onReasonChange, onSubje
         <TextareaInput description="무엇을 위해 지출했는지 적어주세요." id="expense-reason" label="업무목적" onChange={onReasonChange} value={form.reason} />
       </div>
       <TextInput id="expense-subject" label="건명 (필수)" maxLength={60} onChange={onSubjectChange} value={form.subject} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <p className="min-w-0 break-words"><span className="font-bold">건명 미리보기</span> · {title}</p>
-        {suggestion && suggestion.length <= 60 ? <Button onClick={() => onSubjectChange(suggestion)} size="sm" type="button" variant="outline">건명으로 적용</Button> : null}
-      </div>
+      {needsDetail && <p className="text-sm text-amber-800">자동 생성된 건명입니다. 실제 지출 내용을 확인해 건명에 적어 주세요.</p>}
+      {suggestion && suggestion.length <= 60 && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <p className="min-w-0 break-words"><span className="font-bold">추천 건명</span> · {suggestion}</p>
+        <Button onClick={() => onSubjectChange(suggestion)} size="sm" type="button" variant="outline">건명으로 적용</Button>
+      </div>}
     </section>
   );
 }
