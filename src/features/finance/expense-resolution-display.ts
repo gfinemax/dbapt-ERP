@@ -28,10 +28,6 @@ function getImportedExpensePurpose(date: string | undefined, vendor: string) {
   return date && vendor ? `${date} 조합 운영계좌에서 지급된 ${vendor} 거래를 개별 사후결의함.` : "";
 }
 
-export function expenseReviewTitle(vendor: string) {
-  return `${vendor} · 지출내용 확인 필요`;
-}
-
 function getPurposeDetail(value: string | undefined, importedPurpose: string) {
   const text = value?.trim() ?? "";
   const purpose = text.endsWith(`\n${postApprovalPurposeNote}`) ? text.slice(0, -(postApprovalPurposeNote.length + 1)).trim() : text;
@@ -74,7 +70,7 @@ export function getExpenseSubjectPresentation(resolution: ExpenseSubjectFields):
   const suggestion = (reason && !reason.startsWith(importedPurpose) ? reason : "")
     || getPurposeDetail(description, importedPurpose)
     || getPurposeDetail(reason, importedPurpose);
-  return suggestion ? { title: subject, suggestion } : { title: expenseReviewTitle(vendor), needsDetail: true };
+  return suggestion ? { title: subject, suggestion } : { title: vendor, needsDetail: true };
 }
 
 export function getExpenseDisplayTiming(resolution: Pick<ManagedExpenseResolution, "expenseTiming" | "expenseKind" | "isPostApproval" | "paymentFlowType">): ExpenseTiming {

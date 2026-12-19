@@ -1,5 +1,4 @@
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { expenseReviewTitle } from "./expense-resolution-display";
 import { loadExpenseReviewTitles } from "./expense-subject-index";
 import { inferTransactionKind, readSuppliedBankTransactionId } from "./bank-transaction-import";
 import type { ParsedBankTransactionRow } from "./bank-transaction-import";
@@ -693,13 +692,11 @@ export function bankExpenseReviewSubject(row: BankTransactionListRow, status?: {
     || row.classificationStatus === "EXCLUDED" || row.voucherId
     || (row.accountingResult && row.accountingResult !== "확인 필요")
     || row.detailOverrides?.some(field => field.fieldName === "TRANSACTION_DETAIL" || field.fieldName === "MEMO")) return;
-  if (status?.resolutionId) return status.reviewSubject;
-  if (row.workflowStage && row.workflowStage !== "결의서 작성 대기") return;
-  // Only flag a bare merchant entry. A memo or a separate description can already identify the purchase.
-  const merchant = row.counterparty?.trim();
-  if (!merchant || [row.description, row.memo, row.transactionDetail].some(value =>
-    value?.trim() && value.trim() !== merchant && value.trim() !== row.uploadedAccountTitle?.trim())) return;
-  return expenseReviewTitle(merchant);
+  const title = status?.reviewSubject?.trim();
+  if (!status?.resolutionId || !title) return;
+  // The generated subject is now just the merchant, often already shown in the row.
+  if ([row.counterparty, row.description, row.transactionDetail, row.memo].some(value => value?.trim() === title)) return;
+  return title;
 }
 
 async function loadBankTransactionProcessingStatuses(

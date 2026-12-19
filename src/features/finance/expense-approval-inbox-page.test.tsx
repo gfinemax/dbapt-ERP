@@ -594,7 +594,7 @@ describe("ExpenseApprovalInboxPage", () => {
     confirm.mockReturnValue(true);
     fireEvent.click(editor.getByRole("button", { name: "검토 목록 열기" }));
     fireEvent.click(editor.getByRole("button", { name: /페이지 밖/ }));
-    await editor.findByDisplayValue("페이지 밖 · 지출내용 확인 필요");
+    await editor.findByDisplayValue("페이지 밖");
     expect(amend).not.toHaveBeenCalled();
   });
 
@@ -609,7 +609,7 @@ describe("ExpenseApprovalInboxPage", () => {
     await editor.findByText("저장 실패");
     expect(loadReviewDocument).not.toHaveBeenCalled();
     fireEvent.click(editor.getByRole("button", { name: "보완 저장" }));
-    await editor.findByDisplayValue("페이지 밖 · 지출내용 확인 필요");
+    await editor.findByDisplayValue("페이지 밖");
     expect(amend).toHaveBeenLastCalledWith(expect.objectContaining({ id: "row-0", revision: 1,
       reason: "영수증 확인 · 거래 내용 확인 후 수정", patch: { subject: "서류 구입" } }));
     expect(loadReviewDocument).toHaveBeenCalledExactlyOnceWith("row-2");
@@ -636,10 +636,10 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(amend).toHaveBeenCalledOnce();
   });
 
-  it("shows the same review prompt in the original, A4 preview and review form without saving it", async () => {
+  it("shows only the merchant in the original, A4 preview and review form without saving it", async () => {
     const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
     const subject = "2026-09-01 지에스25 뉴대방등용 사후결의";
-    const displayedSubject = "지에스25 뉴대방등용 · 지출내용 확인 필요";
+    const displayedSubject = "지에스25 뉴대방등용";
     const reason = "2026-09-01 조합 운영계좌에서 지급된 지에스25 뉴대방등용 거래를 개별 사후결의함.";
     const row = expenseResolutionFixture({
       id: "er_2026_0174", resolutionNo: "지결-2026-0174", vendorName: "지에스25 뉴대방등용",

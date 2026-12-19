@@ -96,15 +96,17 @@ const sourceReconciliationSummary = {
 };
 
 describe("BankTransactionListPage", () => {
-  it("shows the review subject alongside the original withdrawal and protects manual details", () => {
+  it("only adds a linked subject when it differs from the displayed merchant", () => {
     const row = { ...pageData.rows[0], counterparty: "문구점", description: "문구점", transactionDetail: "문구점", memo: "" };
-    const title = "문구점 · 지출내용 확인 필요";
-    expect(bankExpenseReviewSubject(row)).toBe(title);
-    expect(bankExpenseReviewSubject({ ...row, transactionKind: "입금" })).toBeUndefined();
-    expect(bankExpenseReviewSubject({ ...row, accountingResult: "계좌대체" })).toBeUndefined();
+    const title = "본점 문구센터";
+    const linked = { resolutionId: "linked", reviewSubject: title };
+    expect(bankExpenseReviewSubject(row)).toBeUndefined();
+    expect(bankExpenseReviewSubject(row, { ...linked, reviewSubject: "문구점" })).toBeUndefined();
+    expect(bankExpenseReviewSubject({ ...row, transactionKind: "입금" }, linked)).toBeUndefined();
+    expect(bankExpenseReviewSubject({ ...row, accountingResult: "계좌대체" }, linked)).toBeUndefined();
     expect(bankExpenseReviewSubject({ ...row, transactionDetail: "회의용 필기구" })).toBeUndefined();
     expect(bankExpenseReviewSubject(row, { resolutionId: "completed" })).toBeUndefined();
-    const expenseReviewSubject = bankExpenseReviewSubject(row, { resolutionId: "linked", reviewSubject: title });
+    const expenseReviewSubject = bankExpenseReviewSubject(row, linked);
     render(<BankTransactionListPage bankAccounts={bankAccounts} filters={{}} pageData={{ ...pageData, rows: [{ ...row, expenseReviewSubject }] }} statusCounts={statusCounts} />);
     expect(screen.getByText(title)).toBeVisible();
     expect(screen.getByRole("link", { name: "문구점" })).toBeVisible();

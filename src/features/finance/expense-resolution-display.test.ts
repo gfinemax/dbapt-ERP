@@ -146,7 +146,7 @@ describe("expense resolution list display", () => {
     expect(query.eq).toHaveBeenCalledWith("organization_id", "org");
     expect(query.is).toHaveBeenCalledWith("deleted_at", null);
     expect(query.in).toHaveBeenCalledWith("id", [row.id, "custom", "closed"]);
-    expect([...result]).toEqual([[row.id, "쿠팡 · 지출내용 확인 필요"]]);
+    expect([...result]).toEqual([[row.id, "쿠팡"]]);
   });
 
   it("keeps the stored subject until the writer applies a suggested purpose", () => {
@@ -175,7 +175,7 @@ describe("expense resolution list display", () => {
   it("marks an imported title with no specific expense description for review", () => {
     expect(getExpenseSubjectPresentation(expenseResolutionFixture({
       ...importedBankExpense, reason: importedPurpose, operationExpenseDetail: "소모품비",
-    }))).toEqual({ title: "쿠팡 · 지출내용 확인 필요", needsDetail: true });
+    }))).toEqual({ title: "쿠팡", needsDetail: true });
   });
 
   it.each(["작성중", "승인대기", "반려"] as const)("recognizes the account-based import for any vendor (%s)", approvalStatus => {
@@ -185,7 +185,7 @@ describe("expense resolution list display", () => {
       subject: "2025-03-02 문구점 (본점) 소모품비 사후결의", reason,
       accountAllocations: [{ id: "a", accountTitle: "사무용품비", budgetItem: "", amount: "9000", description: reason }],
     });
-    expect(getResolutionSubject(row)).toBe("문구점 (본점) · 지출내용 확인 필요");
+    expect(getResolutionSubject(row)).toBe("문구점 (본점)");
     expect(getResolutionSubject({ ...row, approvalStatus: "승인완료" })).toBe(row.subject);
     expect(getResolutionSubject({ ...row, reason: "회의용 필기구 구입" })).toBe(row.subject);
     expect(getResolutionSubject({ ...row, subject: "2025-03-02 문구점 (본점) 필기구 구입 사후결의" }))
@@ -195,9 +195,9 @@ describe("expense resolution list display", () => {
     }] })).toBe(row.subject);
   });
 
-  it("uses the prompt for grouped withdrawals only when they share a generic title and vendor", () => {
+  it("uses the merchant for grouped withdrawals only when they share a generic title and vendor", () => {
     const row = expenseResolutionFixture({ ...importedBankExpense, resolutionType: "BATCH", reason: importedPurpose });
-    expect(getResolutionSubject(row)).toBe("쿠팡 · 지출내용 확인 필요");
+    expect(getResolutionSubject(row)).toBe("쿠팡");
     const monthly = "2026년 10월 사무용품비 일괄 사후 지출결의";
     expect(getResolutionSubject({ ...row, subject: monthly })).toBe(monthly);
   });
