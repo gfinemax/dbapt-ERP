@@ -6,8 +6,9 @@
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(1000px, 92vw);
-  height: min(740px, 92dvh);
+  width: min(660px, 92vw);
+  height: min(480px, 92dvh);
+  container-type: size;
   max-width: none;
   max-height: none;
   padding: 0;
@@ -158,26 +159,57 @@
 .notice, .error { font-size: 14px; padding: 9px var(--gap); max-height: 15dvh; overflow: auto; }
 .notice { background: #edf9f4; color: #126349; }
 .error { background: #fff2ee; color: #9e3228; }
-@media (max-height: 760px) {
+@container (max-height: 760px) {
   .heading { padding-block: 7px; }
   .inputs { padding-block: 20px; gap: 18px; }
   .inputs textarea { line-height: 1.45; }
   .inputs input, .inputs textarea { padding-block: 6px; }
 }
-@media (max-height: 680px) {
-  .inputs { padding-block: 14px; gap: 12px; }
-  .footer { padding-block: 9px; }
-}
-@media (max-width: 920px) {
+@container (max-width: 920px) {
   .heading { gap: 8px; }
   .heading h2, .heading > strong { font-size: 18px; }
   .heading > span, .heading > strong { padding-left: 8px; }
   .source dl, .evidence { grid-template-columns: 4em minmax(0, 1fr); }
 }
+/* Keep the original and the editable fields side by side in a small popup. */
+@container (min-width: 600px) and ((max-width: 800px) or (max-height: 660px)) {
+  .main { --gap: 12px; font-size: 14px; line-height: 1.4; }
+  .heading, .footer { padding: 6px 10px; gap: 8px; }
+  .heading h2, .fields h3, .changes h3 { font-size: 16px; }
+  .heading > strong { font-size: 16px; }
+  .heading b, .flag { font-size: 12px; padding: 2px 6px; }
+  .heading nav { gap: 4px; font-size: 13px; }
+  .icon { width: 31px; height: 31px; }
+  .fields fieldset { grid-template-columns: 35% minmax(0, 1fr); }
+  .source { padding: 12px; }
+  .source h3 { gap: 6px; }
+  .source h3 svg { width: 17px; }
+  .source > strong { font-size: 26px; margin-block: 8px 10px; }
+  .source dl, .evidence { grid-template-columns: 4em minmax(0, 1fr); gap: 7px; }
+  .classification, .evidence { padding-top: 10px; }
+  .classification dl { margin-top: 8px; }
+  .inputs, .item, .changes { gap: 8px; }
+  .inputs { padding: 10px 12px; }
+  .inputs h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .line { gap: 3px; }
+  .inputs input, .inputs textarea { padding: 5px 9px; border-radius: 7px; }
+  .inputs textarea { height: 52px; min-height: 52px; line-height: 20px; }
+  .more { padding-inline: 10px; border-radius: 7px; }
+  .more summary { line-height: 32px; }
+  .more summary svg { margin-top: 7px; }
+  .line > div:not(:focus-within) .quick { display: flex; }
+  .quick { margin-top: 6px; font-size: 12px; gap: 5px; }
+  .quick button { padding: 4px 6px; }
+  .footer button { padding: 7px 14px; }
+  .footer label { font-size: 13px; gap: 6px; }
+  .footer input { width: 16px; height: 16px; }
+}
 @media (max-width: 760px) {
   .workspace { width: 100%; height: 100dvh; border-radius: 0; }
   .heading, .heading:active { cursor: default; touch-action: auto; }
   .heading h2 svg { display: none; }
+}
+@container (max-width: 599px) {
   .heading, .footer { padding: 9px 12px; flex-wrap: wrap; gap: 7px; }
   .heading > span, .heading > strong { border: 0; padding: 0; }
   .heading > span { font-size: 13px; }
@@ -198,7 +230,7 @@
   .footer button { padding: 8px 13px; }
   .footer label, .quick button { font-size: 13px; }
 }
-@media (max-width: 540px) {
+@container (max-width: 540px) {
   .heading > strong { order: 4; }
   .heading nav { order: 5; }
   .heading > span { margin-left: auto; }

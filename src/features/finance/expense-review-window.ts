@@ -3,7 +3,7 @@ export function openReviewWindow() {
   let popup: Window | null = null;
   if (window.innerWidth > 760) {
     try {
-      popup = window.open("about:blank", "_blank", "popup,width=1000,height=740,resizable=yes,scrollbars=yes");
+      popup = window.open("about:blank", "_blank", "popup,width=660,height=480,resizable=yes,scrollbars=yes");
       if (popup) {
         popup.opener = null;
         popup.document.title = "지출결의서 보완";

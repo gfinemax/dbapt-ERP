@@ -513,7 +513,7 @@ describe("ExpenseApprovalInboxPage", () => {
     vi.mocked(window.open).mockReturnValueOnce(popup);
     try {
       const { editor, amend, transition } = await openReviewQueue(popup);
-      expect(window.open).toHaveBeenCalledExactlyOnceWith("about:blank", "_blank", expect.stringContaining("popup"));
+      expect(window.open).toHaveBeenCalledExactlyOnceWith("about:blank", "_blank", expect.stringContaining("popup,width=660,height=480,resizable=yes"));
       expect(screen.getByRole("dialog", { name: "결의서 원본" })).toHaveTextContent("지결-0");
       expect(screen.queryByRole("textbox", { name: "건명" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "보완 창 보기" }));
