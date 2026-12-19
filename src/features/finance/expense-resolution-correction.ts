@@ -22,23 +22,27 @@ type ReviewBank = {
   stamp?: string;
 };
 
+type ReviewLinks = {
+  bank?: ReviewBank;
+  banks?: (ReviewBank & { transactionDate: string; itemId?: string })[];
+};
+
 export type ExpenseCorrectionInput = {
   id: string;
   revision: number;
   key: string;
   reason: string;
-  patch: {
+  patch: ReviewLinks & {
     subject?: string;
     reason?: string;
     memo?: string;
     itemNames?: Record<string, string>;
     itemPurposes?: Record<string, string>;
     classification?: Pick<ExpenseCorrectionOption, "accountId" | "budgetId" | "detailId">;
-    bank?: ReviewBank;
   };
 };
 
-export type ExpenseCorrectionOptions = { options: ExpenseCorrectionOption[]; blockedReason?: string; bank?: ReviewBank };
+export type ExpenseCorrectionOptions = ReviewLinks & { options: ExpenseCorrectionOption[]; blockedReason?: string };
 
 // Keep the original indices used by the preview and save path even when the
 // same account or budget is returned in non-adjacent rows.
@@ -141,6 +145,21 @@ export function buildCorrectionPreview(
       if (options.bank.accountId !== option.accountId || options.bank.status !== "CONFIRMED") {
         changes.push({ label: "통장 계정 · 최종 승인 시 전표 차변", before: options.bank.name, after: option.accountName });
       }
+    }
+    if (accountingReview && options?.banks) {
+      const total = options.banks.reduce((sum, bank) => sum + bank.amount, 0);
+      if (options.bank || options.banks.length < 2 || new Set(options.banks.map(bank => bank.id)).size !== options.banks.length
+        || options.banks.some(bank => bank.amount <= 0) || total !== resolution.totalPaymentAmount) {
+        return { error: "출금 연결과 결의금액을 다시 확인해 주세요." };
+      }
+      input.patch.banks = options.banks;
+      options.banks.forEach((bank, index) => {
+        changes.push({
+          label: `출금 ${index + 1} · ${bank.transactionDate} · ${bank.amount.toLocaleString("ko-KR")}원`,
+          before: bank.name,
+          after: bank.accountId === option.accountId && bank.status === "CONFIRMED" ? `${option.accountName} (유지)` : option.accountName,
+        });
+      });
     }
   }
   if (!changes.length) return { error: "변경된 항목이 없어." };

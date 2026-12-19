@@ -474,6 +474,48 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).not.toHaveBeenCalled();
   });
 
+  it("reviews all withdrawals together and sends the complete snapshot without approving", async () => {
+    const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
+    const banks = [
+      { id: "first", itemId: "a", name: "통신비", amount: 63720, transactionDate: "2026-08-03", status: "CONFIRMED", stamp: "1" },
+      { id: "second", itemId: "b", name: "통신비", amount: 7240, transactionDate: "2026-08-07", status: "CONFIRMED", stamp: "2" },
+    ];
+    const row = expenseResolutionFixture({
+      approvalStatus: "승인대기", currentApprover: "검토자 회계검토", expenseKind: "BANK_POST_APPROVAL",
+      approvalLine: [{ ...steps[0], status: "결재대기" }, { ...steps[1], status: "대기" }],
+      authorization: { author_user_id: "author", version: 2, steps: steps.map(step => ({
+        order: step.order, approver_user_id: step.approver, legacy_step: step,
+      })) },
+      totalPaymentAmount: 70960, resolutionType: "BATCH", representativeAccountTitle: "통신비",
+      expenseItems: banks.map((bank, i) => ({ id: bank.itemId, itemNo: i + 1, itemTitle: "우편 발송",
+        bankTransactionId: bank.id, totalAmount: bank.amount, accountTitle: "통신비", businessPurpose: "우편 발송",
+        expenseDate: bank.transactionDate, vendorName: "우체국", budgetItem: "통신비", description: "", memo: "",
+        actualSpender: "", currentRequestAmount: bank.amount, supplyAmount: String(bank.amount), vatAmount: "0",
+        allocatedBudget: 0, budgetStatus: "NORMAL", executedAmount: 0, remainingBudget: 0, overBudgetAmount: 0,
+        overBudgetReason: "", evidenceFileName: "", evidenceKind: "NONE", evidenceStatus: "NONE", evidenceType: "",
+        expenseType: "기타", paymentMethod: "계좌이체", paymentStatus: "지급전",
+      })),
+    });
+    const classification = { accountId: "print", budgetId: "post", detailId: "mail" };
+    const options = { banks, options: [{ ...classification, accountName: "도서인쇄비", budgetName: "운영비", detailName: "인쇄·우편비" }] };
+    const amend = vi.fn().mockResolvedValue(row);
+    const transition = vi.fn();
+    render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} amendAccountingReview={amend}
+      transitionApproval={transition} loadAccountingReviewOptions={async () => options}
+      viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["ADMIN"], user_id: "검토자" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "결의서 보완" }));
+    expect(await screen.findByText(/연결된 출금 2건 · 합계 70,960원/)).toBeVisible();
+    fireEvent.click((await openClassificationPicker()).getByRole("button", { name: /도서인쇄비.*인쇄·우편비/ }));
+    fireEvent.change(screen.getByLabelText("보완 사유"), { target: { value: "영수증 확인" } });
+    fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
+    expect(screen.getByText("출금 1 · 2026-08-03 · 63,720원")).toBeVisible();
+    expect(screen.getByText("출금 2 · 2026-08-07 · 7,240원")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "보완 저장" }));
+    expect(await screen.findByText(/연결된 출금 2건을 함께 저장/)).toBeVisible();
+    expect(amend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ revision: 2, patch: { classification, banks } }));
+    expect(transition).not.toHaveBeenCalled();
+  });
+
   it("previews a fuel classification on this withdrawal only and respects manual item names", async () => {
     const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
     const row = expenseResolutionFixture({

@@ -126,6 +126,18 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
             ) : options ? <p role="status">{options.blockedReason ?? "이 귀속연도에 선택할 수 있는 확정 계정·예산 연결이 없어."}</p>
               : <Button className="justify-self-start" disabled={loading} onClick={() => { setOptionsError(""); setAttempt(n => n + 1); }} type="button" variant="outline">{loading ? "계정 불러오는 중…" : optionsError ? "다시 조회" : "계정과목 정정"}</Button>}
             {accountingReview && !!options?.options.length && !selected && <p className="text-slate-600">품목명만 수정하면 계정과 예산은 그대로 유지됩니다.</p>}
+            {options?.banks && <div className="grid gap-2 rounded-lg bg-blue-50 p-3 text-slate-800">
+              <strong>연결된 출금 {options.banks.length}건 · 합계 {resolution.totalPaymentAmount.toLocaleString("ko-KR")}원</strong>
+              <p>{selected ? "선택한 계정을 모든 출금에 함께 적용합니다. 최종 승인 시 전표 차변에 반영됩니다." : "계정과목을 선택하면 아래 출금 전체에 적용됩니다."}</p>
+              <ol className="max-h-52 overflow-y-auto">
+                {options.banks.map((bank, index) => (
+                  <li className="flex flex-wrap justify-between gap-x-3 border-t py-1 tabular-nums" key={bank.id}>
+                    <span>{index + 1}. {bank.transactionDate} · {bank.amount.toLocaleString("ko-KR")}원</span>
+                    <span>{bank.name}{selected && <strong> → {selected.accountName}</strong>}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>}
             {selected && options?.bank && <p className="rounded-lg bg-blue-50 p-3 text-slate-800">
               연결된 출금 1건만 반영 · {options.bank.amount.toLocaleString("ko-KR")}원<br />
               통장 계정 {options.bank.name} → {selected.accountName} · 최종 승인 시 전표 차변에 반영

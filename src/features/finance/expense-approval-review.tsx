@@ -385,7 +385,8 @@ function ReviewContent(props: ReviewProps) {
       {correcting && onCorrect ? <ExpenseResolutionCorrectionForm accountingReview resolution={resolution}
         loadOptions={props.loadCorrectionOptions} onClose={() => setCorrecting(false)} onSave={async input => {
           await onCorrect(input);
-          setAmendment(input.patch.bank ? "계정·예산과 연결된 출금 1건을 함께 저장했습니다. 회계검토 단계가 유지됩니다."
+          const count = input.patch.banks?.length ?? (input.patch.bank ? 1 : 0);
+          setAmendment(count ? `계정·예산과 연결된 출금 ${count}건을 함께 저장했습니다. 회계검토 단계가 유지됩니다.`
             : input.patch.classification ? "계정·예산을 저장했습니다. 회계검토 단계가 유지됩니다."
             : "보완 내용을 저장했습니다. 계정·예산은 변경하지 않았습니다.");
         }} /> :
