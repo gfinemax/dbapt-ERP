@@ -1,5 +1,5 @@
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
-import { postalExpenseKeyword } from "./postal-expense";
+import { isPostageMerchant, postageMerchant, postalExpenseKeyword } from "./postal-expense";
 
 export type ExpenseBudgetRecommendation = {
   accountTitle: string;
@@ -63,13 +63,18 @@ export function recommendExpenseBudget(input: {
   const primary = normalize(`${input.itemName ?? ""} ${input.reason ?? ""} ${input.subject ?? ""} ${input.memo ?? ""} ${input.evidenceText ?? ""}`);
   const secondary = normalize(`${input.vendorName ?? ""} ${input.counterparty ?? ""} ${input.vendorBusinessType ?? ""} ${input.vendorBusinessCategory ?? ""}`);
 
-  const postal = postalExpenseKeyword(primary, secondary);
+  const exact = [input.vendorName, input.counterparty, input.itemName, input.memo, input.subject, input.reason]
+    .some(isPostageMerchant) || [input.subject, input.itemName].some(value =>
+      /^(?:\d{4}-\d{2}-\d{2})?우정사업본부\(우체국\)통신비(?:사후결의)?$/.test(value?.normalize("NFKC").replace(/\s/g, "") ?? ""));
+  const postal = exact ? postageMerchant : postalExpenseKeyword(primary, secondary);
   if (postal) {
     const merchantOnly = postal === "우체국" || postal === "우정사업본부";
     if (requireUnambiguous && (merchantOnly || recommendationRules.some(rule =>
-      rule.detailCode !== "GENERAL-PRINT" && rule.keywords.some(word => primary.includes(word))))) return null;
+      rule.detailCode !== "GENERAL-PRINT" && rule.keywords.some(word =>
+        !(exact && word === "통신비") && primary.includes(word))))) return null;
     return buildRecommendation({ accountTitle: "도서인쇄비", budgetItem: "일반운영비>도서인쇄비",
-      detailCode: "GENERAL-PRINT", keywords: [] }, postal, merchantOnly ? "보통" : "높음", merchantOnly ? "우편 취급처" : "품목명·지출사유");
+      detailCode: "GENERAL-PRINT", keywords: [] }, postal, merchantOnly ? "보통" : "높음",
+      exact ? "우편발송비 지정 거래처" : merchantOnly ? "우편 취급처" : "품목명·지출사유");
   }
   const primaryMatch = findBestMatch(primary, requireUnambiguous);
   if (primaryMatch) return buildRecommendation(primaryMatch.rule, primaryMatch.keyword, "높음", "품목명·지출사유");

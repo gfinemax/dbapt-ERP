@@ -10,6 +10,12 @@ import {
 } from "./bank-transaction-import";
 
 describe("bank transaction import", () => {
+  it("recognizes the exact post office withdrawal regardless of the uploaded label", () => {
+    const input = { accountSubjects: registeredAccountSubjects, branchName: "", description: "우정사업본부 (우체국)",
+      transactionKind: "출금" as const, uploadedAccountTitle: "지급수수료" };
+    expect(recommendAccountSubjectForTransaction(input).recommendedAccountSubjectName).toBe("도서인쇄비");
+    expect(recommendAccountSubjectForTransaction({ ...input, transactionKind: "입금" }).recommendedAccountSubjectName).toBe("지급수수료");
+  });
   it("routes outgoing post to printing without reclassifying deposits or financial services", () => {
     const input = { accountSubjects: registeredAccountSubjects, branchName: "", description: "납입금 우편발송",
       transactionKind: "출금" as const, uploadedAccountTitle: "통신비" };

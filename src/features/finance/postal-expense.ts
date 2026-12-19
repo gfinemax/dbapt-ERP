@@ -1,5 +1,10 @@
-// A post office can also be a bank, insurer or mobile provider. A merchant
-// name alone is only a suggestion and cannot bind a draft to a budget.
+export const postageMerchant = "우정사업본부(우체국)";
+
+export function isPostageMerchant(value?: string) {
+  return value?.normalize("NFKC").replace(/\s/g, "") === postageMerchant;
+}
+
+// Other post office names may refer to banking, insurance or mobile services.
 export function postalExpenseKeyword(description: string, merchant = "") {
   const compact = (text: string) => text.normalize("NFKC").replace(/\s/g, "");
   const primary = compact(description).replace(/전자우편|우편번호/g, "");

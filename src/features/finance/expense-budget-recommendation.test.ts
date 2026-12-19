@@ -63,7 +63,17 @@ describe("expense budget recommendation", () => {
   it.each(["우체국보험", "우체국 알뜰폰 통신비", "우체국 송금수수료", "소유권 등기비용", "전자우편", "우편번호"])("excludes %s", itemName => {
     expect(recommendExpenseBudget({ itemName })?.detailCode).not.toBe("GENERAL-PRINT");
   });
-  it("does not auto-link a merchant alone or a mixed expense", () => {
+  it("links the designated postal merchant even on legacy telecom drafts", () => {
+    for (const fields of [{ vendorName: "우정사업본부 (우체국)" }, { itemName: "우정사업본부(우체국)" },
+      { subject: "2026-04-07 우정사업본부(우체국) 통신비 사후결의" }]) {
+      expect(recommendExpenseBudget(fields, { requireUnambiguous: true })).toMatchObject({
+        accountTitle: "도서인쇄비", detailCode: "GENERAL-PRINT", confidence: "높음",
+      });
+    }
+    expect(recommendExpenseBudget({ vendorName: "우정사업본부(우체국)", itemName: "전화요금, 우편료" },
+      { requireUnambiguous: true })).toBeNull();
+  });
+  it("does not auto-link a generic merchant alone or a mixed expense", () => {
     expect(recommendExpenseBudget({ itemName: "우체국" }, { requireUnambiguous: true })).toBeNull();
     expect(recommendExpenseBudget({ itemName: "우편료, 전화요금" }, { requireUnambiguous: true })).toBeNull();
   });
