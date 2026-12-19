@@ -3,16 +3,10 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import { getResolutionAccountTitle } from "./expense-resolution-display";
+import { additionalFields, buildCorrectionPreview, correctionItems, purposeField } from "./expense-resolution-correction";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 
 const fieldClass = "w-full rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2 font-normal";
-const purposeField = { name: "reason", label: "업무목적", maxLength: 4000 } as const;
-const additionalFields = [
-  { name: "subject", label: "건명", maxLength: 60 },
-  { name: "memo", label: "내부메모", maxLength: 4000 },
-] as const;
-const fields = [purposeField, ...additionalFields];
 
 export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSave, onClose, accountingReview = false }: {
   resolution: ManagedExpenseResolution;
@@ -22,6 +16,9 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
   onClose: () => void;
 }) {
   const [options, setOptions] = useState<ExpenseCorrectionOptions>();
+  const [choice, setChoice] = useState("");
+  const [edited, setEdited] = useState<Record<string, string>>({});
+  const selected = options?.options[Number(choice) - 1];
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [optionsError, setOptionsError] = useState("");
   const [preview, setPreview] = useState<{ input: ExpenseCorrectionInput; changes: { label: string; before: string; after: string }[] }>();
@@ -30,9 +27,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
   const savingRef = useRef(false);
   const operation = accountingReview ? "보완" : "정정";
   const batch = resolution.resolutionType === "BATCH";
-  const items = batch
-    ? resolution.expenseItems.map(item => ({ id: item.id, name: item.itemTitle, purpose: item.businessPurpose || resolution.reason, number: item.itemNo }))
-    : (resolution.singleItems ?? []).map((item, index) => ({ id: item.id, name: item.itemName, purpose: "", number: index + 1 }));
+  const items = correctionItems(resolution);
 
   async function loadAccounts() {
     if (!loadOptions || optionsLoading) return;
@@ -50,55 +45,10 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const input: ExpenseCorrectionInput = {
-      id: resolution.id, revision: accountingReview ? resolution.authorization?.version ?? 0 : resolution.correctionRevision ?? 0,
-      key: crypto.randomUUID(), reason: String(form.get("correctionReason") ?? "").trim(), patch: {},
-    };
-    const changes: NonNullable<ManagedExpenseResolution["history"][number]["changes"]> = [];
-    for (const field of fields) {
-      const after = String(form.get(field.name) ?? "").trim();
-      const before = resolution[field.name] ?? "";
-      if (after === before.trim()) continue;
-      input.patch[field.name] = after;
-      changes.push({ label: field.label, before, after });
-    }
-    if (accountingReview) {
-      const names: Record<string, string> = {};
-      for (const item of items) {
-        const after = String(form.get(`name:${item.id}`) ?? "").trim();
-        if (after === item.name.trim()) continue;
-        if (!after) { setError(`${item.number}행 품목명을 입력해줘.`); return; }
-        names[item.id] = after;
-        changes.push({ label: `${item.number}행 품목명`, before: item.name, after });
-      }
-      if (Object.keys(names).length) input.patch.itemNames = names;
-    }
-    if (batch) {
-      const purposes: Record<string, string> = {};
-      for (const item of items) {
-        const before = item.purpose ?? "";
-        const after = String(form.get(`item:${item.id}`) ?? "").trim();
-        if (after === before.trim()) continue;
-        if (!after) { setError(`${item.number}행 업무목적을 입력해줘.`); return; }
-        purposes[item.id] = after;
-        changes.push({ label: `${item.number}행 업무목적`, before, after });
-      }
-      if (Object.keys(purposes).length) input.patch.itemPurposes = purposes;
-    }
-    const option = options?.options[Number(form.get("classification")) - 1];
-    if (option) {
-      input.patch.classification = { accountId: option.accountId, budgetId: option.budgetId, detailId: option.detailId };
-      changes.push({
-        label: "계정과목 · 예산 · 세부항목",
-        before: [getResolutionAccountTitle(resolution), resolution.budgetItem, resolution.operationExpenseDetail].filter(Boolean).join(" · "),
-        after: [option.accountName, option.budgetName, option.detailName].join(" · "),
-      });
-    }
-    if (!changes.length) { setError("변경된 항목이 없어."); return; }
-    if (input.reason.length < 2) { setError(`${operation} 사유를 두 글자 이상 입력해줘.`); return; }
-    if (input.patch.subject === "" || input.patch.reason === "") { setError("건명과 업무목적은 비울 수 없어."); return; }
+    const result = buildCorrectionPreview(resolution, accountingReview, options, form);
+    if ("error" in result) { setError(result.error ?? ""); return; }
     setError("");
-    setPreview({ input, changes });
+    setPreview(result);
   }
 
   async function save() {
@@ -126,7 +76,10 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
             <summary className="cursor-pointer text-sm font-bold">{accountingReview ? "지출 항목 보완" : "항목별 업무목적"}</summary>
             <div className="mt-3 grid gap-3">
               {items.map(item => <div className="grid gap-2 text-sm font-bold" key={item.id}>
-                {accountingReview ? <label>{item.number}행 품목명<input className={fieldClass} defaultValue={item.name} maxLength={4000} name={`name:${item.id}`} /></label> : null}
+                {accountingReview ? <label>{item.number}행 품목명<input className={fieldClass}
+                  value={edited[item.id] ?? selected?.itemNames?.[item.id] ?? item.name}
+                  onChange={event => setEdited({ ...edited, [item.id]: event.target.value })}
+                  maxLength={4000} name={`name:${item.id}`} /></label> : null}
                 {batch ? <label>{item.number}행 · {item.name}<textarea className={fieldClass} defaultValue={item.purpose} maxLength={4000} name={`item:${item.id}`} rows={2} /></label> : null}
               </div>)}
             </div>
@@ -155,7 +108,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
             {options?.options.length ? (
               <label className="grid gap-1 font-bold">
                 계정과목 · 예산 · 세부항목
-                <select className={fieldClass} defaultValue="" name="classification">
+                <select className={fieldClass} value={choice} onChange={event => setChoice(event.target.value)} name="classification">
                   <option value="">기존 분류 유지</option>
                   {options.options.map((option, index) => (
                     <option key={`${option.accountId}:${option.detailId}`} value={index + 1}>
@@ -166,6 +119,10 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
               </label>
             ) : options ? <p role="status">{options.blockedReason ?? "이 귀속연도에 선택할 수 있는 확정 계정·예산 연결이 없어."}</p>
               : <Button className="justify-self-start" disabled={optionsLoading} onClick={() => { void loadAccounts(); }} type="button" variant="outline">{optionsLoading ? "불러오는 중" : accountingReview ? "계정과목·예산 보완" : "계정과목 정정"}</Button>}
+            {selected && options?.bank && <p className="rounded-lg bg-blue-50 p-3 text-slate-800">
+              연결된 출금 1건만 반영 · {options.bank.amount.toLocaleString("ko-KR")}원<br />
+              통장 계정 {options.bank.name} → {selected.accountName} · 최종 승인 시 전표 차변에 반영
+            </p>}
             {optionsError ? <p className="text-red-700" role="alert">{optionsError}</p> : null}
           </div>
         ) : null}

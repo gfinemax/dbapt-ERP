@@ -1,5 +1,6 @@
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
+import { getResolutionAccountTitle } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";
 
 export type ExpenseCorrectionOption = {
@@ -9,6 +10,16 @@ export type ExpenseCorrectionOption = {
   budgetName: string;
   detailId: string;
   detailName: string;
+  itemNames?: Record<string, string>;
+};
+
+type ReviewBank = {
+  id: string;
+  amount: number;
+  accountId?: string;
+  name: string;
+  status: string;
+  stamp?: string;
 };
 
 export type ExpenseCorrectionInput = {
@@ -23,10 +34,89 @@ export type ExpenseCorrectionInput = {
     itemNames?: Record<string, string>;
     itemPurposes?: Record<string, string>;
     classification?: Pick<ExpenseCorrectionOption, "accountId" | "budgetId" | "detailId">;
+    bank?: ReviewBank;
   };
 };
 
-export type ExpenseCorrectionOptions = { options: ExpenseCorrectionOption[]; blockedReason?: string };
+export type ExpenseCorrectionOptions = { options: ExpenseCorrectionOption[]; blockedReason?: string; bank?: ReviewBank };
+
+export const purposeField = { name: "reason", label: "업무목적", maxLength: 4000 } as const;
+export const additionalFields = [
+  { name: "subject", label: "건명", maxLength: 60 },
+  { name: "memo", label: "내부메모", maxLength: 4000 },
+] as const;
+const fields = [purposeField, ...additionalFields];
+
+export function correctionItems(resolution: ManagedExpenseResolution) {
+  return resolution.resolutionType === "BATCH"
+    ? resolution.expenseItems.map(item => ({ id: item.id, name: item.itemTitle, purpose: item.businessPurpose || resolution.reason, number: item.itemNo }))
+    : (resolution.singleItems ?? []).map((item, index) => ({ id: item.id, name: item.itemName, purpose: "", number: index + 1 }));
+}
+
+export function buildCorrectionPreview(
+  resolution: ManagedExpenseResolution, accountingReview: boolean, options: ExpenseCorrectionOptions | undefined, form: FormData,
+) {
+  const batch = resolution.resolutionType === "BATCH";
+  const operation = accountingReview ? "보완" : "정정";
+  const items = correctionItems(resolution);
+  const option = options?.options[Number(form.get("classification")) - 1];
+  const input: ExpenseCorrectionInput = {
+    id: resolution.id, revision: accountingReview ? resolution.authorization?.version ?? 0 : resolution.correctionRevision ?? 0,
+    key: crypto.randomUUID(), reason: String(form.get("correctionReason") ?? "").trim(), patch: {},
+  };
+  const changes: NonNullable<ManagedExpenseResolution["history"][number]["changes"]> = [];
+  for (const field of fields) {
+    const after = String(form.get(field.name) ?? "").trim();
+    const before = resolution[field.name] ?? "";
+    if (after === before.trim()) continue;
+    input.patch[field.name] = after;
+    changes.push({ label: field.label, before, after });
+  }
+  if (accountingReview) {
+    const names: Record<string, string> = {};
+    for (const item of items) {
+      const after = String(form.get(`name:${item.id}`) ?? "").trim();
+      if (after === item.name.trim()) {
+        if (option?.itemNames?.[item.id]) names[item.id] = after;
+        continue;
+      }
+      if (!after) return { error: `${item.number}행 품목명을 입력해줘.` };
+      names[item.id] = after;
+      changes.push({ label: `${item.number}행 품목명`, before: item.name, after });
+    }
+    if (Object.keys(names).length) input.patch.itemNames = names;
+  }
+  if (batch) {
+    const purposes: Record<string, string> = {};
+    for (const item of items) {
+      const before = item.purpose ?? "";
+      const after = String(form.get(`item:${item.id}`) ?? "").trim();
+      if (after === before.trim()) continue;
+      if (!after) return { error: `${item.number}행 업무목적을 입력해줘.` };
+      purposes[item.id] = after;
+      changes.push({ label: `${item.number}행 업무목적`, before, after });
+    }
+    if (Object.keys(purposes).length) input.patch.itemPurposes = purposes;
+  }
+  if (option) {
+    input.patch.classification = { accountId: option.accountId, budgetId: option.budgetId, detailId: option.detailId };
+    changes.push({
+      label: "계정과목 · 예산 · 세부항목",
+      before: [getResolutionAccountTitle(resolution), resolution.budgetItem, resolution.operationExpenseDetail].filter(Boolean).join(" · "),
+      after: [option.accountName, option.budgetName, option.detailName].join(" · "),
+    });
+    if (accountingReview && options?.bank) {
+      input.patch.bank = options.bank;
+      if (options.bank.accountId !== option.accountId || options.bank.status !== "CONFIRMED") {
+        changes.push({ label: "통장 계정 · 최종 승인 시 전표 차변", before: options.bank.name, after: option.accountName });
+      }
+    }
+  }
+  if (!changes.length) return { error: "변경된 항목이 없어." };
+  if (input.reason.length < 2) return { error: `${operation} 사유를 두 글자 이상 입력해줘.` };
+  if (input.patch.subject === "" || input.patch.reason === "") return { error: "건명과 업무목적은 비울 수 없어." };
+  return { input, changes };
+}
 
 export function preserveReviewedAccountId(existing: ManagedExpenseResolution | undefined, next: ManagedExpenseResolution) {
   if (!existing?.correctedAccountSubjectId || existing.budgetId !== next.budgetId

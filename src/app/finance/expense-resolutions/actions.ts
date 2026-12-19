@@ -160,6 +160,9 @@ export async function amendExpenseAccountingReviewAction(input: ExpenseCorrectio
     p_reason: input.reason, p_patch: input.patch, p_key: input.key,
   });
   if (error) throw new Error(error.message);
+  if (input.patch.bank) {
+    for (const path of ["/finance/bank-transactions", "/finance/bank-unmatched", "/finance/reports"]) revalidatePath(path);
+  }
   for (const path of ["/finance/expense-resolutions", "/finance/exp", "/approval/inbox"]) revalidatePath(path);
   return { ...data, authorization: await expenseBinding(input.id, actor) } as ManagedExpenseResolution;
 }
