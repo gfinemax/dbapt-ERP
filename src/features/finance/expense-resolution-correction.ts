@@ -1,6 +1,6 @@
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
-import { getResolutionAccountTitle } from "./expense-resolution-display";
+import { getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";
 
 export type ExpenseCorrectionOption = {
@@ -103,7 +103,9 @@ export function buildCorrectionPreview(
   const changes: NonNullable<ManagedExpenseResolution["history"][number]["changes"]> = [];
   for (const field of fields) {
     const after = String(form.get(field.name) ?? "").trim();
-    const before = resolution[field.name] ?? "";
+    // Leaving the review prompt untouched must not overwrite the imported subject.
+    const before = field.name === "subject" && resolution.subject?.trim()
+      ? getResolutionSubject(resolution) : resolution[field.name] ?? "";
     if (after === before.trim()) continue;
     input.patch[field.name] = after;
     changes.push({ label: field.label, before, after });

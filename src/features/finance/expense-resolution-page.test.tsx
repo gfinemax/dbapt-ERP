@@ -1464,6 +1464,21 @@ describe("ExpenseResolutionPage", () => {
     expect(persistResolution.mock.calls[0][0]).toMatchObject({ bankTransactionId: "bank-source", totalPaymentAmount: 130000, paymentAccountNo: "", paymentBank: "", accountHolder: "" });
   });
 
+  it("allows replacing the review prompt with a specific subject in the draft editor", async () => {
+    vi.useRealTimers();
+    const resolution = expenseResolutionFixture({
+      id: "unresolved", author: "오학동 사무국장", vendorName: "지에스25 뉴대방등용", actualExpenseDate: "2026-09-01",
+      subject: "2026-09-01 지에스25 뉴대방등용 사후결의", reason: "2026-09-01 조합 운영계좌에서 지급된 지에스25 뉴대방등용 거래를 개별 사후결의함.",
+      expenseKind: "BANK_POST_APPROVAL", bankTransactionId: "bank-source", accountAllocations: [],
+    });
+    render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]} />);
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    const subject = editor.getByRole("textbox", { name: "건명 (필수)" });
+    expect(subject).toHaveValue("지에스25 뉴대방등용 · 지출내용 확인 필요");
+    fireEvent.change(subject, { target: { value: "확인한 구매 내역" } });
+    expect(subject).toHaveValue("확인한 구매 내역");
+  });
+
   it("edits a bank draft's item and allocation memo from basic fields and uses its applied title in print", async () => {
     vi.useRealTimers();
     const persistResolution = vi.fn(async (resolution) => resolution);

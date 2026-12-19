@@ -474,9 +474,10 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).not.toHaveBeenCalled();
   });
 
-  it("shows the same imported subject in the original, A4 preview and review form without saving a placeholder", async () => {
+  it("shows the same review prompt in the original, A4 preview and review form without saving it", async () => {
     const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
     const subject = "2026-09-01 지에스25 뉴대방등용 사후결의";
+    const displayedSubject = "지에스25 뉴대방등용 · 지출내용 확인 필요";
     const reason = "2026-09-01 조합 운영계좌에서 지급된 지에스25 뉴대방등용 거래를 개별 사후결의함.";
     const row = expenseResolutionFixture({
       id: "er_2026_0174", resolutionNo: "지결-2026-0174", vendorName: "지에스25 뉴대방등용",
@@ -492,17 +493,25 @@ describe("ExpenseApprovalInboxPage", () => {
     render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} amendAccountingReview={amend}
       viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["ADMIN"], user_id: "검토자" }} />);
     const paper = await screen.findByRole("region", { name: "결의서 원본 보기" });
-    expect(within(paper).getByText("건명").nextElementSibling?.textContent).toBe(subject);
-    expect(paper).not.toHaveTextContent("지출내용 확인 필요");
+    expect(within(paper).getByText("건명").nextElementSibling?.textContent).toBe(displayedSubject);
+    expect(paper).not.toHaveTextContent(subject);
     fireEvent.click(screen.getByRole("button", { name: "인쇄하기" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "A4 출력 미리보기" }));
     const preview = await screen.findByRole("dialog", { name: "지출결의서 출력 미리보기" });
-    expect(within(preview).getByText("건명").nextElementSibling?.textContent).toBe(subject);
+    expect(within(preview).getByText("건명").nextElementSibling?.textContent).toBe(displayedSubject);
     fireEvent.click(screen.getByRole("button", { name: "출력 미리보기 닫기" }));
     fireEvent.click(screen.getByRole("button", { name: "결의서 보완" }));
-    expect(screen.getByRole("textbox", { name: "건명" })).toHaveValue(subject);
+    expect(screen.getByRole("textbox", { name: "건명" })).toHaveValue(displayedSubject);
     expect(screen.getByText(/저장된 건명은 자동 생성되었습니다/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("보완 사유"), { target: { value: "영수증 요청" } });
+    fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
+    expect(screen.getByText("변경된 항목이 없어.")).toBeVisible();
     expect(amend).not.toHaveBeenCalled();
+    amend.mockResolvedValue({ ...row, memo: "증빙 요청" });
+    fireEvent.change(screen.getByLabelText("내부메모"), { target: { value: "증빙 요청" } });
+    fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "보완 저장" })); });
+    expect(amend.mock.calls[0][0].patch).toEqual({ memo: "증빙 요청" });
   });
 
   it("corrects the actual two-withdrawal postage document and prints the saved budget without approving", async () => {

@@ -30,13 +30,13 @@ function getPurposeDetail(value: string | undefined, importedPurpose: string) {
 
 // The document, list and exports must agree with the editable subject.
 export function getResolutionSubject(resolution: ExpenseSubjectFields) {
-  return resolution.subject?.trim()
-    || (resolution.resolutionType === "BATCH" ? resolution.projectName : resolution.operationExpenseDetail)
-    || "건명 미입력";
+  return getExpenseSubjectPresentation(resolution).title;
 }
 
 export function getExpenseSubjectPresentation(resolution: ExpenseSubjectFields): { title: string; suggestion?: string; needsDetail?: boolean } {
-  const subject = getResolutionSubject(resolution);
+  const subject = resolution.subject?.trim()
+    || (resolution.resolutionType === "BATCH" ? resolution.projectName : resolution.operationExpenseDetail)
+    || "건명 미입력";
   const vendor = resolution.vendorName?.trim();
   const date = resolution.actualExpenseDate;
   if (resolution.approvalStatus === "승인완료" || !isPostApprovalResolution(resolution)
@@ -52,7 +52,7 @@ export function getExpenseSubjectPresentation(resolution: ExpenseSubjectFields):
   const suggestion = (reason && !reason.startsWith(importedPurpose) ? reason : "")
     || (description && !description.startsWith(importedPurpose) ? description : "")
     || getPurposeDetail(reason, importedPurpose);
-  return suggestion ? { title: subject, suggestion } : { title: subject, needsDetail: true };
+  return suggestion ? { title: subject, suggestion } : { title: `${vendor} · 지출내용 확인 필요`, needsDetail: true };
 }
 
 export function getExpenseDisplayTiming(resolution: Pick<ManagedExpenseResolution, "expenseTiming" | "expenseKind" | "isPostApproval" | "paymentFlowType">): ExpenseTiming {

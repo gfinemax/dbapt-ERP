@@ -289,6 +289,7 @@ export function ExpenseResolutionCreateModal({
   const [isExpenseDetailOpen, setIsExpenseDetailOpen] = useState(false);
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | "overview" | "evidence">(isEditing ? "overview" : 1);
   const creationStep = typeof currentStep === "number" ? currentStep : 1;
+  const displaySubject = formState.subject ? getResolutionSubject(formState) : "건명 미입력";
   const showEvidence = isEditing ? currentStep === "evidence" : currentStep === 2;
   const showRelatedInformation = isEditing ? showEvidence : currentStep === 3;
   const hasUnlinkedCorporateCard = formState.quickEntryMode === "BUDGET_DIRECT"
@@ -534,7 +535,7 @@ export function ExpenseResolutionCreateModal({
               {isEditing ? "지출결의서 수정" : isQuickConversion ? "간편지출을 정식결의로 전환" : "지출결의서 작성"}
             </h2>
             {isEditing ? (
-              <p className="mt-1 break-words text-sm font-semibold text-[var(--color-stone)]">{formState.resolutionNo} · {formState.subject || "건명 미입력"}</p>
+              <p className="mt-1 break-words text-sm font-semibold text-[var(--color-stone)]">{formState.resolutionNo} · {displaySubject}</p>
             ) : <>
               <p className="mt-2 text-sm leading-6 text-[var(--color-stone)]">
                 {isQuickConversion
@@ -1335,7 +1336,7 @@ export function ExpenseResolutionCreateModal({
             {currentStep === 1 && isCorporateCardPayment ? <section className="rounded-xl border border-[var(--color-green-ink)]/25 bg-[var(--color-mint-wash)] px-5 py-4"><h3 className="font-bold text-[var(--color-green-ink)]">공용 법인카드 결제완료</h3><p className="mt-1 text-sm font-semibold text-[var(--color-stone)]">이미 법인카드로 결제한 건이므로 지급대상·지급계좌를 입력하지 않으며 별도 계좌이체도 발생하지 않습니다.</p></section> : null}
 
             {currentStep === 3 ? <section className="grid gap-4 rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">기본·지급정보</h3><p className="mt-1 text-sm text-[var(--color-stone)]">{formState.projectName || "프로젝트 미선택"} · {formState.subject || "건명 미입력"} · {isCorporateCardPayment ? "공용 법인카드 결제완료" : selectedPaymentTarget.label}</p></div><Button onClick={() => setCurrentStep(1)} size="sm" type="button" variant="outline">기본정보 수정</Button></div>
+              <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">기본·지급정보</h3><p className="mt-1 text-sm text-[var(--color-stone)]">{formState.projectName || "프로젝트 미선택"} · {displaySubject} · {isCorporateCardPayment ? "공용 법인카드 결제완료" : selectedPaymentTarget.label}</p></div><Button onClick={() => setCurrentStep(1)} size="sm" type="button" variant="outline">기본정보 수정</Button></div>
               <div className="grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
                 <DetailItem label={isBankPostApproval ? "실제 출금일" : "지출일"} value={(isBankPostApproval ? formState.actualExpenseDate : formState.plannedPaymentDate) || "-"} />
                 <DetailItem label="거래처" value={formState.vendorName || "-"} />

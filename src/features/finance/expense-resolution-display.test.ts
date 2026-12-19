@@ -158,7 +158,7 @@ describe("expense resolution list display", () => {
   it("marks an imported title with no specific expense description for review", () => {
     expect(getExpenseSubjectPresentation(expenseResolutionFixture({
       ...importedBankExpense, reason: importedPurpose, operationExpenseDetail: "소모품비",
-    }))).toEqual({ title: importedBankExpense.subject, needsDetail: true });
+    }))).toEqual({ title: "쿠팡 · 지출내용 확인 필요", needsDetail: true });
   });
 
   it("preserves manually written and batch titles", () => {
@@ -172,7 +172,7 @@ describe("expense resolution list display", () => {
 
   it("keeps the saved heading on a completed approval", () => {
     expect(getResolutionSubject(expenseResolutionFixture({
-      ...importedBankExpense, approvalStatus: "승인완료", reason: "복사지 구입",
+      ...importedBankExpense, approvalStatus: "승인완료", reason: importedPurpose,
     }))).toBe(importedBankExpense.subject);
   });
 

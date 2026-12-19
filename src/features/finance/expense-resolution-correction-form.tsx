@@ -35,7 +35,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
   const operation = accountingReview ? "보완" : "정정";
   const batch = resolution.resolutionType === "BATCH";
   const items = correctionItems(resolution);
-  const needsDetail = accountingReview && getExpenseSubjectPresentation(resolution).needsDetail;
+  const { title, needsDetail } = getExpenseSubjectPresentation(resolution);
 
   function choose(value: string) {
     setChoice(value);
@@ -174,7 +174,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
               <label className="grid gap-1 text-sm font-bold" key={name}>
                 {label}
                 {name === "subject"
-                  ? <input className={fieldClass} defaultValue={resolution[name] ?? ""} maxLength={maxLength} name={name} />
+                  ? <input className={fieldClass} defaultValue={needsDetail ? title : resolution[name] ?? ""} maxLength={maxLength} name={name} />
                   : <textarea className={fieldClass} defaultValue={resolution[name] ?? ""} maxLength={maxLength} name={name} rows={3} />}
               </label>
             ))}
