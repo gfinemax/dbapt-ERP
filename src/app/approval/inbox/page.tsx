@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { InboxCount, InboxTabs } from "@/features/approval/inbox-tabs";
 import { TaskList } from "@/features/approval/task-list";
 import { ErpShell } from "@/components/erp-shell";
+import { DashboardApprovalCount } from "@/components/dashboard-approval-count";
 import { requireReimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
 import { koreaDate } from "@/features/finance/reimbursement-domain";
@@ -91,7 +92,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
     return inboxTotals({ general, expense, small });
   }
   const badges = type === "all" ? inboxTotals(counts) : otherCounts();
+  const pending = "then" in badges ? badges.then(summary => summary.all) : badges.all;
   return <ErpShell approvalCount={<Suspense fallback="…"><InboxCount counts={badges} name="all" /></Suspense>} userLabel={viewer.display_name} activeLabel="기안·결재" activeDetailLabel="통합 결재함"><div className="mx-auto max-w-[1480px] space-y-3">
+    <Suspense fallback={null}>
+      <DashboardApprovalCount accountKey={viewer.organization_id + ":" + viewer.user_id} count={pending} />
+    </Suspense>
     <header className="rounded-xl border border-slate-200 bg-white px-4 sm:px-5">
       <h1 className="py-3 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">통합 결재함</h1>
       <InboxTabs type={type} counts={badges} preference={preference} expense={expense} />

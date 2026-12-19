@@ -1,7 +1,18 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import Page from "./page";
+import { ErpFavoritesBar } from "@/components/erp-favorites-bar";
+import { loadExpenseApprovalCountAction } from "@/app/finance/navigation/actions";
+vi.mock("next/navigation", () => ({ usePathname: () => "/approval/inbox" }));
+vi.mock("@/app/finance/quick-menu/actions", () => ({
+  loadQuickMenuPreferencesAction: async () => ({ authenticated: true, menuIds: ["approval-inbox"], revision: 1 }),
+  saveQuickMenuPreferencesAction: vi.fn(),
+}));
+vi.mock("@/app/finance/navigation/actions", () => ({
+  loadFinanceNavigationBadgesAction: async () => ({}),
+  loadExpenseApprovalCountAction: vi.fn(async () => null),
+}));
 const mocks = vi.hoisted(() => ({ preference: vi.fn(), review: vi.fn(), budgetView: vi.fn(), candidates: vi.fn(), identity: vi.fn(), documents: vi.fn(), resolutions: vi.fn(), small: vi.fn(), workspace: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: mocks.preference }) }));
 vi.mock("@/components/erp-shell", () => ({ ErpShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
@@ -34,6 +45,35 @@ beforeEach(() => {
   mocks.budgetView.mockImplementation(async (resolutions) => ({ budgetProfiles: {}, lookupStatuses: {}, resolutions }));
 });
 describe("통합 결재함", () => {
+  it("즐겨찾기에 현재 탭과 페이지를 넘는 내 전체 대기 건수를 공유하고 처리 후 갱신한다", async () => {
+    mocks.resolutions.mockResolvedValue({ rows: [], pagination: { summary: { myPendingCount: 41 } } });
+    mocks.small.mockResolvedValue([{ kind: "small", key: "small:1" }]);
+    const view = render(<><ErpFavoritesBar accountKey="org:chair" /></>);
+    await act(async () => {
+      const page = await Page({ searchParams: Promise.resolve({ type: "expense" }) });
+      view.rerender(<><ErpFavoritesBar accountKey="org:chair" />{page}</>);
+    });
+    const link = screen.getByRole("link", { name: "즐겨찾기 결재함" });
+    expect(await within(link).findByText("42")).toBeVisible();
+    expect(link).toHaveAccessibleDescription("결재함 대기 42건");
+    expect(mocks.resolutions).toHaveBeenCalledTimes(1);
+    expect(mocks.candidates).not.toHaveBeenCalled();
+    expect(mocks.small).toHaveBeenCalledTimes(1);
+    mocks.small.mockResolvedValue([]);
+    view.rerender(<><ErpFavoritesBar accountKey="org:chair" />{await Page({ searchParams: Promise.resolve({}) })}</>);
+    await waitFor(() => expect(link).not.toHaveAccessibleDescription());
+    expect(within(link).queryByText("42")).not.toBeInTheDocument();
+    expect(loadExpenseApprovalCountAction).not.toHaveBeenCalled();
+  });
+  it("전체 탭의 대기 건수는 같은 계정의 즐겨찾기에만 표시한다", async () => {
+    mocks.small.mockResolvedValue([{ key: "small:1", kind: "small", title: "문구", label: "소액지출 확인", amount: 1000, href: "/approval/inbox?type=small" }]);
+    const page = await Page({ searchParams: Promise.resolve({}) });
+    const view = render(<><ErpFavoritesBar accountKey="org:chair" />{page}</>);
+    const link = screen.getByRole("link", { name: "즐겨찾기 결재함" });
+    expect(await within(link).findByText("1")).toBeVisible();
+    view.rerender(<><ErpFavoritesBar accountKey="other:chair" />{page}</>);
+    expect(screen.getByRole("link", { name: "즐겨찾기 결재함" })).not.toHaveAccessibleDescription();
+  });
   it("다른 유형 조회가 실패해도 지난달 소액 확인 원본으로 이동한다", async () => {
     mocks.documents.mockRejectedValue(new Error("기안 연결 실패"));
     mocks.small.mockResolvedValue([{ key: "small:1", kind: "small", title: "지난달 문구", label: "소액지출 확인", amount: 1000, href: "/approval/inbox?type=small&month=2026-08#small-1" }]);

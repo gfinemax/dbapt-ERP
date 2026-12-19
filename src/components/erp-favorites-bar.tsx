@@ -13,10 +13,11 @@ export function ErpFavoritesBar({ accountKey }: { accountKey: string }) {
   const scope = accountKey + ":" + pathname;
   useEffect(() => () => clearFinanceBadgesCache(), [accountKey]);
   const counts = useFinanceBadges(accountKey === "anonymous" ? null : accountKey);
-  const dashboard = useDashboardApprovalCount();
+  const pageProvidesCount = pathname === "/" || pathname === "/approval/inbox";
+  const pageCount = useDashboardApprovalCount();
   const [approvals, setApprovals] = useState<{ accountKey: string; count: number } | null>(null);
   useEffect(() => {
-    if (accountKey === "anonymous" || pathname === "/" || pathname === "/approval/inbox") return;
+    if (accountKey === "anonymous" || pageProvidesCount) return;
     let active = true;
     let latestRequest = 0;
     async function refreshApprovalCount() {
@@ -33,11 +34,11 @@ export function ErpFavoritesBar({ accountKey }: { accountKey: string }) {
       window.removeEventListener("focus", refreshApprovalCount);
       window.removeEventListener(expenseApprovalChangedEvent, refreshApprovalCount);
     };
-  }, [accountKey, pathname]);
-  const inbox = pathname === "/" ? dashboard : approvals;
+  }, [accountKey, pathname, pageProvidesCount]);
+  const inbox = pageProvidesCount ? pageCount : approvals;
   const badges = {
     ...counts,
-    "결재함": pathname !== "/approval/inbox" && inbox?.accountKey === accountKey ? inbox.count ?? 0 : 0,
+    "결재함": inbox?.accountKey === accountKey ? inbox.count ?? 0 : 0,
   };
   return <div data-erp-global-favorites className="sticky top-0 z-40 bg-[var(--color-paper-white)] text-[var(--color-midnight-ink)] shadow-sm print:hidden">
     <ErpQuickMenu key={scope} localOnly={accountKey === "anonymous"} badges={badges} />
