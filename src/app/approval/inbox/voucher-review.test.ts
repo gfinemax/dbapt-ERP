@@ -67,6 +67,25 @@ it("checks the actual withdrawal accounts and rejects inactive subjects before a
   for (const query of [banks, links, subjects]) expect(query.eq).toHaveBeenCalledWith("organization_id", "org");
 });
 
+it("resolves each credit by the actual withdrawal account without using the travel debit", async () => {
+  mocks.record.mockResolvedValue({ actor, resolution: {
+    ...resolution, approvalStatus: "승인대기", bankTransactionId: "a", expenseItems: [{ bankTransactionId: "b" }],
+  } });
+  const banks = table([
+    { bank_account_id: "mg", withdrawal_amount: 15800, confirmed_account_subject_id: "travel" },
+    { bank_account_id: "cu", withdrawal_amount: 1000, confirmed_account_subject_id: "travel" },
+  ]);
+  const links = table([{ bank_account_id: "mg", account_subject_id: "mg-deposit" },
+    { bank_account_id: "cu", account_subject_id: "cu-deposit" }]);
+  const subjects = table([{ id: "travel", name: "여비교통비" }, { id: "mg-deposit", name: "새마을금고 보통예금" },
+    { id: "cu-deposit", name: "신협 보통예금" }]);
+  mocks.from.mockReturnValueOnce(banks).mockReturnValueOnce(links).mockReturnValueOnce(subjects);
+  expect(await loadBankVoucherReview("r")).toMatchObject({
+    missingDebit: false, missingCredit: false, debitNames: ["여비교통비"], creditNames: ["새마을금고 보통예금", "신협 보통예금"],
+  });
+  expect(links.in).toHaveBeenCalledWith("bank_account_id", ["mg", "cu"]);
+});
+
 it("distinguishes empty ledger results from errors without exposing internal errors", async () => {
   mocks.from.mockReturnValueOnce(table([])).mockReturnValueOnce(table([], { message: "internal" }));
   expect(await loadBankVoucherReview("r")).toEqual({ state: "unlinked" });

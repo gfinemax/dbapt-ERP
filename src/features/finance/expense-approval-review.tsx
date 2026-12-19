@@ -117,9 +117,9 @@ function accountIssue({ missingDebit, missingCredit }: { missingDebit: boolean; 
   return sides && `${sides} 계정과목 미연결`;
 }
 
-function VoucherDetails({ children }: { children: ReactNode }) {
+function VoucherDetails({ children, credits }: { children: ReactNode; credits?: string[] }) {
   return <details className="mt-4 border-t pt-4">
-    <summary>전표 정보</summary>
+    <summary>전표 정보{credits?.length ? <span className="ml-2 text-sm font-medium text-slate-600">대변 · {credits.join(", ")}</span> : null}</summary>
     <div className="mt-3">{children}</div>
   </details>;
 }
@@ -140,7 +140,8 @@ function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit, retried 
     const ready = !issue && data.vatStatus === "확인완료";
     const panel = <section aria-label={label} className={styles.voucher} data-tone={ready ? "success" : "warning"}>
       <strong>{issue ? <CircleAlert /> : <CircleCheck />}{issue || (auto ? "전표 계정 미리보기" : "차변·대변 계정 연결 완료")}</strong>
-      <p>{paymentLabel(resolution)}{data.creditNames?.length ? " · " + data.creditNames.join(", ") : ""}</p>
+      <p>{paymentLabel(resolution)}</p>
+      {data.creditNames?.length ? <p>출금계좌 대변 · {data.creditNames.join(", ")}</p> : null}
       {auto && <p><b>{auto.name}</b><br/>예산 · {auto.budget}{auto.detail && " > "+auto.detail}</p>}
       {data.debitNames?.length ? <p role="status">연결된 차변 계정 · {data.debitNames.join(", ")}</p> : null}
       {data.missingDebit && <p>통장거래의 지출 계정이 확정되지 않았습니다. 이대로 최종 승인하면 전표초안으로 남습니다.</p>}
@@ -150,7 +151,7 @@ function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit, retried 
       <p className="font-semibold">{ready ? "최종 승인 시 전표 자동확정 예정" : "부가세 · " + (data.vatStatus ?? "확인 필요") + " · 전표초안 예정"}</p>
       {data.missingCredit && <p>출금계좌의 대변 연결 계정을 확인해 주세요.{!data.missingDebit && " 이대로 최종 승인하면 전표초안으로 남습니다."}</p>}
     </section>;
-    return issue || retried ? panel : <VoucherDetails key={resolution.id}>{panel}</VoucherDetails>;
+    return issue || retried ? panel : <VoucherDetails key={resolution.id} credits={data.creditNames}>{panel}</VoucherDetails>;
   }
   if (data.state !== "vouchers" || !approved) {
     return <section aria-label={label} className={styles.voucher} data-tone="warning">

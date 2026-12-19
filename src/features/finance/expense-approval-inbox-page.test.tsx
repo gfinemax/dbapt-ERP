@@ -899,6 +899,21 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).not.toHaveBeenCalled();
   });
 
+  it("shows the linked deposit on the collapsed review and still requires VAT evidence", async () => {
+    const row = expenseResolutionFixture({ expenseKind: "BANK_POST_APPROVAL", approvalStatus: "승인대기",
+      totalPaymentAmount: 15800, supplyAmount: 15800, vat: 0,
+      approvalLine: [{ order: 1, approver: "검토자", role: "회계검토", status: "결재대기" }] });
+    vi.mocked(loadBankVoucherReview).mockResolvedValueOnce({ state: "accounts", missingDebit: false,
+      missingCredit: false, debitNames: ["여비교통비"], creditNames: ["새마을금고 보통예금(0507)"], vatStatus: "증빙 미첨부" });
+    render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} />);
+    const credit = await screen.findByText("대변 · 새마을금고 보통예금(0507)");
+    expect(credit).toBeVisible();
+    fireEvent.click(credit.closest("summary")!);
+    expect(screen.getByText("연결된 차변 계정 · 여비교통비")).toBeVisible();
+    expect(screen.getByText("부가세 · 증빙 미첨부 · 전표초안 예정")).toBeVisible();
+    expect(screen.queryByText("대변 계정과목 미연결")).toBeNull();
+  });
+
   it.each(["회계검토", "최종결재"])("keeps the normal debit preview collapsed during %s even if the receipt is missing", async role => {
     const row = expenseResolutionFixture({ expenseKind: "BANK_POST_APPROVAL", approvalStatus: "승인대기",
       approvalLine: [{ order: 1, approver: "검토자", role, status: "결재대기" }] });
