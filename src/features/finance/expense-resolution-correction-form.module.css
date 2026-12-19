@@ -27,83 +27,90 @@
 }
 .picker {
   margin: auto;
-  width: min(96vw, 1560px);
+  width: min(96vw, 840px);
   max-width: none;
   max-height: 96dvh;
-  border-radius: 16px;
+  overflow: hidden;
+  border-radius: 12px;
   background: white;
   color: #1d2e45;
   box-shadow: 0 16px 50px #0f172a33;
 }
-.picker::backdrop { background: #0f172a66; }
-.picker header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+.picker[open] {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 16px;
-  border-bottom: 1px solid #dde3eb;
-  background: white;
-  font-size: 16px;
+  flex-direction: column;
 }
-.picker header button { flex: none; font-size: 14px; }
-.picker > div {
+.picker::backdrop { background: #0f172a66; }
+.picker header, .picker > div button {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
-  gap: 8px;
-  padding: 14px;
+  /* Keep the headings aligned when the list has a vertical scrollbar. */
+  grid-template-columns: min(25vw, 216px) min(37vw, 320px) 1fr;
+  align-items: center;
+  column-gap: 12px;
+  padding-inline: 16px 36px;
+}
+.picker header {
+  flex: none;
+  position: relative;
+  min-height: 45px;
+  border-bottom: 1px solid #dde3eb;
+  background: #f5f8fc;
+  font-size: 15px;
+}
+.picker header button {
+  position: absolute;
+  right: 10px;
+  min-height: 34px;
+  padding-block: 4px;
+  font-size: 14px;
+}
+.picker > div {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .picker > div button {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  min-height: 56px;
-  font-weight: 700;
+  flex: 0 1 40px;
+  min-height: min-content;
+  border: 0;
+  border-bottom: 1px solid #e6ebf2;
+  border-radius: 0;
+  padding-block: 2px;
+  font-weight: 600;
   line-height: 1.35;
   word-break: keep-all;
 }
 .picker span {
-  color: #52647c;
-  margin-top: 3px;
-  font-size: 13px;
+  color: #40536c;
   font-weight: 400;
 }
 .trigger:hover, .picker button:hover { border-color: #7393b8; background: #f5f9ff; }
+.picker > div button:focus-visible { outline: 2px solid #23466e; outline-offset: -2px; }
 .picker button[aria-pressed=true] {
   position: relative;
-  border-color: #23466e;
+  box-shadow: inset 3px 0 #23466e;
   background: #edf4fc;
   color: #23466e;
 }
-.picker button[aria-pressed=true] strong { padding-right: 18px; }
 .picker button[aria-pressed=true]::before {
   content: "✓";
   position: absolute;
-  top: 6px;
-  right: 10px;
+  right: 14px;
 }
-@media (max-width: 560px) {
-  .picker header { padding: 6px 10px; }
-  .picker > div {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+@media (max-width: 640px) {
+  .picker header {
+    display: flex;
     gap: 4px;
-    padding: 6px;
+    padding-inline: 12px 68px;
   }
+  .picker header strong + strong::before { content: "· "; }
   .picker > div button {
+    display: block;
+    flex: none;
     min-height: 44px;
-    padding: 3px 7px;
-    line-height: 1.2;
+    padding: 7px 32px 7px 12px;
   }
-  .picker span {
-    margin-top: 1px;
-    font-size: 12px;
-  }
-}
-@media (min-width: 561px) and (max-height: 740px) {
-  .picker header { padding-block: 6px; }
-  .picker > div { gap: 5px; padding: 8px; }
-  .picker > div button { padding-block: 4px; min-height: 48px; }
+  .picker span::before { content: "· "; }
+  .picker button[aria-pressed=true]::before { top: 50%; transform: translateY(-50%); }
 }
