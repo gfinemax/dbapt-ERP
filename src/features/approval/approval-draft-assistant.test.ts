@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { suggestApprovalDraft } from "./approval-draft-assistant";
 
 describe("suggestApprovalDraft", () => {
+  it("uses the print budget for mailing meeting notices", () => {
+    const result = suggestApprovalDraft({
+      accountSubjects: ["회의비", "통신비", "도서인쇄비"], body: "총회 회의자료 등기우편 발송", counterpartyName: "우체국",
+      budgets: [{ approvedAmount: 100000, availableAmount: 100000, budgetItem: "일반운영비>도서인쇄비",
+        executedAmount: 0, fiscalYear: 2026, id: "print", reservedAmount: 0 }], documentType: "EXPENSE",
+    });
+    expect(result).toMatchObject({ accountSubject: "도서인쇄비", budgetId: "print" });
+  });
   it("recommends a title, account subject, and budget from draft content", () => {
     const suggestion = suggestApprovalDraft({
       accountSubjects: ["회의비", "용역비"],

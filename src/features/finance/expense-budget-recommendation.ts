@@ -1,4 +1,5 @@
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
+import { postalExpenseKeyword } from "./postal-expense";
 
 export type ExpenseBudgetRecommendation = {
   accountTitle: string;
@@ -10,14 +11,14 @@ export type ExpenseBudgetRecommendation = {
 };
 
 type RecommendationRule = {
-  accountTitle: "인건비" | "사업추진비" | "업무추진비" | "운영비";
+  accountTitle: "인건비" | "사업추진비" | "업무추진비" | "운영비" | "도서인쇄비";
   budgetItem: string;
   detailCode?: string;
   keywords: string[];
 };
 
 const recommendationRules: RecommendationRule[] = [
-  { accountTitle: "운영비", budgetItem: "일반운영비>도서인쇄비", detailCode: "GENERAL-PRINT", keywords: ["봉투제작", "봉투인쇄", "인쇄", "인쇄물", "출력", "소식지", "신문", "명함", "책자", "제본", "우편요금", "우편발송", "우편료", "등기우편", "일반우편", "우체국"] },
+  { accountTitle: "운영비", budgetItem: "일반운영비>도서인쇄비", detailCode: "GENERAL-PRINT", keywords: ["봉투제작", "봉투인쇄", "인쇄", "인쇄물", "출력", "소식지", "신문", "명함", "책자", "제본"] },
   { accountTitle: "운영비", budgetItem: "일반운영비>지급임차료", detailCode: "GENERAL-RENT", keywords: ["사무실관리비", "사무실임대", "사무실임차", "임대료", "임차료", "월세"] },
   { accountTitle: "운영비", budgetItem: "일반운영비>사무용품비", detailCode: "GENERAL-SUPPLIES", keywords: ["사무용품", "문구", "스테이플러", "건전지", "클리어파일", "파일철"] },
   { accountTitle: "운영비", budgetItem: "일반운영비>소모품비", detailCode: "GENERAL-CONSUMABLE", keywords: ["생수", "커피", "음료", "물티슈", "타포린백", "복사용지", "토너", "잉크", "소모품", "위생백"] },
@@ -62,6 +63,14 @@ export function recommendExpenseBudget(input: {
   const primary = normalize(`${input.itemName ?? ""} ${input.reason ?? ""} ${input.subject ?? ""} ${input.memo ?? ""} ${input.evidenceText ?? ""}`);
   const secondary = normalize(`${input.vendorName ?? ""} ${input.counterparty ?? ""} ${input.vendorBusinessType ?? ""} ${input.vendorBusinessCategory ?? ""}`);
 
+  const postal = postalExpenseKeyword(primary, secondary);
+  if (postal) {
+    const merchantOnly = postal === "우체국" || postal === "우정사업본부";
+    if (requireUnambiguous && (merchantOnly || recommendationRules.some(rule =>
+      rule.detailCode !== "GENERAL-PRINT" && rule.keywords.some(word => primary.includes(word))))) return null;
+    return buildRecommendation({ accountTitle: "도서인쇄비", budgetItem: "일반운영비>도서인쇄비",
+      detailCode: "GENERAL-PRINT", keywords: [] }, postal, merchantOnly ? "보통" : "높음", merchantOnly ? "우편 취급처" : "품목명·지출사유");
+  }
   const primaryMatch = findBestMatch(primary, requireUnambiguous);
   if (primaryMatch) return buildRecommendation(primaryMatch.rule, primaryMatch.keyword, "높음", "품목명·지출사유");
   if (requireUnambiguous) return null;

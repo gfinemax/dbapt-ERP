@@ -45,9 +45,9 @@ export function buildBankTransactionExportData(input: {
   const records = input.rows.map((row) => {
     const isExternalRecognition = row.originType === "EXTERNAL_RECOGNITION";
     const account = accounts.get(row.bankAccountId);
-    const subjectId = row.confirmedAccountSubjectId ?? row.recommendedAccountSubjectId;
+    const subjectId = row.operatingAccount?.id ?? row.confirmedAccountSubjectId ?? row.recommendedAccountSubjectId;
     const subject = subjectId ? subjects.get(subjectId) : undefined;
-    const subjectName = row.confirmedAccountSubjectName ?? row.recommendedAccountSubjectName ?? "미지정";
+    const subjectName = row.operatingAccount?.name ?? row.confirmedAccountSubjectName ?? row.recommendedAccountSubjectName ?? "미지정";
     const signedAmount = row.transactionKind === "입금" ? row.amount : row.transactionKind === "출금" ? -row.amount : row.amount;
     if (row.transactionKind === "입금") deposit += row.amount;
     if (row.transactionKind === "출금") withdrawal += row.amount;
@@ -63,7 +63,7 @@ export function buildBankTransactionExportData(input: {
       amount: signedAmount,
       balance: row.balanceAmount ?? "",
       cashImpact: cashImpactLabel(row.cashImpact),
-      classificationStatus: bankTransactionStatusLabels[row.classificationStatus],
+      classificationStatus: row.operatingAccount ? `2026 운영비 · 원본 ${row.confirmedAccountSubjectName}` : bankTransactionStatusLabels[row.classificationStatus],
       counterparty: row.counterparty || "",
       description: row.description || "",
       details: transactionDetails(row),

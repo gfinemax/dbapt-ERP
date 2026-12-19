@@ -1,5 +1,6 @@
 import type { ApprovalDocumentType } from "./approval-domain";
 import type { ApprovalBudgetOption } from "./approval-settings-repository";
+import { postalExpenseKeyword } from "@/features/finance/postal-expense";
 
 type DraftAssistantInput = {
   accountSubjects: string[];
@@ -23,7 +24,7 @@ const CLASSIFICATION_RULES = [
   { keywords: ["사무", "비품", "문구", "프린터", "토너", "용지"], subjects: ["사무용품비", "소모품비", "비품비"], label: "사무용품·비품" },
   { keywords: ["법무", "세무", "자문", "용역", "컨설팅"], subjects: ["용역비", "지급수수료", "자문료"], label: "전문용역" },
   { keywords: ["출장", "교통", "택시", "주차", "숙박"], subjects: ["여비교통비", "출장비"], label: "출장·교통" },
-  { keywords: ["통신", "전화", "인터넷", "우편"], subjects: ["통신비", "우편료"], label: "통신" },
+  { keywords: ["통신", "전화", "인터넷"], subjects: ["통신비"], label: "통신" },
   { keywords: ["임대", "월세", "관리비"], subjects: ["임차료", "임대료", "관리비"], label: "임차·관리" },
   { keywords: ["공사", "시공", "보수", "수리"], subjects: ["공사비", "수선비", "시설비"], label: "공사·수선" },
 ] as const;
@@ -31,7 +32,9 @@ const CLASSIFICATION_RULES = [
 export function suggestApprovalDraft(input: DraftAssistantInput): ApprovalDraftSuggestion {
   const source = `${input.body} ${input.counterpartyName}`.trim();
   const normalized = source.toLowerCase();
-  const rule = CLASSIFICATION_RULES.find((candidate) =>
+  const rule = postalExpenseKeyword(input.body, input.counterpartyName)
+    ? { label: "우편 발송", subjects: ["도서인쇄비"] }
+    : CLASSIFICATION_RULES.find((candidate) =>
     candidate.keywords.some((keyword) => normalized.includes(keyword)),
   );
   const preferredSubjects = rule?.subjects ?? [];

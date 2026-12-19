@@ -1,4 +1,5 @@
 import type { RegisteredAccountSubject } from "@/features/basic-info/account-subject-data";
+import { postalExpenseKeyword } from "./postal-expense";
 
 export type BankTransactionColumnMap = {
   balanceAmount?: number;
@@ -182,6 +183,11 @@ export function validateBankTransactionReplacementRows(rows: ParsedBankTransacti
 
 export function recommendAccountSubjectForTransaction(input: RecommendationInput): RecommendationResult {
   if (!input.transactionKind) return { matchStatus: "미분류", recommendedAccountSubjectId: null, recommendedAccountSubjectName: null };
+  if (input.transactionKind === "출금" && postalExpenseKeyword(input.description)
+    && /^(통신비|우편료|우편비|우편발송비)?$/.test(input.uploadedAccountTitle?.trim() ?? "")) {
+    const target = input.accountSubjects.find(s => s.isActive && s.subjectType === "지출" && s.name === "도서인쇄비");
+    return { matchStatus: "자동추천", recommendedAccountSubjectId: target?.id ?? null, recommendedAccountSubjectName: "도서인쇄비" };
+  }
   if (input.uploadedAccountTitle?.trim()) {
     const uploadedMatch = findSubject(input.accountSubjects, input.uploadedAccountTitle);
 

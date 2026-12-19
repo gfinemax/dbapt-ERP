@@ -35,6 +35,15 @@ const row: BankTransactionListRow = {
 };
 
 describe("bank transaction export", () => {
+  it("exports the operating classification without replacing bank review history", () => {
+    const print = { ...subject, id: "print", name: "도서인쇄비" };
+    const exportData = buildBankTransactionExportData({
+      accountSubjects: [subject, print], bankAccounts: [account], columns: ["accountSubject", "classificationStatus"],
+      filters: {}, generatedAt: "2026-12-19T00:00:00Z", title: "거래내역",
+      rows: [{ ...row, confirmedAccountSubjectName: "통신비", operatingAccount: { id: print.id, name: print.name } }],
+    });
+    expect(exportData.records[0]).toMatchObject({ accountSubject: "운영비 · 도서인쇄비", classificationStatus: "2026 운영비 · 원본 통신비" });
+  });
   const data = buildBankTransactionExportData({
     accountSubjects: [subject], bankAccounts: [account], columns: [...defaultBankTransactionExportColumns], filters: { query: "옛골식당" },
     generatedAt: "2026-11-08T12:00:00Z", rows: [row], title: "운영비 거래내역",

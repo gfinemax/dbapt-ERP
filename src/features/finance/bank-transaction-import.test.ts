@@ -10,6 +10,13 @@ import {
 } from "./bank-transaction-import";
 
 describe("bank transaction import", () => {
+  it("routes outgoing post to printing without reclassifying deposits or financial services", () => {
+    const input = { accountSubjects: registeredAccountSubjects, branchName: "", description: "납입금 우편발송",
+      transactionKind: "출금" as const, uploadedAccountTitle: "통신비" };
+    expect(recommendAccountSubjectForTransaction(input).recommendedAccountSubjectName).toBe("도서인쇄비");
+    expect(recommendAccountSubjectForTransaction({ ...input, transactionKind: "입금" }).recommendedAccountSubjectName).toBe("통신비");
+    expect(recommendAccountSubjectForTransaction({ ...input, description: "우체국보험" }).recommendedAccountSubjectName).not.toBe("도서인쇄비");
+  });
   it("detects flexible bank transaction column aliases including 항, 목, and 취급점", () => {
     expect(detectBankTransactionColumns(["항", "목", "거래일자", "거래시간", "거래종류", "적요", "입금", "출금", "잔액", "취급점"])).toEqual({
       balanceAmount: 8,

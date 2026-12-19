@@ -45,14 +45,27 @@ describe("expense budget recommendation", () => {
     expect(recommendExpenseBudget({ itemName: "클리어파일과 건전지" })).toMatchObject({ budgetItem: "일반운영비>사무용품비", detailCode: "GENERAL-SUPPLIES" });
   });
 
-  it("recommends communications expense for postal receipts", () => {
+  it("recommends printing expense for postal receipts", () => {
     expect(recommendExpenseBudget({ itemName: "보통", vendorName: "서울신길동우체국" })).toMatchObject({
-      accountTitle: "운영비",
+      accountTitle: "도서인쇄비",
       budgetItem: "일반운영비>도서인쇄비",
       detailCode: "GENERAL-PRINT",
       confidence: "보통",
       matchedKeyword: "우체국",
     });
+  });
+
+  it.each(["조합원 안내문 우편물 발송", "등기우편", "내용증명 발송", "우표 구입", "우정사업본부(우체국) 통신비", "총회자료 일반우편료"])("classifies %s as postage", itemName => {
+    expect(recommendExpenseBudget({ itemName })).toMatchObject({
+      accountTitle: "도서인쇄비", budgetItem: "일반운영비>도서인쇄비", detailCode: "GENERAL-PRINT",
+    });
+  });
+  it.each(["우체국보험", "우체국 알뜰폰 통신비", "우체국 송금수수료", "소유권 등기비용", "전자우편", "우편번호"])("excludes %s", itemName => {
+    expect(recommendExpenseBudget({ itemName })?.detailCode).not.toBe("GENERAL-PRINT");
+  });
+  it("does not auto-link a merchant alone or a mixed expense", () => {
+    expect(recommendExpenseBudget({ itemName: "우체국" }, { requireUnambiguous: true })).toBeNull();
+    expect(recommendExpenseBudget({ itemName: "우편료, 전화요금" }, { requireUnambiguous: true })).toBeNull();
   });
 
   it("resolves the stable detail from usage, receipt text and vendor data", () => {
