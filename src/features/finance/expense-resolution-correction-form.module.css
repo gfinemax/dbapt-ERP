@@ -1,0 +1,109 @@
+.trigger, .picker button {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 1px solid #d2dce9;
+  border-radius: 9px;
+  color: #1d2e45;
+  background: white;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.trigger {
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 500;
+}
+.trigger::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border: solid #566579;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.picker {
+  margin: auto;
+  width: min(96vw, 1560px);
+  max-width: none;
+  max-height: 96dvh;
+  border-radius: 16px;
+  background: white;
+  color: #1d2e45;
+  box-shadow: 0 16px 50px #0f172a33;
+}
+.picker::backdrop { background: #0f172a66; }
+.picker header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #dde3eb;
+  background: white;
+  font-size: 16px;
+}
+.picker header button { flex: none; font-size: 14px; }
+.picker > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 8px;
+  padding: 14px;
+}
+.picker > div button {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 56px;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+.picker span {
+  color: #52647c;
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.trigger:hover, .picker button:hover { border-color: #7393b8; background: #f5f9ff; }
+.picker button[aria-pressed=true] {
+  position: relative;
+  border-color: #23466e;
+  background: #edf4fc;
+  color: #23466e;
+}
+.picker button[aria-pressed=true] strong { padding-right: 18px; }
+.picker button[aria-pressed=true]::before {
+  content: "✓";
+  position: absolute;
+  top: 6px;
+  right: 10px;
+}
+@media (max-width: 560px) {
+  .picker header { padding: 6px 10px; }
+  .picker > div {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+    gap: 4px;
+    padding: 6px;
+  }
+  .picker > div button {
+    min-height: 44px;
+    padding: 3px 7px;
+    line-height: 1.2;
+  }
+  .picker span {
+    margin-top: 1px;
+    font-size: 12px;
+  }
+}
+@media (min-width: 561px) and (max-height: 740px) {
+  .picker header { padding-block: 6px; }
+  .picker > div { gap: 5px; padding: 8px; }
+  .picker > div button { padding-block: 4px; min-height: 48px; }
+}

@@ -14,6 +14,17 @@ vi.mock("next/navigation", async importOriginal => ({
   ...await importOriginal<typeof import("next/navigation")>(), useRouter: () => navigation,
 }));
 
+async function openClassificationPicker() {
+  const label = "계정과목 · 예산 · 세부항목";
+  const trigger = await screen.findByLabelText(label, { selector: "button" });
+  // jsdom does not yet implement the native modal dialog methods.
+  const dialog = screen.getByLabelText(label, { selector: "dialog" }) as HTMLDialogElement;
+  dialog.showModal ??= () => { dialog.open = true; };
+  dialog.close ??= () => { dialog.open = false; };
+  fireEvent.click(trigger);
+  return within(screen.getByRole("dialog", { name: label }));
+}
+
 describe("ExpenseApprovalInboxPage", () => {
   beforeEach(() => {
     sessionStorage.clear();
@@ -484,9 +495,12 @@ describe("ExpenseApprovalInboxPage", () => {
       loadAccountingReviewOptions={async () => options}
       viewer={{ active: true, organization_id: "org", display_name: "검토자", permissions: ["ADMIN"], user_id: "검토자" }} />);
     fireEvent.click(await screen.findByRole("button", { name: "결의서 보완" }));
-    const select = await screen.findByLabelText("계정과목 · 예산 · 세부항목");
-    expect(screen.getByText(/품목명만 수정하면/)).toBeVisible();
-    fireEvent.change(select, { target: { value: "1" } });
+    expect(await screen.findByText(/품목명만 수정하면/)).toBeVisible();
+    const picker = await openClassificationPicker();
+    expect(picker.getByRole("button", { name: /기존 분류 유지/, pressed: true })).toBeVisible();
+    expect(picker.getByRole("button", { name: /^여비교통비 제세공과금/ })).toBeVisible();
+    fireEvent.click(picker.getByRole("button", { name: /여비교통비\(주유\).*여비·교통·주차비/ }));
+    expect(screen.queryByRole("dialog", { name: "계정과목 · 예산 · 세부항목" })).toBeNull();
     const name = screen.getByLabelText("1행 품목명");
     expect(name).toHaveValue("여비교통비(주유) / 대청에너지");
     expect(screen.getByText(/연결된 출금 1건만 반영/)).toHaveTextContent("70,000원");
@@ -495,13 +509,17 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(screen.getByText("통장 계정 · 최종 승인 시 전표 차변")).toBeVisible();
     expect(amend).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "다시 수정" }));
-    fireEvent.change(select, { target: { value: "" } });
+    const reopened = await openClassificationPicker();
+    expect(reopened.getByRole("button", { name: /여비교통비\(주유\)/, pressed: true })).toBeVisible();
+    fireEvent.click(reopened.getByRole("button", { name: "닫기" }));
+    expect(name).toHaveValue("여비교통비(주유) / 대청에너지");
+    fireEvent.click((await openClassificationPicker()).getByRole("button", { name: /기존 분류 유지/ }));
     expect(name).toHaveValue("여비교통비 / 대청에너지");
     fireEvent.change(name, { target: { value: "업무 차량 주유" } });
     fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
     expect(screen.getByText(/품목명을 바꿔도/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "다시 수정" }));
-    fireEvent.change(select, { target: { value: "1" } });
+    fireEvent.click((await openClassificationPicker()).getByRole("button", { name: /여비교통비\(주유\)/ }));
     expect(name).toHaveValue("업무 차량 주유");
     fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
     vi.useFakeTimers();
@@ -538,7 +556,7 @@ describe("ExpenseApprovalInboxPage", () => {
     const { rerender } = render(<ExpenseApprovalInboxPage {...props} viewer={reviewer} />);
     fireEvent.click(await screen.findByRole("button", { name: "결의서 보완" }));
     expect(screen.queryByRole("button", { name: "전체 수정 후 재요청" })).toBeNull();
-    fireEvent.change(await screen.findByLabelText("계정과목 · 예산 · 세부항목"), { target: { value: "1" } });
+    fireEvent.click((await openClassificationPicker()).getByRole("button", { name: /소모품비.*운영비.*사무용품/ }));
     fireEvent.change(screen.getByLabelText("보완 사유"), { target: { value: "증빙 확인" } });
     fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
     fireEvent.click(screen.getByRole("button", { name: "보완 저장" }));

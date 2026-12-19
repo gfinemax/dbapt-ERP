@@ -5,8 +5,11 @@ import { Button } from "@/components/ui/button";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { additionalFields, buildCorrectionPreview, correctionItems, purposeField, reviewItemName } from "./expense-resolution-correction";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import styles from "./expense-resolution-correction-form.module.css";
 
 const fieldClass = "w-full rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2 font-normal";
+const classificationLabel = "계정과목 · 예산 · 세부항목";
+const keepClassification = "기존 분류 유지";
 
 export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSave, onClose, accountingReview = false }: {
   resolution: ManagedExpenseResolution;
@@ -17,6 +20,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
 }) {
   const [options, setOptions] = useState<ExpenseCorrectionOptions>();
   const [choice, setChoice] = useState("");
+  const picker = useRef<HTMLDialogElement>(null);
   const [edited, setEdited] = useState<Record<string, string>>({});
   const selected = options?.options[Number(choice) - 1];
   const [attempt, setAttempt] = useState(0);
@@ -29,6 +33,11 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
   const operation = accountingReview ? "보완" : "정정";
   const batch = resolution.resolutionType === "BATCH";
   const items = correctionItems(resolution);
+
+  function choose(value: string) {
+    setChoice(value);
+    picker.current?.close();
+  }
 
   useEffect(() => {
     if (!loadOptions || !loading) return;
@@ -73,17 +82,31 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
           <div className="grid gap-2 rounded-lg border bg-white p-3 text-sm">
             {accountingReview && <p className="font-semibold">현재 계정 · {resolution.accountAllocations?.[0]?.accountTitle || resolution.representativeAccountTitle}　/　예산 · {resolution.budgetItem}</p>}
             {options?.options.length ? (
-              <label className="grid gap-1 font-bold">
-                계정과목 · 예산 · 세부항목
-                <select className={fieldClass} value={choice} onChange={event => setChoice(event.target.value)} name="classification">
-                  <option value="">기존 분류 유지</option>
-                  {options.options.map((option, index) => (
-                    <option key={`${option.accountId}:${option.detailId}`} value={index + 1}>
-                      {option.accountName} · {option.budgetName} · {option.detailName}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <>
+                <input type="hidden" name="classification" value={choice} />
+                <label className="grid gap-1 font-bold">
+                  {classificationLabel}
+                  <button type="button" className={styles.trigger} aria-haspopup="dialog" onClick={() => picker.current?.showModal()}>
+                    {selected ? [selected.accountName, selected.budgetName, selected.detailName].join(" · ") : keepClassification}
+                  </button>
+                </label>
+                <dialog ref={picker} className={styles.picker} aria-label={classificationLabel}>
+                  <header>
+                    <strong>{classificationLabel}</strong>
+                    <button type="button" onClick={() => picker.current?.close()}>닫기</button>
+                  </header>
+                  <div>
+                    <button type="button" aria-pressed={!choice} onClick={() => choose("")}>{keepClassification}</button>
+                    {options.options.map((option, index) => (
+                      <button type="button" key={`${option.accountId}:${option.detailId}`}
+                        aria-pressed={selected === option} onClick={() => choose(String(index + 1))}>
+                        <strong>{option.accountName}</strong>{" "}
+                        <span>{option.budgetName} · {option.detailName}</span>
+                      </button>
+                    ))}
+                  </div>
+                </dialog>
+              </>
             ) : options ? <p role="status">{options.blockedReason ?? "이 귀속연도에 선택할 수 있는 확정 계정·예산 연결이 없어."}</p>
               : <Button className="justify-self-start" disabled={loading} onClick={() => { setOptionsError(""); setAttempt(n => n + 1); }} type="button" variant="outline">{loading ? "계정 불러오는 중…" : optionsError ? "다시 조회" : "계정과목 정정"}</Button>}
             {accountingReview && !!options?.options.length && !selected && <p className="text-slate-600">계정 변경은 위 목록에서 선택하세요. 품목명만 수정하면 계정과 예산은 그대로 유지됩니다.</p>}
