@@ -766,7 +766,7 @@ export function ExpenseResolutionDetailModal({
         ) : null}
         {isCorrectionOpen && onCorrect && accountingReview ? (
           <Suspense fallback={<p role="status">보완 화면을 불러오는 중…</p>}>
-            <ReviewWorkspace resolution={resolution} popup={correction?.popup} loadOptions={loadCorrectionOptions} onSave={onCorrect}
+            <ReviewWorkspace resolution={resolution} {...correction} loadOptions={loadCorrectionOptions} onSave={onCorrect}
               onClose={id => { setCorrection(undefined); if (id !== resolution.id) onClose(); }} />
           </Suspense>
         ) : isCorrectionOpen && onCorrect ? (

@@ -15,6 +15,7 @@ import styles from "./expense-review-workspace.module.css";
 type Props = {
   resolution: ManagedExpenseResolution;
   popup?: Window | null;
+  restorePosition?: () => Promise<void>;
   loadOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   onSave: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
   onClose: (id: string, message?: string) => void;
@@ -107,8 +108,9 @@ function useReviewDialog() {
   return { dialog, handle };
 }
 
-export function ExpenseReviewWorkspace({ resolution, popup: target, loadOptions, onSave, onClose }: Props) {
+export function ExpenseReviewWorkspace({ resolution, popup: target, restorePosition, loadOptions, onSave, onClose }: Props) {
   const [popup] = useState(() => target && !target.closed ? target : null);
+  const [placement, setPlacement] = useState<"ready" | "pending" | "done" | "error">("ready");
   const original = useRef<HTMLDialogElement>(null);
   const { dialog, handle } = useReviewDialog();
   const activeRow = useRef<HTMLButtonElement>(null);
@@ -333,8 +335,16 @@ export function ExpenseReviewWorkspace({ resolution, popup: target, loadOptions,
     }}>
       <header>
         <strong>결의서 원본 · {entry.number}</strong>
+        {restorePosition && placement !== "done" && <button type="button" disabled={placement === "pending"}
+          title="다른 모니터에 창을 배치하려면 브라우저의 창 관리 권한이 필요합니다."
+          onClick={async () => {
+            setPlacement("pending");
+            try { await restorePosition(); setPlacement("done"); }
+            catch { setPlacement("error"); }
+          }}>이전 위치로 이동</button>}
         <button type="button" onClick={() => popup.focus()}>보완 창 보기</button>
       </header>
+      {placement === "error" && <p role="status" className={styles.error}>브라우저에서 창 관리 권한을 허용하거나 보완 창을 직접 옮겨 주세요.</p>}
       <ReviewPaper key={current.id} className={styles.paper}>
         <Suspense fallback={<p role="status">원본을 불러오는 중…</p>}>
           <Original inline resolution={current} onClose={() => undefined} />

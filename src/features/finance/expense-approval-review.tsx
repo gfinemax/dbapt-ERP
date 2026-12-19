@@ -331,7 +331,7 @@ function ReviewContent(props: ReviewProps) {
     }
   }
 
-  if (editing && onCorrect) return <ExpenseReviewWorkspace resolution={resolution} popup={editing.popup}
+  if (editing && onCorrect) return <ExpenseReviewWorkspace resolution={resolution} {...editing}
     loadOptions={props.loadCorrectionOptions} onSave={onCorrect}
     onClose={(id, message) => {
       setCorrecting(undefined);
