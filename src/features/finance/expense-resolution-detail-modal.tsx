@@ -252,7 +252,7 @@ export function ExpenseResolutionDetailWorkspace({
   timelineItems: ExpenseResolutionHistoryItem[];
   review?: {
     original: ReactNode; zoom: ReactNode; decision: ReactNode; hasApprovalResult?: boolean;
-    voucher?: ReactNode; voucherNumbers?: string;
+    voucher?: ReactNode; voucherNumbers?: string; voucherBelow?: boolean;
   };
   transferReceiptAttached: string;
   workspace?: boolean;
@@ -483,7 +483,7 @@ export function ExpenseResolutionDetailWorkspace({
       <Inspector className={workspace ? `mx-4 mb-4 ${detailSurface} p-3` : "min-h-0 overflow-y-auto border-t border-[var(--color-soft-border)] bg-white p-4 xl:border-t-0 xl:border-l"} aria-label="결재 및 예산 판단">
         {workspace ? <summary className="mb-2 cursor-pointer text-sm font-bold">결재선·예산·지급 정보</summary> : null}
         {workspace ? <p className="mb-3 text-xs font-semibold text-slate-600">{getExpenseApprovalBasisLabel(resolution)}</p> : null}
-        {resolution.approvalStatus !== "승인완료" && review?.voucher}
+        {!review?.voucherBelow && review?.voucher}
         {nextAction ? (
           <section aria-labelledby="expense-next-action-title" className="sticky top-0 z-10 mb-4 rounded-xl border border-blue-200 bg-blue-50 p-3 shadow-sm">
             <h3 className="text-base font-black text-blue-950" id="expense-next-action-title">다음 할 일</h3>
@@ -522,7 +522,7 @@ export function ExpenseResolutionDetailWorkspace({
           </div>
         </section>
 
-        {resolution.approvalStatus === "승인완료" && review?.voucher}
+        {review?.voucherBelow && review.voucher}
         <ExpenseBudgetInspector compact={Boolean(review)} approvalDocumentId={resolution.approvalDocumentId} approvalDocumentNo={resolution.approvalDocumentNo} budget={budget} budgetDataError={budgetDataError} budgetItem={resolution.budgetItem} budgetOverReason={resolution.budgetOverReason} linkedApproval={linkedApproval} />
 
         <details open={!review} className="mt-4 border-t border-[var(--color-soft-border)] pt-4">
@@ -568,6 +568,7 @@ function InspectorRow({ emphasized = false, label, value }: { emphasized?: boole
 export function ExpenseResolutionDetailModal({
   accountingReview = false,
   accountLinkAction,
+  debitPreview,
   accountSubjectGuide,
   actionError,
   actionSuccess,
@@ -603,6 +604,7 @@ export function ExpenseResolutionDetailModal({
 }: {
   accountingReview?: boolean;
   accountLinkAction?: ReactNode;
+  debitPreview?: ReactNode;
   accountSubjectGuide?: ExpenseAccountSubjectGuideSlots;
   actionError?: string;
   actionSuccess?: { label: string; href?: string };
@@ -747,6 +749,7 @@ export function ExpenseResolutionDetailModal({
         </div>
         </>}
 
+        {debitPreview}
         {actionSuccess ? (
           <div className="flex shrink-0 flex-wrap gap-2 bg-emerald-50 p-3 text-sm text-emerald-900">
             <p className="font-bold" role="status">{actionSuccess.label}</p>

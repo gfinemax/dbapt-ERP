@@ -1,5 +1,6 @@
 import { measureServerRead } from "@/lib/measure-server-read";
 import { ExpenseResolutionPage } from "@/features/finance/expense-resolution-page";
+import { previewDraftDebit } from "./debit-preview";
 import { amendExpenseAccountingReviewAction, autoLinkExpenseAccountsAction, correctApprovedExpenseResolutionAction, loadApprovedExpenseCorrectionOptionsAction, loadExpenseAccountingReviewOptionsAction, loadExpenseAccountSubjectsAction } from "./actions";
 import { parseExpenseEntry } from "@/features/finance/expense-entry";
 import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-page";
@@ -129,6 +130,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       initialListPage={initialListPage}
       initialFormOptions={initialFormOptions}
       loadAccountSubjects={loadExpenseAccountSubjectsAction}
+      previewDebit={previewDraftDebit}
       loadFormOptions={loadExpenseResolutionFormOptionsAction}
       loadResolutionDetail={loadExpenseResolutionDetailAction}
       initialBudgetProfiles={initialBudgetProfiles}

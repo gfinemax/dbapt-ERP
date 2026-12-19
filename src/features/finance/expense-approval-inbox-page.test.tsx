@@ -692,6 +692,20 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).not.toHaveBeenCalled();
   });
 
+  it.each(["회계검토", "최종결재"])("keeps the normal debit preview collapsed during %s even if the receipt is missing", async role => {
+    const row = expenseResolutionFixture({ expenseKind: "BANK_POST_APPROVAL", approvalStatus: "승인대기",
+      approvalLine: [{ order: 1, approver: "검토자", role, status: "결재대기" }] });
+    vi.mocked(loadBankVoucherReview).mockResolvedValueOnce({ state: "accounts", missingDebit: false,
+      missingCredit: false, automatic: { name: "복리후생비(식대)", budget: "복리후생비" }, vatStatus: "증빙 미첨부" });
+    render(<ExpenseApprovalInboxPage initialDetailId={row.id} initialResolutions={[row]} />);
+    const summary = await screen.findByText("전표 정보", { selector: "summary" });
+    expect(screen.queryByText("차변 자동 연결 예정")).toBeNull();
+    expect(screen.getByText("전표 계정 미리보기")).not.toBeVisible();
+    fireEvent.click(summary);
+    expect(screen.getByText("전표 계정 미리보기")).toBeVisible();
+    expect(screen.getByText("예산 · 복리후생비")).toBeVisible();
+  });
+
   it.each([false, true])("reads the bank voucher after final approval even if the response lacks its number (confirmed=%s)", async confirmed => {
     const step = { order: 1, role: "최종결재", approver: "안동연" };
     const rows = ["bank-a", "bank-b"].map(id => expenseResolutionFixture({
@@ -713,6 +727,7 @@ describe("ExpenseApprovalInboxPage", () => {
     render(<ExpenseApprovalInboxPage initialDetailId={rows[0].id} initialResolutions={rows}
       transitionDisbursement={disbursement} transitionApproval={transition}
       viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE"], active: true }} />);
+    if (confirmed) fireEvent.click(await screen.findByText("전표 정보", { selector: "summary" }));
     const accounts = await screen.findByRole("region", { name: "전표 계정 확인" });
     expect(accounts).toHaveTextContent(confirmed ? "차변·대변 계정 연결 완료" : "차변 계정과목 미연결");
     const detail = () => within(screen.getByRole("dialog", { name: "지출결의서 상세" }));

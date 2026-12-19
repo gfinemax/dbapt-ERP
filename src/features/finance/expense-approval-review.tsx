@@ -107,7 +107,7 @@ function useBankVoucherReview(resolution: ManagedExpenseResolution) {
     );
     return () => { cancelled = true; };
   }, [key, resolution.id]);
-  return { enabled, data: result?.key === key ? result.data : undefined, retry: () => setAttempt(n => n + 1) };
+  return { enabled, retried: attempt > 0, data: result?.key === key ? result.data : undefined, retry: () => setAttempt(n => n + 1) };
 }
 
 function accountIssue({ missingDebit, missingCredit }: { missingDebit: boolean; missingCredit: boolean }) {
@@ -115,21 +115,29 @@ function accountIssue({ missingDebit, missingCredit }: { missingDebit: boolean; 
   return sides && `${sides} 계정과목 미연결`;
 }
 
-function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit }: {
+function VoucherDetails({ children }: { children: ReactNode }) {
+  return <details className="mt-4 border-t pt-4">
+    <summary>전표 정보</summary>
+    <div className="mt-3">{children}</div>
+  </details>;
+}
+
+function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit, retried }: {
+  retried: boolean;
   data?: BankVoucherReview; retry: () => void; resolution: ManagedExpenseResolution; disabled: boolean; onLinkDebit: LinkExpenseDebit;
 }) {
   const approved = resolution.approvalStatus === "승인완료";
   const total = resolution.totalPaymentAmount;
   const label = approved ? "전표 처리 결과" : "전표 계정 확인";
-  if (!data) return <p className="mb-3 text-sm text-slate-600">{label} 조회 중…</p>;
+  if (!data) return null;
   if (data.state === "accounts" && !approved) {
     const issue = accountIssue(data);
     const auto = data.automatic;
     const picker = data.selection && <ExpenseDebitPicker resolutionId={resolution.id} selection={data.selection} disabled={disabled}
       onLink={onLinkDebit} retry={retry} />;
     const ready = !issue && data.vatStatus === "확인완료";
-    return <section aria-label={label} className={styles.voucher} data-tone={ready ? "success" : "warning"}>
-      <strong>{issue ? <CircleAlert /> : <CircleCheck />}{issue || (auto ? "차변 자동 연결 예정" : "차변·대변 계정 연결 완료")}</strong>
+    const panel = <section aria-label={label} className={styles.voucher} data-tone={ready ? "success" : "warning"}>
+      <strong>{issue ? <CircleAlert /> : <CircleCheck />}{issue || (auto ? "전표 계정 미리보기" : "차변·대변 계정 연결 완료")}</strong>
       <p>{paymentLabel(resolution)}{data.creditNames?.length ? " · " + data.creditNames.join(", ") : ""}</p>
       {auto && <p><b>{auto.name}</b><br/>예산 · {auto.budget}{auto.detail && " > "+auto.detail}</p>}
       {data.debitNames?.length ? <p role="status">연결된 차변 계정 · {data.debitNames.join(", ")}</p> : null}
@@ -140,6 +148,7 @@ function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit }: {
       <p className="font-semibold">{ready ? "최종 승인 시 전표 자동확정 예정" : "부가세 · " + (data.vatStatus ?? "확인 필요") + " · 전표초안 예정"}</p>
       {data.missingCredit && <p>출금계좌의 대변 연결 계정을 확인해 주세요.{!data.missingDebit && " 이대로 최종 승인하면 전표초안으로 남습니다."}</p>}
     </section>;
+    return issue || retried ? panel : <VoucherDetails key={resolution.id}>{panel}</VoucherDetails>;
   }
   if (data.state !== "vouchers" || !approved) {
     return <section aria-label={label} className={styles.voucher} data-tone="warning">
@@ -177,10 +186,7 @@ function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit }: {
     </ul>
   </section>;
   if (!automatic || confirmed || mismatch) return panel;
-  return <details key={resolution.id} className="mt-4 border-t pt-4">
-    <summary>전표 정보</summary>
-    <div className="mt-3">{panel}</div>
-  </details>;
+  return <VoucherDetails key={resolution.id}>{panel}</VoucherDetails>;
 }
 
 function approvalReceipt(resolution: ManagedExpenseResolution, order: number) {
@@ -371,7 +377,8 @@ function ReviewContent(props: ReviewProps) {
           transferReceiptAttached={resolution.paymentStatus === "지급완료" || resolution.transferReceiptStatus ? "첨부" : "미첨부"}
           review={{
             hasApprovalResult: Boolean(receipt),
-            voucher: voucher.enabled && <VoucherPanel data={voucher.data} retry={voucher.retry} resolution={resolution}
+            voucherBelow: resolution.approvalStatus === "승인완료" || (voucher.data?.state === "accounts" && !accountIssue(voucher.data)),
+            voucher: voucher.enabled && <VoucherPanel data={voucher.data} retry={voucher.retry} retried={voucher.retried} resolution={resolution}
               disabled={!canDecide || processing || Boolean(props.needsReload)} onLinkDebit={props.onLinkDebit} />,
             voucherNumbers: voucher.data?.state === "vouchers" ? voucher.data.vouchers.map(v => v.number).join(", ") : undefined,
             decision: mobile ? null : decision,

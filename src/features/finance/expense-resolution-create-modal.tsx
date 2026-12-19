@@ -87,6 +87,7 @@ export function ExpenseResolutionCreateModal({
   batchSummary,
   budgetSnapshot,
   budgetLinkPanel,
+  debitPreview,
   formState,
   settlementCandidates,
   canRestoreHistorical = false,
@@ -138,6 +139,7 @@ export function ExpenseResolutionCreateModal({
   batchSummary: ReturnType<typeof summarizeBatchItems>;
   budgetSnapshot: BudgetSnapshot;
   budgetLinkPanel?: ReactNode;
+  debitPreview?: ReactNode;
   formState: ResolutionFormState;
   settlementCandidates: ManagedExpenseResolution[];
   canRestoreHistorical?: boolean;
@@ -1383,6 +1385,7 @@ export function ExpenseResolutionCreateModal({
               </div>
               {incompleteReviewItems.length > 0 ? <p className="mt-3 text-xs font-semibold text-[var(--color-tangerine)]">승인요청 전 {incompleteReviewItems.length}개 항목을 확인해주세요.</p> : null}
             </section>
+            {debitPreview}
             <h3 className="text-base font-bold">결재선</h3>
             {isBankPostApproval && route === "SECRETARY_CHAIR" ? <p className="text-sm font-semibold">상신하면 작성자 1차결재가 기록돼.</p> : null}
             <ExpenseApprovalPolicyFields kind={formState.approvalRecordKind} originalDate={formState.originalApprovalDate} originalReference={formState.originalApprovalReference} canRestore={canRestoreHistorical} onKind={value => onChange("approvalRecordKind", value)} onDate={value => onChange("originalApprovalDate", value)} onReference={value => onChange("originalApprovalReference", value)} />

@@ -18,6 +18,8 @@ import { useRouter } from "next/navigation";
 import { createExpenseApprovalPolicy, isDirector, type ExpenseApprovalPolicy, type ApprovalRecordKind } from "@/features/approval/approval-effective-policy";
 import { canAmendExpenseAccountingReview, canApproveExpense, canDeleteExpense, canEditExpense } from "./expense-access-model";
 import { ExpenseAccountSubjectGuide, type ExpenseAccountSubject } from "./expense-account-subject-guide";
+import { authorDebitPreview } from "./expense-author-debit";
+import type { previewDraftDebit } from "@/app/finance/expense-resolutions/debit-preview";
 import { canAutoLinkExpenseAccounts, type ExpenseAccountLinkResult } from "./expense-account-auto-link";
 import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
@@ -2292,6 +2294,7 @@ function scopeButtonClass(active: boolean) {
 
 export function ExpenseResolutionPage({
   viewer,
+  previewDebit,
   createEvidenceDownloadUrl,
   dataLoadError,
   deleteEvidence,
@@ -2334,6 +2337,7 @@ export function ExpenseResolutionPage({
   uploadEvidence,
 }: {
   viewer?: ReimbursementMember;
+  previewDebit?: typeof previewDraftDebit;
   createEvidenceDownloadUrl?: (storagePath: string) => Promise<string>;
   dataLoadError?: string;
   deleteEvidence?: (storagePath: string) => Promise<void>;
@@ -2475,6 +2479,9 @@ export function ExpenseResolutionPage({
   const formBatchSummary = useMemo(() => summarizeBatchItems(formState.batchItems), [formState.batchItems]);
   const effectiveFormTotalAmount = formState.resolutionType === "BATCH" ? formBatchSummary.totalAmount : formTotalAmount;
   const formEditingResolution = editingResolutionId ? resolutions.find((resolution) => resolution.id === editingResolutionId) : undefined;
+  const accountTitle = new Set(formState.accountAllocations.map(item => item.accountTitle)).size > 1
+    ? "복합계정" : formState.accountAllocations[0]?.accountTitle ?? formState.expenseType;
+  const bankIds = new Set([formState.bankTransactionId, ...formState.bankTransactions.map(t => t.id)].filter(Boolean));
   function getBudgetLinkProblem(resolution: ManagedExpenseResolution) {
     const profile = resolveBudgetProfileById(resolution.budgetId, getExpenseBudgetPeriod(resolution), initialBudgetProfiles);
     const linked = profile && (profile.monthlyBudgetAmount > 0 || profile.currentAnnualBudgetAmount > 0);
@@ -3687,7 +3694,7 @@ export function ExpenseResolutionPage({
       vendorBusinessType: formState.vendorBusinessType,
       vendorContact: formState.vendorContact,
       vendorRepresentative: formState.vendorRepresentative,
-      representativeAccountTitle: isBatch ? batchSummary.representativeAccountTitle : new Set(formState.accountAllocations.map((allocation) => allocation.accountTitle)).size > 1 ? "복합계정" : formState.accountAllocations[0]?.accountTitle ?? formState.expenseType,
+      representativeAccountTitle: isBatch ? batchSummary.representativeAccountTitle : accountTitle,
       itemCount: isBatch ? batchSummary.itemCount : formSingleSummary.items.length,
       overBudgetItemCount: isBatch ? batchSummary.overBudgetItemCount : (formBudgetSnapshot.annualRemainingAmount ?? formBudgetSnapshot.remainingBudgetAmount) < 0 ? 1 : 0,
       totalOverBudgetAmount: isBatch ? batchSummary.totalOverBudgetAmount : getBudgetOverageAmount(formBudgetSnapshot.annualRemainingAmount ?? formBudgetSnapshot.remainingBudgetAmount),
@@ -4141,6 +4148,12 @@ export function ExpenseResolutionPage({
       evidenceOcrProgress={evidenceOcrProgress}
       batchSummary={formBatchSummary}
       budgetSnapshot={formBudgetSnapshot}
+      debitPreview={formState.expenseKind === "BANK_POST_APPROVAL" && formState.resolutionType === "SINGLE"
+        && bankIds.size === 1 && (!editingResolutionId || formEditingResolution)
+        ? authorDebitPreview(previewDebit, viewer, formEditingResolution, {
+          bankId: [...bankIds][0], amount: formTotalAmount, title: accountTitle, month: formState.budgetPeriod + "-01",
+          budgetId: formBudgetSnapshot.budgetId, detailId: formState.expenseDetailId || undefined,
+        }) : null}
       budgetLinkPanel={showBudgetLinkPanel ? <ExpenseBudgetLinkPanel budgetSnapshot={formBudgetSnapshot} form={formState} details={formOptions.expenseDetails} profiles={initialBudgetProfiles} onReasonChange={(value) => updateFormValue("budgetOverReason", value)} onLink={(detail) => {
         expenseDetailSelectionRef.current = "MANUAL";
         setFormState((current) => ({
@@ -4335,6 +4348,7 @@ export function ExpenseResolutionPage({
         {(accountSubjectGuide) => (
         <ExpenseResolutionDetailModal
           accountSubjectGuide={accountSubjectGuide}
+          debitPreview={authorDebitPreview(previewDebit, viewer, selectedDetail)}
           accountingReview={canAmendSelectedReview}
           initiallyShowHistory={processedScope}
           workspace

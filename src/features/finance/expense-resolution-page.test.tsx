@@ -697,6 +697,28 @@ describe("ExpenseResolutionPage", () => {
     expect(requestApproval).not.toHaveBeenCalled();
   });
 
+  it.each([["오학동", "장현제"], ["장현제", "오학동"]])("shows the draft debit only to the original account of %s", async (author, reviewer) => {
+    vi.useRealTimers();
+    const row = expenseResolutionFixture({
+      author, expenseKind: "BANK_POST_APPROVAL", approvalStatus: "작성중", bankTransactionId: "bank",
+      authorization: { author_user_id: "writer", steps: [], version: 1 },
+    });
+    const previewDebit = vi.fn(async () => ({ status: "automatic" as const, name: "복리후생비(식대)", budget: "복리후생비" }));
+    const page = (user_id: string, display_name: string) => <ExpenseResolutionPage
+      viewer={{ active: true, user_id, display_name, permissions: ["ADMIN"], organization_id: "org" }}
+      initialResolutionId={row.id} initialResolutions={[row]} previewDebit={previewDebit} />;
+    const view = render(page("reviewer", reviewer));
+    await screen.findByRole("region", { name: "지출결의서 상세" });
+    expect(screen.queryByLabelText("작성자 차변 확인")).toBeNull();
+    view.rerender(page("different-id", author));
+    expect(previewDebit).not.toHaveBeenCalled();
+    view.rerender(page("writer", author));
+    expect(await screen.findByText("차변 자동 연결 예정 · 복리후생비(식대)")).toBeVisible();
+    expect(previewDebit).toHaveBeenCalledWith(row.id, null);
+    view.rerender(page("reviewer", reviewer));
+    expect(screen.queryByLabelText("작성자 차변 확인")).toBeNull();
+  });
+
   it("links the routine draft accounts from its detail and then enables the separate approval request", async () => {
     vi.useRealTimers();
     const policy = createExpenseApprovalPolicy("CURRENT");
@@ -1811,7 +1833,10 @@ describe("ExpenseResolutionPage", () => {
     ["장현제 이사", /장현제 작성 · 오학동 검토/, /오학동 작성 · 장현제 회계검토/],
     ["오학동 사무국장", /오학동 작성 · 장현제 회계검토/, /장현제 작성 · 오학동 검토/],
   ])("uses the signed-in author %s when opening a withdrawal link", async (displayName, selectedRoute, incompatibleRoute) => {
+    vi.useRealTimers();
+    const previewDebit = vi.fn(async () => ({ status: "budget" as const }));
     render(<ExpenseResolutionPage
+      previewDebit={previewDebit}
       viewer={{ user_id: "author-account", display_name: displayName, active: true, organization_id: "org", permissions: ["ADMIN"] }}
       initialBankTransactionId="linked-source"
       initialBankTransactions={[{
@@ -1825,6 +1850,8 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(dialog.getByRole("button", { name: /검토·승인/ }));
     expect(dialog.getByRole("button", { name: selectedRoute })).toHaveAttribute("aria-pressed", "true");
     expect(dialog.queryByRole("button", { name: incompatibleRoute })).not.toBeInTheDocument();
+    expect(await dialog.findByLabelText("작성자 차변 확인")).toHaveTextContent("예산을 연결하면");
+    expect(previewDebit).toHaveBeenCalledWith(null, expect.objectContaining({ bankId: "linked-source", amount: 55000 }));
   });
 
   it("shows fields that match the selected expense timing", async () => {
