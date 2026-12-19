@@ -1,5 +1,7 @@
 "use client";
 
+import { accountDisplay } from "./expense-tax";
+
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -520,7 +522,8 @@ export function ExpenseResolutionPrintPreviewModal({
                 {isBatchResolution ? <PrintCell label="프로젝트명" value={<span className={resolution.projectName.trim() ? "" : warningTextClass}>{resolution.projectName.trim() || "프로젝트 미입력"}</span>} wide /> : null}
                 <PrintCell label="건명" value={subject} wide />
                 <PrintCell label="거래처" value={<span className={vendorMissing ? warningTextClass : ""}>{resolution.vendorName || "거래처 미입력"}</span>} />
-                <PrintCell end label="예산항목" value={resolution.budgetItem || "-"} />
+                <PrintCell end label="예산항목" value={resolution.expenseDetailId && resolution.operationExpenseDetail
+                  ? accountDisplay(resolution.budgetItem, resolution.operationExpenseDetail) : resolution.budgetItem || "-"} />
                 <PrintCell label="작성자" value={getExpensePrintPersonName(resolution.author)} />
                 <PrintCell end label="지출일" value={resolution.plannedPaymentDate || resolution.actualExpenseDate || "-"} />
                 {resolution.expenseKind === "PERSONAL_REIMBURSEMENT" ? <PrintCell label="정산정보" value={`${resolution.settlementRecipient ?? resolution.advancePayer ?? "-"} · ${resolution.settlementStatus}`} wide /> : null}

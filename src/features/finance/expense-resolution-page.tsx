@@ -1,5 +1,7 @@
 "use client";
 
+import { calculateTax, changeTaxMode, type VatMode, type Treatment } from "./expense-tax";
+
 import { ArrowDownUp, ChevronDown, FilePlus2, FileSpreadsheet, Search, SlidersHorizontal } from "lucide-react";
 import type { FormEvent } from "react";
 import { useResolutionDetail } from "./use-resolution-detail";
@@ -159,6 +161,8 @@ export type BudgetSnapshot = {
 
 export type BatchBudgetStatus = "NORMAL" | "OVER_BUDGET";
 export type BatchExpenseItem = {
+  vatMode?: VatMode;
+  taxCategory?: Treatment;
   accountTitle: string;
   allocatedBudget: number;
   budgetItem: string;
@@ -203,9 +207,10 @@ export type BatchExpenseItem = {
   voucherStatus?: VoucherStatus;
 };
 
-export type SingleExpenseTaxCategory = "TAXABLE" | "NON_DEDUCTIBLE" | "NO_VAT";
+export type SingleExpenseTaxCategory = Treatment;
 
 export type SingleExpenseItem = {
+  vatMode?: VatMode;
   id: string;
   itemName: string;
   quantity: string;
@@ -237,6 +242,8 @@ export type PrintRecordItem = {
 };
 
 export type ManagedExpenseResolution = {
+  vatReviewedAt?: string;
+  vatReviewedBy?: string;
   authorization?: import("./expense-authorization").ExpenseAuthorization | null;
   creationSource?: ExpenseCreationSource;
   approvalDocumentId?: string;
@@ -486,6 +493,7 @@ export type ResolutionFormState = {
   paymentFlowType: PaymentFlowType;
   plannedPaymentDate: string;
   postApprovalReason: string;
+  bankPaymentLabel?: string;
   originalResolutionId: string;
   settlementDueDate: string;
   settlementManager: string;
@@ -818,13 +826,8 @@ export function getPaymentTargetSummary(target: PaymentTarget, formState: Pick<R
 }
 
 function calculateSingleExpenseItem(item: SingleExpenseItem, recalculateVat = false): SingleExpenseItem {
-  const supplyAmount = Math.max(0, toNumber(item.quantity) * toNumber(item.unitPrice));
-  const vatAmount = item.taxCategory === "NO_VAT"
-    ? 0
-    : recalculateVat
-      ? Math.round(supplyAmount * 0.1)
-      : Math.max(0, item.vatAmount);
-  return { ...item, supplyAmount, vatAmount, totalAmount: supplyAmount + vatAmount };
+  const base = Math.max(0, toNumber(item.quantity) * toNumber(item.unitPrice));
+  return calculateTax(item, item.vatMode ? Math.round(base) : base, recalculateVat);
 }
 
 export function createSingleExpenseItem(overrides: Partial<SingleExpenseItem> = {}): SingleExpenseItem {
@@ -945,12 +948,14 @@ function buildSingleExpenseItemsFromOcr(ocr: EvidenceOcrData, fallback: SingleEx
   if (!sourceItems.length) {
     const supplyAmount = ocr.supplyAmount ?? (ocr.totalAmount !== undefined ? Math.max(ocr.totalAmount - (ocr.vatAmount ?? 0), 0) : undefined);
     if (supplyAmount === undefined) return fallback;
+    const exclusive = !!ocr.vatAmount && Math.round(supplyAmount * .1) === ocr.vatAmount
+      && (ocr.totalAmount === undefined || ocr.totalAmount === supplyAmount + ocr.vatAmount);
     return [calculateSingleExpenseItem({
       ...(fallback[0] ?? createSingleExpenseItem()),
       itemName: ocr.itemName ?? fallback[0]?.itemName ?? "",
       quantity: String(ocr.quantity ?? 1),
-      taxCategory: ocr.vatTreatment === "VAT_NON_DEDUCTIBLE" ? "NON_DEDUCTIBLE" : ocr.vatTreatment === "NO_VAT" || !ocr.vatAmount ? "NO_VAT" : "TAXABLE",
-      unitPrice: String(supplyAmount / Math.max(ocr.quantity ?? 1, 1)),
+      vatMode: exclusive ? "EXCLUSIVE" : ocr.vatAmount ? "MANUAL" : "UNKNOWN", taxCategory: "PENDING",
+      unitPrice: String((exclusive ? supplyAmount : ocr.totalAmount ?? supplyAmount + (ocr.vatAmount ?? 0)) / Math.max(ocr.quantity ?? 1, 1)),
       vatAmount: ocr.vatAmount ?? 0,
     })];
   }
@@ -974,8 +979,8 @@ function buildSingleExpenseItemsFromOcr(ocr: EvidenceOcrData, fallback: SingleEx
       ...createSingleExpenseItem(),
       itemName: item.itemName,
       quantity: String(quantity),
-      taxCategory: ocr.vatTreatment === "VAT_NON_DEDUCTIBLE" ? "NON_DEDUCTIBLE" : receiptVat === 0 ? "NO_VAT" : "TAXABLE",
-      unitPrice: String(supplyAmount / quantity),
+      vatMode: vatAmount ? "MANUAL" : "UNKNOWN", taxCategory: "PENDING",
+      unitPrice: String((item.totalAmount ?? supplyAmount + vatAmount) / quantity),
       vatAmount,
     });
   });
@@ -983,10 +988,16 @@ function buildSingleExpenseItemsFromOcr(ocr: EvidenceOcrData, fallback: SingleEx
 
 function getSingleExpenseTaxCategoryLabel(item: { supplyAmount: number | string; taxCategory?: SingleExpenseTaxCategory; vatAmount: number | string }) {
   const category = getSingleExpenseTaxCategory(item);
-  return category === "NO_VAT" ? "부가세 없음" : category === "NON_DEDUCTIBLE" ? "부가세 불공제" : "부가세 공제";
+  return category === "PENDING" ? "부가세 확인 필요" : category === "NO_VAT" ? "부가세 없음" : category === "NON_DEDUCTIBLE" ? "부가세 불공제" : "부가세 공제";
 }
 
 export function getResolutionTaxCategorySummary(resolution: ManagedExpenseResolution) {
+  if (resolution.expenseKind === "BANK_POST_APPROVAL") {
+    const items = resolution.resolutionType === "BATCH" ? resolution.expenseItems : resolution.singleItems ?? [];
+    if (!items.length || items.some(i => !i.vatMode || i.vatMode === "UNKNOWN" || i.taxCategory === "PENDING")) return "부가세 확인 필요";
+    const categories = new Set(items.map(getSingleExpenseTaxCategoryLabel));
+    return categories.size === 1 ? [...categories][0] : "부가세 처리 혼합";
+  }
   if (resolution.resolutionType === "BATCH" || !resolution.singleItems?.length) {
     return resolution.supplyAmount > 0 && resolution.vat === 0 ? "부가세 없음" : "부가세 공제";
   }
@@ -1584,6 +1595,8 @@ function createEditFormState(resolution: ManagedExpenseResolution): ResolutionFo
       ? resolution.singleItems.map((item) => createSingleExpenseItem({
           ...item,
           taxCategory: getSingleExpenseTaxCategory(item),
+          ...(resolution.expenseKind === "BANK_POST_APPROVAL" && !item.vatMode && !item.vatAmount
+            ? { vatMode: "UNKNOWN" as const, taxCategory: "PENDING" as const } : {}),
         }))
       : [createSingleExpenseItem({
           itemName: resolution.operationExpenseDetail,
@@ -1624,6 +1637,7 @@ function createEditFormState(resolution: ManagedExpenseResolution): ResolutionFo
     paymentFlowType: bankPost ? "사후정산" : resolution.paymentFlowType,
     plannedPaymentDate: bankPost ? resolution.actualExpenseDate ?? "" : resolution.plannedPaymentDate,
     postApprovalReason: resolution.postApprovalReason ?? "",
+    bankPaymentLabel: resolution.paymentMethod,
     originalResolutionId: resolution.originalResolutionId ?? "",
     settlementDueDate: resolution.settlementDueDate ?? "",
     settlementManager: resolution.settlementManager ?? "",
@@ -1780,7 +1794,7 @@ function createQuickExpenseConversionFormState(source: QuickExpenseConversionDra
     reason: source.usageDescription,
     quickEntryMode: "BUDGET_DIRECT",
     quickPaymentMethod: source.paymentMethod,
-    singleItems: [createSingleExpenseItem({ itemName: source.usageDescription, quantity: "1", taxCategory: "NO_VAT", unitPrice: amount })],
+    singleItems: [createSingleExpenseItem({ itemName: source.usageDescription, quantity: "1", vatMode: "UNKNOWN", taxCategory: "PENDING", unitPrice: amount })],
     accountAllocations: [createAccountAllocation({ amount, budgetItem: source.budgetItem, description: source.usageDescription })],
     supplyAmount: amount,
     vat: "0",
@@ -2085,7 +2099,7 @@ function createBankTransactionDraftFormState(transaction: BankTransactionResolut
     plannedPaymentDate: sourceDate,
     accountAllocations: [createAccountAllocation({ amount: String(amount), description: transaction.description })],
     reason: transaction.description,
-    singleItems: [createSingleExpenseItem({ itemName: transaction.description, quantity: "1", taxCategory: "NO_VAT", unitPrice: String(amount) })],
+    singleItems: [createSingleExpenseItem({ itemName: transaction.description, quantity: "1", vatMode: "UNKNOWN", taxCategory: "PENDING", unitPrice: String(amount) })],
     supplyAmount: String(amount),
     vat: "0",
     vendorName: transaction.counterparty || transaction.description,
@@ -2906,7 +2920,7 @@ export function ExpenseResolutionPage({
           quickPaymentMethod: "CORPORATE_CARD",
           quickExpenseCategory: category,
           reason: current.reason.trim() || `업무 목적 ${category} 비용 · ${transaction.cardName} 승인내역`,
-          singleItems: [createSingleExpenseItem({ itemName: `${transaction.merchantName} ${category}비`, taxCategory: "NO_VAT", unitPrice: amount })],
+          singleItems: [createSingleExpenseItem({ itemName: `${transaction.merchantName} ${category}비`, vatMode: "UNKNOWN", taxCategory: "PENDING", unitPrice: amount })],
           subject: `${currentDateLabel(expenseDate)} 업무용 ${category}비`,
           vendorName: transaction.merchantName || "법인카드 사용처 미확인",
         };
@@ -3017,7 +3031,9 @@ export function ExpenseResolutionPage({
     setFormState((current) => {
       const items = current.singleItems.map((item) => {
         if (item.id !== id) return item;
+        if (key === "vatMode") return calculateSingleExpenseItem(changeTaxMode(item, value as VatMode));
         const updated = { ...item, [key]: key === "vatAmount" ? toNumber(value) : value } as SingleExpenseItem;
+        if (key === "taxCategory" && value === "NO_VAT" && item.vatMode) return calculateSingleExpenseItem(changeTaxMode(item, "EXEMPT"));
         return calculateSingleExpenseItem(updated, key === "quantity" || key === "unitPrice" || key === "taxCategory");
       });
       const summary = summarizeSingleExpenseItems(items);
@@ -3355,6 +3371,8 @@ export function ExpenseResolutionPage({
     });
     const next = {
       ...current,
+      bankPaymentLabel: current.bankPaymentLabel || (/현금카드|캐시카드/.test(ocr.cardMethod ?? "")
+        ? "캐시카드(즉시출금)" : ocr.cardMethod === "체크카드" ? "체크카드(즉시출금)" : undefined),
       budgetItem: expenseDetailSelectionRef.current === "AUTO" ? expenseDetailRecommendation?.detail.budgetItem ?? budgetRecommendation?.budgetItem ?? current.budgetItem : current.budgetItem,
       budgetRecommendation: expenseDetailSelectionRef.current === "AUTO" ? budgetRecommendation : current.budgetRecommendation,
       budgetPeriod: ocr.documentDate?.slice(0, 7) ?? current.budgetPeriod,
@@ -3397,6 +3415,9 @@ export function ExpenseResolutionPage({
     }
     if (!current.singleItems.length) return next;
 
+    const linkedTotal = current.bankTransactions.reduce((sum,entry)=>sum+entry.amount,0)
+      || formBankTransactionCandidates.find(bank=>bank.id===current.bankTransactionId)?.withdrawalAmount;
+    if (linkedTotal && (ocr.totalAmount !== linkedTotal || current.bankTransactions.length > 1)) return next;
     const items = buildSingleExpenseItemsFromOcr(ocr, current.singleItems);
     const summary = summarizeSingleExpenseItems(items);
     const recommendedAllocations = items.map((item) => ({
@@ -3531,6 +3552,15 @@ export function ExpenseResolutionPage({
     const batchSummary = summarizeBatchItems(formState.batchItems);
     const isBatch = formState.resolutionType === "BATCH";
     const totalPaymentAmount = isBatch ? batchSummary.totalAmount : formTotalAmount;
+    if (!isBatch && formSingleSummary.items.some(i => i.supplyAmount < 0 || i.vatAmount < 0 ||
+      (i.vatMode === "MANUAL" && i.vatAmount > Math.ceil(i.totalAmount / 11)+1))) {
+      setSaveError("품목별 공급가액과 부가세를 확인해 주세요."); return false;
+    }
+    const bankGross = formState.bankTransactions.reduce((sum,entry)=>sum+entry.amount,0)
+      || formBankTransactionCandidates.find(bank=>bank.id===formState.bankTransactionId)?.withdrawalAmount;
+    if (!isBatch && bankGross && bankGross !== totalPaymentAmount) {
+      setSaveError("결의금액이 통장 출금액과 다릅니다. 부가세 포함 여부를 확인해 주세요."); return false;
+    }
     const editingResolution = editingResolutionId ? resolutions.find((resolution) => resolution.id === editingResolutionId) : undefined;
     const itemBudgetProfiles = isBatch
       ? batchSummary.items.map((item) => resolveBudgetProfile(item.budgetItem, formState.budgetPeriod, initialBudgetProfiles))
@@ -3665,6 +3695,7 @@ export function ExpenseResolutionPage({
       voucherCreationMode: formState.voucherCreationMode,
       expenseItems: isBatch ? batchSummary.items : [],
       singleItems: isBatch ? [] : formSingleSummary.items,
+      paymentMethod: formState.expenseKind === "BANK_POST_APPROVAL" ? formState.bankPaymentLabel : undefined,
       accountAllocations: isBatch ? [] : formState.accountAllocations,
       paymentBank: isAlreadyPaid ? "" : formState.paymentBank,
       paymentAccountNo: isAlreadyPaid ? "" : formState.paymentAccountNo,

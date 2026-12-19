@@ -1,5 +1,7 @@
 "use client";
 
+import { cardMethods } from "./expense-tax";
+
 import { ChevronDown, FileSpreadsheet, X } from "lucide-react";
 import type { ChangeEvent, ReactNode } from "react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -241,7 +243,7 @@ export function ExpenseResolutionCreateModal({
       id: item.itemId,
       itemName: item.description || (formState.expenseKind === "BANK_POST_APPROVAL" ? "통장 선출금" : "법인 체크카드 사용"),
       quantity: "1",
-      taxCategory: "NO_VAT",
+      vatMode: "UNKNOWN", taxCategory: "PENDING",
       unitPrice: String(item.amount),
     })) : [createSingleExpenseItem()]);
     onChange("accountAllocations", [createAccountAllocation({
@@ -1043,24 +1045,24 @@ export function ExpenseResolutionCreateModal({
 
                 {!isBatch ? (
                   <div className="mt-4 grid gap-4">
+                    {isBankPostApproval && <label className="flex flex-wrap items-center gap-3 text-sm font-bold">출금 결제수단
+                      <select className="rounded-lg border bg-white p-2" value={formState.bankPaymentLabel ?? ""} onChange={e => onChange("bankPaymentLabel", e.target.value)}>
+                        <option value="">확인 필요</option><option value="카드결제">카드결제</option>
+                        {cardMethods.slice(0, 3).map(method => <option key={method}>{method}</option>)}
+                      </select>
+                    </label>}
                     <SingleExpenseItemsEditor items={formState.singleItems} onAdd={onAddSingleItem} onChange={onSingleItemChange} onDelete={onDeleteSingleItem} />
                     <AccountAllocationEditor allocations={formState.accountAllocations} allocationTotal={accountAllocationTotal} budgetRecommendation={formState.budgetRecommendation} onAdd={onAddAccountAllocation} onChange={onAccountAllocationChange} onDelete={onDeleteAccountAllocation} totalAmount={totalAmount} />
                   </div>
                 ) : null}
 
                 <div className="mt-3 grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-3">
-                  <div className="rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] px-4 py-3">
-                    <p className="text-sm font-semibold text-[var(--color-stone)]">공급가액 합계</p>
-                    <p className="mt-2 text-lg font-bold">{formatExpenseResolutionAmount(displayedSupplyAmount)}</p>
-                  </div>
-                  <div className="rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] px-4 py-3">
-                    <p className="text-sm font-semibold text-[var(--color-stone)]">부가세 합계</p>
-                    <p className="mt-2 text-lg font-bold">{formatExpenseResolutionAmount(displayedVatAmount)}</p>
-                  </div>
-                  <div className="rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] px-4 py-3">
-                    <p className="text-sm font-semibold text-[var(--color-stone)]">총지급액</p>
-                    <p className="mt-2 text-xl font-bold">{formatExpenseResolutionAmount(totalAmount)}</p>
-                  </div>
+                  {([["공급가액 합계",displayedSupplyAmount],["부가세 합계",displayedVatAmount],["총지급액",totalAmount]] as const).map(([label,amount]) => (
+                    <div key={label} className="rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] px-4 py-3">
+                      <p className="text-sm font-semibold text-[var(--color-stone)]">{label}</p>
+                      <p className={label === "총지급액" ? "mt-2 text-xl font-bold" : "mt-2 text-lg font-bold"}>{formatExpenseResolutionAmount(amount)}</p>
+                    </div>
+                  ))}
                 </div>
                 <div className="mt-3 grid gap-2 rounded-lg border border-[var(--color-soft-border)] bg-white p-3 text-sm @lg:grid-cols-2">
                   <p className={Math.abs(amountEquationDifference) <= 0.5 ? "font-bold text-[var(--color-green-ink)]" : "font-bold text-[var(--color-tangerine)]"}>{Math.abs(amountEquationDifference) <= 0.5 ? "✓ 공급가액 + 부가세 = 총액" : `! 공급가액과 부가세 합계가 총액과 ${formatExpenseResolutionAmount(Math.abs(amountEquationDifference))} 차이 납니다.`}</p>

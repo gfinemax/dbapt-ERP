@@ -6,7 +6,7 @@ vi.mock("@/features/finance/bank-transaction-repository", () => ({ saveBankTrans
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({
   requireExpenseRecord: mocks.record,
-  expenseDb: () => ({ schema: () => ({ from: mocks.from }) }),
+  expenseDb: () => ({ schema: () => ({ from: mocks.from, rpc: async () => ({ data: null }) }) }),
 }));
 
 function table(data: unknown[], error: unknown = null) {

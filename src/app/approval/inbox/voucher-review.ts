@@ -29,7 +29,8 @@ export type DebitSelection = {
 };
 export type DebitLinkInput = { resolutionId: string; transactionId: string; accountId: string; version: number; amount: number };
 export type BankVoucherReview =
-  | { state: "accounts"; missingDebit: boolean; missingCredit: boolean; debitNames?: string[]; selection?: DebitSelection }
+  | { state: "accounts"; missingDebit: boolean; missingCredit: boolean; debitNames?: string[]; creditNames?: string[];
+      automatic?: { name: string; budget: string; detail?: string }; selection?: DebitSelection; vatStatus?: string }
   | { state: "vouchers"; vouchers: {
       id: string; number: string; amount: number; confirmed: boolean; missingDebit: boolean; missingCredit: boolean;
     }[] }
@@ -38,7 +39,7 @@ export type BankVoucherReview =
 type Access = Awaited<ReturnType<typeof requireExpenseRecord>>;
 
 function transactionIds({ resolution }: Access) {
-  return [...new Set([resolution.bankTransactionId, ...resolution.expenseItems.map(item => item.bankTransactionId)]
+  return [...new Set([resolution.bankTransactionId, ...(resolution.bankTransactions ?? []).map(t => t.id), ...resolution.expenseItems.map(item => item.bankTransactionId)]
     .filter((value): value is string => Boolean(value)))];
 }
 
@@ -176,9 +177,17 @@ export async function loadBankVoucherReview(id: string): Promise<BankVoucherRevi
   const valid = new Map(active.map(row => [row.id, row.name]));
   const missingDebit = banks.some(row => !valid.has(row.confirmed_account_subject_id));
   const debitNames = [...new Set(banks.map(row => valid.get(row.confirmed_account_subject_id)).filter(Boolean))];
+  const creditNames = [...new Set([...credits.values()].map(id => valid.get(id)).filter(Boolean))];
+  const preview = await db.rpc("expense_vat_preview", { p_org: org, p_id: id });
+  const info = preview.error ? undefined : preview.data;
+  const automatic = missingDebit && banks.length === 1 && info?.name
+    ? { name: info.name, budget: info.budget, detail: info.detail } : undefined;
   return {
     state: "accounts",
-    missingDebit,
+    missingDebit: missingDebit && !automatic,
+    automatic,
+    vatStatus: info?.status,
+    creditNames: creditNames.length ? creditNames : undefined,
     debitNames: debitNames.length ? debitNames : undefined,
     selection: missingDebit ? await debitSelection(access, banks) : undefined,
     missingCredit: banks.some(row => !valid.has(credits.get(row.bank_account_id))),

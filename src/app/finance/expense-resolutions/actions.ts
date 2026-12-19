@@ -478,6 +478,21 @@ export async function saveExpenseResolutionAction(resolution: ManagedExpenseReso
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("Supabase가 설정되지 않았습니다.");
   if (resolution.approvalStatus !== "작성중") throw new Error("먼저 초안을 저장하고 계정·결재선 연결을 확인한 뒤 승인요청해주세요.");
+  // Only the authenticated VAT review command may attest to a receipt check.
+  resolution = { ...resolution };
+  delete resolution.vatReviewedAt;
+  delete resolution.vatReviewedBy;
+  if (resolution.singleItems?.some(i => i.vatMode)) {
+    const items = resolution.singleItems;
+    if (items.some(i => !Number.isSafeInteger(i.vatAmount) || !Number.isSafeInteger(i.supplyAmount)
+      || i.supplyAmount < 0 || i.vatAmount < 0 || i.supplyAmount+i.vatAmount !== i.totalAmount
+      || i.vatAmount > Math.ceil(i.totalAmount/11)+1)
+      || items.reduce((s,i) => s+i.totalAmount,0) !== resolution.totalPaymentAmount
+      || items.reduce((s,i) => s+i.vatAmount,0) !== resolution.vat
+      || resolution.supplyAmount+resolution.vat !== resolution.totalPaymentAmount) {
+      throw new Error("품목별 공급가액·부가세·합계를 확인해 주세요.");
+    }
+  }
   const { data: row, error: existingError } = await supabase.schema("finance").from("expense_resolutions").select("id,organization_id,deleted_at").eq("id", resolution.id).maybeSingle();
   if (existingError) throw new Error("기존 결의서를 확인하지 못했습니다.");
   const access = row ? await requireExpenseRecord(resolution.id, true, actor) : null;

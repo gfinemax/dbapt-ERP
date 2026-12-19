@@ -58,6 +58,7 @@ export const financeWorkspaceMenus: FinanceWorkspaceMenu[] = [
       { group: "지출결의", label: "지출 등록·신청", href: "/finance/expense-entry" },
       { group: "지출결의", label: "선지급 사용정산", href: "/finance/advance-settlements" },
       { group: "회계·증빙", label: "수입·지출 전표관리", href: "/finance" },
+      { group: "회계·증빙", label: "부가세 검토·보완", href: "/finance/vat-review" },
       { group: "회계·증빙", label: "증빙자료 관리", href: "/finance/evidence" },
       { group: "회계·증빙", label: "세금계산서·계산서", href: "/finance/tax-documents" },
     ],

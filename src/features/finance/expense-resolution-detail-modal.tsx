@@ -1,5 +1,7 @@
 "use client";
 
+import { paymentLabel, accountDisplay } from "./expense-tax";
+
 import { ChevronDown, ChevronRight, MoreHorizontal, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -880,6 +882,8 @@ export function ExpenseResolutionDetailModal({
             <DetailItem label="총지급액" value={formatExpenseResolutionAmount(resolution.totalPaymentAmount)} />
             <DetailItem label="공급가액" value={formatExpenseResolutionAmount(resolution.supplyAmount)} />
             <DetailItem label="세금구분" value={getResolutionTaxCategorySummary(resolution)} />
+            {bankPost && <DetailItem label="결제수단" value={paymentLabel(resolution)} />}
+            {resolution.expenseDetailId && <DetailItem label="세부 계정" value={accountDisplay(resolution.budgetItem, resolution.operationExpenseDetail)} />}
             <DetailItem label="부가세" value={formatExpenseResolutionAmount(resolution.vat)} />
             <DetailItem label="지출사유" value={resolution.reason || "-"} wide />
           </DetailSection>

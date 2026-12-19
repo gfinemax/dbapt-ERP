@@ -12,6 +12,7 @@ import { normalizeExpenseTiming } from "./expense-resolution-domain";
 import { formatHistoryActor, getDisplayApprovalLine, getDocumentApprovalParticipants, getEvidenceRows, type ManagedExpenseResolution } from "./expense-resolution-page";
 import { ExpenseResolutionPrintPreviewModal } from "./expense-resolution-print-preview";
 import { ExpenseDebitPicker, type LinkExpenseDebit } from "./expense-debit-picker";
+import { paymentLabel } from "./expense-tax";
 import styles from "./expense-approval-review.module.css";
 
 type ReviewProps = Pick<ComponentProps<typeof ExpenseResolutionDetailModal>,
@@ -123,12 +124,20 @@ function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit }: {
   if (!data) return <p className="mb-3 text-sm text-slate-600">{label} 조회 중…</p>;
   if (data.state === "accounts" && !approved) {
     const issue = accountIssue(data);
-    return <section aria-label={label} className={styles.voucher} data-tone={issue ? "warning" : "success"}>
-      <strong>{issue ? <CircleAlert /> : <CircleCheck />}{issue || "차변·대변 계정 연결 완료"}</strong>
+    const auto = data.automatic;
+    const picker = data.selection && <ExpenseDebitPicker resolutionId={resolution.id} selection={data.selection} disabled={disabled}
+      onLink={onLinkDebit} retry={retry} />;
+    const ready = !issue && data.vatStatus === "확인완료";
+    return <section aria-label={label} className={styles.voucher} data-tone={ready ? "success" : "warning"}>
+      <strong>{issue ? <CircleAlert /> : <CircleCheck />}{issue || (auto ? "차변 자동 연결 예정" : "차변·대변 계정 연결 완료")}</strong>
+      <p>{paymentLabel(resolution)}{data.creditNames?.length ? " · " + data.creditNames.join(", ") : ""}</p>
+      {auto && <p><b>{auto.name}</b><br/>예산 · {auto.budget}{auto.detail && " > "+auto.detail}</p>}
       {data.debitNames?.length ? <p role="status">연결된 차변 계정 · {data.debitNames.join(", ")}</p> : null}
       {data.missingDebit && <p>통장거래의 지출 계정이 확정되지 않았습니다. 이대로 최종 승인하면 전표초안으로 남습니다.</p>}
-      {data.selection ? <ExpenseDebitPicker resolutionId={resolution.id} selection={data.selection} disabled={disabled}
-        onLink={onLinkDebit} retry={retry} /> : data.missingDebit && <p>은행거래 관리자가 출금 내역의 계정 분류를 확인해야 합니다.</p>}
+      {auto && picker ? <details><summary className="cursor-pointer font-bold">계정 변경</summary>{picker}</details> : picker}
+      {!picker && data.missingDebit && <p>은행거래 관리자가 출금 내역의 계정 분류를 확인해야 합니다.</p>}
+      <p>공급가액 {formatExpenseResolutionAmount(resolution.supplyAmount)} · 부가세 {formatExpenseResolutionAmount(resolution.vat)}</p>
+      <p className="font-semibold">{ready ? "최종 승인 시 전표 자동확정 예정" : "부가세 · " + (data.vatStatus ?? "확인 필요") + " · 전표초안 예정"}</p>
       {data.missingCredit && <p>출금계좌의 대변 연결 계정을 확인해 주세요.{!data.missingDebit && " 이대로 최종 승인하면 전표초안으로 남습니다."}</p>}
     </section>;
   }
@@ -152,6 +161,8 @@ function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit }: {
       : (automatic ? "전표초안 자동생성 완료" : "전표초안 생성 완료");
   return <section aria-label={label} className={styles.voucher} data-tone={complete ? "success" : "warning"}>
     <strong>{complete ? <CircleCheck /> : <CircleAlert />}{title}</strong>
+    <p>{paymentLabel(resolution)} · 부가세 {formatExpenseResolutionAmount(resolution.vat)}</p>
+    {!complete && <a href={`/finance/vat-review?q=${encodeURIComponent(resolution.resolutionNo)}`} target="_blank" rel="noopener noreferrer">부가세 검토·보완 <ExternalLink /></a>}
     {mismatch && <p>전표 합계가 결의금액과 다릅니다. 연결된 출금 내역을 확인해 주세요.</p>}
     <ul>
       {vouchers.map(v => <li key={v.id}>
