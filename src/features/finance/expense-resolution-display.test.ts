@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { loadExpenseReviewTitles } from "./expense-subject-index";
 
 import {
   getBudgetOverageAmount,
@@ -132,6 +133,22 @@ describe("expense resolution list display", () => {
   };
   const importedPurpose = "2026-10-28 조합 운영계좌에서 지급된 쿠팡 거래를 개별 사후결의함.";
 
+  it("loads one review title per linked document without exposing a confirmed or custom title", async () => {
+    const row = expenseResolutionFixture({ ...importedBankExpense, reason: importedPurpose });
+    const query = {
+      schema: vi.fn().mockReturnThis(), from: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
+      neq: vi.fn().mockResolvedValue({ data: [row, { ...row, id: "custom", subject: "업무용 종이" },
+        { ...row, id: "closed", approvalStatus: "승인완료" }] }),
+    };
+    const result = await loadExpenseReviewTitles(query as unknown as Parameters<typeof loadExpenseReviewTitles>[0],
+      "org", [row.id, row.id, "custom", "closed"]);
+    expect(query.eq).toHaveBeenCalledWith("organization_id", "org");
+    expect(query.is).toHaveBeenCalledWith("deleted_at", null);
+    expect(query.in).toHaveBeenCalledWith("id", [row.id, "custom", "closed"]);
+    expect([...result]).toEqual([[row.id, "쿠팡 · 지출내용 확인 필요"]]);
+  });
+
   it("keeps the stored subject until the writer applies a suggested purpose", () => {
     const row = expenseResolutionFixture({ ...importedBankExpense, reason: "복사지 구입" });
     expect(getResolutionSubject(row)).toBe(importedBankExpense.subject);
@@ -159,6 +176,30 @@ describe("expense resolution list display", () => {
     expect(getExpenseSubjectPresentation(expenseResolutionFixture({
       ...importedBankExpense, reason: importedPurpose, operationExpenseDetail: "소모품비",
     }))).toEqual({ title: "쿠팡 · 지출내용 확인 필요", needsDetail: true });
+  });
+
+  it.each(["작성중", "승인대기", "반려"] as const)("recognizes the account-based import for any vendor (%s)", approvalStatus => {
+    const reason = "2025-03-02 조합 운영계좌에서 지급된 소모품비 거래를 사후결의함.";
+    const row = expenseResolutionFixture({
+      expenseKind: "BANK_POST_APPROVAL", approvalStatus, actualExpenseDate: "2025-03-02", vendorName: "문구점 (본점)",
+      subject: "2025-03-02 문구점 (본점) 소모품비 사후결의", reason,
+      accountAllocations: [{ id: "a", accountTitle: "사무용품비", budgetItem: "", amount: "9000", description: reason }],
+    });
+    expect(getResolutionSubject(row)).toBe("문구점 (본점) · 지출내용 확인 필요");
+    expect(getResolutionSubject({ ...row, approvalStatus: "승인완료" })).toBe(row.subject);
+    expect(getResolutionSubject({ ...row, reason: "회의용 필기구 구입" })).toBe(row.subject);
+    expect(getResolutionSubject({ ...row, subject: "2025-03-02 문구점 (본점) 필기구 구입 사후결의" }))
+      .toBe("2025-03-02 문구점 (본점) 필기구 구입 사후결의");
+    expect(getResolutionSubject({ ...row, accountAllocations: [...row.accountAllocations!, {
+      id: "b", accountTitle: "소모품비", budgetItem: "", amount: "1000", description: "회의용 필기구",
+    }] })).toBe(row.subject);
+  });
+
+  it("uses the prompt for grouped withdrawals only when they share a generic title and vendor", () => {
+    const row = expenseResolutionFixture({ ...importedBankExpense, resolutionType: "BATCH", reason: importedPurpose });
+    expect(getResolutionSubject(row)).toBe("쿠팡 · 지출내용 확인 필요");
+    const monthly = "2026년 10월 사무용품비 일괄 사후 지출결의";
+    expect(getResolutionSubject({ ...row, subject: monthly })).toBe(monthly);
   });
 
   it("preserves manually written and batch titles", () => {

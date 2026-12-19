@@ -379,6 +379,7 @@ export function BankTransactionListPage({
                       <p className="mt-0.5 text-xs text-[var(--color-stone)]">{transaction.counterparty || "-"}</p>
                     </td>
                     <td className="break-words px-2 py-2.5 text-center align-middle text-xs">
+                      {transaction.expenseReviewSubject && <p className="font-semibold text-amber-800">{transaction.expenseReviewSubject}</p>}
                       <p className="line-clamp-2 text-sm leading-5 text-[var(--color-midnight-ink)]" title={transactionDetail}>{transactionDetail}</p>
                       {!isExternalRecognition ? <Link
                         aria-label={`${transaction.description || "적요 없음"} 거래내역 수정`}

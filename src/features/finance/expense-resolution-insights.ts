@@ -1,4 +1,5 @@
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import { getResolutionSubject } from "./expense-resolution-display";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import { canApproveExpense } from "./expense-access-model";
 import type { ReimbursementMember } from "./reimbursement-domain";
@@ -42,6 +43,7 @@ export function filterExpenseResolutions(resolutions: ManagedExpenseResolution[]
     const searchable = query && [
       resolution.resolutionNo,
       resolution.subject,
+      getResolutionSubject(resolution),
       resolution.projectName,
       resolution.author,
       resolution.currentApprover,

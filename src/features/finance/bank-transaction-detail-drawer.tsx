@@ -141,6 +141,7 @@ export function BankTransactionDetailDrawer({ accountName, accountSubjects, clos
           <div>
             <p className="text-xs font-bold text-[var(--color-deep-cobalt)]">은행거래 검토</p>
             <h2 className="mt-2 text-2xl font-bold" id="bank-transaction-detail-title">{transaction.description || "적요 없음"}</h2>
+            {transaction.expenseReviewSubject && !detailMessage && <p className="mt-1 text-sm font-semibold text-amber-800">{transaction.expenseReviewSubject}</p>}
             <p className="mt-2 text-sm text-[var(--color-stone)]">업로드 원문을 참고해 ERP 거래내역·계정과목·관리자 비고를 기록해.</p>
           </div>
           <Link ref={closeRef} className="rounded-full border border-[var(--color-soft-border)] px-4 py-2 text-sm font-semibold" href={closeHref}>

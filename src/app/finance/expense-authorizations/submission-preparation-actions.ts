@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { isIsoDay } from "@/features/approval/approval-effective-policy";
 import { expenseDb, requireExpenseActor } from "@/features/finance/expense-authorization";
 import type { BankDraftPreparation } from "@/features/finance/bank-draft-submission-preparation";
+import { loadExpenseReviewTitles } from "@/features/finance/expense-subject-index";
 import type { BankDraftPreparationSelection } from "@/features/finance/bank-draft-submission";
 
 export async function prepareBankDraftSubmissionsAction(
@@ -30,7 +31,9 @@ export async function prepareBankDraftSubmissionsAction(
     revalidatePath("/finance/expense-authorizations");
     revalidatePath("/finance/expense-resolutions");
   }
-  return data as BankDraftPreparation;
+  const preparation = data as BankDraftPreparation;
+  const prompts = await loadExpenseReviewTitles(expenseDb(), actor.organization_id, preparation.rows.map(row => row.id));
+  return { ...preparation, rows: preparation.rows.map(row => ({ ...row, subject: prompts.get(row.id) ?? row.subject })) };
 }
 
 export async function createBankDraftBudgetAdjustmentAction(

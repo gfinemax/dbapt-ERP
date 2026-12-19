@@ -1,4 +1,6 @@
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { expenseReviewTitle } from "./expense-resolution-display";
+import { loadExpenseReviewTitles } from "./expense-subject-index";
 import { inferTransactionKind, readSuppliedBankTransactionId } from "./bank-transaction-import";
 import type { ParsedBankTransactionRow } from "./bank-transaction-import";
 
@@ -94,6 +96,7 @@ export type BankTransactionSourceCounts = Pick<
 >;
 
 export type BankTransactionListRow = BankTransactionReviewRow & {
+  expenseReviewSubject?: string;
   operatingAccount?: { id: string; name: string } | null;
   accountingResult?: BankTransactionAccountingResult;
   accountingTreatment?: "confirmed_loss" | "trust_receipt" | "pending_review" | null;
@@ -617,7 +620,7 @@ export async function listBankTransactions(
     const sourceMemo = memoOverride?.sourceValue ?? row.memo ?? "";
     const sourceUploadedCategory = categoryOverride?.sourceValue ?? row.uploaded_major_category ?? "";
     const processingStatus = processingStatusMap.get(row.source_record_id);
-    return ({
+    const transaction: BankTransactionListRow = {
     accountingResult: processingStatus?.accountingResult,
     accountingTreatment: row.accounting_treatment,
     accountReviewRequired: processingStatus?.accountReviewRequired,
@@ -669,7 +672,10 @@ export async function listBankTransactions(
     voucherId: processingStatus?.voucherId,
     voucherNo: processingStatus?.voucherNo,
     workflowStage: processingStatus?.workflowStage,
-  }); }) as BankTransactionListRow[];
+    };
+    transaction.expenseReviewSubject = bankExpenseReviewSubject(transaction, processingStatus);
+    return transaction;
+  });
   const totalCount = count ?? rows.length;
   return {
     page,
@@ -680,6 +686,20 @@ export async function listBankTransactions(
   };
 }
 
+export function bankExpenseReviewSubject(row: BankTransactionListRow, status?: { resolutionId?: string; reviewSubject?: string }) {
+  if (row.transactionKind !== "출금" || row.originType === "EXTERNAL_RECOGNITION"
+    || row.classificationStatus === "EXCLUDED" || row.voucherId
+    || (row.accountingResult && row.accountingResult !== "확인 필요")
+    || row.detailOverrides?.some(field => field.fieldName === "TRANSACTION_DETAIL" || field.fieldName === "MEMO")) return;
+  if (status?.resolutionId) return status.reviewSubject;
+  if (row.workflowStage && row.workflowStage !== "결의서 작성 대기") return;
+  // Only flag a bare merchant entry. A memo or a separate description can already identify the purchase.
+  const merchant = row.counterparty?.trim();
+  if (!merchant || [row.description, row.memo, row.transactionDetail].some(value =>
+    value?.trim() && value.trim() !== merchant && value.trim() !== row.uploadedAccountTitle?.trim())) return;
+  return expenseReviewTitle(merchant);
+}
+
 async function loadBankTransactionProcessingStatuses(
   organizationId: string,
   transactionIds: string[],
@@ -687,6 +707,8 @@ async function loadBankTransactionProcessingStatuses(
   const result = new Map<string, {
     accountingResult: BankTransactionAccountingResult;
     accountReviewRequired: boolean;
+    resolutionId?: string;
+    reviewSubject?: string;
     voucherId: string | null;
     voucherNo: string | null;
     workflowStage: BankTransactionWorkflowStage;
@@ -696,15 +718,19 @@ async function loadBankTransactionProcessingStatuses(
   if (!supabase) return result;
   const { data, error } = await supabase.schema(bankTransactionRepositorySchema)
     .from("bank_transaction_processing_status")
-    .select("bank_transaction_id,workflow_stage,accounting_result,voucher_id,voucher_no,account_review_required")
+    .select("bank_transaction_id,workflow_stage,accounting_result,resolution_id,voucher_id,voucher_no,account_review_required")
     .eq("organization_id", organizationId)
     .in("bank_transaction_id", transactionIds);
   if (error) {
     if (["42P01", "PGRST205"].includes(error.code ?? "")) return result;
     throw new Error(`통장거래 처리상태를 불러오지 못했어: ${error.message}`);
   }
+  const ids = (data ?? []).filter(row => row.resolution_id && !row.voucher_id).map(row => row.resolution_id);
+  const prompts = await loadExpenseReviewTitles(supabase, organizationId, ids);
   for (const row of data ?? []) {
     result.set(row.bank_transaction_id, {
+      resolutionId: row.resolution_id,
+      reviewSubject: prompts.get(row.resolution_id),
       accountingResult: row.accounting_result as BankTransactionAccountingResult,
       accountReviewRequired: Boolean(row.account_review_required),
       voucherId: row.voucher_id,

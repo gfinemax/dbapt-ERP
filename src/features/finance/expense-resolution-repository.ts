@@ -1,4 +1,6 @@
 import { inboxPage, type InboxIndexRow, type InboxQuery } from "./expense-inbox-list";
+import { getResolutionSubject, type ExpenseSubjectFields } from "./expense-resolution-display";
+import { expenseSubjectColumns } from "./expense-subject-index";
 import { canApproveExpense } from "./expense-access-model";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { expenseBinding, isMissingExpenseBinding, requireExpenseActor, requireExpenseRecord } from "./expense-authorization";
@@ -280,14 +282,17 @@ export async function loadExpenseInboxPage(actor: ReimbursementMember, query: In
     const size = 500;
     for (let from = 0; ; from += size) {
       const { data, error } = await documents()
-        .select(`id,approvalStatus:approval_status,paymentStatus:payment_status,resolutionNo:resolution_no,
-          subject,author:author_label,currentApprover:current_approver_label,
+        .select(`id,paymentStatus:payment_status,resolutionNo:resolution_no,
+          ${query.q ? expenseSubjectColumns : "subject,approvalStatus:approval_status,actualExpenseDate:resolution_data->>actualExpenseDate"},
+          author:author_label,currentApprover:current_approver_label,
           representativeVendorName:resolution_data->>representativeVendorName,
-          createdAt:resolution_data->>createdAt,actualExpenseDate:resolution_data->>actualExpenseDate`)
+          createdAt:resolution_data->>createdAt`)
         .eq("organization_id", actor.organization_id).is("deleted_at", null)
         .order("updated_at", { ascending: false }).order("id").range(from, from + size - 1);
       if (error) throw new Error(error.message);
-      index.push(...(data ?? []));
+      for (const row of (data ?? []) as unknown as (InboxIndexRow & ExpenseSubjectFields)[]) {
+        index.push(query.q ? { ...row, subject: [row.subject, getResolutionSubject(row)].join(" ") } : row);
+      }
       if (!data || data.length < size) return index;
     }
   }

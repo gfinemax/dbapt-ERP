@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { registeredAccountSubjects } from "@/features/basic-info/account-subject-data";
 import { activityViewHref, BankTransactionListPage, bankTransactionPageHref } from "./bank-transaction-list-page";
+import { bankExpenseReviewSubject } from "./bank-transaction-repository";
 
 vi.mock("@/app/finance/navigation/actions", () => ({ loadFinanceNavigationBadgesAction: vi.fn().mockResolvedValue({}) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -95,6 +96,20 @@ const sourceReconciliationSummary = {
 };
 
 describe("BankTransactionListPage", () => {
+  it("shows the review subject alongside the original withdrawal and protects manual details", () => {
+    const row = { ...pageData.rows[0], counterparty: "문구점", description: "문구점", transactionDetail: "문구점", memo: "" };
+    const title = "문구점 · 지출내용 확인 필요";
+    expect(bankExpenseReviewSubject(row)).toBe(title);
+    expect(bankExpenseReviewSubject({ ...row, transactionKind: "입금" })).toBeUndefined();
+    expect(bankExpenseReviewSubject({ ...row, accountingResult: "계좌대체" })).toBeUndefined();
+    expect(bankExpenseReviewSubject({ ...row, transactionDetail: "회의용 필기구" })).toBeUndefined();
+    expect(bankExpenseReviewSubject(row, { resolutionId: "completed" })).toBeUndefined();
+    const expenseReviewSubject = bankExpenseReviewSubject(row, { resolutionId: "linked", reviewSubject: title });
+    render(<BankTransactionListPage bankAccounts={bankAccounts} filters={{}} pageData={{ ...pageData, rows: [{ ...row, expenseReviewSubject }] }} statusCounts={statusCounts} />);
+    expect(screen.getByText(title)).toBeVisible();
+    expect(screen.getByRole("link", { name: "문구점" })).toBeVisible();
+  });
+
   it("shows only the paged transaction list and links secondary workflows", () => {
     render(<BankTransactionListPage bankAccounts={bankAccounts} filters={{}} pageData={pageData} statusCounts={statusCounts} />);
     const main = screen.getByRole("main");

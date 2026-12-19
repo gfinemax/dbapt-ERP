@@ -1,4 +1,6 @@
 import { approvalDb } from "./approval-authorization";
+import { getResolutionSubject, type ExpenseSubjectFields } from "@/features/finance/expense-resolution-display";
+import { expenseSubjectColumns } from "@/features/finance/expense-subject-index";
 import { approvalStatusLabels, type ApprovalStatus } from "./approval-domain";
 import type { ReimbursementMember } from "@/features/finance/reimbursement-domain";
 
@@ -57,7 +59,7 @@ export async function loadLibrary(actor: ReimbursementMember, request: Request) 
     if (status === "취소" || (!canRead && !actor.permissions.includes("EXPENSE_EDIT"))) return [];
     const join = mine ? ",owner:expense_authorization_bindings!inner()" : processed ? ",decision:expense_workflow_audit_logs!inner()" : "";
     let query = db.schema("finance").from("expense_resolutions")
-      .select("id,resolution_no,subject,author_label,approval_status,payment_status,amount:resolution_data->>totalPaymentAmount,updated_at" + join)
+      .select(`id,resolution_no,${expenseSubjectColumns},author_label,approval_status,payment_status,amount:resolution_data->>totalPaymentAmount,updated_at` + join)
       .eq("organization_id", org).is("deleted_at", null);
     if (mine) query = query.eq("owner.author_user_id", user).eq("owner.organization_id", org);
     if (processed) query = query.eq("decision.actor_id", user).eq("decision.action", "AUTH:APPROVAL")
@@ -66,9 +68,9 @@ export async function loadLibrary(actor: ReimbursementMember, request: Request) 
     if (status === "지급대기") query = query.eq("approval_status", "승인완료").in("payment_status", ["지급전", "지급대기"]);
     else if (status) query = query.eq("approval_status", status === "결재완료" ? "승인완료" : status === "진행중" ? "승인대기" : status);
     query = query.order("updated_at", { ascending: false }).order("id");
-    const data = await prefix<{ resolution_no: string; subject: string; author_label: string; approval_status: string; payment_status: string }>(limit, (from, to) =>
+    const data = await prefix<ExpenseSubjectFields & { resolution_no: string; author_label: string; approval_status: string; payment_status: string }>(limit, (from, to) =>
       query.range(from, to));
-    return data.map(r => ({ kind: "지출결의", title: r.subject || r.resolution_no, subtitle: [r.resolution_no, r.author_label].join(" · "),
+    return data.map(r => ({ kind: "지출결의", title: r.subject ? getResolutionSubject(r) : r.resolution_no, subtitle: [r.resolution_no, r.author_label].join(" · "),
       date: r.updated_at, amount: Number(r.amount), status: r.approval_status === "승인완료" ? r.approval_status + " · " + r.payment_status : r.approval_status,
       href: "/finance/expense-resolutions?resolutionId=" + r.id }));
   }

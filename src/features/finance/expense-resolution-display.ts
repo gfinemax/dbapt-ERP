@@ -9,15 +9,19 @@ export function isPostApprovalResolution(resolution: {
   return resolution.isPostApproval === true || resolution.expenseKind === "BANK_POST_APPROVAL";
 }
 
-type ExpenseSubjectFields = Pick<ManagedExpenseResolution,
-  "accountAllocations" | "actualExpenseDate" | "expenseKind" | "isPostApproval" | "operationExpenseDetail"
-  | "projectName" | "reason" | "resolutionType" | "subject" | "vendorName"
-> & Partial<Pick<ManagedExpenseResolution, "approvalStatus">>;
+export type ExpenseSubjectFields = Pick<ManagedExpenseResolution,
+  "accountAllocations" | "actualExpenseDate" | "expenseKind" | "isPostApproval"
+  | "reason" | "resolutionType" | "subject" | "vendorName"
+> & Partial<Pick<ManagedExpenseResolution, "approvalStatus" | "projectName" | "operationExpenseDetail">>;
 
 const postApprovalPurposeNote = "이미 집행된 지출에 대한 사후결의임.";
 
 function getImportedExpensePurpose(date: string | undefined, vendor: string) {
   return date && vendor ? `${date} 조합 운영계좌에서 지급된 ${vendor} 거래를 개별 사후결의함.` : "";
+}
+
+export function expenseReviewTitle(vendor: string) {
+  return `${vendor} · 지출내용 확인 필요`;
 }
 
 function getPurposeDetail(value: string | undefined, importedPurpose: string) {
@@ -40,19 +44,29 @@ export function getExpenseSubjectPresentation(resolution: ExpenseSubjectFields):
   const vendor = resolution.vendorName?.trim();
   const date = resolution.actualExpenseDate;
   if (resolution.approvalStatus === "승인완료" || !isPostApprovalResolution(resolution)
-    || resolution.resolutionType !== "SINGLE" || !date || !vendor || subject !== `${date} ${vendor} 사후결의`) {
+    || !date || !vendor || vendor === "다수 거래처" || !resolution.subject?.trim()) {
     return { title: subject };
   }
 
-  const importedPurpose = getImportedExpensePurpose(date, vendor);
+  const prefix = `${date} ${vendor} `;
+  const suffix = " 사후결의";
+  if (!subject.startsWith(prefix) || !subject.endsWith(suffix)) return { title: subject };
+  const category = subject.slice(prefix.length, -suffix.length);
+  // Older imports put the original account in both the subject and purpose.
+  // Require both templates to match so a writer's own title stays intact.
+  const importedPurpose = category
+    ? `${date} 조합 운영계좌에서 지급된 ${category} 거래를 사후결의함.`
+    : getImportedExpensePurpose(date, vendor);
   const reason = getPurposeDetail(resolution.reason, "");
-  const description = resolution.accountAllocations?.length === 1
-    ? resolution.accountAllocations[0].description?.trim()
-    : "";
+  if (category && reason !== importedPurpose) return { title: subject };
+  const description = resolution.accountAllocations?.find(item => {
+    const text = item.description?.trim();
+    return text && text !== importedPurpose;
+  })?.description;
   const suggestion = (reason && !reason.startsWith(importedPurpose) ? reason : "")
-    || (description && !description.startsWith(importedPurpose) ? description : "")
+    || getPurposeDetail(description, importedPurpose)
     || getPurposeDetail(reason, importedPurpose);
-  return suggestion ? { title: subject, suggestion } : { title: `${vendor} · 지출내용 확인 필요`, needsDetail: true };
+  return suggestion ? { title: subject, suggestion } : { title: expenseReviewTitle(vendor), needsDetail: true };
 }
 
 export function getExpenseDisplayTiming(resolution: Pick<ManagedExpenseResolution, "expenseTiming" | "expenseKind" | "isPostApproval" | "paymentFlowType">): ExpenseTiming {

@@ -14,6 +14,7 @@ import { ErpShell } from "@/components/erp-shell";
 import { linkExpenseDebit, type DebitLinkInput } from "@/app/approval/inbox/voucher-review";
 import { Button } from "@/components/ui/button";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
+import { getResolutionSubject } from "./expense-resolution-display";
 import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
@@ -219,7 +220,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
     const matchesStatus = filter === "전체" || (filter === "내 결재대기" && !!viewer && canApproveExpense(r, viewer)) ||
       (filter === "결재완료" && r.approvalStatus === "승인완료") || (filter === "반려" && r.approvalStatus === "반려") ||
       (filter === "지급대기" && r.approvalStatus === "승인완료" && ["지급전", "지급대기"].includes(r.paymentStatus));
-    return matchesStatus && (pagination || [r.resolutionNo, r.subject, r.author, r.representativeVendorName, r.currentApprover].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+    return matchesStatus && (pagination || [r.resolutionNo, r.subject, getResolutionSubject(r), r.author, r.representativeVendorName, r.currentApprover].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   });
   const sortedFiltered = pagination ? filtered : filtered.sort(compareInboxDates(dateSort));
 
