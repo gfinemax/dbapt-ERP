@@ -79,8 +79,8 @@ export async function autoLinkExpenseAccountsAction(id: string): Promise<Expense
 }
 
 export async function loadExpenseResolutionDetailAction(id: string) {
-  const { actor, binding, resolution: snapshot } = await requireExpenseRecord(id);
-  const resolution = { ...snapshot, authorization: binding };
+  const { actor, binding, resolution: snapshot, operatingAccount } = await requireExpenseRecord(id, false, undefined, true);
+  const resolution = { ...snapshot, authorization: binding, operatingAccount };
   if (!resolution.budgetSnapshot?.budgetPeriod) return resolution;
   try {
     return (await loadExpenseResolutionBudgetView([resolution], actor.organization_id)).resolutions[0];
@@ -484,6 +484,7 @@ export async function saveExpenseResolutionAction(resolution: ManagedExpenseReso
   // Only the authenticated VAT review command may attest to a receipt check.
   resolution = { ...resolution };
   delete resolution.vatReviewedAt;
+  delete resolution.operatingAccount;
   delete resolution.vatReviewedBy;
   if (resolution.singleItems?.some(i => i.vatMode)) {
     const items = resolution.singleItems;

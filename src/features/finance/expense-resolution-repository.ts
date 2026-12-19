@@ -25,6 +25,7 @@ export type ExpenseBankDraftReviewContract = {
 };
 
 type ExpenseResolutionRow = {
+  operating_account_2026?: string | null;
   binding?: ExpenseAuthorization | null;
   resolution_data: ManagedExpenseResolution;
   my_decisions?: { created_at: string; outcome: string; step: string | null }[];
@@ -109,7 +110,7 @@ export function mapExpenseResolutionToUpsert(resolution: ManagedExpenseResolutio
     bank_transaction_id: resolution.bankTransactionId || null,
     budget_id: resolution.budgetId || null,
     budget_month: resolution.budgetMonth || null,
-    resolution_data: resolution,
+    resolution_data: stripExpenseAuthorization(resolution),
     updated_at: new Date().toISOString(),
   };
 }
@@ -324,7 +325,7 @@ export async function listExpenseResolutionPageFromSupabase(
   const mine = request.scope === "mine";
   const processed = request.scope === "processed";
   const submittedOnly = mine && request.submittedOnly === true;
-  const listSelection = `${expenseResolutionSelect},binding:expense_authorization_bindings${mine ? "!inner" : ""}(author_user_id,steps,version)`;
+  const listSelection = `${expenseResolutionSelect},operating_account_2026,binding:expense_authorization_bindings${mine ? "!inner" : ""}(author_user_id,steps,version)`;
   const selection = submittedOnly
     ? `${listSelection},submission:expense_workflow_audit_logs()`
     : processed
@@ -549,6 +550,7 @@ async function hydrateExpenseResolutionRows(
   const workflowMap = new Map(((workflowData ?? []) as { id: string; source_id: string }[]).map(item => [item.source_id, item.id]));
   const resolutions = sourceRows.map(row => ({
     ...row.resolution_data,
+    operatingAccount: row.operating_account_2026 ?? undefined,
     authorization: bindingMap.get(row.resolution_data.id) ?? null,
     workflowTransactionId: workflowMap.get(row.resolution_data.id),
   }));
@@ -575,6 +577,7 @@ async function hydrateExpenseResolutionListRows(
   const workflowMap = new Map(((workflowData ?? []) as { id: string; source_id: string }[]).map(item => [item.source_id, item.id]));
   return sourceRows.map((row) => ({
     ...row.resolution_data,
+    operatingAccount: row.operating_account_2026 ?? undefined,
     authorization: row.binding ?? null,
     workflowTransactionId: workflowMap.get(row.resolution_data.id),
   }));
@@ -585,7 +588,7 @@ export async function getExpenseResolutionDetailFromSupabase(id: string, verifie
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("Supabase is not configured.");
   const { data, error } = await supabase.schema(expenseResolutionRepositorySchema).from("expense_resolutions")
-    .select(expenseResolutionSelect)
+    .select("resolution_data,operating_account_2026")
     .eq("id", id)
     .eq("organization_id", actor.organization_id)
     .is("deleted_at", null)
@@ -708,6 +711,7 @@ export function validateExpenseSaveBatchInput(
 export function stripExpenseAuthorization(resolution: ManagedExpenseResolution) {
   const result = { ...resolution };
   delete result.authorization;
+  delete result.operatingAccount;
   return result;
 }
 

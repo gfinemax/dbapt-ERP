@@ -10,6 +10,7 @@ export type ExpenseResolutionFormOptions = {
   cardTransactions: CorporateCardTransactionCandidate[];
   directExpenseSettings: ExpenseComplianceSettings;
   expenseDetails: OperatingExpenseDetail[];
+  primaryAccounts?: string[];
   nextResolutionNo?: string;
 };
 

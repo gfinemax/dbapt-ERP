@@ -36,15 +36,17 @@ export async function expenseBinding(id: string, actor: ReimbursementMember) {
   return data as ExpenseAuthorization | null;
 }
 
-export async function requireExpenseRecord(id: string, write = false, actor?: ReimbursementMember) {
+export async function requireExpenseRecord(id: string, write = false, actor?: ReimbursementMember, includeOperatingAccount = false) {
   actor ??= await requireExpenseActor();
   const { data, error } = await expenseDb().schema("finance").from("expense_resolutions")
-    .select("resolution_data,organization_id,updated_at").eq("id", id).eq("organization_id", actor.organization_id).is("deleted_at", null).maybeSingle();
+    .select(includeOperatingAccount ? "resolution_data,organization_id,updated_at,operating_account_2026" : "resolution_data,organization_id,updated_at")
+    .eq("id", id).eq("organization_id", actor.organization_id).is("deleted_at", null)
+    .maybeSingle<{ resolution_data: ManagedExpenseResolution; updated_at: string; operating_account_2026?: string | null }>();
   if (error || !data) throw new Error("조회 권한이 있는 지출결의서를 찾을 수 없습니다.");
   const binding = await expenseBinding(id, actor);
   if (write && !actor.permissions.some(permission => ["ADMIN", "EXPENSE_EDIT"].includes(permission)) && binding?.author_user_id !== actor.user_id)
     throw new Error("연결된 작성자, 지출결의 수정 담당자 또는 관리자만 수정할 수 있습니다. 계정 연결과 권한을 확인해주세요.");
-  return { actor, binding, resolution: data.resolution_data as ManagedExpenseResolution, updatedAt: data.updated_at as string };
+  return { actor, binding, resolution: data.resolution_data, updatedAt: data.updated_at, operatingAccount: data.operating_account_2026 ?? undefined };
 }
 
 export async function assertExpenseRelatedRow(table: string, id: string, actor: ReimbursementMember, schema = "finance") {

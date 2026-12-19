@@ -82,6 +82,7 @@ export function ExpenseResolutionCreateModal({
   approvalDocuments,
   directExpenseSettings,
   expenseDetails,
+  primaryAccounts = [],
   batchImportError,
   batchImportFileName,
   batchImportResult,
@@ -134,6 +135,7 @@ export function ExpenseResolutionCreateModal({
   approvalDocuments: ApprovalDocumentCandidate[];
   directExpenseSettings: ExpenseComplianceSettings;
   expenseDetails: OperatingExpenseDetail[];
+  primaryAccounts?: string[];
   batchImportError: string;
   batchImportFileName: string;
   batchImportResult: ExpenseResolutionImportResult | null;
@@ -191,6 +193,7 @@ export function ExpenseResolutionCreateModal({
     : undefined;
   const operatingExpenseDetailOptions = Array.from(new Set(expenseDetails.length ? [...expenseDetails.map((detail) => detail.name), formState.operationExpenseDetail].filter(Boolean) : legacyOperatingExpenseDetailOptions));
   const chartDetails = expenseDetails.filter(detail => detail.accountTitle);
+  const accountNames = [...primaryAccounts, ...chartDetails.map(d => d.accountTitle!)];
   const budgetItemOptions = Array.from(new Set([
     ...Object.keys(budgetProfiles).filter((key) => !isBudgetProfilePeriodKey(key)),
     formState.budgetItem,
@@ -1076,7 +1079,7 @@ export function ExpenseResolutionCreateModal({
                       </select>
                     </label>}
                     <SingleExpenseItemsEditor items={formState.singleItems} onAdd={onAddSingleItem} onChange={onSingleItemChange} onDelete={onDeleteSingleItem} />
-                    <AccountAllocationEditor chartAccounts={chartDetails.map(d => d.accountTitle!)} allocations={formState.accountAllocations} allocationTotal={accountAllocationTotal} budgetRecommendation={formState.budgetRecommendation} onAdd={onAddAccountAllocation} onChange={onAccountAllocationChange} onDelete={onDeleteAccountAllocation} totalAmount={totalAmount} />
+                    <AccountAllocationEditor chartAccounts={accountNames} allocations={formState.accountAllocations} allocationTotal={accountAllocationTotal} budgetRecommendation={formState.budgetRecommendation} onAdd={onAddAccountAllocation} onChange={onAccountAllocationChange} onDelete={onDeleteAccountAllocation} totalAmount={totalAmount} />
                   </div>
                 ) : null}
 
@@ -1115,7 +1118,7 @@ export function ExpenseResolutionCreateModal({
 
             {currentStep === 2 && isBatch ? (
               <BatchExpenseItemsSection
-                accounts={Array.from(new Set([...chartDetails.map(d => d.accountTitle!), ...accountTitleOptions]))}
+                accounts={Array.from(new Set([...accountNames, ...accountTitleOptions]))}
                 batchSummary={batchSummary}
                 items={batchSummary.items}
                 onAddBatchItem={onAddBatchItem}

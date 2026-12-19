@@ -259,7 +259,7 @@ export function ExpenseResolutionDetailWorkspace({
 }) {
   const [activeView, setActiveView] = useState<ExpenseDetailView>(initiallyShowHistory ? "history" : "overview");
   const [expandedItemId, setExpandedItemId] = useState<string>();
-  const accountValue = accountSubjectGuide?.value ?? getResolutionAccountTitle(resolution);
+  const accountValue = accountSubjectGuide?.value ?? resolution.operatingAccount ?? getResolutionAccountTitle(resolution);
   const expenseItems = resolution.resolutionType === "BATCH" ? resolution.expenseItems : [];
   const isMultipleExpense = expenseItems.length > 1;
   const itemCount = isMultipleExpense ? expenseItems.length : 1;
@@ -449,6 +449,9 @@ export function ExpenseResolutionDetailWorkspace({
           </>
         ) : null}
 
+        {resolution.operatingAccount && (activeView === "overview" || activeView === "expenses") && (
+          <p className="text-xs text-[var(--color-stone)]">2026년 운영비 계정 · {resolution.operatingAccount}　/　원본 계정 · {resolution.accountAllocations?.[0]?.accountTitle || resolution.representativeAccountTitle}</p>
+        )}
         {activeView === "overview" || activeView === "expenses" ? accountSubjectGuide?.panel : null}
 
         {activeView === "evidence" ? (

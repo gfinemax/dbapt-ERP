@@ -11,6 +11,13 @@ import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
 
 describe("expense resolution repository", () => {
+  it("keeps the reporting account out of original documents and voucher updates", () => {
+    const original = expenseResolutionFixture({ representativeAccountTitle: "복리후생비(식대)" });
+    const displayed = { ...original, operatingAccount: "복리후생비" };
+    expect(mapExpenseResolutionToUpsert(displayed).resolution_data).toEqual(original);
+    expect(mapExpenseDisbursementUpdate(displayed, displayed).resolution_data).toEqual(original);
+    expect(displayed.operatingAccount).toBe("복리후생비");
+  });
   it("maps the searchable lifecycle fields and preserves the complete snapshot", () => {
     const resolution = {
       id: "expense-resolution-1",

@@ -314,6 +314,7 @@ export type ManagedExpenseResolution = {
   printRecords: PrintRecordItem[];
   reason: string;
   representativeAccountTitle: string;
+  operatingAccount?: string;
   representativeVendorName: string;
   rejectionReason?: string;
   history: ExpenseResolutionHistoryItem[];
@@ -4174,6 +4175,7 @@ export function ExpenseResolutionPage({
       approvalDocuments={formOptions.approvalDocuments}
       directExpenseSettings={formOptions.directExpenseSettings}
       expenseDetails={formOptions.expenseDetails}
+      primaryAccounts={formOptions.primaryAccounts}
       settlementCandidates={settlementCandidates}
       canRestoreHistorical={Boolean(viewer?.permissions.includes("ADMIN"))}
       editingApprovalStatus={formEditingResolution?.approvalStatus}
@@ -4342,11 +4344,11 @@ export function ExpenseResolutionPage({
           <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0">
       {isEditingInWorkspace ? editor : selectedDetail ? (
         <ExpenseAccountSubjectGuide
-          correctedId={selectedDetail.correctedAccountSubjectId}
+          correctedId={selectedDetail.operatingAccount ? undefined : selectedDetail.correctedAccountSubjectId}
           key={selectedDetail.id}
           loadAccountSubjects={loadAccountSubjects}
           onEdit={editSelectedResolution}
-          title={getResolutionAccountTitle(selectedDetail)}
+          title={selectedDetail.operatingAccount ?? getResolutionAccountTitle(selectedDetail)}
         >
         {(accountSubjectGuide) => (
         <ExpenseResolutionDetailModal
