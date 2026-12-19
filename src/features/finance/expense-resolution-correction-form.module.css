@@ -41,15 +41,17 @@
   flex-direction: column;
 }
 .picker::backdrop { background: #0f172a66; }
-.picker header, .picker > div button {
+.picker header, .picker section, .budget {
   display: grid;
-  /* Keep the headings aligned when the list has a vertical scrollbar. */
-  grid-template-columns: min(25vw, 216px) min(37vw, 320px) 1fr;
+  grid-template-columns: min(20vw, 150px) minmax(0, 1fr);
   align-items: center;
   column-gap: 12px;
-  padding-inline: 16px 36px;
+}
+.picker header, .picker section {
+  padding-inline: 16px;
 }
 .picker header {
+  grid-template-columns: min(20vw, 150px) min(32vw, 245px) 1fr;
   flex: none;
   position: relative;
   min-height: 45px;
@@ -65,30 +67,37 @@
   font-size: 14px;
 }
 .picker > div {
-  display: flex;
-  flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.picker > div button {
-  flex: 0 1 40px;
-  min-height: min-content;
+.picker > div > button, .picker section {
+  width: 100%;
   border: 0;
   border-bottom: 1px solid #e6ebf2;
   border-radius: 0;
-  padding-block: 2px;
+  padding: 6px 16px;
   font-weight: 600;
   line-height: 1.35;
   word-break: keep-all;
 }
-.picker span {
+.budget {
+  grid-template-columns: min(32vw, 245px) minmax(0, 1fr);
   color: #40536c;
   font-weight: 400;
+}
+.budget + .budget { margin-top: 6px; }
+.budget > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.budget button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 14px;
 }
 .trigger:hover, .picker button:hover { border-color: #7393b8; background: #f5f9ff; }
 .picker > div button:focus-visible { outline: 2px solid #23466e; outline-offset: -2px; }
 .picker button[aria-pressed=true] {
   position: relative;
+  padding-right: 34px;
   box-shadow: inset 3px 0 #23466e;
   background: #edf4fc;
   color: #23466e;
@@ -105,12 +114,10 @@
     padding-inline: 12px 68px;
   }
   .picker header strong + strong::before { content: "· "; }
-  .picker > div button {
-    display: block;
-    flex: none;
-    min-height: 44px;
-    padding: 7px 32px 7px 12px;
-  }
-  .picker span::before { content: "· "; }
+  .picker section, .budget { grid-template-columns: 1fr; gap: 6px; }
+  .picker section { padding: 10px 12px; }
+  .budget span { font-size: 13px; }
+  .budget button { min-height: 40px; }
+  .budget + .budget { margin-top: 12px; }
   .picker button[aria-pressed=true]::before { top: 50%; transform: translateY(-50%); }
 }

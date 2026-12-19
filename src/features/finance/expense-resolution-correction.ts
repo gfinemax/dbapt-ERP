@@ -40,6 +40,21 @@ export type ExpenseCorrectionInput = {
 
 export type ExpenseCorrectionOptions = { options: ExpenseCorrectionOption[]; blockedReason?: string; bank?: ReviewBank };
 
+// Keep the original indices used by the preview and save path even when the
+// same account or budget is returned in non-adjacent rows.
+export function groupCorrectionChoices(options: ExpenseCorrectionOption[]) {
+  type Budget = { name: string; details: Map<string, number> };
+  const accounts = new Map<string, { name: string; budgets: Map<string, Budget> }>();
+  options.forEach((option, index) => {
+    const account = accounts.get(option.accountId) ?? { name: option.accountName, budgets: new Map<string, Budget>() };
+    const budget = account.budgets.get(option.budgetId) ?? { name: option.budgetName, details: new Map<string, number>() };
+    if (!budget.details.has(option.detailId)) budget.details.set(option.detailId, index);
+    account.budgets.set(option.budgetId, budget);
+    accounts.set(option.accountId, account);
+  });
+  return accounts;
+}
+
 export function reviewItemName(
   resolution: ManagedExpenseResolution, item: { id: string; name: string },
   options: ExpenseCorrectionOptions | undefined, selected: ExpenseCorrectionOption | undefined,

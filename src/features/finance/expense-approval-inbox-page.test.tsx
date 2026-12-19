@@ -546,7 +546,9 @@ describe("ExpenseApprovalInboxPage", () => {
       approvalStatus: "승인대기", currentApprover: "장현제 회계검토", authorization,
       approvalLine: [{ ...reviewStep, status: "결재대기" }, { ...finalStep, status: "대기" }],
     });
-    const options = { options: [{ accountId: "account", accountName: "소모품비", budgetId: "budget", budgetName: "운영비", detailId: "detail", detailName: "사무용품" }] };
+    const supplies = { accountId: "account", accountName: "소모품비", budgetId: "budget", budgetName: "운영비", detailId: "detail", detailName: "사무용품" };
+    const other = { ...supplies, budgetId: "other", budgetName: "일반운영비>소모품비", detailId: "it", detailName: "전산사용료" };
+    const options = { options: [other, other, supplies] };
     const loadOptions = vi.fn().mockResolvedValue(options);
     const amend = vi.fn().mockResolvedValue({ ...resolution, budgetId: "budget", authorization: { ...authorization, version: 3 } });
     const transition = vi.fn().mockResolvedValue({ ok: true, data: resolution });
@@ -556,7 +558,10 @@ describe("ExpenseApprovalInboxPage", () => {
     const { rerender } = render(<ExpenseApprovalInboxPage {...props} viewer={reviewer} />);
     fireEvent.click(await screen.findByRole("button", { name: "결의서 보완" }));
     expect(screen.queryByRole("button", { name: "전체 수정 후 재요청" })).toBeNull();
-    fireEvent.click((await openClassificationPicker()).getByRole("button", { name: /소모품비.*운영비.*사무용품/ }));
+    const picker = await openClassificationPicker();
+    expect(picker.getAllByRole("region", { name: "소모품비" })).toHaveLength(1);
+    expect(picker.getAllByRole("button", { name: /전산사용료/ })).toHaveLength(1);
+    fireEvent.click(picker.getByRole("button", { name: /소모품비.*운영비.*사무용품/ }));
     fireEvent.change(screen.getByLabelText("보완 사유"), { target: { value: "증빙 확인" } });
     fireEvent.click(screen.getByRole("button", { name: "변경 내용 확인" }));
     fireEvent.click(screen.getByRole("button", { name: "보완 저장" }));

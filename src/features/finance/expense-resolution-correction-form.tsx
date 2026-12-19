@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import { additionalFields, buildCorrectionPreview, correctionItems, purposeField, reviewItemName } from "./expense-resolution-correction";
+import { additionalFields, buildCorrectionPreview, correctionItems, groupCorrectionChoices, purposeField, reviewItemName } from "./expense-resolution-correction";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import styles from "./expense-resolution-correction-form.module.css";
 
@@ -98,13 +98,27 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
                   </header>
                   <div>
                     <button type="button" aria-pressed={!choice} onClick={() => choose("")}>{keepClassification}</button>
-                    {options.options.map((option, index) => (
-                      <button type="button" key={`${option.accountId}:${option.detailId}`}
-                        aria-pressed={selected === option} onClick={() => choose(String(index + 1))}>
-                        <strong>{option.accountName}</strong>{" "}
-                        <span>{option.budgetName}</span>{" "}
-                        <span>{option.detailName}</span>
-                      </button>
+                    {Array.from(groupCorrectionChoices(options.options), ([accountId, account]) => (
+                      <section key={accountId} aria-label={account.name}>
+                        <strong>{account.name}</strong>
+                        <div>
+                          {Array.from(account.budgets, ([budgetId, budget]) => (
+                            <div key={budgetId} className={styles.budget}>
+                              <span>{budget.name}</span>
+                              <div>
+                                {Array.from(budget.details, ([detailId, index]) => {
+                                  const option = options.options[index];
+                                  return <button key={detailId} type="button"
+                                    aria-label={[account.name, budget.name, option.detailName].join(" ")}
+                                    aria-pressed={selected === option} onClick={() => choose(String(index + 1))}>
+                                    {option.detailName}
+                                  </button>;
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
                     ))}
                   </div>
                 </dialog>
