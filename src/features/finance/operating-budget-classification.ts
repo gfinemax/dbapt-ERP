@@ -21,6 +21,8 @@ export const operatingExpenseDetailFallback: Omit<OperatingExpenseDetail, "id">[
   { code: "LABOR-RETIREMENT", groupName: "인건비", name: "퇴직금·퇴직예치", budgetItem: "인건비>퇴직금", status: "POLICY_REVIEW", quickExpenseEligible: false, policyNote: "퇴직예치금과 실제 퇴직금의 회계 처리 기준을 확인해야 해." },
   { code: "LABOR-STATUTORY", groupName: "인건비", name: "법정부담금(4대보험)", budgetItem: "인건비>기타인건비", status: "POLICY_REVIEW", quickExpenseEligible: false, policyNote: "4대보험과 기타인건비를 같은 예산으로 관리할지 확인해야 해." },
   { code: "WELFARE-MEAL", groupName: "복리후생비", name: "식대·간식비", budgetItem: "복리후생비", status: "CONFIRMED", quickExpenseEligible: false },
+  { code: "WELFARE-DRINK", groupName: "복리후생비", name: "음료", budgetItem: "복리후생비", status: "CONFIRMED", quickExpenseEligible: false },
+  { code: "WELFARE-SNACK", groupName: "복리후생비", name: "간식", budgetItem: "복리후생비", status: "CONFIRMED", quickExpenseEligible: false },
   { code: "WELFARE-GATHERING", groupName: "복리후생비", name: "회식비", budgetItem: "복리후생비", status: "CONFIRMED", quickExpenseEligible: false },
   { code: "WELFARE-HEALTH", groupName: "복리후생비", name: "건강검진비", budgetItem: "복리후생비", status: "CONFIRMED", quickExpenseEligible: false },
   { code: "WELFARE-CONDOLENCE", groupName: "복리후생비", name: "경조사비", budgetItem: "복리후생비", status: "CONFIRMED", quickExpenseEligible: false },

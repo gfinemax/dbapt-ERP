@@ -355,11 +355,13 @@ export function BankTransactionListPage({
                 const accountSubjectName = transaction.operatingAccount?.name ?? transaction.confirmedAccountSubjectName ?? transaction.recommendedAccountSubjectName;
                 const accountSubjectId = transaction.operatingAccount?.id ?? transaction.confirmedAccountSubjectId ?? transaction.recommendedAccountSubjectId;
                 const accountSubject = accountSubjectId ? accountSubjectsById.get(accountSubjectId) : undefined;
+                const label = transaction.welfareDetail && /^복리후생비(\(식대\))?$/.test(accountSubjectName ?? "")
+                  ? `복리후생비(${transaction.welfareDetail})` : accountSubjectName;
                 const accountSubjectLabel = isExternalRecognition
                   ? transaction.confirmedAccountSubjectName ?? externalAccountingLabel(transaction.accountingTreatment)
                   : accountSubjectName && accountSubject?.businessCategory
-                  ? `${accountSubject.businessCategory} · ${accountSubjectName}`
-                  : accountSubjectName ?? "-";
+                  ? `${accountSubject.businessCategory} · ${label}`
+                  : label ?? "-";
                 const detailHref = `${currentListHref}${currentListHref.includes("?") ? "&" : "?"}transactionId=${encodeURIComponent(transaction.id)}`;
                 const transactionDetail = transaction.transactionDetail?.trim() || transaction.memo?.trim() || transaction.description?.trim() || "-";
                 return (

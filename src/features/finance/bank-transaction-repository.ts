@@ -98,6 +98,7 @@ export type BankTransactionSourceCounts = Pick<
 export type BankTransactionListRow = BankTransactionReviewRow & {
   expenseReviewSubject?: string;
   operatingAccount?: { id: string; name: string } | null;
+  welfareDetail?: string | null;
   accountingResult?: BankTransactionAccountingResult;
   accountingTreatment?: "confirmed_loss" | "trust_receipt" | "pending_review" | null;
   accountReviewRequired?: boolean;
@@ -570,7 +571,7 @@ export async function listBankTransactions(
     search ? linkedRefundWithdrawalIds(organizationId, search) : Promise.resolve([]),
   ]);
   let request = supabase.schema(bankTransactionRepositorySchema).from("financial_activity_feed")
-    .select("activity_id,origin_type,source_record_id,bank_account_id,transacted_at,transaction_kind,description,memo,deposit_amount,withdrawal_amount,activity_amount,balance_amount,counterparty,branch_name,uploaded_major_category,uploaded_account_title,recommended_account_subject_id,recommended_account_subject_name,confirmed_account_subject_id,operating_bank_account_2026,classification_status,classification_note,recommendation_reason,cash_impact,source_kind,accounting_treatment,recognition_status,actual_fund_amount,loss_amount,source_root_record_id,linkage_status", { count: "exact" })
+    .select("activity_id,origin_type,source_record_id,bank_account_id,transacted_at,transaction_kind,description,memo,deposit_amount,withdrawal_amount,activity_amount,balance_amount,counterparty,branch_name,uploaded_major_category,uploaded_account_title,recommended_account_subject_id,recommended_account_subject_name,confirmed_account_subject_id,operating_bank_account_2026,linked_welfare_detail,classification_status,classification_note,recommendation_reason,cash_impact,source_kind,accounting_treatment,recognition_status,actual_fund_amount,loss_amount,source_root_record_id,linkage_status", { count: "exact" })
     .eq("organization_id", organizationId);
   if (filters.bankAccountId) request = request.eq("bank_account_id", filters.bankAccountId);
   if (filters.originType) request = request.eq("origin_type", filters.originType);
@@ -634,6 +635,7 @@ export async function listBankTransactions(
     classificationStatus: row.classification_status,
     confirmedAccountSubjectId: row.confirmed_account_subject_id,
     operatingAccount: row.operating_bank_account_2026 ?? null,
+    welfareDetail: row.linked_welfare_detail ?? null,
     confirmedAccountSubjectName: row.confirmed_account_subject_id ? confirmedSubjectNames.get(row.confirmed_account_subject_id) ?? null : null,
     counterparty: row.counterparty ?? "",
     description: descriptionOverride?.sourceValue ?? row.description,

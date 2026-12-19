@@ -59,8 +59,4 @@ export function taxValid(gross: number, vat: number, category?: Treatment, mode?
     vat > 0 && vat <= Math.ceil(gross / 11) + 1;
 }
 
-export function accountDisplay(parent: string, detail?: string) {
-  const name = parent.split(">").pop()?.trim() || parent;
-  if (!detail || name === detail || name.endsWith(")")) return name;
-  return name + "(" + (name === "복리후생비" && detail === "식대·간식비" ? "식대" : detail) + ")";
-}
+export { accountDisplay } from "./expense-account-display";

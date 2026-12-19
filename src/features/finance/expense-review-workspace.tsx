@@ -377,7 +377,8 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
   const subject = useRef<HTMLInputElement>(null);
   const changes = useRef<HTMLDivElement>(null);
   const entry = reviewEntry(resolution);
-  const account = getResolutionAccountTitle({ ...resolution, operationExpenseDetail: "" });
+  const account = getResolutionAccountTitle(resolution.budgetItem === "복리후생비" && resolution.expenseDetailId
+    ? resolution : { ...resolution, operationExpenseDetail: "" });
   const budget = resolution.budgetItem || resolution.accountAllocations?.[0]?.budgetItem || "미지정";
   const withdrawal = resolution.bankTransactionId || resolution.bankTransactions?.length || resolution.expenseKind === "BANK_POST_APPROVAL";
   const receipts = receiptCount(resolution.evidenceFiles);

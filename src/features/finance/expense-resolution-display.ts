@@ -1,6 +1,7 @@
 import type { ManagedExpenseResolution, ResolutionFormState, SingleExpenseItem } from "./expense-resolution-page";
 import { normalizeExpenseTiming, type ExpenseTiming } from "./expense-resolution-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
+import { accountDisplay } from "./expense-account-display";
 
 export function receiptCount(files: ManagedExpenseResolution["evidenceFiles"]) {
   return (files ?? []).filter(file => {
@@ -144,6 +145,10 @@ export function getResolutionOverBudgetAmount(resolution: {
 }
 
 export function getResolutionAccountTitle(resolution: ManagedExpenseResolution) {
+  if (resolution.expenseDetailId && resolution.budgetItem === "복리후생비" && resolution.operationExpenseDetail
+    && resolution.resolutionType !== "BATCH" && (resolution.accountAllocations?.length ?? 0) <= 1) {
+    return accountDisplay(resolution.budgetItem, resolution.operationExpenseDetail);
+  }
   if (resolution.correctedAccountSubjectId && resolution.representativeAccountTitle) {
     return resolution.representativeAccountTitle;
   }

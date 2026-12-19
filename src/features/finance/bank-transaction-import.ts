@@ -1,5 +1,6 @@
 import type { RegisteredAccountSubject } from "@/features/basic-info/account-subject-data";
 import { isPostageMerchant, postalExpenseKeyword } from "./postal-expense";
+import { welfareDetail } from "./welfare-detail";
 
 export type BankTransactionColumnMap = {
   balanceAmount?: number;
@@ -74,9 +75,9 @@ const keywordRules = [
   { keywords: ["kt", "전화", "인터넷", "팩스", "통신"], subjectName: "통신비" },
   { keywords: ["송금수수료", "수수료", "타행"], subjectName: "지급수수료" },
   { keywords: ["전기", "수도", "가스"], subjectName: "수도광열비" },
-  { keywords: ["사무용품", "커피", "생수", "문구"], subjectName: "사무용품비" },
+  { keywords: ["사무용품", "문구"], subjectName: "사무용품비" },
   { keywords: ["토너", "복사용지", "소모품"], subjectName: "소모품비" },
-  { keywords: ["식대", "식비", "간식"], subjectName: "복리후생비" },
+  { keywords: ["회식", "건강검진", "경조사", "피복비"], subjectName: "복리후생비" },
   { keywords: ["법무", "변호사", "소송"], subjectName: "법무비" },
   { keywords: ["세무", "회계"], subjectName: "세무비" },
   { keywords: ["감정평가", "감평"], subjectName: "감정평가비" },
@@ -208,7 +209,9 @@ export function recommendAccountSubjectForTransaction(input: RecommendationInput
   }
 
   const haystack = `${input.description} ${input.branchName}`.toLowerCase();
-  const rule = keywordRules.find((candidate) => candidate.keywords.some((keyword) => haystack.includes(keyword.toLowerCase())));
+  const detail = input.transactionKind === "출금" && welfareDetail(input.description);
+  const rule = keywordRules.find((candidate) => candidate.keywords.some((keyword) => haystack.includes(keyword.toLowerCase())))
+    ?? (detail ? { subjectName: detail.meeting ? "회의비" : "복리후생비" } : undefined);
   const keywordMatch = rule ? findSubject(input.accountSubjects, rule.subjectName) : null;
 
   if (keywordMatch) {

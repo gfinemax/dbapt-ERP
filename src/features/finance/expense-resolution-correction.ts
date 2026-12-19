@@ -2,6 +2,7 @@ import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import { getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";
+import { accountDisplay } from "./expense-account-display";
 
 export type ExpenseCorrectionOption = {
   accountId: string;
@@ -66,9 +67,15 @@ export function reviewItemName(
 ) {
   if (!selected) return item.name;
   const proposed = selected.itemNames?.[item.id];
-  if (proposed) return proposed;
   // A previous name-only edit may already have replaced the original account prefix.
   const vendor = resolution.vendorName.trim();
+  if (options?.bank && resolution.singleItems?.length === 1 && vendor &&
+    (item.name === `복리후생비 / ${vendor}` || item.name === `${getResolutionAccountTitle(resolution)} / ${vendor}`
+      || proposed === `복리후생비 / ${vendor}`) && (selected.accountName === "복리후생비" || resolution.budgetItem === "복리후생비")) {
+    const title = selected.accountName === "복리후생비" ? accountDisplay(selected.accountName, selected.detailName) : selected.accountName;
+    return `${title} / ${vendor}`;
+  }
+  if (proposed) return proposed;
   if (options?.bank && resolution.singleItems?.length === 1 && vendor
     && options.options.some(option => item.name === `${option.accountName} / ${vendor}`)) {
     return `${selected.accountName} / ${vendor}`;
