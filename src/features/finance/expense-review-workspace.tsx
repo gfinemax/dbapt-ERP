@@ -4,7 +4,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, List, LockKeyhole
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { loadReviewDocument, loadReviewQueue } from "@/app/approval/inbox/expense-review";
-import { buildCorrectionPreview, correctionItems, reviewItemName, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
+import { buildCorrectionPreview, correctionItems, reviewItemName, reviewReceiptError, reviewReceiptTypes, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { ClassificationPicker, ExpenseCorrectionChanges, useCorrectionOptions } from "./expense-resolution-correction-form";
 import { getExpenseSubjectPresentation, getResolutionAccountTitle, receiptCount } from "./expense-resolution-display";
 import { paymentLabel } from "./expense-tax";
@@ -375,7 +375,8 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<Extract<ReturnType<typeof buildCorrectionPreview>, { input: ExpenseCorrectionInput }>>();
   const subject = useRef<HTMLInputElement>(null);
-  const missingReason = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [receipt, setReceipt] = useState<File>();
   const changes = useRef<HTMLDivElement>(null);
   const entry = reviewEntry(resolution);
   const account = getResolutionAccountTitle(resolution.budgetItem === "복리후생비" && resolution.expenseDetailId
@@ -393,7 +394,7 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = buildCorrectionPreview(resolution, true, options, new FormData(event.currentTarget));
+    const result = buildCorrectionPreview(resolution, true, options, new FormData(event.currentTarget), receipt);
     if ("error" in result) { setError(result.error ?? ""); return; }
     setError("");
     setPreview(result);
@@ -462,11 +463,31 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
           <div className={styles.evidence}>
             <h4>증빙</h4>
             <div>
-              {receipts ? <span><Paperclip size={17} aria-hidden />영수증 {receipts}건 첨부</span> :
-                <button type="button" className={styles.reasonLink} onClick={() => missingReason.current?.focus()}>
-                  <Paperclip size={17} aria-hidden />영수증 미첨부
-                </button>}
+              {receipts > 0 && <span>영수증 {receipts}건 첨부</span>}
               {others > 0 && <span>기타 증빙 {others}건 첨부</span>}
+              <input hidden type="file" ref={fileInput} aria-label="영수증 파일" accept={reviewReceiptTypes.join(",")}
+                onChange={event => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (!file) return;
+                  const problem = reviewReceiptError(file);
+                  setError(problem ?? "");
+                  if (!problem) {
+                    setReceipt(file);
+                    if (!reason.trim()) setReason("영수증 첨부");
+                  }
+                }} />
+              <button type="button" className={styles.receiptLink} onClick={() => fileInput.current?.click()}>
+                <Paperclip size={17} aria-hidden />{receipt ? "다른 파일 선택" : receipts ? "영수증 추가" : "영수증 미첨부"}
+              </button>
+              {receipt ? <>
+                <span role="status">첨부 예정 · {receipt.name}</span>
+                <button type="button" className={styles.receiptLink} onClick={() => {
+                  setReceipt(undefined);
+                  if (reason === "영수증 첨부") setReason("");
+                  setError("");
+                }}>선택 취소</button>
+              </> : <small className={styles.fileHint}>파일 선택 · PDF, JPG, PNG, WEBP (4MB 이하)</small>}
             </div>
           </div>
         </section>
@@ -484,9 +505,9 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
             <label htmlFor="review-purpose">업무목적</label>
             <textarea id="review-purpose" name="reason" defaultValue={resolution.reason ?? ""} maxLength={4000} rows={3} />
           </div>
-          {!receipts && <div className={styles.line}>
+          {!receipts && <div className={styles.line} hidden={!!receipt}>
             <label htmlFor="review-missing-reason">영수증 미첨부 사유</label>
-            <textarea id="review-missing-reason" ref={missingReason} name="missingEvidenceReason" rows={2} maxLength={4000}
+            <textarea id="review-missing-reason" disabled={!!receipt} name="missingEvidenceReason" rows={2} maxLength={4000}
               defaultValue={resolution.missingEvidenceReason ?? ""} placeholder="미첨부 사유 또는 대체 증빙을 입력해 주세요" />
           </div>}
           <details className={styles.more}>

@@ -93,11 +93,30 @@ begin
     raise exception 'A stale version overwrote the amendment';
   exception when others then if sqlerrm not like '%문서 또는 결재선이 변경%' then raise; end if; end;
 
+  amendment := jsonb_build_object('receipt',jsonb_build_object(
+    'id',repeat('a',64),'fileName','receipt.pdf','fileSize',120,'contentType','application/pdf',
+    'storagePath',org||'/'||reviewer||'/expense-resolutions/REVIEW-TEST/'||repeat('a',64)||'.pdf'));
+  begin
+    perform finance.amend_expense_accounting_review(org,reviewer,rid,3,'Attach receipt',
+      jsonb_set(amendment,'{receipt,storagePath}','"another-user/receipt.pdf"'),'wrong-owner');
+    raise exception 'Accepted a receipt from an unrelated storage path';
+  exception when others then if sqlerrm not like '%영수증 파일%' then raise; end if; end;
+  result := finance.amend_expense_accounting_review(org,reviewer,rid,3,'Attach receipt',amendment,'attached');
+  if finance.amend_expense_accounting_review(org,reviewer,rid,3,'Attach receipt',amendment,'attached') is distinct from result
+    or result#>>'{evidenceFiles,0,fileName}' is distinct from 'receipt.pdf'
+    or result ? 'missingEvidenceReason' or result->'approvalLine' is distinct from steps
+    or result#>>'{history,-1,changes,0,label}' is distinct from '영수증 첨부'
+    or not exists(select 1 from finance.expense_resolutions where id=rid and missing_evidence_reason is null
+      and evidence_kind='SIMPLE_RECEIPT' and evidence_status='GENERAL')
+    or (select count(*) from finance.expense_resolution_evidence where resolution_id=rid and evidence_type='영수증')<>1 then
+    raise exception 'Receipt was not attached atomically';
+  end if;
+
   approval := result||jsonb_build_object('currentApprover','Final 최종결재','approvalLine',jsonb_build_array(
     steps->0||'{"status":"승인완료"}'::jsonb,steps->1||'{"status":"결재대기"}'::jsonb),
     'history',result->'history'||'[{"actionType":"APPROVED"}]'::jsonb);
   result := finance.legacy_expense_command(org,reviewer,'APPROVAL',rid,result,
-    jsonb_build_object('command','APPROVE','after',approval,'expected_binding_version',3),'approve');
+    jsonb_build_object('command','APPROVE','after',approval,'expected_binding_version',4),'approve');
   if result->>'currentApprover'<>'Final 최종결재' or result->>'subject'<>'Corrected' then
     raise exception 'The amended document did not continue to final approval';
   end if;

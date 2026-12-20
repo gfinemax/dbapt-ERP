@@ -38,6 +38,7 @@ import { isBankVerifiedCorporateCard } from "@/features/finance/corporate-card-t
 import { getExpenseVoucherSyncTargets } from "@/features/finance/expense-voucher-sync";
 import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options.server";
 import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
+import { storeReviewReceipt } from "@/features/finance/expense-review-receipt.server";
 
 import { createExpenseBudgetDecisionSnapshot, getExpenseResolutionBudgetLinkError, loadExpenseResolutionBudgetView, prepareAutomaticExpenseBudgetLink } from "@/features/finance/expense-resolution-budget-view";
 import { bankDraftPreparationSelection, bankDraftSubmissionChunkSize, canPrepareBankDraftSubmissions, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "@/features/finance/bank-draft-submission";
@@ -155,11 +156,17 @@ export async function amendExpenseAccountingReviewAction(input: ExpenseCorrectio
       throw new Error("보완 내용에 따라 기안 적용 기준이 달라져. 작성자와 확인한 뒤 다시 상신해줘.");
     }
   }
-  const { data, error } = await getSupabaseServerClient()!.schema("finance").rpc("amend_expense_accounting_review", {
+  const supabase = getSupabaseServerClient()!;
+  const receipt = await storeReviewReceipt(supabase, actor, resolution.resolutionNo, input);
+  const { data, error } = await supabase.schema("finance").rpc("amend_expense_accounting_review", {
     p_org: actor.organization_id, p_actor: actor.user_id, p_id: input.id, p_version: input.revision,
-    p_reason: input.reason, p_patch: input.patch, p_key: input.key,
+    p_reason: input.reason, p_patch: receipt ? { ...input.patch, receipt: receipt.attachment } : input.patch, p_key: input.key,
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    // Only clean up a known rejection. A network failure may follow a committed save.
+    if (error.code === "P0001") await receipt?.discard();
+    throw new Error(error.message);
+  }
   if (input.patch.bank || input.patch.banks) {
     for (const path of ["/finance/bank-transactions", "/finance/bank-unmatched", "/finance/reports"]) revalidatePath(path);
   }

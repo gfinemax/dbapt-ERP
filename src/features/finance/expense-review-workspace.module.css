@@ -122,7 +122,8 @@
 .classification > p, .classification > div { margin-top: 12px; font-size: 14px; color: var(--muted); }
 .classification p button { color: #1559a4; }
 .evidence span { gap: 7px; }
-.reasonLink {
+.fileHint { display: block; color: var(--muted); margin-top: 4px; }
+.receiptLink {
   display: inline-flex; align-items: center; gap: 7px; text-align: left;
   color: #1658a8; text-decoration: underline; text-underline-offset: 3px;
 }
@@ -132,6 +133,7 @@
 .inputs { padding: 18px 14px 18px var(--gap); gap: 16px; }
 .inputs h3 { margin-bottom: 5px; }
 .line { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; }
+.line[hidden] { display: none; }
 .line > :first-child { font-weight: 750; }
 .flag {
   display: inline-flex; vertical-align: middle; margin-left: 10px; padding: 2px 9px;

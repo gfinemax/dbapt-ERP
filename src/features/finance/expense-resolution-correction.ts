@@ -33,6 +33,7 @@ export type ExpenseCorrectionInput = {
   revision: number;
   key: string;
   reason: string;
+  receipt?: FormData;
   patch: ReviewLinks & {
     postage?: true;
     subject?: string;
@@ -46,6 +47,14 @@ export type ExpenseCorrectionInput = {
 };
 
 export type ExpenseCorrectionOptions = ReviewLinks & { options: ExpenseCorrectionOption[]; blockedReason?: string };
+
+export const reviewReceiptTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+
+export function reviewReceiptError(file: File) {
+  if (!file.size || !file.name.trim()) return "빈 파일은 첨부할 수 없습니다.";
+  if (!reviewReceiptTypes.includes(file.type)) return "영수증은 PDF, JPG, PNG, WEBP 파일로 선택해 주세요.";
+  if (file.size > 4 * 1024 * 1024) return "영수증은 4MB 이하 파일로 선택해 주세요.";
+}
 
 // Keep the original indices used by the preview and save path even when the
 // same account or budget is returned in non-adjacent rows.
@@ -99,6 +108,7 @@ export function correctionItems(resolution: ManagedExpenseResolution) {
 
 export function buildCorrectionPreview(
   resolution: ManagedExpenseResolution, accountingReview: boolean, options: ExpenseCorrectionOptions | undefined, form: FormData,
+  receipt?: File,
 ) {
   const batch = resolution.resolutionType === "BATCH";
   const operation = accountingReview ? "보완" : "정정";
@@ -119,7 +129,16 @@ export function buildCorrectionPreview(
     changes.push({ label: field.label, before, after });
   }
   if (accountingReview) {
-    if (form.has("missingEvidenceReason") && !receiptCount(resolution.evidenceFiles)) {
+    if (receipt) {
+      const error = reviewReceiptError(receipt);
+      if (error) return { error };
+      input.receipt = new FormData();
+      input.receipt.set("file", receipt);
+      changes.push({ label: "영수증 첨부", before: "", after: receipt.name });
+      if (resolution.missingEvidenceReason?.trim()) {
+        changes.push({ label: "영수증 미첨부 사유", before: resolution.missingEvidenceReason, after: "" });
+      }
+    } else if (form.has("missingEvidenceReason") && !receiptCount(resolution.evidenceFiles)) {
       const before = resolution.missingEvidenceReason ?? "";
       const after = String(form.get("missingEvidenceReason")).trim();
       if (after !== before.trim()) {

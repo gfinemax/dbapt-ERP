@@ -532,11 +532,38 @@ describe("ExpenseApprovalInboxPage", () => {
     }
   });
 
+  it("opens the receipt picker and saves the selected file only after confirmation", async () => {
+    const { editor, amend, transition } = await openReviewQueue();
+    const input = editor.getByLabelText("영수증 파일") as HTMLInputElement;
+    const picker = vi.spyOn(input, "click");
+    fireEvent.click(editor.getByRole("button", { name: "영수증 미첨부" }));
+    expect(picker).toHaveBeenCalledOnce();
+    const file = new File(["%PDF-1.7"], "영수증.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [new File(["text"], "test.txt", { type: "text/plain" })] } });
+    expect(editor.getByRole("alert")).toHaveTextContent("PDF");
+    fireEvent.change(editor.getByLabelText("영수증 미첨부 사유"), { target: { value: "통장 내역 대체" } });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(editor.getByText("첨부 예정 · 영수증.pdf")).toBeVisible();
+    expect(editor.getByLabelText("영수증 미첨부 사유")).toBeDisabled();
+    fireEvent.click(editor.getByRole("button", { name: "선택 취소" }));
+    expect(editor.getByLabelText("영수증 미첨부 사유")).toHaveValue("통장 내역 대체");
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(editor.getByRole("button", { name: "변경 내용 확인" }));
+    expect(editor.getByText("영수증.pdf")).toBeVisible();
+    expect(amend).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", { name: "보완 저장" }));
+    await editor.findByDisplayValue("페이지 밖");
+    expect(amend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      id: "row-0", reason: "영수증 첨부", patch: {},
+    }));
+    expect(amend.mock.calls[0][0].receipt.get("file").name).toBe("영수증.pdf");
+    expect(editor.queryByText(/첨부 예정/)).toBeNull();
+    expect(transition).not.toHaveBeenCalled();
+  });
+
   it("previews and saves just the missing receipt reason without carrying it to the next document", async () => {
     const { editor, amend, transition } = await openReviewQueue();
-    fireEvent.click(editor.getByRole("button", { name: "영수증 미첨부" }));
     const field = editor.getByLabelText("영수증 미첨부 사유");
-    expect(field).toHaveFocus();
     const missingEvidenceReason = "영수증 분실로 계좌이체 내역 확인";
     fireEvent.change(field, { target: { value: " " + missingEvidenceReason + " " } });
     fireEvent.change(editor.getByLabelText("보완 사유"), { target: { value: "증빙 사유 추가" } });
