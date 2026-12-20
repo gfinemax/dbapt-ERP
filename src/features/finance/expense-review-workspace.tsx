@@ -4,7 +4,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, List, LockKeyhole
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { loadReviewDocument, loadReviewQueue } from "@/app/approval/inbox/expense-review";
-import { buildCorrectionPreview, correctionItems, reviewItemName, reviewReceiptError, reviewReceiptTypes, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
+import { buildCorrectionPreview, correctionItems, isReviewReceipt, reviewItemName, reviewReceiptError, reviewReceiptTypes, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { ClassificationPicker, ExpenseCorrectionChanges, useCorrectionOptions } from "./expense-resolution-correction-form";
 import { getExpenseSubjectPresentation, getResolutionAccountTitle, receiptCount } from "./expense-resolution-display";
 import { paymentLabel } from "./expense-tax";
@@ -371,12 +371,15 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
   const items = correctionItems(resolution);
   const batch = resolution.resolutionType === "BATCH";
   const [names, setNames] = useState<Record<string, string>>({});
-  const [reason, setReason] = useState("");
+  const [manualReason, setReason] = useState<string>();
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<Extract<ReturnType<typeof buildCorrectionPreview>, { input: ExpenseCorrectionInput }>>();
   const subject = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [receipt, setReceipt] = useState<File>();
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
+  const reviewReceipts = (resolution.evidenceFiles ?? []).filter(isReviewReceipt);
+  const reason = manualReason ?? (removedIds.length ? (receipt ? "영수증 교체" : "영수증 삭제") : receipt ? "영수증 첨부" : "");
   const changes = useRef<HTMLDivElement>(null);
   const entry = reviewEntry(resolution);
   const account = getResolutionAccountTitle(resolution.budgetItem === "복리후생비" && resolution.expenseDetailId
@@ -463,8 +466,23 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
           <div className={styles.evidence}>
             <h4>증빙</h4>
             <div>
-              {receipts > 0 && <span>영수증 {receipts}건 첨부</span>}
+              {receipts > 0 && <span>영수증 {receipts}건 첨부{removedIds.length > 0 && ` · ${removedIds.length}건 삭제 예정`}</span>}
               {others > 0 && <span>기타 증빙 {others}건 첨부</span>}
+            </div>
+            {reviewReceipts.map(file => {
+              const removing = removedIds.includes(file.id);
+              return <div className={styles.savedReceipt} key={file.id} data-removing={removing}>
+                {removing && <input type="hidden" name="removeReceiptId" value={file.id} />}
+                <span title={file.fileName}>{file.fileName}</span>
+                <button type="button" aria-label={file.fileName + (removing ? " 삭제 취소" : " 삭제")}
+                  onClick={() => {
+                    setRemovedIds(ids => removing ? ids.filter(id => id !== file.id) : [...ids, file.id]);
+                    setError("");
+                    onDirty();
+                  }}>{removing ? "삭제 취소" : "삭제"}</button>
+              </div>;
+            })}
+            <div className={styles.upload}>
               <input hidden type="file" ref={fileInput} aria-label="영수증 파일" accept={reviewReceiptTypes.join(",")}
                 onChange={event => {
                   const file = event.currentTarget.files?.[0];
@@ -472,10 +490,7 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
                   if (!file) return;
                   const problem = reviewReceiptError(file);
                   setError(problem ?? "");
-                  if (!problem) {
-                    setReceipt(file);
-                    if (!reason.trim()) setReason("영수증 첨부");
-                  }
+                  if (!problem) setReceipt(file);
                 }} />
               <button type="button" className={styles.receiptLink} onClick={() => fileInput.current?.click()}>
                 <Paperclip size={17} aria-hidden />{receipt ? "다른 파일 선택" : receipts ? "영수증 추가" : "영수증 미첨부"}
@@ -484,7 +499,6 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
                 <span role="status">첨부 예정 · {receipt.name}</span>
                 <button type="button" className={styles.receiptLink} onClick={() => {
                   setReceipt(undefined);
-                  if (reason === "영수증 첨부") setReason("");
                   setError("");
                 }}>선택 취소</button>
               </> : <small className={styles.fileHint}>파일 선택 · PDF, JPG, PNG, WEBP (4MB 이하)</small>}
@@ -534,6 +548,10 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
     {preview && <div className={styles.changes} ref={changes} tabIndex={-1}>
       <h3>변경 내용 확인</h3>
       <ExpenseCorrectionChanges changes={preview.changes} />
+      {preview.input.patch.removeReceiptIds && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        보완 저장 시 선택한 영수증이 이 결의서에서 삭제됩니다. 원본 파일과 변경 이력은 보관됩니다.
+        {!receipt && removedIds.length === reviewReceipts.length && " 영수증을 추가하기 전의 증빙 정보가 복원됩니다."}
+      </p>}
       {preview.input.patch.itemNames && !preview.input.patch.classification &&
         <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">품목명을 바꿔도 계정·예산은 유지됩니다. 계정 변경은 ‘다시 수정’에서 선택하세요.</p>}
       <p className="whitespace-pre-wrap"><strong>보완 사유</strong> {preview.input.reason}</p>

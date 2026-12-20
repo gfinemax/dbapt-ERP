@@ -3,6 +3,7 @@ import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import { getResolutionAccountTitle, getResolutionSubject, receiptCount } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { accountDisplay } from "./expense-account-display";
+import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 
 export type ExpenseCorrectionOption = {
   accountId: string;
@@ -40,6 +41,7 @@ export type ExpenseCorrectionInput = {
     reason?: string;
     memo?: string;
     missingEvidenceReason?: string;
+    removeReceiptIds?: string[];
     itemNames?: Record<string, string>;
     itemPurposes?: Record<string, string>;
     classification?: Pick<ExpenseCorrectionOption, "accountId" | "budgetId" | "detailId">;
@@ -49,6 +51,13 @@ export type ExpenseCorrectionInput = {
 export type ExpenseCorrectionOptions = ReviewLinks & { options: ExpenseCorrectionOption[]; blockedReason?: string };
 
 export const reviewReceiptTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+
+// Review uploads use the immutable content key from storeReviewReceipt. Original
+// attachments and VAT evidence use separate upload flows and stay read-only here.
+export function isReviewReceipt(file: ExpenseEvidenceAttachment) {
+  return file.storageBucket === "expense-evidence" && file.evidenceType === "영수증"
+    && /^[a-f0-9]{64}$/.test(file.id) && receiptCount([file]) === 1;
+}
 
 export function reviewReceiptError(file: File) {
   if (!file.size || !file.name.trim()) return "빈 파일은 첨부할 수 없습니다.";
@@ -129,6 +138,13 @@ export function buildCorrectionPreview(
     changes.push({ label: field.label, before, after });
   }
   if (accountingReview) {
+    const removed = form.getAll("removeReceiptId").map(String);
+    if (removed.length) {
+      const files = (resolution.evidenceFiles ?? []).filter(file => isReviewReceipt(file) && removed.includes(file.id));
+      if (files.length !== removed.length) return { error: "삭제할 영수증을 다시 확인해 주세요." };
+      input.patch.removeReceiptIds = files.map(file => file.id);
+      for (const file of files) changes.push({ label: "영수증 삭제", before: file.fileName, after: "결의서에서 삭제" });
+    }
     if (receipt) {
       const error = reviewReceiptError(receipt);
       if (error) return { error };

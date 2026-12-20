@@ -480,10 +480,11 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(transition).not.toHaveBeenCalled();
   });
 
-  async function openReviewQueue(child?: Window) {
+  async function openReviewQueue(child?: Window, evidenceFiles?: ManagedExpenseResolution["evidenceFiles"]) {
     const steps = [{ order: 1, role: "회계검토", approver: "검토자" }, { order: 2, role: "최종결재", approver: "최종" }];
     const rows = ["첫 거래처", "내용 확인됨", "페이지 밖"].map((vendorName, index) => expenseResolutionFixture({
       id: "row-" + index, resolutionNo: "지결-" + index, approvalStatus: "승인대기", actualExpenseDate: "2026-09-01",
+      evidenceFiles: index === 0 ? evidenceFiles : [],
       vendorName, subject: index === 1 ? "직접 작성한 건명" : `2026-09-01 ${vendorName} 사후결의`,
       expenseKind: "BANK_POST_APPROVAL", currentApprover: "검토자 회계검토",
       approvalLine: [{ ...steps[0], status: "결재대기" }, { ...steps[1], status: "대기" }],
@@ -558,6 +559,38 @@ describe("ExpenseApprovalInboxPage", () => {
     }));
     expect(amend.mock.calls[0][0].receipt.get("file").name).toBe("영수증.pdf");
     expect(editor.queryByText(/첨부 예정/)).toBeNull();
+    expect(transition).not.toHaveBeenCalled();
+  });
+
+  it("removes only the selected review receipt after preview and allows undo", async () => {
+    const file = { contentType: "image/jpeg", evidenceType: "영수증", fileName: "식대.jpg", fileSize: 100,
+      id: "a".repeat(64), ocrData: {}, ocrStatus: "REVIEW_REQUIRED" as const, storageBucket: "expense-evidence",
+      storagePath: "org/receipt.jpg", uploadedAt: "2026-09-01", uploadedBy: "검토자" };
+    const { editor, amend, transition } = await openReviewQueue(undefined, [
+      file, { ...file, id: "b".repeat(64), fileName: "커피.jpg" },
+      { ...file, id: "original", fileName: "원본.jpg" },
+      { ...file, id: "c".repeat(64), fileName: "이체.jpg", evidenceType: "이체확인증" },
+    ]);
+    expect(editor.queryByRole("button", { name: /원본.jpg|이체.jpg/ })).toBeNull();
+    const remove = editor.getByRole("button", { name: "식대.jpg 삭제" });
+    fireEvent.click(remove);
+    expect(editor.getByLabelText("보완 사유")).toHaveValue("영수증 삭제");
+    fireEvent.click(editor.getByRole("button", { name: "식대.jpg 삭제 취소" }));
+    expect(editor.getByLabelText("보완 사유")).toHaveValue("");
+    fireEvent.change(editor.getByLabelText("보완 사유"), { target: { value: "중복 첨부" } });
+    fireEvent.click(remove);
+    fireEvent.click(editor.getByRole("button", { name: "변경 내용 확인" }));
+    expect(editor.getByText("결의서에서 삭제")).toBeVisible();
+    expect(amend).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", { name: "다시 수정" }));
+    expect(editor.getByRole("button", { name: "식대.jpg 삭제 취소" })).toBeVisible();
+    fireEvent.click(editor.getByRole("button", { name: "변경 내용 확인" }));
+    fireEvent.click(editor.getByRole("button", { name: "보완 저장" }));
+    await editor.findByDisplayValue("페이지 밖");
+    expect(amend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      id: "row-0", reason: "중복 첨부", patch: { removeReceiptIds: [file.id] },
+    }));
+    expect(editor.getByLabelText("보완 사유")).toHaveValue("");
     expect(transition).not.toHaveBeenCalled();
   });
 

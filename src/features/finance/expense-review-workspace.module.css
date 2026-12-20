@@ -122,6 +122,16 @@
 .classification > p, .classification > div { margin-top: 12px; font-size: 14px; color: var(--muted); }
 .classification p button { color: #1559a4; }
 .evidence span { gap: 7px; }
+.savedReceipt, .upload { grid-column: 1 / -1; }
+.savedReceipt {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 5px 8px; background: white; border: 1px solid var(--line); border-radius: 8px; font-size: .94em;
+}
+.savedReceipt button {
+  padding: 5px 7px; border-radius: 5px; font-weight: 700; color: #a32020; background: #fff1f0;
+}
+.savedReceipt[data-removing=true] span { text-decoration: line-through; color: var(--muted); }
+.savedReceipt[data-removing=true] button { color: #1658a8; background: #eaf2ff; }
 .fileHint { display: block; color: var(--muted); margin-top: 4px; }
 .receiptLink {
   display: inline-flex; align-items: center; gap: 7px; text-align: left;

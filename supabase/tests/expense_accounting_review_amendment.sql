@@ -38,11 +38,12 @@ begin
   original := jsonb_build_object('id',rid,'author','Writer','approvalStatus','승인대기','paymentStatus','지급전',
     'totalPaymentAmount',100,'settlementStatus','정산없음','resolutionType','SINGLE','subject','Original',
     'currentApprover','Reviewer 회계검토','approvalLine',steps,'expenseItems','[]'::jsonb,
+    'evidenceMaterials','["Bank statement"]'::jsonb,'evidenceKind','BANK_TRANSFER','evidenceStatus','ALTERNATIVE',
     'singleItems',jsonb_build_array(jsonb_build_object('id',item_id,'itemName','Paper','totalAmount',100)),
     'history','[{"actionType":"REQUESTED_APPROVAL"}]'::jsonb);
   insert into finance.expense_resolutions(id,organization_id,resolution_no,subject,author_label,current_approver_label,
-    approval_status,payment_status,total_payment_amount,actual_expense_date,budget_month,resolution_data)
-    values(rid,org,'REVIEW-TEST','Original','Writer','Reviewer 회계검토','승인대기','지급전',100,'2026-10-15','2026-10-01',original);
+    approval_status,payment_status,total_payment_amount,actual_expense_date,budget_month,resolution_data,evidence_kind,evidence_status)
+    values(rid,org,'REVIEW-TEST','Original','Writer','Reviewer 회계검토','승인대기','지급전',100,'2026-10-15','2026-10-01',original,'BANK_TRANSFER','ALTERNATIVE');
   insert into finance.expense_resolution_items(id,resolution_id,item_kind,item_no,item_data,total_amount)
     values(item_id,rid,'SINGLE',1,original->'singleItems'->0,100);
   insert into finance.expense_authorization_bindings(resolution_id,organization_id,author_user_id,steps,version) values
@@ -112,11 +113,30 @@ begin
     raise exception 'Receipt was not attached atomically';
   end if;
 
+  begin
+    perform finance.amend_expense_accounting_review(org,reviewer,rid,4,'Wrong file',
+      jsonb_build_object('removeReceiptIds',jsonb_build_array(repeat('b',64))),'wrong-file');
+    raise exception 'Accepted a receipt not linked to this document';
+  exception when others then if sqlerrm not like '%영수증만 삭제%' then raise; end if; end;
+  amendment := jsonb_build_object('removeReceiptIds',jsonb_build_array(repeat('a',64)));
+  result := finance.amend_expense_accounting_review(org,reviewer,rid,4,'Remove duplicate',amendment,'removed');
+  if finance.amend_expense_accounting_review(org,reviewer,rid,4,'Remove duplicate',amendment,'removed') is distinct from result
+    or result->'evidenceFiles' is distinct from '[]'::jsonb or result->'evidenceAttached' is distinct from 'false'::jsonb
+    or result->'evidenceMaterials' is distinct from original->'evidenceMaterials'
+    or result->>'missingEvidenceReason' is distinct from 'Receipt lost'
+    or result#>>'{history,-1,changes,0,label}' is distinct from '영수증 삭제'
+    or result->'approvalLine' is distinct from steps
+    or not exists(select 1 from finance.expense_resolutions where id=rid and missing_evidence_reason='Receipt lost'
+      and evidence_kind='BANK_TRANSFER' and evidence_status='ALTERNATIVE')
+    or exists(select 1 from finance.expense_resolution_evidence where resolution_id=rid) then
+    raise exception 'Receipt removal did not restore the original evidence';
+  end if;
+
   approval := result||jsonb_build_object('currentApprover','Final 최종결재','approvalLine',jsonb_build_array(
     steps->0||'{"status":"승인완료"}'::jsonb,steps->1||'{"status":"결재대기"}'::jsonb),
     'history',result->'history'||'[{"actionType":"APPROVED"}]'::jsonb);
   result := finance.legacy_expense_command(org,reviewer,'APPROVAL',rid,result,
-    jsonb_build_object('command','APPROVE','after',approval,'expected_binding_version',4),'approve');
+    jsonb_build_object('command','APPROVE','after',approval,'expected_binding_version',5),'approve');
   if result->>'currentApprover'<>'Final 최종결재' or result->>'subject'<>'Corrected' then
     raise exception 'The amended document did not continue to final approval';
   end if;
