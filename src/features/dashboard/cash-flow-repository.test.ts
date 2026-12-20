@@ -10,6 +10,8 @@ vi.mock("@/features/finance/bank-transaction-repository", () => ({ bankTransacti
 const bank = {
   activity_id: "b",
   source_record_id: "b",
+  bank_account_id: "a",
+  balance_amount: "0",
   transacted_at: "2025-12-31T15:00:00Z",
   deposit_amount: "2000",
   withdrawal_amount: 0,
@@ -77,6 +79,8 @@ it("scopes all reads, uses Korea dates and sends only display fields", async () 
   expect((await source.flow)?.rows).toEqual([
     {
       date: "2026-01-01",
+      accountId: "a",
+      balanceAfter: 0,
       income: 2000,
       expense: 0,
       id: "b",
@@ -90,6 +94,31 @@ it("scopes all reads, uses Korea dates and sends only display fields", async () 
   for (const table of Object.keys(data))
     expect(mock.filters).toHaveBeenCalledWith(table, "organization_id", "org");
   expect(mock.filters).toHaveBeenCalledWith("financial_activity_feed", "origin_type", "BANK_TRANSACTION");
+});
+it("keeps withdrawals on their bank dates regardless of later drafting or missing balances", async () => {
+  const withdrawal = {
+    ...bank, transacted_at: "2026-10-31T14:59:59Z", deposit_amount: 0, withdrawal_amount: 5000,
+  };
+  const pending = {
+    ...withdrawal, activity_id: "c", source_record_id: "c", transacted_at: "2026-10-31T15:00:00Z",
+    balance_amount: null, withdrawal_amount: 1000,
+  };
+  const tables: Record<string, unknown[]> = {
+    financial_activity_feed: [pending, withdrawal],
+    expense_resolutions: [{ id: "r", created_at: "2026-11-15T01:00:00Z", evidence_status: "NONE" }],
+    bank_transaction_processing_status: [
+      ...data.bank_transaction_processing_status,
+      { bank_transaction_id: "c", workflow_stage: "결의서 작성 대기", resolution_id: null },
+    ],
+  };
+  mock.from.mockImplementation((table: string) => {
+    const rows = tables[table] ?? data[table];
+    return { ...query(table), data: rows, count: rows.length };
+  });
+  expect((await dashboardCash(2026).flow)?.rows).toMatchObject([
+    { date: "2026-11-01", expense: 1000, balanceAfter: null, stage: "결의서 작성 대기" },
+    { date: "2026-10-31", expense: 5000, balanceAfter: 0, resolution: "r" },
+  ]);
 });
 it("retains cash flow when processing status is unavailable", async () => {
   mock.from.mockImplementation((table: string) => {

@@ -1,12 +1,14 @@
 "use client";
 
-import { use, useMemo, useState } from "react";
+import { Suspense, use, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Landmark } from "lucide-react";
 import { expenseResolutionHref } from "@/features/finance/expense-entry";
 import type { CashSource } from "./cash-flow-repository";
 
 export type CashRow = {
   id: string;
+  accountId: string | null;
+  balanceAfter: number | null;
   date: string;
   income: number;
   expense: number;
@@ -19,6 +21,15 @@ type Mode = "일별" | "월별" | "분기별";
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 const bank = "/finance/bank-transactions?origin=BANK_TRANSACTION";
 const pad = (n: number) => String(n).padStart(2, "0");
+
+function transactionHref(row: CashRow) {
+  return bank + "&" + new URLSearchParams({
+    from: row.date,
+    to: row.date,
+    page: String(row.page),
+    transactionId: row.id,
+  });
+}
 
 export function periods(rows: CashRow[], year: number, mode: Mode, month: number) {
   const daily = mode === "일별";
@@ -42,6 +53,161 @@ export function periods(rows: CashRow[], year: number, mode: Mode, month: number
   return points;
 }
 
+type CashPoint = ReturnType<typeof periods>[number];
+const tooltipWidth = 208;
+const tooltipGap = 8;
+
+function tooltipPosition(bounds: DOMRect, rect: DOMRect): CSSProperties {
+  const left = rect.left - bounds.left;
+  const right = bounds.right - rect.right;
+  // Keep the hovered bars clear. On narrow screens place the card above the plot.
+  if (Math.max(left, right) < tooltipWidth + tooltipGap) {
+    const centered = left + (rect.width - tooltipWidth) / 2;
+    return { bottom: "100%", left: Math.max(0, Math.min(centered, bounds.width - tooltipWidth)) };
+  }
+  return right >= left
+    ? { top: tooltipGap, left: left + rect.width + tooltipGap }
+    : { top: tooltipGap, right: right + rect.width + tooltipGap };
+}
+
+function CashChart({ points, active, select }: {
+  points: CashPoint[];
+  active: CashPoint;
+  select: (index: number) => void;
+}) {
+  const chart = useRef<HTMLDivElement>(null);
+  const tooltipId = useId();
+  const [preview, setPreview] = useState<{ index: number; position: CSSProperties } | null>(null);
+  const point = preview && points[preview.index];
+  const open = !!point;
+  const max = Math.max(1, ...points.flatMap((p) => [p.income, p.expense]));
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: KeyboardEvent) {
+      if (event.key === "Escape") setPreview(null);
+    }
+    function outside(event: PointerEvent) {
+      if (!chart.current?.contains(event.target as Node)) setPreview(null);
+    }
+    document.addEventListener("keydown", dismiss);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      document.removeEventListener("keydown", dismiss);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [open]);
+
+  function show(index: number, button: HTMLButtonElement) {
+    if (!chart.current) return;
+    const position = tooltipPosition(chart.current.getBoundingClientRect(), button.getBoundingClientRect());
+    setPreview({ index, position });
+  }
+
+  return (
+    <div ref={chart} className="relative" role="group" aria-label="기간별 입출금 그래프">
+      <div className="overflow-x-auto" onScroll={() => setPreview(null)}>
+        <div
+          className="flex bg-[linear-gradient(#eef2f7_1px,transparent_1px)] bg-[length:100%_40px]"
+          style={{ minWidth: points.length * 40 }}
+        >
+          {points.map((p, i) => (
+            <button
+              key={p.from}
+              type="button"
+              aria-label={p.rows.length
+                ? p.label + " 입금 " + won(p.income) + " 출금 " + won(p.expense)
+                : p.label + " 등록 거래 없음"}
+              aria-describedby={point === p ? tooltipId : undefined}
+              aria-pressed={active === p}
+              onMouseEnter={(event) => show(i, event.currentTarget)}
+              onMouseLeave={() => setPreview(null)}
+              onFocus={(event) => show(i, event.currentTarget)}
+              onBlur={() => setPreview(null)}
+              onClick={(event) => {
+                select(i);
+                show(i, event.currentTarget);
+              }}
+              className="min-w-0 flex-1 cursor-pointer rounded-lg px-0.5 text-xs hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700"
+            >
+              <span className="flex h-40 items-end justify-center gap-0.5">
+                {[p.income, p.expense].map((n, j) => (
+                  <span
+                    key={j}
+                    className={"w-1/3 max-w-6 rounded-t " + (j ? "bg-blue-500" : "bg-rose-500")}
+                    style={{ height: (n / max) * 100 + "%", minHeight: n ? 1 : 0 }}
+                  />
+                ))}
+              </span>
+              <span className="block pt-2 font-semibold">{p.label}</span>
+              <span className="block pb-1 text-[11px] text-slate-500">{p.rows.length ? p.rows.length + "건" : "–"}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {preview && point && (
+        <div
+          id={tooltipId}
+          role="tooltip"
+          className="pointer-events-none absolute z-20 max-w-full rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-lg"
+          style={{ width: tooltipWidth, ...preview.position }}
+        >
+          <div className="flex items-center justify-between font-bold">
+            <span>{point.from.slice(0, 4)}년 {point.label.endsWith("일") && Number(point.from.slice(5, 7)) + "월 "}{point.label}</span>
+            <span className="text-slate-500">{point.rows.length ? point.rows.length + "건" : "등록 거래 없음"}</span>
+          </div>
+          {!!point.rows.length && (
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-y-1">
+              <dt>입금</dt><dd className="text-right font-bold text-rose-600">{won(point.income)}</dd>
+              <dt>출금</dt><dd className="text-right font-bold text-blue-700">{won(point.expense)}</dd>
+              <dt className="mt-1 border-t border-slate-200 pt-1">순증감</dt>
+              <dd className="mt-1 border-t border-slate-200 pt-1 text-right font-bold">
+                {won(point.income - point.expense)}
+              </dd>
+            </dl>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Transactions({ rows, source }: { rows: CashRow[]; source: CashSource }) {
+  const accounts = use(source.accounts);
+  const names = new Map(accounts?.map((account) => [account.id, account.name]));
+  return (
+    <div className="mt-2 max-h-60 overflow-auto">
+      <table aria-label="은행 거래 내역" className="w-full whitespace-nowrap text-right text-xs">
+        <thead className="sticky top-0 bg-slate-50 text-slate-600">
+          <tr>
+            <th className="p-2 text-left">거래일 · 계좌</th>
+            <th className="p-2">입금</th>
+            <th className="p-2">출금</th>
+            <th className="p-2">거래 후 잔액</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <td className="p-2 text-left">
+                <a className="font-semibold text-blue-700 hover:underline" href={transactionHref(row)}>
+                  {row.date} ↗
+                </a>
+                <span className="block max-w-40 whitespace-normal text-slate-500">
+                  {(row.accountId && names.get(row.accountId)) || "계좌명 미확인"}
+                </span>
+              </td>
+              <td className="p-2 text-rose-600">{row.income ? won(row.income) : "–"}</td>
+              <td className="p-2 text-blue-700">{row.expense ? won(row.expense) : "–"}</td>
+              <td className="p-2">{row.balanceAfter === null ? "미등록" : won(row.balanceAfter)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Processing({ rows }: { rows: CashRow[] }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const groups = new Map<string, CashRow[]>();
@@ -56,7 +222,6 @@ function Processing({ rows }: { rows: CashRow[] }) {
   }
   return (
     <div className="mt-2 max-h-60 divide-y divide-slate-100 overflow-auto text-sm">
-      {!rows.length && <p className="py-3 text-slate-500">등록된 거래가 없습니다.</p>}
       {Array.from(groups, ([label, items]) => (
         <details key={label} onToggle={event => {
           const open = event.currentTarget.open;
@@ -75,14 +240,7 @@ function Processing({ rows }: { rows: CashRow[] }) {
               href={
                 label.startsWith("증빙") && row.resolution
                   ? expenseResolutionHref({ resolutionId: row.resolution })
-                  : bank +
-                    "&" +
-                    new URLSearchParams({
-                      from: row.date,
-                      to: row.date,
-                      page: String(row.page),
-                      transactionId: row.id,
-                    })
+                  : transactionHref(row)
               }
             >
               <span>
@@ -103,6 +261,7 @@ function Processing({ rows }: { rows: CashRow[] }) {
 export function CashFlow({ source }: { source: CashSource }) {
   const result = use(source.flow);
   const [mode, setMode] = useState<Mode>("월별");
+  const [detail, setDetail] = useState<"거래 내역" | "전표 처리">("거래 내역");
   const [month, setMonth] = useState(Number(result?.rows[0]?.date.slice(5, 7) || 1));
   const [selected, select] = useState<number | null>(null);
   const points = useMemo(() => periods(result?.rows ?? [], source.year, mode, month), [result, source.year, mode, month]);
@@ -114,7 +273,7 @@ export function CashFlow({ source }: { source: CashSource }) {
           points.findLastIndex((p) => p.rows.length),
         )
     ];
-  const max = Math.max(1, ...points.flatMap((p) => [p.income, p.expense]));
+  const count = points.reduce((n, p) => n + p.rows.length, 0);
   const income = points.reduce((n, p) => n + p.income, 0);
   const expense = points.reduce((n, p) => n + p.expense, 0);
   return (
@@ -128,6 +287,7 @@ export function CashFlow({ source }: { source: CashSource }) {
               aria-pressed={mode === m}
               className="rounded-lg px-3 py-2 font-semibold aria-pressed:bg-blue-50 aria-pressed:text-blue-700"
               onClick={() => {
+                if (mode === "월별" && m === "일별") setMonth(Number(active.from.slice(5, 7)));
                 setMode(m);
                 select(null);
               }}
@@ -171,10 +331,15 @@ export function CashFlow({ source }: { source: CashSource }) {
       ) : (
         <>
           <p className="mt-1 text-xs text-slate-500">
-            등록된 은행 거래 기준 · 계좌 간 이체 포함 · {source.year}년 {mode === "일별" && month + "월"} ·
-            조회 {new Date(result.readAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}
+            은행 거래일 기준(한국 시간) · 계좌 간 이체 및 결의서 작성 전 거래 포함
           </p>
-          {!points.some((p) => p.rows.length) ? (
+          {result.rows.length > 0 && (
+            <p className="mt-1 text-xs font-semibold text-slate-700">
+              {source.year}년 {mode === "일별" && month + "월 "}합계 {count.toLocaleString("ko-KR")}건
+              {" · "}조회 연도 마지막 거래일 {result.rows[0].date}
+            </p>
+          )}
+          {!count ? (
             <p className="py-6 text-sm">이 기간에 등록된 거래가 없습니다.</p>
           ) : (
             <>
@@ -192,50 +357,44 @@ export function CashFlow({ source }: { source: CashSource }) {
                   </div>
                 ))}
               </div>
-              <div className="overflow-x-auto">
-                <div
-                  className="flex gap-1 bg-[linear-gradient(#eef2f7_1px,transparent_1px)] bg-[length:100%_40px]"
-                  style={{ minWidth: points.length * 38 }}
-                >
-                  {points.map((p, i) => {
-                    const tooltip = p.label + " 입금 " + won(p.income) + " 출금 " + won(p.expense);
-                    return (
-                      <button
-                        key={p.from}
-                        title={tooltip}
-                        aria-label={tooltip}
-                        aria-pressed={active === p}
-                        onClick={() => select(i)}
-                        className="flex-1 rounded-lg text-xs hover:bg-slate-50 aria-pressed:bg-blue-50 aria-pressed:text-blue-700"
-                      >
-                        <span className="flex h-40 items-end justify-center gap-0.5">
-                          {[p.income, p.expense].map((n, j) => (
-                            <span
-                              key={j}
-                              className={"w-1/3 max-w-6 rounded-t " + (j ? "bg-blue-500" : "bg-rose-500")}
-                              style={{ height: (n / max) * 100 + "%", minHeight: n ? 1 : 0 }}
-                            />
-                          ))}
-                        </span>
-                        <span className="block py-2">{p.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <CashChart key={mode + month} points={points} active={active} select={select} />
               <div className="mt-3 flex flex-wrap justify-between border-t border-slate-200 pt-3 text-sm font-bold">
                 <h4>
                   {mode === "일별" && month + "월 "}
-                  {active.label} 전표 처리
+                  {active.label} 입출금 {active.rows.length}건
                 </h4>
                 <a className="text-blue-700" href={bank + "&from=" + active.from + "&to=" + active.to}>
                   거래 전체 보기 ↗
                 </a>
               </div>
-              <p className="my-1 text-xs">
-                입금 {won(active.income)} · 출금 {won(active.expense)}
-              </p>
-              <Processing key={mode + active.from} rows={active.rows} />
+              {!active.rows.length ? (
+                <p className="py-3 text-sm text-slate-500">이 기간에 등록된 거래가 없습니다.</p>
+              ) : (
+                <>
+                  <p className="my-1 text-xs">
+                    입금 {won(active.income)} · 출금 {won(active.expense)} · 순증감 {won(active.income - active.expense)}
+                  </p>
+                  <div className="mt-2 flex gap-1 text-xs">
+                    {(["거래 내역", "전표 처리"] as const).map((label) => (
+                      <button
+                        key={label}
+                        aria-pressed={detail === label}
+                        className="rounded-lg px-3 py-2 font-semibold aria-pressed:bg-blue-50 aria-pressed:text-blue-700"
+                        onClick={() => setDetail(label)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {detail === "거래 내역" ? (
+                    <Suspense fallback="계좌명 조회 중…">
+                      <Transactions key={active.from} rows={active.rows} source={source} />
+                    </Suspense>
+                  ) : (
+                    <Processing key={mode + active.from} rows={active.rows} />
+                  )}
+                </>
+              )}
             </>
           )}
         </>

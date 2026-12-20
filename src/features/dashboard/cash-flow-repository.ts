@@ -7,6 +7,10 @@ const transactionDay = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
 });
 
+function optionalBalance(value: unknown) {
+  return value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+}
+
 async function readAccounts(org: string) {
   const { data, error, count } = await expenseDb()
     .schema("finance")
@@ -20,10 +24,7 @@ async function readAccounts(org: string) {
   return data.map((row) => ({
     id: String(row.id),
     name: [row.bank_name, row.account_name].filter(Boolean).join(" · "),
-    balance:
-      row.current_balance == null || !Number.isFinite(Number(row.current_balance))
-        ? null
-        : Number(row.current_balance),
+    balance: optionalBalance(row.current_balance),
     synced: row.last_synced_at ? koreaDate(new Date(row.last_synced_at)) : null,
   }));
 }
@@ -70,7 +71,7 @@ async function readRows(org: string, year: number) {
   for (;;) {
     const { data, error, count } = await db
       .from("financial_activity_feed")
-      .select("activity_id,source_record_id,transacted_at,deposit_amount,withdrawal_amount", {
+      .select("activity_id,source_record_id,bank_account_id,transacted_at,deposit_amount,withdrawal_amount,balance_amount", {
         count: "exact",
       })
       .eq("organization_id", org)
@@ -108,6 +109,8 @@ async function readRows(org: string, year: number) {
         seen.add(id);
         rows.push({
           id: row.activity_id,
+          accountId: row.bank_account_id,
+          balanceAfter: optionalBalance(row.balance_amount),
           date,
           income,
           expense,
@@ -116,7 +119,7 @@ async function readRows(org: string, year: number) {
         });
       }
     }
-    if (rows.length === count) return { rows, readAt: new Date().toISOString() };
+    if (rows.length === count) return { rows };
     if (rows.length > count) throw new Error("거래 건수 변경");
   }
 }
