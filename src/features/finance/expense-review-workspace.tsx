@@ -375,6 +375,7 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<Extract<ReturnType<typeof buildCorrectionPreview>, { input: ExpenseCorrectionInput }>>();
   const subject = useRef<HTMLInputElement>(null);
+  const missingReason = useRef<HTMLTextAreaElement>(null);
   const changes = useRef<HTMLDivElement>(null);
   const entry = reviewEntry(resolution);
   const account = getResolutionAccountTitle(resolution.budgetItem === "복리후생비" && resolution.expenseDetailId
@@ -460,8 +461,13 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
           </div>
           <div className={styles.evidence}>
             <h4>증빙</h4>
-            <span><Paperclip size={17} aria-hidden />{receipts ? "영수증 " + receipts + "건 첨부" : withdrawal ? "영수증 미첨부" : !others && "증빙 미첨부"}
-              {others > 0 && (receipts || withdrawal ? " · 기타 증빙 " : "증빙 ") + others + "건 첨부"}</span>
+            <div>
+              {receipts ? <span><Paperclip size={17} aria-hidden />영수증 {receipts}건 첨부</span> :
+                <button type="button" className={styles.reasonLink} onClick={() => missingReason.current?.focus()}>
+                  <Paperclip size={17} aria-hidden />영수증 미첨부
+                </button>}
+              {others > 0 && <span>기타 증빙 {others}건 첨부</span>}
+            </div>
           </div>
         </section>
         <section className={styles.inputs} aria-labelledby="review-fields">
@@ -478,6 +484,11 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
             <label htmlFor="review-purpose">업무목적</label>
             <textarea id="review-purpose" name="reason" defaultValue={resolution.reason ?? ""} maxLength={4000} rows={3} />
           </div>
+          {!receipts && <div className={styles.line}>
+            <label htmlFor="review-missing-reason">영수증 미첨부 사유</label>
+            <textarea id="review-missing-reason" ref={missingReason} name="missingEvidenceReason" rows={2} maxLength={4000}
+              defaultValue={resolution.missingEvidenceReason ?? ""} placeholder="미첨부 사유 또는 대체 증빙을 입력해 주세요" />
+          </div>}
           <details className={styles.more}>
             <summary>내부메모 <span>(선택)</span><ChevronDown /></summary>
             <textarea name="memo" aria-label="내부메모" defaultValue={resolution.memo ?? ""} maxLength={4000} rows={2} />

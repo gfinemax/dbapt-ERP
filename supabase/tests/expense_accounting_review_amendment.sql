@@ -69,10 +69,13 @@ begin
   if jsonb_array_length(finance.expense_accounting_review_options(org,reviewer,rid)->'options')<>2 then
     raise exception 'The reviewer could not load the official classification options';
   end if;
-  amendment := jsonb_build_object('subject','Corrected','itemNames',jsonb_build_object(item_id,'Copy paper'),
+  amendment := jsonb_build_object('subject','Corrected','missingEvidenceReason','Receipt lost','itemNames',jsonb_build_object(item_id,'Copy paper'),
     'classification',jsonb_build_object('accountId',account,'budgetId',budget,'detailId',detail));
   result := finance.amend_expense_accounting_review(org,reviewer,rid,2,'Checked supporting document',amendment,'saved');
   if result->>'approvalStatus'<>'승인대기' or result->>'currentApprover'<>original->>'currentApprover'
+    or result->>'missingEvidenceReason' is distinct from 'Receipt lost'
+    or (select missing_evidence_reason from finance.expense_resolutions where id=rid) is distinct from 'Receipt lost'
+    or not (result#>'{history,-1,changes}' @> '[{"label":"영수증 미첨부 사유","before":"","after":"Receipt lost"}]'::jsonb)
     or result->'approvalLine' is distinct from steps or result->>'paymentStatus'<>'지급전'
     or result->>'totalPaymentAmount'<>'100' or result->'history'->0 is distinct from original->'history'->0
     or result#>>'{budgetSnapshot,annualRemainingAmount}'<>'11900' or result#>>'{history,-1,actionLabel}'<>'회계검토 중 보완'

@@ -532,6 +532,25 @@ describe("ExpenseApprovalInboxPage", () => {
     }
   });
 
+  it("previews and saves just the missing receipt reason without carrying it to the next document", async () => {
+    const { editor, amend, transition } = await openReviewQueue();
+    fireEvent.click(editor.getByRole("button", { name: "영수증 미첨부" }));
+    const field = editor.getByLabelText("영수증 미첨부 사유");
+    expect(field).toHaveFocus();
+    const missingEvidenceReason = "영수증 분실로 계좌이체 내역 확인";
+    fireEvent.change(field, { target: { value: " " + missingEvidenceReason + " " } });
+    fireEvent.change(editor.getByLabelText("보완 사유"), { target: { value: "증빙 사유 추가" } });
+    fireEvent.click(editor.getByRole("button", { name: "변경 내용 확인" }));
+    expect(editor.getByText(missingEvidenceReason)).toBeVisible();
+    fireEvent.click(editor.getByRole("button", { name: "보완 저장" }));
+    await editor.findByDisplayValue("페이지 밖");
+    expect(amend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      id: "row-0", reason: "증빙 사유 추가", patch: { missingEvidenceReason },
+    }));
+    expect(editor.getByLabelText("영수증 미첨부 사유")).toHaveValue("");
+    expect(transition).not.toHaveBeenCalled();
+  });
+
   it("moves the review window within the viewport without losing edits or dragging toolbar buttons", async () => {
     const { editor, amend, transition } = await openReviewQueue();
     const dialog = screen.getByRole("dialog", { name: "지출결의서 보완" });

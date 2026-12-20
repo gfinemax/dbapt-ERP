@@ -1,6 +1,6 @@
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
-import { getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
+import { getResolutionAccountTitle, getResolutionSubject, receiptCount } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { accountDisplay } from "./expense-account-display";
 
@@ -38,6 +38,7 @@ export type ExpenseCorrectionInput = {
     subject?: string;
     reason?: string;
     memo?: string;
+    missingEvidenceReason?: string;
     itemNames?: Record<string, string>;
     itemPurposes?: Record<string, string>;
     classification?: Pick<ExpenseCorrectionOption, "accountId" | "budgetId" | "detailId">;
@@ -118,6 +119,15 @@ export function buildCorrectionPreview(
     changes.push({ label: field.label, before, after });
   }
   if (accountingReview) {
+    if (form.has("missingEvidenceReason") && !receiptCount(resolution.evidenceFiles)) {
+      const before = resolution.missingEvidenceReason ?? "";
+      const after = String(form.get("missingEvidenceReason")).trim();
+      if (after !== before.trim()) {
+        if (!after) return { error: "기존 영수증 미첨부 사유는 비울 수 없습니다." };
+        input.patch.missingEvidenceReason = after;
+        changes.push({ label: "영수증 미첨부 사유", before, after });
+      }
+    }
     const names: Record<string, string> = {};
     for (const item of items) {
       const after = String(form.get(`name:${item.id}`) ?? "").trim();

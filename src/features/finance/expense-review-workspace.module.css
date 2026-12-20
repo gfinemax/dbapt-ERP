@@ -122,6 +122,10 @@
 .classification > p, .classification > div { margin-top: 12px; font-size: 14px; color: var(--muted); }
 .classification p button { color: #1559a4; }
 .evidence span { gap: 7px; }
+.reasonLink {
+  display: inline-flex; align-items: center; gap: 7px; text-align: left;
+  color: #1658a8; text-decoration: underline; text-underline-offset: 3px;
+}
 .evidence svg, .source h3 svg { flex: none; }
 
 .inputs, .item, .changes { display: grid; gap: clamp(14px, 2.45dvh, 21px); align-content: start; }

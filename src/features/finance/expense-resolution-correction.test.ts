@@ -1,6 +1,21 @@
 import { expect, it } from "vitest";
-import { groupCorrectionChoices, preserveReviewedAccountId } from "./expense-resolution-correction";
+import { buildCorrectionPreview, groupCorrectionChoices, preserveReviewedAccountId } from "./expense-resolution-correction";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
+
+it("keeps existing evidence explanations unless the reviewer explicitly revises them", () => {
+  const row = expenseResolutionFixture({ subject: "식대", missingEvidenceReason: "영수증 분실" });
+  const form = new FormData();
+  form.set("subject", "식대");
+  form.set("correctionReason", "증빙 확인");
+  form.set("memo", "확인 완료");
+  const preview = (review = true) => buildCorrectionPreview(row, review, undefined, form);
+  expect(preview().input?.patch).toEqual({ memo: "확인 완료" });
+  form.set("missingEvidenceReason", "  ");
+  expect(preview().error).toContain("비울 수 없습니다");
+  form.set("missingEvidenceReason", "이체확인증 대체");
+  expect(preview().changes).toContainEqual({ label: "영수증 미첨부 사유", before: "영수증 분실", after: "이체확인증 대체" });
+  expect(preview(false).input?.patch).toEqual({ memo: "확인 완료" });
+});
 
 it("groups by account and official budget, preserving distinct details and original selection indices", () => {
   const meal = { accountId: "welfare", accountName: "복리후생비", budgetId: "w", budgetName: "복리후생비",
