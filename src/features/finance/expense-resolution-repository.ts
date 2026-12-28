@@ -419,6 +419,11 @@ export async function listExpenseResolutionPageFromSupabase(
   let items: ManagedExpenseResolution[];
   let total: number;
   let myDecisions: ExpenseResolutionListPage["myDecisions"];
+  // A direct edit can load its children while the list and its workflow links load.
+  // The page already provides guidance when the detail is missing or inaccessible.
+  const detailRequest = request.includeId
+    ? getExpenseResolutionDetailFromSupabase(request.includeId, actor).catch(() => undefined)
+    : undefined;
   if (request.scope === "actionable") {
     items = [];
     total = 0;
@@ -448,17 +453,13 @@ export async function listExpenseResolutionPageFromSupabase(
     }
   }
   let detailOutsidePageId: string | undefined;
-  if (request.includeId) {
-    try {
-      const detail = await getExpenseResolutionDetailFromSupabase(request.includeId, actor);
-      const existingIndex = items.findIndex((item) => item.id === request.includeId);
-      if (existingIndex >= 0) items = items.map((item, index) => index === existingIndex ? detail : item);
-      else {
-        detailOutsidePageId = detail.id;
-        items = [detail, ...items];
-      }
-    } catch {
-      // The page renders its existing not-found guidance for missing or unauthorized deep links.
+  const detail = await detailRequest;
+  if (detail) {
+    const existingIndex = items.findIndex((item) => item.id === request.includeId);
+    if (existingIndex >= 0) items[existingIndex] = detail;
+    else {
+      detailOutsidePageId = detail.id;
+      items = [detail, ...items];
     }
   }
   return {

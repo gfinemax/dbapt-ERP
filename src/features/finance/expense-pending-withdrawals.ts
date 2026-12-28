@@ -14,7 +14,7 @@ type Withdrawal = {
   resolution_status: string;
 };
 
-export async function readPendingWithdrawals(organizationId: string, includeRows: boolean, transactionId?: string) {
+export async function readPendingWithdrawals(organizationId: string, includeRows: boolean, transactionId?: string, signal?: AbortSignal) {
   const db = expenseDb().schema("finance");
   const [withdrawals, waiting, accounts] = await Promise.all([
     readExpenseSourcePages<Withdrawal>((start, end) => {
@@ -30,6 +30,7 @@ export async function readPendingWithdrawals(organizationId: string, includeRows
         .is("quick", null).is("personal", null)
         .order("transacted_at", { ascending: false }).order("id");
       if (transactionId) query.eq("id", transactionId);
+      if (signal) query.abortSignal(signal);
       return query.range(start, end);
     }),
     // This view accounts for direct, grouped and legacy resolution links,
@@ -40,11 +41,15 @@ export async function readPendingWithdrawals(organizationId: string, includeRows
         .eq("organization_id", organizationId).eq("workflow_stage", "결의서 작성 대기")
         .order("bank_transaction_id");
       if (transactionId) query.eq("bank_transaction_id", transactionId);
+      if (signal) query.abortSignal(signal);
       return query.range(start, end);
     }),
-    includeRows && !transactionId ? readExpenseSourcePages<{ id: string; bank_name: string; account_no: string }>((start, end) =>
-      db.from("bank_accounts").select("id,bank_name,account_no", { count: start ? undefined : "exact" })
-        .eq("organization_id", organizationId).order("id").range(start, end)) : [],
+    includeRows && !transactionId ? readExpenseSourcePages<{ id: string; bank_name: string; account_no: string }>((start, end) => {
+      const query = db.from("bank_accounts").select("id,bank_name,account_no", { count: start ? undefined : "exact" })
+        .eq("organization_id", organizationId).order("id");
+      if (signal) query.abortSignal(signal);
+      return query.range(start, end);
+    }) : [],
   ]);
   const accountLabels = new Map(accounts.map(account => {
     const suffix = account.account_no?.replace(/\D/g, "").slice(-4);

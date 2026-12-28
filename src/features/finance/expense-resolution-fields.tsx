@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import type { AccountAllocation, BatchExpenseItem, BudgetProfile, BudgetSnapshot, ResolutionFormState, SingleExpenseItem } from "./expense-resolution-page";
@@ -206,7 +206,10 @@ export function ExpenseBudgetLinkPanel({ budgetSnapshot, form, details, profiles
   onLink: (detail: OperatingExpenseDetail) => void;
   onReasonChange: (reason: string) => void;
 }) {
-  const choices = getExpenseBudgetLinkChoices(form, details, profiles);
+  const { budgetPeriod, resolutionType, accountAllocations, expenseDetailId } = form;
+  const choices = useMemo(() => getExpenseBudgetLinkChoices(
+    { budgetPeriod, resolutionType, accountAllocations, expenseDetailId }, details, profiles,
+  ), [budgetPeriod, resolutionType, accountAllocations, expenseDetailId, details, profiles]);
   const selected = choices.find(({ detail }) => detail.id === form.expenseDetailId && detail.budgetItem === form.budgetItem);
   const first = choices[0];
   const recommended = choices.length === 1 && first.detail.status === "CONFIRMED" && first.profile.mappingStatus === "CONFIRMED" ? first : undefined;

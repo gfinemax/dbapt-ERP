@@ -82,7 +82,7 @@ export function ExpenseResolutionCreateModal({
   approvalDocuments,
   directExpenseSettings,
   expenseDetails,
-  primaryAccounts = [],
+  primaryAccounts,
   batchImportError,
   batchImportFileName,
   batchImportResult,
@@ -191,14 +191,22 @@ export function ExpenseResolutionCreateModal({
   const selectedApprovalRoute = isIsoDay(approvalReferenceDate) && approvalReferenceDate <= today
     ? buildExpenseApprovalRoute(route, approvalReferenceDate)
     : undefined;
-  const operatingExpenseDetailOptions = Array.from(new Set(expenseDetails.length ? [...expenseDetails.map((detail) => detail.name), formState.operationExpenseDetail].filter(Boolean) : legacyOperatingExpenseDetailOptions));
-  const chartDetails = expenseDetails.filter(detail => detail.accountTitle);
-  const accountNames = [...primaryAccounts, ...chartDetails.map(d => d.accountTitle!)];
-  const budgetItemOptions = Array.from(new Set([
+  const detailsByName = useMemo(() => {
+    const byName = new Map<string, OperatingExpenseDetail>();
+    for (const detail of expenseDetails) if (!byName.has(detail.name)) byName.set(detail.name, detail);
+    return byName;
+  }, [expenseDetails]);
+  const operatingExpenseDetailOptions = useMemo(() => detailsByName.size
+    ? Array.from(new Set([...detailsByName.keys(), formState.operationExpenseDetail].filter(Boolean)))
+    : legacyOperatingExpenseDetailOptions, [detailsByName, formState.operationExpenseDetail]);
+  const chartDetails = useMemo(() => expenseDetails.filter(detail => detail.accountTitle), [expenseDetails]);
+  const accountNames = useMemo(() => [...(primaryAccounts ?? []), ...chartDetails.map(d => d.accountTitle!)], [primaryAccounts, chartDetails]);
+  const allAccounts = useMemo(() => Array.from(new Set([...accountNames, ...accountTitleOptions])), [accountNames]);
+  const budgetItemOptions = useMemo(() => Array.from(new Set([
     ...Object.keys(budgetProfiles).filter((key) => !isBudgetProfilePeriodKey(key)),
     formState.budgetItem,
     ...formState.accountAllocations.map((allocation) => allocation.budgetItem),
-  ].filter(Boolean)));
+  ].filter(Boolean))), [budgetProfiles, formState.budgetItem, formState.accountAllocations]);
   const isBatch = formState.resolutionType === "BATCH";
   const bankSourceCount = formState.bankTransactions.length || Number(Boolean(formState.bankTransactionId));
   const bankSourceStatus = bankSourceCount ? `기존 출금 연결됨 · ${bankSourceCount}건` : "통장 출금거래 연결 필요";
@@ -1042,12 +1050,17 @@ export function ExpenseResolutionCreateModal({
                         </option>)}
                       </select> : <select
                         className={expenseFieldClass}
-                        onChange={(event) => { const detail=expenseDetails.find((item)=>item.name===event.target.value); onChange("operationExpenseDetail", event.target.value); onChange("expenseDetailId",detail?.id??""); if(detail)onChange("budgetItem",detail.budgetItem); }}
+                        onChange={(event) => {
+                          const detail = detailsByName.get(event.target.value);
+                          onChange("operationExpenseDetail", event.target.value);
+                          onChange("expenseDetailId", detail?.id ?? "");
+                          if (detail) onChange("budgetItem", detail.budgetItem);
+                        }}
                         value={formState.operationExpenseDetail}
                       >
                         {operatingExpenseDetailOptions.map((option) => (
                           <option key={option} value={option}>
-                            {option}{expenseDetails.find((detail)=>detail.name===option)?.status==="POLICY_REVIEW"?" · 정책 확인 필요":""}
+                            {option}{detailsByName.get(option)?.status === "POLICY_REVIEW" ? " · 정책 확인 필요" : ""}
                           </option>
                         ))}
                       </select>}
@@ -1119,7 +1132,7 @@ export function ExpenseResolutionCreateModal({
 
             {currentStep === 2 && isBatch ? (
               <BatchExpenseItemsSection
-                accounts={Array.from(new Set([...accountNames, ...accountTitleOptions]))}
+                accounts={allAccounts}
                 batchSummary={batchSummary}
                 items={batchSummary.items}
                 onAddBatchItem={onAddBatchItem}

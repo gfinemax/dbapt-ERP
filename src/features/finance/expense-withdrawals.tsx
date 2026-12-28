@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Pending, usePendingWithdrawals } from "./use-pending-withdrawals";
 import type { ManagedExpenseResolution } from "./expense-resolution-page";
 import { withdrawalDraftSubject } from "./expense-resolution-form-options";
@@ -36,14 +36,15 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
   const stop = useRef(false);
   useEffect(() => () => { stop.current = true; }, []);
   const search = query.trim().toLowerCase().replaceAll(",", "");
-  const filtered = pending.rows.filter(row =>
+  const filtered = useMemo(() => pending.rows.filter(row =>
     (!month || (row.sourceTransactionDate ?? row.transactedAt).startsWith(month))
-    && (!search || `${row.accountLabel ?? ""} ${row.counterparty ?? ""} ${row.description} ${row.withdrawalAmount}`.toLowerCase().replaceAll(",", "").includes(search)));
+    && (!search || `${row.accountLabel ?? ""} ${row.counterparty ?? ""} ${row.description} ${row.withdrawalAmount}`.toLowerCase().replaceAll(",", "").includes(search))),
+  [pending.rows, month, search]);
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const current = Math.min(page, pages);
   const start = (current - 1) * pageSize;
   const visible = filtered.slice(start, start + pageSize);
-  const checked = pending.rows.filter(row => selected.has(row.id));
+  const checked = useMemo(() => pending.rows.filter(row => selected.has(row.id)), [pending.rows, selected]);
   const checkedOnPage = visible.filter(row => selected.has(row.id)).length;
   const chosenAmount = checked.reduce((sum, row) => sum + row.withdrawalAmount, 0);
 

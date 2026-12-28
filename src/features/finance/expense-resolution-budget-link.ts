@@ -1,4 +1,3 @@
-import { resolveBudgetProfileById } from "./budget-profile-lookup";
 import { normalizeFinanceMonth } from "./expense-resolution-list";
 import type { BudgetProfile, ManagedExpenseResolution, ResolutionFormState } from "./expense-resolution-page";
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
@@ -22,14 +21,19 @@ export function getExpenseResolutionBudgetLinkError(resolution: ManagedExpenseRe
   }
 }
 
-export function getExpenseBudgetLinkChoices(form: ResolutionFormState, details: OperatingExpenseDetail[], profiles: Record<string, BudgetProfile>) {
+type BudgetSelection = Pick<ResolutionFormState, "budgetPeriod" | "resolutionType" | "accountAllocations" | "expenseDetailId">;
+export function getExpenseBudgetLinkChoices(form: BudgetSelection, details: OperatingExpenseDetail[], profiles: Record<string, BudgetProfile>) {
   const period = normalizeFinanceMonth(form.budgetPeriod);
   if (!period || form.resolutionType !== "SINGLE" || form.accountAllocations.length !== 1) return [];
   const account = form.accountAllocations[0].accountTitle.trim();
+  const byId = new Map<string, BudgetProfile>();
+  for (const profile of Object.values(profiles)) {
+    if (profile.budgetPeriod === period && profile.budgetId && !byId.has(profile.budgetId)) byId.set(profile.budgetId, profile);
+  }
   return details.flatMap((detail) => {
     const accountMatches = account && (detail.accountTitle ?? detail.budgetItem.split(">").at(-1)?.trim()) === account;
     if (!detail.budgetId || (!accountMatches && detail.id !== form.expenseDetailId)) return [];
-    const profile = resolveBudgetProfileById(detail.budgetId, period, profiles);
+    const profile = byId.get(detail.budgetId);
     if (!profile || (profile.monthlyBudgetAmount <= 0 && profile.currentAnnualBudgetAmount <= 0)) return [];
     return [{ detail, profile }];
   });

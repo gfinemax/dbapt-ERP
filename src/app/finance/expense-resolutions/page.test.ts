@@ -19,6 +19,7 @@ describe("expense resolutions route", () => {
   it("opens the pending tab from the bank upload receipt without starting a draft", async () => {
     const page = await ExpenseResolutionsRoute({ searchParams: Promise.resolve({ view: "withdrawals" }) });
     expect(page.props.initialWithdrawalsOpen).toBe(true);
+    expect(page.props.loadPendingWithdrawals).toBe("api");
     expect(formOptions.load).not.toHaveBeenCalled();
     const detail = await ExpenseResolutionsRoute({ searchParams: Promise.resolve({ view: "withdrawals", resolutionId: "existing" }) });
     expect(detail.props.initialWithdrawalsOpen).toBe(false);
@@ -46,7 +47,7 @@ describe("expense resolutions route", () => {
     formOptions.load.mockResolvedValueOnce({ bankTransactions: [{ id: "bank-one" }] });
     const available = await ExpenseResolutionsRoute(params);
     expect(available.props.initialBankTransactionId).toBe("bank-one");
-    expect(formOptions.load).toHaveBeenCalledWith("bank-one");
+    expect(formOptions.load).toHaveBeenCalledWith("bank-one", undefined, expect.objectContaining({ organization_id: "org" }));
     expect(available.props.initialFormOptions.bankTransactions).toEqual([{ id: "bank-one" }]);
     formOptions.load.mockResolvedValueOnce({ bankTransactions: [{ id: "bank-one", linkedResolutionId: "already-linked" }] });
     const linked = await ExpenseResolutionsRoute(params);

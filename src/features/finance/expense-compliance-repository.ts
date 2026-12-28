@@ -120,19 +120,23 @@ export async function deleteExpenseFactConfirmation(id: string, resolutionId: st
   await writeComplianceAudit(resolutionId, "FACT_CONFIRMATION_DELETED", actorLabel, { id }, null);
 }
 
-export async function listUnresolvedWithdrawalTransactions(organizationId?: string, limit = 500): Promise<BankTransactionResolutionCandidate[]> {
+export async function listUnresolvedWithdrawalTransactions(organizationId?: string, limit = 500, linkedIds?: string[]): Promise<BankTransactionResolutionCandidate[]> {
   const supabase = requireSupabase();
   const boundedLimit = Math.min(Math.max(Math.trunc(limit), 1), 500);
   let query = supabase.schema("finance").from("bank_transactions")
     .select("id,transacted_at,withdrawal_amount,counterparty,description,bank_transaction_uid,resolution_status,raw_payload")
     .is("deleted_at", null).gt("withdrawal_amount", 0).order("transacted_at", { ascending: false }).limit(boundedLimit);
   if (organizationId) query = query.eq("organization_id", organizationId);
+  if (linkedIds?.length) query = query.in("id", linkedIds);
   const { data, error } = await query;
   if (error) throw new Error(`통장거래 조회 실패: ${error.message}`);
   const ids = (data ?? []).map((row) => row.id);
-  const { data: links, error: linkError } = ids.length ? await supabase.schema("finance").from("expense_resolutions").select("id,resolution_no,bank_transaction_id").in("bank_transaction_id", ids).is("deleted_at", null) : { data: [], error: null };
+  if (!ids.length) return [];
+  const [{ data: links, error: linkError }, { data: groupedLinks, error: groupedLinkError }] = await Promise.all([
+    supabase.schema("finance").from("expense_resolutions").select("id,resolution_no,bank_transaction_id").in("bank_transaction_id", ids).is("deleted_at", null),
+    supabase.schema("finance").from("expense_resolution_bank_transactions").select("bank_transaction_id,resolution_id").in("bank_transaction_id", ids),
+  ]);
   if (linkError) throw new Error(`통장거래 연결상태 조회 실패: ${linkError.message}`);
-  const { data: groupedLinks, error: groupedLinkError } = ids.length ? await supabase.schema("finance").from("expense_resolution_bank_transactions").select("bank_transaction_id,resolution_id").in("bank_transaction_id", ids) : { data: [], error: null };
   if (groupedLinkError) throw new Error(`통장거래 일괄 연결상태 조회 실패: ${groupedLinkError.message}`);
   const groupedResolutionIds = Array.from(new Set((groupedLinks ?? []).map((link) => link.resolution_id)));
   const { data: groupedResolutions, error: groupedResolutionError } = groupedResolutionIds.length ? await supabase.schema("finance").from("expense_resolutions").select("id,resolution_no").in("id", groupedResolutionIds).is("deleted_at", null) : { data: [], error: null };

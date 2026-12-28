@@ -52,13 +52,11 @@ const expenseEvidenceBucket = "expense-evidence";
 const maxEvidenceFileSize = 10 * 1024 * 1024;
 const acceptedEvidenceTypes = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp", "text/plain", "text/csv"]);
 
-export async function loadPendingWithdrawalsAction(includeRows: boolean) {
-  const actor = await requireExpenseActor();
-  return readPendingWithdrawals(actor.organization_id, includeRows);
-}
-
-export async function loadExpenseResolutionFormOptionsAction(bankTransactionId?: string) {
-  return loadExpenseResolutionFormOptions(bankTransactionId);
+export async function loadExpenseResolutionFormOptionsAction(bankTransactionId?: string, linkedIds?: string[] | "bulk") {
+  if (Array.isArray(linkedIds) && (linkedIds.length > 500 || linkedIds.some(id => typeof id !== "string" || id.length > 100))) {
+    throw new Error("출금 연결 정보를 확인해 주세요.");
+  }
+  return loadExpenseResolutionFormOptions(bankTransactionId, linkedIds);
 }
 
 export async function loadExpenseAccountSubjectsAction() {
@@ -495,6 +493,21 @@ export async function saveExpenseResolutionAction(resolution: ManagedExpenseReso
   return persistExpenseDraft(resolution, false);
 }
 
+function refreshExpenseLists() {
+  revalidatePath("/finance/expense-resolutions");
+  revalidatePath("/finance/exp");
+  revalidatePath("/finance/approval-inbox");
+  revalidatePath("/approval/inbox");
+}
+
+export async function refreshWithdrawalDraftsAction() {
+  await requireExpenseActor();
+  refreshExpenseLists();
+  revalidatePath("/finance/expense-authorizations");
+  revalidatePath("/finance/expense-resolutions/bank-draft-manifest");
+  revalidatePath("/finance/bank-transactions");
+}
+
 // One source per request lets the operator stop, or retry just the failed rows.
 // Never treat a concurrently allocated resolution number as an edit.
 export async function createWithdrawalDraftAction(resolution: ManagedExpenseResolution) {
@@ -565,7 +578,8 @@ async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWith
     correctedAccountSubjectId: preserveReviewedAccountId(existingResolution, resolution),
   };
   if (!row) resolution = { ...resolution, createdAt: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }) };
-  if (resolution.bankTransactionId) await assertExpenseRelatedRow("bank_transactions", resolution.bankTransactionId, actor);
+  // New drafts already checked the tenant-scoped source immediately above.
+  if (resolution.bankTransactionId && !newWithdrawal) await assertExpenseRelatedRow("bank_transactions", resolution.bankTransactionId, actor);
   if (resolution.cardTransactionId) await assertExpenseRelatedRow("corporate_card_transactions", resolution.cardTransactionId, actor);
   if (resolution.approvalDocumentId) await assertExpenseRelatedRow("documents", resolution.approvalDocumentId, actor, "approval");
   if (resolution.vendorId) await assertExpenseRelatedRow("business_partners", resolution.vendorId, actor);
@@ -609,7 +623,7 @@ async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWith
       const authorization = await autoLinkExpenseAccounts(saved, actor);
       if (authorization) {
         saved = { ...saved, authorization };
-        revalidatePath("/finance/expense-authorizations");
+        if (!newWithdrawal) revalidatePath("/finance/expense-authorizations");
       }
     } catch (error) {
       console.warn("[expense-save] Draft saved; automatic account link failed", error);
@@ -617,7 +631,7 @@ async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWith
   }
   if (usesBankDraftBudgetPreparation(saved, actor) && !saved.budgetId && saved.authorization?.author_user_id === actor.user_id) {
     try {
-      const prepared = await prepareBankDraftBudget(saved);
+      const prepared = await prepareBankDraftBudget(saved, newWithdrawal);
       if (prepared?.state === "READY") {
         const current = await requireExpenseRecord(saved.id, false, actor);
         saved = { ...current.resolution, authorization: current.binding };
@@ -626,14 +640,8 @@ async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWith
       console.warn("[expense-save] Draft saved; automatic budget preparation failed", error);
     }
   }
-  revalidatePath("/finance/expense-resolutions");
-  revalidatePath("/finance/exp");
-  revalidatePath("/finance/approval-inbox");
-  revalidatePath("/approval/inbox");
-  if (newWithdrawal) {
-    revalidatePath("/finance/expense-resolutions/bank-draft-manifest");
-    revalidatePath("/finance/bank-transactions");
-  }
+  // The batch controller refreshes all affected lists once, including on stop.
+  if (!newWithdrawal) refreshExpenseLists();
   return saved;
 }
 
@@ -774,13 +782,16 @@ function usesBankDraftBudgetPreparation(resolution: ManagedExpenseResolution, ac
     && resolution.approvalPolicy?.kind !== "HISTORICAL";
 }
 
-async function prepareBankDraftBudget(resolution: ManagedExpenseResolution) {
+async function prepareBankDraftBudget(resolution: ManagedExpenseResolution, deferRefresh = false) {
   if (!resolution.actualExpenseDate) return;
   const range = { from: resolution.actualExpenseDate, through: resolution.actualExpenseDate };
   const preview = await prepareBankDraftSubmissionsAction(range, undefined, resolution.id);
   const draft = preview.rows[0];
   if (draft?.state !== "PREPARE") return draft;
-  const prepared = await prepareBankDraftSubmissionsAction(range, [bankDraftPreparationSelection(draft, preview.date)], resolution.id);
+  const selection = [bankDraftPreparationSelection(draft, preview.date)];
+  const prepared = deferRefresh
+    ? await prepareBankDraftSubmissionsAction(range, selection, resolution.id, undefined, true)
+    : await prepareBankDraftSubmissionsAction(range, selection, resolution.id);
   return prepared.rows[0];
 }
 

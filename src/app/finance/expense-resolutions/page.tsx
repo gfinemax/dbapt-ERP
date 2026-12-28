@@ -1,7 +1,7 @@
 import { measureServerRead } from "@/lib/measure-server-read";
 import { readOperatingPrint } from "@/app/basic-info/operating-2026/actions";
 import { ExpenseResolutionPage } from "@/features/finance/expense-resolution-page";
-import { createWithdrawalDraftAction, loadPendingWithdrawalsAction } from "./actions";
+import { createWithdrawalDraftAction, refreshWithdrawalDraftsAction } from "./actions";
 import { previewDraftDebit } from "./debit-preview";
 import { amendExpenseAccountingReviewAction, autoLinkExpenseAccountsAction, correctApprovedExpenseResolutionAction, loadApprovedExpenseCorrectionOptionsAction, loadExpenseAccountingReviewOptionsAction, loadExpenseAccountSubjectsAction } from "./actions";
 import { parseExpenseEntry } from "@/features/finance/expense-entry";
@@ -12,7 +12,7 @@ import { requireExpenseActor } from "@/features/finance/expense-authorization";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
 import { loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
 import { loadQuickExpenseConversionDraft, type QuickExpenseConversionDraft } from "@/features/finance/quick-expense-conversion-repository";
-import { getEditBankTransactionCandidates, type ExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options";
+import { getEditBankTransactionCandidates, linkedBankIds, type ExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options";
 import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options.server";
 import { convertQuickExpenseResolutionAction, createExpenseEvidenceDownloadUrlAction, deleteExpenseEvidenceAction, deleteExpenseFactConfirmationAction, deleteExpenseResolutionAction, ensureBusinessPartnerFromOcrAction, getExpenseEvidenceOcrJobAction, listExpenseFactConfirmationsAction, loadExpenseResolutionDetailAction, loadExpenseResolutionFormOptionsAction, retryExpenseEvidenceOcrJobAction, saveExpenseFactConfirmationAction, saveExpenseResolutionAction, transitionExpenseApprovalResultAction, transitionExpenseDisbursementResultAction, uploadExpenseFactSupportingFileAction } from "./actions";
 
@@ -52,9 +52,12 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
     selectExpenseResolutionBudgetItems(result?.items ?? [], entry.editResolutionId),
     organizationId,
   ));
-  const formOptionsPromise = entry.start || entry.quickExpenseId || entry.editResolutionId || entry.bankTransactionId
-    ? loadExpenseResolutionFormOptions(entry.bankTransactionId)
-    : Promise.resolve(undefined);
+  const formOptionsPromise = entry.editResolutionId
+    ? loadExpenseResolutionFormOptions(undefined, resolutionPromise.then(result =>
+      linkedBankIds(result?.items.find(item => item.id === entry.editResolutionId))), viewer)
+    : entry.start || entry.quickExpenseId || entry.bankTransactionId
+      ? loadExpenseResolutionFormOptions(entry.bankTransactionId, undefined, viewer)
+      : Promise.resolve(undefined);
   const [resolutionResult, quickResult, budgetResult, formOptionsResult] = await Promise.allSettled([
     resolutionPromise,
     quickPromise,
@@ -136,8 +139,9 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       loadAccountSubjects={loadExpenseAccountSubjectsAction}
       previewDebit={previewDraftDebit}
       loadFormOptions={loadExpenseResolutionFormOptionsAction}
-      loadPendingWithdrawals={loadPendingWithdrawalsAction}
+      loadPendingWithdrawals="api"
       createWithdrawalDraft={createWithdrawalDraftAction}
+      refreshWithdrawalDrafts={refreshWithdrawalDraftsAction}
       loadResolutionDetail={loadExpenseResolutionDetailAction}
       initialBudgetProfiles={initialBudgetProfiles}
       loadOperatingPrint={readOperatingPrint}

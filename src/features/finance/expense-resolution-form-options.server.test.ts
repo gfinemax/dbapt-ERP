@@ -46,6 +46,21 @@ describe("expense resolution form options", () => {
     expect((await loadExpenseResolutionFormOptions("bank-one")).bankTransactions).toEqual([]);
   });
 
+  it("limits the edit query to linked withdrawals and skips the next document number", async () => {
+    await loadExpenseResolutionFormOptions(undefined, Promise.resolve(["older"]));
+    expect(mocks.bankTransactions).toHaveBeenCalledExactlyOnceWith("org-one", 1, ["older"]);
+    expect(mocks.nextResolutionNo).not.toHaveBeenCalled();
+  });
+
+  it("loads only settings and classifications for batch drafts", async () => {
+    const options = await loadExpenseResolutionFormOptions(undefined, "bulk");
+    expect(options.expenseDetails).toEqual([{ id: "detail-one" }]);
+    expect(mocks.settings).toHaveBeenCalledWith("org-one");
+    for (const query of [mocks.approvalDocuments, mocks.bankTransactions, mocks.cardTransactions, mocks.nextResolutionNo]) {
+      expect(query).not.toHaveBeenCalled();
+    }
+  });
+
   it("loads all creation-only data in one authenticated request", async () => {
     await expect(loadExpenseResolutionFormOptions()).resolves.toEqual({
       approvalDocuments: [{ id: "approval-one" }],

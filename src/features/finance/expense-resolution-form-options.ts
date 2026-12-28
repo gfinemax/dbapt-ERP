@@ -28,16 +28,18 @@ export type ExpenseResolutionFormOptions = {
   nextResolutionNo?: string;
 };
 
+export function linkedBankIds(form?: { bankTransactionId?: string; bankTransactions?: Array<{ id: string }> }) {
+  return [...new Set([form?.bankTransactionId, ...(form?.bankTransactions ?? []).map(row => row.id)]
+    .filter((id): id is string => Boolean(id)))];
+}
+
 export function getEditBankTransactionCandidates(
   candidates: BankTransactionResolutionCandidate[],
   editingResolutionId: string | null,
   form: { bankTransactionId?: string; bankTransactions?: Array<{ id: string }> },
 ) {
   if (!editingResolutionId) return candidates;
-  const linkedIds = new Set([
-    form.bankTransactionId,
-    ...(form.bankTransactions ?? []).map((transaction) => transaction.id),
-  ].filter((id): id is string => Boolean(id)));
+  const linkedIds = new Set(linkedBankIds(form));
   if (!linkedIds.size) return candidates;
   return candidates.filter((transaction) => linkedIds.has(transaction.id));
 }

@@ -3,7 +3,6 @@
 import { calculateTax, changeTaxMode, type VatMode, type Treatment } from "./expense-tax";
 
 import { ArrowDownUp, ChevronDown, FilePlus2, FileSpreadsheet, Search, SlidersHorizontal, Upload } from "lucide-react";
-import { ExpenseWithdrawals } from "./expense-withdrawals";
 import { usePendingWithdrawals, type LoadPendingWithdrawals } from "./use-pending-withdrawals";
 import type { createWithdrawalDraftAction } from "@/app/finance/expense-resolutions/actions";
 import type { FormEvent } from "react";
@@ -13,7 +12,7 @@ import { BudgetProfilesContext, ExpenseBudgetLinkPanel, toNumber } from "./expen
 export * from "./expense-resolution-fields";
 import { ResolutionRows } from "./expense-resolution-rows";
 export { Badge } from "./expense-resolution-rows";
-import { useDeferredValue, useEffectEvent, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { lazy, Suspense, useDeferredValue, useEffectEvent, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { canPrepareBankDraftSubmissions } from "./bank-draft-submission";
@@ -35,7 +34,7 @@ import { defaultExpenseResolutionSort, expenseResolutionListHref, formatFinanceM
 import type { BudgetMappingStatus, OperatingExpenseDetail } from "./operating-budget-classification";
 import type { QuickExpenseConversionDraft } from "./quick-expense-conversion-repository";
 import type { ExpenseBudgetDecisionSnapshot } from "./expense-resolution-budget-view";
-import { createExpenseResolutionInternalId, getEditBankTransactionCandidates, withdrawalDraftSubject, type ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
+import { createExpenseResolutionInternalId, getEditBankTransactionCandidates, linkedBankIds, withdrawalDraftSubject, type ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
 export { createExpenseResolutionInternalId } from "./expense-resolution-form-options";
 
 import { ErpShell } from "@/components/erp-shell";
@@ -623,6 +622,8 @@ const OperatingBudgetPrintModal = dynamic(
     ssr: false,
   },
 );
+
+const ExpenseWithdrawals = lazy(() => import("./expense-withdrawals").then(module => ({ default: module.ExpenseWithdrawals })));
 
 const ExpenseResolutionCreateModal = dynamic(
   () => import("./expense-resolution-create-modal").then((module) => module.ExpenseResolutionCreateModal),
@@ -2226,6 +2227,7 @@ export function ExpenseResolutionPage({
   loadFormOptions,
   loadPendingWithdrawals,
   createWithdrawalDraft,
+  refreshWithdrawalDrafts,
   initialWithdrawalsOpen = false,
   loadResolutionDetail,
   initialBankTransactions = [],
@@ -2269,9 +2271,10 @@ export function ExpenseResolutionPage({
   initialNextResolutionNo?: string;
   initialFormOptions?: ExpenseResolutionFormOptions;
   loadAccountSubjects?: () => Promise<ExpenseAccountSubject[]>;
-  loadFormOptions?: (bankTransactionId?: string) => Promise<ExpenseResolutionFormOptions>;
+  loadFormOptions?: (bankTransactionId?: string, linkedIds?: string[] | "bulk") => Promise<ExpenseResolutionFormOptions>;
   loadPendingWithdrawals?: LoadPendingWithdrawals;
   createWithdrawalDraft?: typeof createWithdrawalDraftAction;
+  refreshWithdrawalDrafts?: () => Promise<void>;
   initialWithdrawalsOpen?: boolean;
   loadResolutionDetail?: (id: string) => Promise<ManagedExpenseResolution>;
   initialBankTransactions?: BankTransactionResolutionCandidate[];
@@ -2328,6 +2331,7 @@ export function ExpenseResolutionPage({
   const [formOptionsLoaded, setFormOptionsLoaded] = useState(!loadFormOptions || Boolean(initialFormOptions && !initialEditResolutionId));
   const [isFormOptionsLoading, setIsFormOptionsLoading] = useState(false);
   const formOptionsRequest = useRef<Promise<ExpenseResolutionFormOptions> | null>(null);
+  const bulkOptions = useRef<Promise<ExpenseResolutionFormOptions> | null>(null);
   const initialBankDraft = formOptions.bankTransactions.find((item) => item.id === initialBankTransactionId && !item.linkedResolutionId);
   const [isLocalStorageHydrated, setIsLocalStorageHydrated] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -2443,16 +2447,19 @@ export function ExpenseResolutionPage({
     .map((file) => file.ocrJobId)
     .join(",");
 
-  async function ensureFormOptions(bankTransactionId?: string) {
-    if ((formOptionsLoaded && !bankTransactionId) || !loadFormOptions) return formOptions;
+  async function ensureFormOptions(bankTransactionId?: string, linkedIds?: string[]) {
+    if (!loadFormOptions) return formOptions;
+    if (formOptionsLoaded && !bankTransactionId && !linkedIds?.some(id => !formOptions.bankTransactions.some(row => row.id === id))) return formOptions;
     setIsFormOptionsLoading(true);
     setSaveError("");
     try {
-      if (bankTransactionId) formOptionsRequest.current = loadFormOptions(bankTransactionId);
-      else formOptionsRequest.current ??= loadFormOptions();
-      const options = await formOptionsRequest.current;
+      const options = linkedIds?.length
+        ? await loadFormOptions(undefined, linkedIds)
+        : bankTransactionId ? await loadFormOptions(bankTransactionId)
+          : await (formOptionsRequest.current ??= loadFormOptions());
       setFormOptions(options);
-      setFormOptionsLoaded(true);
+      // A narrowed edit result must never replace the general creation options.
+      setFormOptionsLoaded(!linkedIds?.length);
       return options;
     } catch (error) {
       formOptionsRequest.current = null;
@@ -2561,6 +2568,7 @@ export function ExpenseResolutionPage({
   });
 
   useEffect(() => {
+    if (!isFormOpen || formState.resolutionType === "BATCH" || expenseDetailSelectionRef.current === "MANUAL") return;
     const timer = window.setTimeout(applyAutomaticExpenseDetail, 0);
     return () => window.clearTimeout(timer);
   }, [formState.evidenceFiles, formState.expenseDetailId, formState.memo, formState.reason, formState.resolutionType, formState.singleItems, formState.subject, formState.vendorBusinessCategory, formState.vendorBusinessType, formState.vendorName, formOptions.expenseDetails, isFormOpen]);
@@ -2643,7 +2651,7 @@ export function ExpenseResolutionPage({
     const request = cancelPendingDetail();
     setSaveError("");
     setPrintWarning(null);
-    if (!(await ensureFormOptions()) || request !== currentRequest()) return;
+    if (!(await ensureFormOptions(undefined, linkedBankIds(resolution))) || request !== currentRequest()) return;
     setQuickConversionSourceId(null);
     setBatchImportResult(null);
     setBatchImportFileName("");
@@ -3725,8 +3733,9 @@ export function ExpenseResolutionPage({
   }
 
   async function saveSelectedWithdrawal(source: BankTransactionResolutionCandidate, subject: string, saved: ManagedExpenseResolution[]) {
-    const options = await ensureFormOptions();
-    if (!options) throw new Error("작성 정보를 불러올 수 없습니다.");
+    const options = loadFormOptions && !formOptionsLoaded
+      ? await (bulkOptions.current ??= loadFormOptions(undefined, "bulk"))
+      : formOptions;
     const nextNo = getNextResolutionNoForLoadedPage([...resolutions, ...saved], initialNextResolutionNo ?? options.nextResolutionNo);
     const form = withAutomaticExpenseDetail({
       ...createBankTransactionDraftFormState(source, nextNo, currentUserName),
@@ -3744,7 +3753,9 @@ export function ExpenseResolutionPage({
 
   function finishWithdrawalDrafts(saved: ManagedExpenseResolution[]) {
     setSavingWithdrawals(false);
+    bulkOptions.current = null;
     if (saved.length) {
+      void refreshWithdrawalDrafts?.().catch(() => setSaveError("저장된 결의서 목록을 새로고침해 주세요."));
       const ids = new Set(saved.map(item => item.id));
       setResolutions(current => [...saved, ...current.filter(item => !ids.has(item.id))]);
       if (!loadPendingWithdrawals) {
@@ -3769,7 +3780,7 @@ export function ExpenseResolutionPage({
         ? await convertQuickExpense(quickConversionSourceId, resolutionToSave)
         : persistResolution ? await persistResolution(resolutionToSave) : resolutionToSave;
       let savedResolution = savedDraft;
-      if (savedDraft.bankTransactionId || savedDraft.bankTransactions?.length || editingResolutionId) {
+      if (linkedBankIds(savedDraft).join() !== linkedBankIds(formEditingResolution).join()) {
         refreshBankSources();
       }
       if (quickConversionSourceId) setQuickConversionSourceId(null);
@@ -4283,9 +4294,11 @@ export function ExpenseResolutionPage({
                 <button aria-pressed={listScope === "actionable"} className={scopeButtonClass(listScope === "actionable")} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">내가 처리할 건</button>
                 <button aria-pressed={processedScope} className={scopeButtonClass(processedScope)} disabled={isListNavigationPending} onClick={() => changeListScope("processed")} type="button">내가 처리한 건</button>
               </div>
-            {withdrawals.open ? <ExpenseWithdrawals pending={withdrawals} busy={isFormOptionsLoading || isListNavigationPending}
+            {withdrawals.open ? <Suspense fallback={<p role="status" className="p-6">출금내역을 준비하는 중…</p>}>
+              <ExpenseWithdrawals pending={withdrawals} busy={isFormOptionsLoading || isListNavigationPending}
               onDraft={openCreateModal} onStart={() => setSavingWithdrawals(true)}
-              onSave={saveSelectedWithdrawal} onFinish={finishWithdrawalDrafts} /> : <>
+              onSave={saveSelectedWithdrawal} onFinish={finishWithdrawalDrafts} />
+            </Suspense> : <>
             <div className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto p-4">
               {mineScope ? <label className="inline-flex items-center gap-2 text-sm font-semibold">
                 <input checked={submittedOnly} disabled={isListNavigationPending} onChange={event => changeSubmissionFilter(event.target.checked)} type="checkbox" />상신 이력 있음

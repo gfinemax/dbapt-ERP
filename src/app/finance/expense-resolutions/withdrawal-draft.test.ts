@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { expenseResolutionFixture } from "@/features/finance/expense-resolution-test-fixture";
-import { createWithdrawalDraftAction } from "./actions";
+import { revalidatePath } from "next/cache";
+import { createWithdrawalDraftAction, refreshWithdrawalDraftsAction } from "./actions";
 
 const db = vi.hoisted(() => ({
   pending: vi.fn(), guard: vi.fn(), existing: vi.fn(), next: vi.fn(), save: vi.fn(),
@@ -46,6 +47,10 @@ it("assigns the current number and authenticated author to a new draft only", as
   expect(db.pending).toHaveBeenCalledWith("org", true, "bank-1");
   expect(db.guard).toHaveBeenCalledWith("org", "er_2026_0251", ["bank-1"]);
   expect(db.save).toHaveBeenCalledWith(expect.anything(), null, expect.any(String));
+  expect(revalidatePath).not.toHaveBeenCalled();
+  await refreshWithdrawalDraftsAction();
+  expect(revalidatePath).toHaveBeenCalledWith("/finance/exp");
+  expect(revalidatePath).toHaveBeenCalledWith("/finance/bank-transactions");
 });
 
 it("never edits a resolution allocated by a concurrent save", async () => {

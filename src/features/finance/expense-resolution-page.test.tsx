@@ -1847,7 +1847,12 @@ describe("ExpenseResolutionPage", () => {
     const save = vi.fn(async (draft: ReturnType<typeof expenseResolutionFixture>) => ({ ok: true as const, draft }));
     save.mockImplementationOnce(async draft => ({ ok: true as const, draft })).mockRejectedValueOnce(new Error("저장 충돌"));
     const approve = vi.fn();
+    const refresh = vi.fn(async () => {});
+    const options = vi.fn(async () => ({
+      approvalDocuments: [], bankTransactions: [], cardTransactions: [], directExpenseSettings: defaultExpenseComplianceSettings, expenseDetails: [],
+    }));
     render(<ExpenseResolutionPage initialResolutions={[]} initialBankTransactions={rows} initialWithdrawalsOpen
+      loadFormOptions={options} refreshWithdrawalDrafts={refresh}
       createWithdrawalDraft={save} transitionApproval={approve} />);
     fireEvent.click(await screen.findByLabelText("적요0 1,000원 출금 선택"));
     fireEvent.click(within(screen.getByRole("navigation", { name: "출금내역 페이지" })).getByText("다음"));
@@ -1861,6 +1866,8 @@ describe("ExpenseResolutionPage", () => {
     expect(save).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("2건 일괄 임시저장"));
     expect(await screen.findByText("저장 충돌")).toBeInTheDocument();
+    expect(options).toHaveBeenCalledExactlyOnceWith(undefined, "bulk");
+    expect(refresh).toHaveBeenCalledOnce();
     expect(save.mock.calls[0][0]).toMatchObject({
       bankTransactionId: "bank-0", approvalStatus: "작성중", paymentStatus: "지급전",
       expenseKind: "BANK_POST_APPROVAL", totalPaymentAmount: 1000, actualExpenseDate: "2026-12-25", vendorName: "거래처0",
@@ -1870,6 +1877,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(screen.getByText("실패 1건 다시 저장"));
     expect(await screen.findByText("첫 결의서 검토")).toBeInTheDocument();
     expect(save.mock.calls.map(([draft]) => draft.bankTransactionId)).toEqual(["bank-0", "bank-25", "bank-25"]);
+    expect(refresh).toHaveBeenCalledTimes(2);
     expect(approve).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("다음 출금 선택"));
     expect(screen.queryByLabelText("적요0 1,000원 출금 선택")).toBeNull();
@@ -1889,7 +1897,7 @@ describe("ExpenseResolutionPage", () => {
       return { ok: true as const, draft };
     });
     render(<ExpenseResolutionPage initialResolutions={[]} initialBankTransactions={rows} initialWithdrawalsOpen createWithdrawalDraft={save} />);
-    fireEvent.click(screen.getByLabelText("현재 페이지 전체 선택"));
+    fireEvent.click(await screen.findByLabelText("현재 페이지 전체 선택"));
     fireEvent.click(screen.getByText("선택 초안 자동작성"));
     fireEvent.click(screen.getByText("2건 일괄 임시저장"));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());

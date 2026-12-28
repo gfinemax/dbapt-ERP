@@ -12,6 +12,7 @@ export async function prepareBankDraftSubmissionsAction(
   expected?: BankDraftPreparationSelection[],
   only?: string,
   excludedDraftIds?: string[],
+  deferRefresh = false,
 ): Promise<BankDraftPreparation> {
   const actor = await requireExpenseActor("ADMIN");
   if (!isIsoDay(range.from) || !isIsoDay(range.through) || range.from > range.through) {
@@ -27,11 +28,13 @@ export async function prepareBankDraftSubmissionsAction(
     ...(excludedDraftIds?.length ? { p_excluded: excludedDraftIds } : {}),
   });
   if (error) throw new Error(error.message);
-  if (expected) {
+  if (expected && !(only && deferRefresh)) {
     revalidatePath("/finance/expense-authorizations");
     revalidatePath("/finance/expense-resolutions");
   }
   const preparation = data as BankDraftPreparation;
+  // Per-resolution saves only consume the state and version, never the table's display title.
+  if (only) return preparation;
   const prompts = await loadExpenseReviewTitles(expenseDb(), actor.organization_id, preparation.rows.map(row => row.id));
   return { ...preparation, rows: preparation.rows.map(row => ({ ...row, subject: prompts.get(row.id) ?? row.subject })) };
 }
