@@ -37,6 +37,8 @@ import { convertQuickExpenseToResolution } from "@/features/finance/quick-expens
 import { isBankVerifiedCorporateCard } from "@/features/finance/corporate-card-transaction";
 import { getExpenseVoucherSyncTargets } from "@/features/finance/expense-voucher-sync";
 import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options.server";
+import { createExpenseResolutionInternalId } from "@/features/finance/expense-resolution-form-options";
+import { getNextExpenseResolutionNoFromSupabase } from "@/features/finance/expense-resolution-repository";
 import { assertNoOtherBankResolution, readPendingWithdrawals } from "@/features/finance/expense-pending-withdrawals";
 import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
 import { storeReviewReceipt } from "@/features/finance/expense-review-receipt.server";
@@ -490,10 +492,49 @@ export async function discardUnlinkedExpenseEvidenceAction(id: string) {
 }
 
 export async function saveExpenseResolutionAction(resolution: ManagedExpenseResolution) {
+  return persistExpenseDraft(resolution, false);
+}
+
+// One source per request lets the operator stop, or retry just the failed rows.
+// Never treat a concurrently allocated resolution number as an edit.
+export async function createWithdrawalDraftAction(resolution: ManagedExpenseResolution) {
+  try {
+    return { ok: true as const, draft: await persistExpenseDraft(resolution, true) };
+  } catch (error) {
+    console.warn("[withdrawal-draft] Unable to create draft", error);
+    return { ok: false as const, error: error instanceof WithdrawalDraftError
+      ? error.message : "저장하지 못했습니다. 연결 상태를 새로고침한 뒤 다시 시도해 주세요." };
+  }
+}
+
+class WithdrawalDraftError extends Error {}
+
+async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWithdrawal: boolean) {
   const actor = await requireExpenseActor();
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("Supabase가 설정되지 않았습니다.");
   if (resolution.approvalStatus !== "작성중") throw new Error("먼저 초안을 저장하고 계정·결재선 연결을 확인한 뒤 승인요청해주세요.");
+  if (newWithdrawal) {
+    if (!resolution.bankTransactionId || resolution.expenseKind !== "BANK_POST_APPROVAL" ||
+        resolution.resolutionType !== "SINGLE" || resolution.bankTransactions?.length || resolution.expenseItems?.length ||
+        resolution.paymentStatus !== "지급전" || resolution.voucherNo || resolution.approvedAt || resolution.disbursedAt ||
+        !resolution.subject.trim()) {
+      throw new WithdrawalDraftError("출금 1건에 대한 사후결의 초안만 저장할 수 있습니다.");
+    }
+    const [pending, resolutionNo] = await Promise.all([
+      readPendingWithdrawals(actor.organization_id, true, resolution.bankTransactionId),
+      getNextExpenseResolutionNoFromSupabase(actor),
+    ]);
+    const source = pending.rows[0];
+    if (!source || source.id !== resolution.bankTransactionId) {
+      throw new WithdrawalDraftError("이미 연결되었거나 미결의 대상에서 제외된 출금입니다.");
+    }
+    if (source.withdrawalAmount !== resolution.totalPaymentAmount || source.sourceTransactionDate !== resolution.actualExpenseDate ||
+        (source.counterparty || source.description || "거래처 미입력") !== resolution.vendorName || source.description !== resolution.reason) {
+      throw new WithdrawalDraftError("원본 거래가 변경되었습니다. 출금내역을 다시 확인해 주세요.");
+    }
+    resolution = { ...resolution, resolutionNo, id: createExpenseResolutionInternalId(resolutionNo) };
+  }
   // Only the authenticated VAT review command may attest to a receipt check.
   resolution = { ...resolution };
   delete resolution.vatReviewedAt;
@@ -512,6 +553,7 @@ export async function saveExpenseResolutionAction(resolution: ManagedExpenseReso
   }
   const { data: row, error: existingError } = await supabase.schema("finance").from("expense_resolutions").select("id,organization_id,deleted_at").eq("id", resolution.id).maybeSingle();
   if (existingError) throw new Error("기존 결의서를 확인하지 못했습니다.");
+  if (row && newWithdrawal) throw new WithdrawalDraftError("결의서 번호가 이미 사용되었습니다. 다시 시도해 주세요.");
   const access = row ? await requireExpenseRecord(resolution.id, true, actor) : null;
   const existingResolution = access?.resolution;
   assertLegacySmallExpenseReadOnly(resolution, existingResolution);
@@ -588,6 +630,10 @@ export async function saveExpenseResolutionAction(resolution: ManagedExpenseReso
   revalidatePath("/finance/exp");
   revalidatePath("/finance/approval-inbox");
   revalidatePath("/approval/inbox");
+  if (newWithdrawal) {
+    revalidatePath("/finance/expense-resolutions/bank-draft-manifest");
+    revalidatePath("/finance/bank-transactions");
+  }
   return saved;
 }
 

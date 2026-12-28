@@ -1825,7 +1825,7 @@ describe("ExpenseResolutionPage", () => {
     const main = within(screen.getByRole("main"));
     expect(main.getByRole("link", { name: "은행 거래 업로드" })).toHaveAttribute("href", "/finance/bank-transactions/upload");
     fireEvent.click(main.getByRole("button", { name: /미결의 출금내역 1건/ }));
-    fireEvent.change(main.getByLabelText("출금월"), { target: { value: "2026-10" } });
+    fireEvent.change(await main.findByLabelText("출금월"), { target: { value: "2026-10" } });
     expect(main.queryByRole("button", { name: "초안 작성" })).toBeNull();
     fireEvent.click(main.getByRole("button", { name: "초기화" }));
     fireEvent.click(main.getByRole("button", { name: "초안 작성" }));
@@ -1836,6 +1836,69 @@ describe("ExpenseResolutionPage", () => {
     expect(dialog.getByLabelText("품목명 1")).toHaveValue("12월 인터넷 요금");
     expect(dialog.getByLabelText("단가 1")).toHaveValue(55000);
     expect(persist).not.toHaveBeenCalled();
+  });
+
+  it("reviews withdrawals across pages, saves separate drafts and retries only a failed row", async () => {
+    vi.useRealTimers();
+    const rows = Array.from({ length: 26 }, (_, i) => ({
+      id: `bank-${i}`, transactedAt: "2026-12-25T00:00:00Z", description: `적요${i}`,
+      counterparty: `거래처${i}`, resolutionStatus: "UNRESOLVED", withdrawalAmount: 1000 + i,
+    }));
+    const save = vi.fn(async (draft: ReturnType<typeof expenseResolutionFixture>) => ({ ok: true as const, draft }));
+    save.mockImplementationOnce(async draft => ({ ok: true as const, draft })).mockRejectedValueOnce(new Error("저장 충돌"));
+    const approve = vi.fn();
+    render(<ExpenseResolutionPage initialResolutions={[]} initialBankTransactions={rows} initialWithdrawalsOpen
+      createWithdrawalDraft={save} transitionApproval={approve} />);
+    fireEvent.click(await screen.findByLabelText("적요0 1,000원 출금 선택"));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "출금내역 페이지" })).getByText("다음"));
+    fireEvent.click(screen.getByLabelText("현재 페이지 전체 선택"));
+    expect(screen.getByText("선택 2건 · 2,025원")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("선택 초안 자동작성"));
+    expect(screen.getByLabelText("초안 건명 1")).toHaveValue("2026-12-25 거래처0 사후결의");
+    fireEvent.change(screen.getByLabelText("초안 건명 2"), { target: { value: "  " } });
+    expect(screen.getByText("2건 일괄 임시저장")).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("초안 건명 2"), { target: { value: "수정한 건명" } });
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("2건 일괄 임시저장"));
+    expect(await screen.findByText("저장 충돌")).toBeInTheDocument();
+    expect(save.mock.calls[0][0]).toMatchObject({
+      bankTransactionId: "bank-0", approvalStatus: "작성중", paymentStatus: "지급전",
+      expenseKind: "BANK_POST_APPROVAL", totalPaymentAmount: 1000, actualExpenseDate: "2026-12-25", vendorName: "거래처0",
+    });
+    expect(save.mock.calls[1][0]).toMatchObject({ bankTransactionId: "bank-25", totalPaymentAmount: 1025, subject: "수정한 건명", vendorName: "거래처25" });
+    expect(save.mock.calls[1][0].id).not.toEqual(save.mock.calls[0][0].id);
+    fireEvent.click(screen.getByText("실패 1건 다시 저장"));
+    expect(await screen.findByText("첫 결의서 검토")).toBeInTheDocument();
+    expect(save.mock.calls.map(([draft]) => draft.bankTransactionId)).toEqual(["bank-0", "bank-25", "bank-25"]);
+    expect(approve).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("다음 출금 선택"));
+    expect(screen.queryByLabelText("적요0 1,000원 출금 선택")).toBeNull();
+    expect(screen.getByText("선택 0건 · 0원")).toBeInTheDocument();
+  });
+
+  it("stops after the current withdrawal and continues without resaving it", async () => {
+    vi.useRealTimers();
+    const rows = ["one", "two"].map(id => ({
+      id, transactedAt: "2026-12-24T15:00:00Z", sourceTransactionDate: "2026-12-25",
+      description: id, resolutionStatus: "UNRESOLVED", withdrawalAmount: 1000,
+    }));
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    const save = vi.fn(async (draft: ReturnType<typeof expenseResolutionFixture>) => {
+      await hold;
+      return { ok: true as const, draft };
+    });
+    render(<ExpenseResolutionPage initialResolutions={[]} initialBankTransactions={rows} initialWithdrawalsOpen createWithdrawalDraft={save} />);
+    fireEvent.click(screen.getByLabelText("현재 페이지 전체 선택"));
+    fireEvent.click(screen.getByText("선택 초안 자동작성"));
+    fireEvent.click(screen.getByText("2건 일괄 임시저장"));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByText("현재 건 저장 후 중단"));
+    await act(async () => { release(); });
+    expect(save).toHaveBeenCalledOnce();
+    fireEvent.click(await screen.findByText("1건 일괄 임시저장"));
+    expect(await screen.findByText("첫 결의서 검토")).toBeInTheDocument();
+    expect(save.mock.calls.map(([item]) => item.bankTransactionId)).toEqual(["one", "two"]);
   });
 
   it("rechecks a withdrawal when selected and rejects a stale draft", async () => {

@@ -4,6 +4,20 @@ import type { ExpenseComplianceSettings } from "./expense-compliance";
 import type { BankTransactionResolutionCandidate } from "./expense-compliance-repository";
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
 
+export function createExpenseResolutionInternalId(resolutionNo: string) {
+  const match = resolutionNo.match(/(\d{4})-(\d+)$/);
+  if (!match) {
+    return `er_${resolutionNo.replace(/[^\dA-Za-z가-힣]+/g, "_").replace(/^_+|_+$/g, "")}`;
+  }
+
+  return `er_${match[1]}_${match[2].padStart(4, "0")}`;
+}
+
+export function withdrawalDraftSubject(row: BankTransactionResolutionCandidate) {
+  const date = row.sourceTransactionDate ?? row.transactedAt.slice(0, 10);
+  return `${date} ${row.counterparty || row.description || "통장 출금"} 사후결의`;
+}
+
 export type ExpenseResolutionFormOptions = {
   approvalDocuments: ApprovalDocumentCandidate[];
   bankTransactions: BankTransactionResolutionCandidate[];
