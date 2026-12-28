@@ -6,7 +6,7 @@ import { ExpenseApprovalPeriodRepair } from "./expense-approval-period-repair";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { bindExpenseAuthorization } from "@/app/finance/expense-authorizations/actions";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { expenseResolutionHref } from "./expense-entry";
 import { getResolutionSubject } from "./expense-resolution-display";
 

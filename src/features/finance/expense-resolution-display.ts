@@ -1,4 +1,4 @@
-import type { ManagedExpenseResolution, ResolutionFormState, SingleExpenseItem } from "./expense-resolution-page";
+import type { ManagedExpenseResolution, ResolutionFormState, SingleExpenseItem } from "./expense-resolution-types";
 import { normalizeExpenseTiming, type ExpenseTiming } from "./expense-resolution-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { accountDisplay } from "./expense-account-display";

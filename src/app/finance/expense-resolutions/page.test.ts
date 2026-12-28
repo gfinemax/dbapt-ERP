@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+const list = vi.hoisted(() => vi.fn());
+vi.mock("@/features/finance/expense-resolution-repository", () => ({ listExpenseResolutionPageFromSupabase: list }));
 const conversion = vi.hoisted(() => ({ load: vi.fn() }));
 const formOptions = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseActor: async () => ({ user_id: "user", organization_id: "org", display_name: "담당자", active: true, permissions: ["ADMIN"] }) }));
@@ -8,8 +10,17 @@ import ExpenseResolutionsRoute, { selectExpenseResolutionBudgetItems } from "./p
 
 describe("expense resolutions route", () => {
   beforeEach(() => {
+    list.mockReset().mockResolvedValue({ items: [], pagination: { page: 1 } });
     conversion.load.mockReset();
     formOptions.load.mockReset().mockResolvedValue({ bankTransactions: [] });
+  });
+  it("never presents a failed or unconfigured repository as zero resolutions", async () => {
+    list.mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(null);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const page = await ExpenseResolutionsRoute();
+      expect(page.props.title).toBe("지출결의서 관리");
+      expect(page.props.initialResolutions).toBeUndefined();
+    }
   });
   it("renders the expense resolution page component", async () => {
     expect(await ExpenseResolutionsRoute()).toMatchObject({

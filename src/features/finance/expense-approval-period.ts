@@ -1,7 +1,7 @@
 import { buildExpenseApprovalRoute, getDraftExpenseApprovalRoute, resolveExpenseApprovalRoute } from "./expense-approval-routing";
 import { ApprovalWorkflowError } from "./expense-approval-workflow";
 import { approvalPolicyVersion, canApproveOn, canAuthorOn, createExpenseApprovalPolicy, directorAppointment, isDirector, isIsoDay, seoulToday, type ExpenseApprovalPolicy } from "@/features/approval/approval-effective-policy";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 
 export function expenseApprovalPeriodIssues(resolution: Pick<ManagedExpenseResolution, "author" | "approvalLine" | "approvalParticipants" | "approvalPolicy">, requireCurrentDay = false, today = seoulToday()) {
   const policy = resolution.approvalPolicy;

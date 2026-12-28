@@ -1886,7 +1886,7 @@ describe("ExpenseResolutionPage", () => {
 
   it("stops after the current withdrawal and continues without resaving it", async () => {
     vi.useRealTimers();
-    const rows = ["one", "two"].map(id => ({
+    const rows = Array.from({ length: 25 }, (_, i) => "출금" + i).map(id => ({
       id, transactedAt: "2026-12-24T15:00:00Z", sourceTransactionDate: "2026-12-25",
       description: id, resolutionStatus: "UNRESOLVED", withdrawalAmount: 1000,
     }));
@@ -1899,14 +1899,15 @@ describe("ExpenseResolutionPage", () => {
     render(<ExpenseResolutionPage initialResolutions={[]} initialBankTransactions={rows} initialWithdrawalsOpen createWithdrawalDraft={save} />);
     fireEvent.click(await screen.findByLabelText("현재 페이지 전체 선택"));
     fireEvent.click(screen.getByText("선택 초안 자동작성"));
-    fireEvent.click(screen.getByText("2건 일괄 임시저장"));
+    fireEvent.click(screen.getByText("25건 일괄 임시저장"));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByText("현재 건 저장 후 중단"));
     await act(async () => { release(); });
     expect(save).toHaveBeenCalledOnce();
-    fireEvent.click(await screen.findByText("1건 일괄 임시저장"));
+    fireEvent.click(await screen.findByText("24건 일괄 임시저장"));
     expect(await screen.findByText("첫 결의서 검토")).toBeInTheDocument();
-    expect(save.mock.calls.map(([item]) => item.bankTransactionId)).toEqual(["one", "two"]);
+    expect(save.mock.calls.map(([item]) => item.bankTransactionId)).toEqual(rows.map(row => row.id));
+    expect(save.mock.calls.every(([item]) => item.approvalStatus === "작성중" && item.paymentStatus === "지급전")).toBe(true);
   });
 
   it("rechecks a withdrawal when selected and rejects a stale draft", async () => {

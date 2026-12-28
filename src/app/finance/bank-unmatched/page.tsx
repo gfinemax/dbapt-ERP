@@ -1,3 +1,4 @@
+import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
 import { confirmBankTransactionSubjectsAction } from "@/app/finance/bank-transactions/actions";
 import { accountChoices } from "@/features/basic-info/reference-cache";
@@ -14,30 +15,30 @@ export default async function FinanceBankUnmatchedRoute({
   const query = await searchParams;
   const parsedPage = Number.parseInt(query.page ?? "1", 10);
   const page = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
-  let actor: Awaited<ReturnType<typeof requireExpenseActor>> | null = null;
-  let accessError: string | undefined;
+  let actor;
   try {
     actor = await requireExpenseActor("READ");
   } catch (error) {
-    accessError = error instanceof Error ? error.message : "미매칭 내역 조회 권한을 확인하지 못했어.";
+    return <FinanceAccessPanel title="미매칭 거래 검토" workspace="거래·대사" error={error} />;
   }
-  const [accountSubjects, review] = actor ? await Promise.all([
+  const result = await Promise.all([
     accountChoices(actor.organization_id),
     listBankTransactionsForSubjectReview(actor.organization_id, page),
-  ]) : [[], { page, pageSize: 50, rows: [], totalCount: 0, totalPages: 1 }];
+  ]).catch(() => null);
+  if (!result) return <FinanceAccessPanel title="미매칭 거래 검토" workspace="거래·대사" error={null} />;
+  const [accountSubjects, review] = result;
 
   return (
     <BankTransactionReviewPage
-      accessError={accessError}
       accountSubjects={accountSubjects ?? []}
-      confirmAssignments={actor && hasSupabaseSecretConfig() ? confirmBankTransactionSubjectsAction : undefined}
+      confirmAssignments={hasSupabaseSecretConfig() ? confirmBankTransactionSubjectsAction : undefined}
       initialTransactions={review.rows}
-      logoutAction={actor ? reimbursementLogout : undefined}
+      logoutAction={reimbursementLogout}
       page={review.page}
       pageSize={review.pageSize}
       totalCount={review.totalCount}
       totalPages={review.totalPages}
-      userLabel={actor?.display_name}
+      userLabel={actor.display_name}
     />
   );
 }

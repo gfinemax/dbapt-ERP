@@ -1,3 +1,4 @@
+import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
 import { accountChoices } from "@/features/basic-info/reference-cache";
 import { listBankAccountsFromSupabase } from "@/features/basic-info/bank-account-repository";
@@ -14,36 +15,37 @@ import {
 } from "../actions";
 
 export default async function FinanceBankTransactionUploadRoute() {
-  let actor: Awaited<ReturnType<typeof requireExpenseActor>> | null = null;
-  let accessError: string | undefined;
+  let actor;
   try {
     actor = await requireExpenseActor("READ");
   } catch (error) {
-    accessError = error instanceof Error ? error.message : "은행거래 업로드 권한을 확인하지 못했어.";
+    return <FinanceAccessPanel title="은행 거래 업로드" workspace="연동·설정" error={error} />;
   }
 
-  const [bankAccounts, accountSubjects, sheetImportHistory] = actor ? await Promise.all([
+  const result = await Promise.all([
     listBankAccountsFromSupabase(actor.organization_id, { excludeDeleted: true }),
     accountChoices(actor.organization_id),
-    listBankTransactionSheetImportHistory(actor.organization_id).catch(() => []),
-  ]) : [[], [], []];
-  const canReplaceLedgerBank = actor?.permissions.some((permission) => ["ADMIN", "CLOSE"].includes(permission)) ?? false;
-  const canSaveBankTransactions = actor?.permissions.some((permission) => ["ADMIN", "PAY"].includes(permission)) ?? false;
+    listBankTransactionSheetImportHistory(actor.organization_id).catch(() => null),
+  ]).catch(() => null);
+  if (!result) return <FinanceAccessPanel title="은행 거래 업로드" workspace="연동·설정" error={null} />;
+  const [bankAccounts, accountSubjects, sheetImportHistory] = result;
+  const canReplaceLedgerBank = actor.permissions.some((permission) => ["ADMIN", "CLOSE"].includes(permission));
+  const canSaveBankTransactions = actor.permissions.some((permission) => ["ADMIN", "PAY"].includes(permission));
 
   return (
     <BankTransactionUploadPage
-      accessError={accessError}
       bankAccountLoadError={bankAccounts === null ? "은행통장 목록을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요." : undefined}
       applyBankTransactionSheetEnrichment={canReplaceLedgerBank && hasSupabaseSecretConfig() ? applyBankTransactionSheetEnrichmentAction : undefined}
       createBankTransactions={canSaveBankTransactions && hasSupabaseSecretConfig() ? createBankTransactionsAction : undefined}
       applyBankTransactionReplacement={canReplaceLedgerBank && hasSupabaseSecretConfig() ? applyBankTransactionReplacementAction : undefined}
       initialAccountSubjects={accountSubjects ?? []}
       initialBankAccounts={bankAccounts ?? []}
-      initialSheetImportHistory={sheetImportHistory}
+      initialSheetImportHistory={sheetImportHistory ?? []}
+      historyUnavailable={sheetImportHistory === null}
       loadBankTransactionReplacementPreview={canReplaceLedgerBank && hasSupabaseSecretConfig() ? loadBankTransactionReplacementPreviewAction : undefined}
-      logoutAction={actor ? reimbursementLogout : undefined}
+      logoutAction={reimbursementLogout}
       previewBankTransactionSheetEnrichment={canReplaceLedgerBank && hasSupabaseSecretConfig() ? previewBankTransactionSheetEnrichmentAction : undefined}
-      userLabel={actor?.display_name}
+      userLabel={actor.display_name}
     />
   );
 }

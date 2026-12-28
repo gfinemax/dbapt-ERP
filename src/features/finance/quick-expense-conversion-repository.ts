@@ -1,6 +1,6 @@
 import { prepareExpenseApprovalDraft } from "./expense-approval-period";
 import { expenseBinding, expenseDb, requireExpenseActor } from "./expense-authorization";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import type { QuickExpensePaymentMethod } from "./quick-expense-record";
 import {

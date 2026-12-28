@@ -4,7 +4,7 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { budgetUsed, type ReimbursementBudget } from "./reimbursement-domain";
 import type { BudgetMappingStatus } from "./operating-budget-classification";
 import { listApprovalBudgets } from "@/features/approval/approval-settings-repository";
-import type { BudgetProfile } from "./expense-resolution-page";
+import type { BudgetProfile } from "./expense-resolution-types";
 import { budgetProfilePeriodKey } from "./budget-profile-lookup";
 
 function toBudgetProfile(budget: Awaited<ReturnType<typeof listApprovalBudgets>>[number], budgetPeriod: string): BudgetProfile {

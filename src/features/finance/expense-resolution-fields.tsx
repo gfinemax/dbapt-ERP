@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import type { AccountAllocation, BatchExpenseItem, BudgetProfile, BudgetSnapshot, ResolutionFormState, SingleExpenseItem } from "./expense-resolution-page";
+import type { AccountAllocation, BatchExpenseItem, BudgetProfile, BudgetSnapshot, ResolutionFormState, SingleExpenseItem } from "./expense-resolution-types";
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
 import type { ExpenseBudgetRecommendation } from "./expense-budget-recommendation";
 import { getExpenseSubjectPresentation, getExpensePurposeDraft } from "./expense-resolution-display";
@@ -11,10 +11,8 @@ import { formatFinanceMonth } from "./expense-resolution-list";
 import { projectAnnualExpenseBudget } from "./expense-resolution-budget-refresh";
 import { expenseResolutionTypeOptions, formatExpenseResolutionAmount } from "./expense-resolution-data";
 
-export function toNumber(value: string) {
-  const number = Number(value.replaceAll(",", ""));
-  return Number.isFinite(number) ? number : 0;
-}
+export { toNumber } from "./expense-resolution-calculations";
+import { toNumber } from "./expense-resolution-calculations";
 
 export const BudgetProfilesContext = createContext<Record<string, BudgetProfile>>({});
 
@@ -369,6 +367,17 @@ export function SummaryTile({ label, value }: { label: string; value: string }) 
     <div className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
       <p className="text-sm font-semibold text-[var(--color-stone)]">{label}</p>
       <p className="mt-3 text-2xl font-bold">{value}</p>
+    </div>
+  );
+}
+
+export function OcrValue({ confirmed = false, label, value }: { confirmed?: boolean; label: string; value: string }) {
+  const missing = value === "-";
+  const status = missing ? "인식 안 됨" : confirmed ? "사용자 확인" : "자동입력 · 확인 필요";
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2"><p className="text-xs font-bold text-[var(--color-stone)]">{label}</p><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${missing ? "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]" : confirmed ? "bg-[var(--color-sprout)] text-[var(--color-green-ink)]" : "bg-[var(--color-morning-tint)] text-[var(--color-deep-cobalt)]"}`}>{status}</span></div>
+      <p className="mt-1 font-semibold">{value}</p>
     </div>
   );
 }

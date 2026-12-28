@@ -7,15 +7,15 @@ const root = process.cwd();
 const migration = fs.readFileSync(
   path.join(root, "supabase/migrations/20261108083000_revert_sheet_replacement_to_metadata_classification.sql"),
   "utf8",
-);
+).replaceAll("\r\n", "\n");
 const auditMigration = fs.readFileSync(
   path.join(root, "supabase/migrations/20261108091000_metadata_correction_audit_actor.sql"),
   "utf8",
-);
+).replaceAll("\r\n", "\n");
 const indexMigration = fs.readFileSync(
   path.join(root, "supabase/migrations/20261108091500_metadata_import_fk_indexes.sql"),
   "utf8",
-);
+).replaceAll("\r\n", "\n");
 
 describe("bank transaction metadata correction contract", () => {
   it("restores the original transaction IDs and records sheet categories separately", () => {

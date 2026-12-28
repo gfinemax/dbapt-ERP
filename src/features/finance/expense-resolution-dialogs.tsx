@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ManagedExpenseResolution, PaymentMethod, BatchPaymentMode } from "./expense-resolution-page";
+import type { ManagedExpenseResolution, PaymentMethod, BatchPaymentMode } from "./expense-resolution-types";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { TextInput } from "./expense-resolution-fields";
 import { Badge } from "./expense-resolution-rows";

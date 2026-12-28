@@ -7,11 +7,8 @@ import { useMemo, useState } from "react";
 import { ErpShell } from "@/components/erp-shell";
 import { Button } from "@/components/ui/button";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
-import {
-  getNextExpenseVoucherNo,
-  getVoucherStatusLabel,
-} from "./expense-resolution-page";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import { getNextExpenseVoucherNo, getVoucherStatusLabel } from "./expense-resolution-document";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { transitionExpenseDisbursement, type DisbursementTransitionRequest } from "./expense-disbursement-workflow";
 
 const ExpenseResolutionDetailModal = dynamic(

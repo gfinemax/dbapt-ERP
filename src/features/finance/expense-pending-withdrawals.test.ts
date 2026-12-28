@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, expect, it, vi } from "vitest";
-import { readPendingWithdrawals, assertNoOtherBankResolution } from "./expense-pending-withdrawals";
+import { readPendingWithdrawalPage, readPendingWithdrawals, assertNoOtherBankResolution } from "./expense-pending-withdrawals";
 import { loadBankExpenseDraftManifest } from "./bank-expense-draft-manifest-repository";
 
 const mocks = vi.hoisted(() => ({ db: vi.fn() }));
@@ -66,4 +66,24 @@ it("loads all manifest dates by default and only applies the requested date boun
   expect(requests.at(-1)?.searchParams.getAll("source_transaction_date")).toEqual(["gte.2026-12-01"]);
   await loadBankExpenseDraftManifest({ through: "2026-12-31" });
   expect(requests.at(-1)?.searchParams.getAll("source_transaction_date")).toEqual(["lte.2026-12-31"]);
+});
+
+it("uses the page RPC, falls back only for a missing migration and never masks other failures", async () => {
+  const db = mocks.db();
+  const signal = new AbortController().signal;
+  const filter = { query: "55,000", month: "2026-06", page: 8 };
+  const data = { total: 2, filteredTotal: 1, page: 1, rows: [{ id: "old" }] };
+  const abortSignal = vi.fn().mockResolvedValueOnce({ data })
+    .mockResolvedValueOnce({ error: { code: "42501" } })
+    .mockResolvedValueOnce({ error: { code: "PGRST202" } });
+  const rpc = vi.fn(() => ({ abortSignal }));
+  mocks.db.mockReturnValue({ schema: () => ({ rpc }) });
+  expect(await readPendingWithdrawalPage("org", true, filter, signal)).toEqual(data);
+  expect(rpc).toHaveBeenCalledWith("pending_withdrawal_page", {
+    p_org: "org", p_rows: true, p_page: 8, p_search: "55000", p_month: "2026-06",
+  });
+  await expect(readPendingWithdrawalPage("org", true, filter, signal)).rejects.toThrow();
+  expect(requests).toHaveLength(0);
+  mocks.db.mockReturnValueOnce({ schema: () => ({ rpc }) }).mockReturnValue(db);
+  expect(await readPendingWithdrawalPage("org", true, filter, signal)).toMatchObject(data);
 });

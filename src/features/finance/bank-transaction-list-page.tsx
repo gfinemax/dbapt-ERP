@@ -1,3 +1,4 @@
+import { BankQueryTiming } from "./bank-query-timing";
 import { TriangleAlert, Upload } from "lucide-react";
 import Link from "next/link";
 import { isPostageMerchant } from "./postal-expense";
@@ -85,14 +86,6 @@ const statusTabLabels: Array<{ label: string; value?: BankTransactionClassificat
   { label: "제외", value: "EXCLUDED" },
 ];
 
-const emptyStatusCounts: BankTransactionStatusCounts = {
-  ALL: 0,
-  CONFIRMED: 0,
-  DEFERRED: 0,
-  EXCLUDED: 0,
-  RECOMMENDED: 0,
-  UNREVIEWED: 0,
-};
 
 export function BankTransactionListPage({
   accountSubjects = [],
@@ -110,7 +103,7 @@ export function BankTransactionListPage({
   saveDetailOverridesAction,
   saveReviewAction,
   sourceReconciliationSummary,
-  statusCounts = emptyStatusCounts,
+  statusCounts,
   userLabel = "로그인 필요",
 }: Props) {
   const accounts = new Map(bankAccounts.map((account) => [account.id, account]));
@@ -175,10 +168,11 @@ export function BankTransactionListPage({
         ) : null}
 
         <section className="rounded-xl border border-[var(--color-soft-border)] bg-white">
+          {!statusCounts && <p role="status" className="px-4 py-2 text-sm">분류별 건수를 불러오지 못했습니다. 거래 목록은 조회할 수 있습니다.</p>}
           <FinanceStatusTabs
             items={statusTabLabels.map((item) => ({
               active: filters.classificationStatus === item.value,
-              count: statusCounts[item.value ?? "ALL"],
+              count: statusCounts?.[item.value ?? "ALL"],
               href: bankTransactionPageHref(1, { ...filters, classificationStatus: item.value }),
               label: item.label,
             }))}
@@ -187,7 +181,8 @@ export function BankTransactionListPage({
 
           <FinanceToolbar>
             <BankTransactionPanel label="거래 검색 · 조회 조건">
-              <form
+              <BankQueryTiming />
+              <form data-bank-query
                 aria-label="거래내역 조회"
                 className="grid grid-cols-[7rem_minmax(0,1fr)] items-end gap-2 @min-[35rem]:grid-cols-[minmax(0,1fr)_7.5rem_minmax(0,1fr)] @min-[60rem]:grid-cols-[minmax(0,1.2fr)_7.5rem_minmax(0,1fr)_19rem_auto] [&_input]:w-full [&_label]:min-w-0 [&_select]:min-w-0 [&_select]:w-full"
                 key={bankTransactionPageHref(1, filters)}

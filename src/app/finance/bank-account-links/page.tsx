@@ -1,3 +1,4 @@
+import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
 import Link from "next/link";
 
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
@@ -25,36 +26,36 @@ export default async function FinanceBankAccountLinksRoute({
   const query = await searchParams;
   const selectedLedgerAccountId = query.ledgerAccountId?.trim() ?? "";
   const requestedPage = Number.parseInt(query.page ?? "1", 10);
-  let actor: Awaited<ReturnType<typeof requireExpenseActor>> | null = null;
-  let accessError: string | undefined;
-
+  let actor;
   try {
     actor = await requireExpenseActor("READ");
   } catch (error) {
-    accessError = error instanceof Error ? error.message : "계좌 연동 권한을 확인하지 못했어.";
+    return <FinanceAccessPanel title="은행계좌 연동" workspace="연동·설정" error={error} />;
   }
 
   const remoteEnabled = hasSupabaseSecretConfig();
-  const ledgerBackfill = actor && remoteEnabled
+  const ledgerBackfill = remoteEnabled
     ? loadLedgerBankBackfillStatus().then((status) => ({ error: undefined, status })).catch(() => ({
       error: "Ledger 계좌 연동 상태를 불러오지 못했어. 관리자에게 데이터베이스 반영 상태를 확인해줘.",
       status: emptyLedgerBankBackfillStatus,
     }))
     : Promise.resolve({
-      error: actor ? "Ledger 연동 환경설정을 확인해줘." : "계좌 연동 설정은 로그인 후 사용할 수 있어.",
+      error: "Ledger 연동 환경설정을 확인해줘.",
       status: emptyLedgerBankBackfillStatus,
     });
-  const ledgerDetail = actor && remoteEnabled && selectedLedgerAccountId
+  const ledgerDetail = remoteEnabled && selectedLedgerAccountId
     ? loadLedgerBankImportedTransactions(selectedLedgerAccountId, requestedPage).then((detail) => ({ detail, error: undefined })).catch(() => ({
       detail: undefined,
       error: "선택한 Ledger 계좌의 이관 내역을 불러오지 못했어. 잠시 후 다시 확인해줘.",
     }))
     : Promise.resolve({ detail: undefined, error: undefined });
-  const [bankAccounts, initialLedgerBackfill, initialLedgerDetail] = actor ? await Promise.all([
+  const result = await Promise.all([
     listBankAccountsFromSupabase(actor.organization_id),
     ledgerBackfill,
     ledgerDetail,
-  ]) : [[], await ledgerBackfill, await ledgerDetail];
+  ]).catch(() => null);
+  if (!result) return <FinanceAccessPanel title="은행계좌 연동" workspace="연동·설정" error={null} />;
+  const [bankAccounts, initialLedgerBackfill, initialLedgerDetail] = result;
   const selectedLedgerAccount = initialLedgerBackfill.status.accounts.find(
     (account) => account.ledger_account_id === selectedLedgerAccountId,
   );
@@ -70,8 +71,8 @@ export default async function FinanceBankAccountLinksRoute({
       activeDetailLabel="은행계좌 연동"
       activeLabel="회계·자금"
       activeWorkspaceLabel="연동·설정"
-      logoutAction={actor ? reimbursementLogout : undefined}
-      userLabel={actor?.display_name}
+      logoutAction={reimbursementLogout}
+      userLabel={actor.display_name}
     >
       <div className="mx-auto flex max-w-[1480px] flex-col gap-6">
         <section className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5 lg:p-7">
@@ -90,15 +91,14 @@ export default async function FinanceBankAccountLinksRoute({
               은행 거래내역으로 이동
             </Link>
           </div>
-          {accessError ? <p className="mt-4 rounded-lg bg-[var(--color-butter-soft)] px-3 py-2 text-sm font-semibold" role="alert">{accessError}</p> : null}
         </section>
 
         <LedgerBankBackfillPanel
           bankAccounts={bankAccounts ?? []}
           initialStatus={initialLedgerBackfill.status}
           loadError={initialLedgerBackfill.error}
-          mapAccount={actor && remoteEnabled ? setLedgerBankAccountMappingAction : undefined}
-          syncTransactions={actor && remoteEnabled ? syncLedgerBankTransactionsAction : undefined}
+          mapAccount={remoteEnabled ? setLedgerBankAccountMappingAction : undefined}
+          syncTransactions={remoteEnabled ? syncLedgerBankTransactionsAction : undefined}
         />
         {selectedLedgerAccountId ? (
           selectedLedgerAccount && initialLedgerDetail.detail ? (

@@ -1,5 +1,7 @@
 "use server";
 
+import { measureServerRead } from "@/lib/measure-server-read";
+
 import { assertExpenseActorPeriod, assertExpenseApprovalPeriod, getLegacyPendingExpenseApprovalRoute, pendingExpenseApprovalRefreshMessage, prepareExpenseApprovalDraft } from "@/features/finance/expense-approval-period";
 import { expenseApprovalRouteRefreshMessage, hasExpenseApprovalRouteDrift } from "@/features/finance/expense-approval-routing";
 
@@ -30,7 +32,7 @@ import { validateExpenseResolutionWorkflow } from "@/features/finance/expense-re
 import { normalizeEvidenceStatus } from "@/features/finance/expense-compliance";
 import { getExpenseComplianceSettings, listExpenseFactConfirmations, saveExpenseComplianceSettings, type ExpenseFactConfirmationInput } from "@/features/finance/expense-compliance-repository";
 import type { ExpenseComplianceSettings } from "@/features/finance/expense-compliance";
-import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-page";
+import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-types";
 import { evaluateDirectExpensePolicy } from "@/features/finance/direct-expense-policy";
 import { assertLegacySmallExpenseReadOnly } from "@/features/finance/legacy-small-expense";
 import { convertQuickExpenseToResolution } from "@/features/finance/quick-expense-conversion-repository";
@@ -86,6 +88,10 @@ export async function autoLinkExpenseAccountsAction(id: string): Promise<Expense
 }
 
 export async function loadExpenseResolutionDetailAction(id: string) {
+  return measureServerRead("expense-detail", () => readResolutionDetail(id));
+}
+
+async function readResolutionDetail(id: string) {
   const { actor, binding, resolution: snapshot, operatingAccount } = await requireExpenseRecord(id, false, undefined, true);
   const resolution = { ...snapshot, authorization: binding, operatingAccount };
   if (!resolution.budgetSnapshot?.budgetPeriod) return resolution;
@@ -512,7 +518,7 @@ export async function refreshWithdrawalDraftsAction() {
 // Never treat a concurrently allocated resolution number as an edit.
 export async function createWithdrawalDraftAction(resolution: ManagedExpenseResolution) {
   try {
-    return { ok: true as const, draft: await persistExpenseDraft(resolution, true) };
+    return { ok: true as const, draft: await measureServerRead("withdrawal-save", () => persistExpenseDraft(resolution, true)) };
   } catch (error) {
     console.warn("[withdrawal-draft] Unable to create draft", error);
     return { ok: false as const, error: error instanceof WithdrawalDraftError

@@ -1,5 +1,6 @@
 "use client";
 
+import { canProcessPayment } from "./expense-payment-status";
 import { paymentLabel, accountDisplay } from "./expense-tax";
 
 import { ChevronDown, ChevronRight, MoreHorizontal, X } from "lucide-react";
@@ -21,26 +22,25 @@ import { openReviewWindow } from "./expense-review-window";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { getExpenseDisplayTiming, getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
+import { Badge } from "./expense-resolution-rows";
 import {
-  Badge,
   formatHistoryActor,
   getBudgetOverLabel,
+  getExpenseTimingLabel,
+  getResolutionTaxCategorySummary,
+  getResolutionTypeFullLabel,
+  toNumber,
+} from "./expense-resolution-calculations";
+import {
   getDisplayApprovalLine,
   getExpenseApprovalTimeline,
   getEvidenceRows,
   getExpenseAuthorizationReadiness,
-  getExpenseTimingLabel,
   getHistoryTone,
   getRelatedVoucherNo,
-  getResolutionTaxCategorySummary,
-  getResolutionTypeFullLabel,
   getVoucherStatusLabel,
-  toNumber,
-  type ApprovalStep,
-  type BatchExpenseItem,
-  type ExpenseResolutionHistoryItem,
-  type ManagedExpenseResolution,
-} from "./expense-resolution-page";
+} from "./expense-resolution-document";
+import { type ApprovalStep, type BatchExpenseItem, type ExpenseResolutionHistoryItem, type ManagedExpenseResolution } from "./expense-resolution-types";
 
 const ReviewWorkspace = lazy(() => import("./expense-review-workspace").then(mod => ({ default: mod.ExpenseReviewWorkspace })));
 
@@ -280,7 +280,7 @@ export function ExpenseResolutionDetailWorkspace({
   const hasRelatedInformation = Boolean(resolution.relatedContract || resolution.relatedMeeting || resolution.voucherNo);
   const nextAction = resolution.approvalStatus !== "승인완료"
     ? undefined
-    : !bankPost && resolution.paymentStatus !== "지급완료" && onProcessPayment
+    : canProcessPayment(resolution) && onProcessPayment
       ? { label: "지급처리", onClick: onProcessPayment }
         : resolution.paymentStatus === "지급완료" && !resolution.voucherNo && onCreateVoucher
         ? { label: "전표초안 생성", onClick: onCreateVoucher }
@@ -1165,7 +1165,7 @@ export function ExpenseResolutionDetailModal({
               </Button>
             </div>
           ) : null}
-          {!bankPost && onProcessPayment && resolution.approvalStatus === "승인완료" && ["지급대기", "부분지급"].includes(resolution.paymentStatus) ? (
+          {onProcessPayment && canProcessPayment(resolution) ? (
             <><Button className="rounded-full" onClick={onCancelApproval} variant="outline">승인취소</Button><Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={handlePayment}>지급처리</Button></>
           ) : null}
           {onCreateVoucher && resolution.paymentStatus === "지급완료" && !resolution.voucherNo ? (

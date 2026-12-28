@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { canAutoLinkExpenseAccounts, getAutomaticExpenseAccountLinks } from "./expense-account-auto-link";
 import { expenseDb, type ExpenseAuthorization } from "./expense-authorization";
 import { commitExpenseCommand } from "./expense-resolution-repository";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import type { ReimbursementMember } from "./reimbursement-domain";
 
 export async function autoLinkExpenseAccounts(resolution: ManagedExpenseResolution, actor: ReimbursementMember): Promise<ExpenseAuthorization | null> {

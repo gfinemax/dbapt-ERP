@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const migration = readFileSync(resolve(
   "supabase/migrations/20261109133100_fixed_certificate_account_assignment.sql",
-), "utf8");
+), "utf8").replaceAll("\r\n", "\n");
 
 describe("fixed certificate account assignment migration", () => {
   it("preserves source recognitions and records classifications in a separate immutable ledger", () => {

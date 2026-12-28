@@ -1,4 +1,5 @@
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import { canProcessPayment } from "./expense-payment-status";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { getResolutionSubject } from "./expense-resolution-display";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import { canApproveExpense } from "./expense-access-model";
@@ -8,9 +9,8 @@ export function isActionableExpenseResolution(resolution: ManagedExpenseResoluti
   if (!viewer?.active || isLegacySmallExpenseResolution(resolution)) return false;
   if (canApproveExpense(resolution, viewer)) return true;
   if (resolution.authorization?.author_user_id === viewer.user_id && ["작성중", "반려"].includes(resolution.approvalStatus)) return true;
-  if (resolution.workflowTransactionId || resolution.approvalStatus !== "승인완료") return false;
-  return viewer.permissions.some((permission) => permission === "ADMIN" || permission === "PAY")
-    && ["지급대기", "부분지급"].includes(resolution.paymentStatus);
+  if (resolution.workflowTransactionId || !canProcessPayment(resolution)) return false;
+  return viewer.permissions.some((permission) => permission === "ADMIN" || permission === "PAY");
 }
 
 export type ExpenseResolutionFilters = {

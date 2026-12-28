@@ -32,6 +32,9 @@ export function HrPayrollPage({ initialSection = "employees" }: { initialSection
   return (
     <ErpShell activeDetailLabel={activeDetailLabel} activeLabel="회계·자금" activeWorkspaceLabel="인사·급여">
       <div className="mx-auto flex max-w-[1480px] flex-col gap-6">
+        <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+          예시 자료로 구성된 미리보기입니다. 입력한 내용은 저장되지 않으며 실제 급여 지급이나 전표 처리는 실행되지 않습니다.
+        </p>
         {initialSection === "payroll-entry" ? (
           <PayrollEntrySection onOpenEmployee={() => setModalType("employee")} onOpenPayroll={() => setModalType("payroll")} />
         ) : initialSection === "payroll-ledger" ? (
@@ -78,11 +81,11 @@ function EmployeeSection({ onOpenEmployee }: { onOpenEmployee: () => void }) {
             <span>사원번호/사원명 검색</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button className="rounded-full" size="sm" variant="outline">
+            <Button disabled className="rounded-full" size="sm" variant="outline">
               <Upload className="size-4" />
               사원대장 가져오기
             </Button>
-            <Button className="rounded-full" size="sm" variant="outline">
+            <Button disabled className="rounded-full" size="sm" variant="outline">
               <Download className="size-4" />
               사원대장 내보내기
             </Button>
@@ -183,15 +186,15 @@ function PayrollLedgerSection() {
             <span className="rounded-md border border-[var(--color-soft-border)] bg-white px-3 py-2 font-semibold">정규직</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button className="rounded-full" size="sm" variant="outline">
+            <Button disabled className="rounded-full" size="sm" variant="outline">
               <Copy className="size-4" />
               급여 복사
             </Button>
-            <Button className="rounded-full" size="sm" variant="outline">
+            <Button disabled className="rounded-full" size="sm" variant="outline">
               <FileText className="size-4" />
               전표처리
             </Button>
-            <Button className="rounded-full" size="sm" variant="outline">
+            <Button disabled className="rounded-full" size="sm" variant="outline">
               <Download className="size-4" />
               출력
             </Button>
@@ -288,7 +291,7 @@ function HeroSection({
         <p className="mt-2 max-w-3xl text-sm font-semibold text-[var(--color-stone)]">({helperText})</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button className="rounded-full" size="lg" variant="outline">
+        <Button disabled className="rounded-full" size="lg" variant="outline">
           <Search className="size-4" />
           조회
         </Button>
@@ -402,7 +405,7 @@ function EmployeeModal({ onClose }: { onClose: () => void }) {
         <FormInput label="입사일자" value="2024-01-01" />
         <FormInput label="주민번호" value="900101-*******" />
         <div className="rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm font-semibold text-[var(--color-stone)]">공제 항목 자동계산</div>
-        <ModalActions onClose={onClose} primaryLabel="저장" />
+        <ModalActions onClose={onClose} primaryLabel="저장 불가 (미리보기)" />
       </form>
     </ModalFrame>
   );
@@ -431,7 +434,7 @@ function PayrollModal({ onClose }: { onClose: () => void }) {
           <span>4대보험 자동 계산</span>
           <span>전표처리</span>
         </div>
-        <ModalActions onClose={onClose} primaryLabel="저장" />
+        <ModalActions onClose={onClose} primaryLabel="저장 불가 (미리보기)" />
       </form>
     </ModalFrame>
   );
@@ -447,6 +450,7 @@ function ModalFrame({ children, onClose, title }: { children: ReactNode; onClose
             <X className="size-4" />
           </button>
         </div>
+        <p className="mb-3 text-sm">입력 예시입니다. 실제 개인정보는 입력하지 마세요.</p>
         {children}
       </div>
     </div>
@@ -469,7 +473,7 @@ function ModalActions({ onClose, primaryLabel }: { onClose: () => void; primaryL
         <X className="size-4" />
         취소
       </Button>
-      <Button className="bg-[var(--color-pressed-charcoal)] text-white hover:bg-[var(--color-midnight-ink)]" type="submit">
+      <Button disabled type="button">
         <Save className="size-4" />
         {primaryLabel}
       </Button>

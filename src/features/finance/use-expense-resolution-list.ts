@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { defaultExpenseResolutionSort, normalizeFinanceMonth, type ExpenseResolutionListPage, type ExpenseResolutionSort } from "./expense-resolution-list";
 import { filterExpenseResolutions, isActionableExpenseResolution, type ExpenseResolutionFilters } from "./expense-resolution-insights";

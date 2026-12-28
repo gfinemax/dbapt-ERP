@@ -16,15 +16,14 @@ import type { ExpenseTiming } from "./expense-resolution-domain";
 import {
   buildExpenseResolutionPdfFileName,
   formatApprovalDateTime,
-  getDocumentApprovalParticipants,
   getExpensePrintEvidenceText,
   getExpensePrintItemDescription,
   getExpensePrintPersonName,
   getExpenseTimingLabel,
   toNumber,
-  type ManagedExpenseResolution,
-  type SingleExpenseTaxCategory,
-} from "./expense-resolution-page";
+} from "./expense-resolution-calculations";
+import { getDocumentApprovalParticipants } from "./expense-resolution-document";
+import { type ManagedExpenseResolution, type SingleExpenseTaxCategory } from "./expense-resolution-types";
 
 function escapeHtmlText(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");

@@ -34,6 +34,7 @@ type BankTransactionUploadPageProps = {
   createBankTransactions?: (input: BankTransactionUploadInput) => Promise<BankUploadResult>;
   initialAccountSubjects?: RegisteredAccountSubject[];
   initialBankAccounts?: RegisteredBankAccount[];
+  historyUnavailable?: boolean;
   initialSheetImportHistory?: BankTransactionSheetImportHistoryEntry[];
   loadBankTransactionReplacementPreview?: (bankAccountId: string) => Promise<BankTransactionReplacementPreview>;
   logoutAction?: () => Promise<void>;
@@ -50,6 +51,7 @@ export function BankTransactionUploadPage({
   initialAccountSubjects = [],
   initialBankAccounts = [],
   initialSheetImportHistory = [],
+  historyUnavailable,
   loadBankTransactionReplacementPreview,
   logoutAction,
   previewBankTransactionSheetEnrichment,
@@ -470,7 +472,9 @@ export function BankTransactionUploadPage({
         )}
 
         <div className="grid gap-3">
-          <SheetImportHistory history={initialSheetImportHistory} bankAccounts={bankAccounts} />
+          {historyUnavailable
+            ? <p role="alert" className="rounded-xl border bg-amber-50 p-4">최근 업로드 이력을 불러오지 못했습니다. 다시 업로드하기 전에 새로고침해서 저장 여부를 확인해 주세요.</p>
+            : <SheetImportHistory history={initialSheetImportHistory} bankAccounts={bankAccounts} />}
           <BankTransactionSheetEnrichmentPanel
             applyEnrichment={applyBankTransactionSheetEnrichment}
             bankAccounts={bankAccounts}

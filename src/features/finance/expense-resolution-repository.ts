@@ -5,7 +5,7 @@ import { canApproveExpense } from "./expense-access-model";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { expenseBinding, isMissingExpenseBinding, requireExpenseActor, requireExpenseRecord } from "./expense-authorization";
 import type { ExpenseAuthorization } from "./expense-authorization";
-import type { AccountAllocation, BatchExpenseItem, ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-page";
+import type { AccountAllocation, BatchExpenseItem, ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-types";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import { normalizeExpenseTiming, normalizeInputMethod, normalizeResolutionMode } from "./expense-resolution-domain";
 import { getExpenseResolutionSearchPattern, nextFinanceMonth, type ExpenseResolutionListPage, type ExpenseResolutionListRequest } from "./expense-resolution-list";

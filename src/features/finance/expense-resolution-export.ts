@@ -1,7 +1,9 @@
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
-import { getExpenseTimingLabel, getRelatedVoucherNo, getVoucherStatusLabel, type ManagedExpenseResolution, type ResolutionDocumentType } from "./expense-resolution-page";
+import { getExpenseTimingLabel } from "./expense-resolution-calculations";
+import { getRelatedVoucherNo, getVoucherStatusLabel } from "./expense-resolution-document";
+import { type ManagedExpenseResolution, type ResolutionDocumentType } from "./expense-resolution-types";
 
 function getResolutionTypeLabel(type: ResolutionDocumentType) {
   return type === "BATCH" ? "일괄" : "단일";

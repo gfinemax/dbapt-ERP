@@ -1,4 +1,5 @@
-import type { ExpenseResolutionHistoryItem, ManagedExpenseResolution, PaymentMethod, PaymentStatus } from "./expense-resolution-page";
+import { canProcessPayment } from "./expense-payment-status";
+import type { ExpenseResolutionHistoryItem, ManagedExpenseResolution, PaymentMethod, PaymentStatus } from "./expense-resolution-types";
 
 export type DisbursementTransitionRequest = Omit<DisbursementTransitionInput, "resolution" | "voucherNo"> & {
   expectedPaymentStatus: PaymentStatus;
@@ -139,7 +140,7 @@ function confirmVoucher(input: DisbursementTransitionInput) {
 
 function assertPayable(resolution: ManagedExpenseResolution) {
   if (resolution.expenseKind === "BANK_POST_APPROVAL") throw new DisbursementWorkflowError("이미 통장에서 출금된 사후결의는 추가 지급할 수 없습니다.");
-  if (resolution.approvalStatus !== "승인완료" || !["지급대기", "부분지급"].includes(resolution.paymentStatus)) throw new DisbursementWorkflowError("최종 승인된 지급대기 문서만 지급처리할 수 있습니다.");
+  if (!canProcessPayment(resolution)) throw new DisbursementWorkflowError("최종 승인된 지급대기 문서만 지급처리할 수 있습니다.");
 }
 
 function history(input: DisbursementTransitionInput, actionLabel: string, actionType: ExpenseResolutionHistoryItem["actionType"], comment?: string): ExpenseResolutionHistoryItem {

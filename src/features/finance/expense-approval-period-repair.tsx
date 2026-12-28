@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { applyExpenseApprovalPeriodRepairAction, previewExpenseApprovalPeriodRepairAction } from "@/app/finance/expense-authorizations/period-actions";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import type { previewExpenseApprovalRepair } from "./expense-approval-period";
 import { seoulToday } from "@/features/approval/approval-effective-policy";
 

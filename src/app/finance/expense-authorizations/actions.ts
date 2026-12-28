@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireExpenseActor, requireExpenseRecord } from "@/features/finance/expense-authorization";
 import { commitExpenseCommand } from "@/features/finance/expense-resolution-repository";
-import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-page";
+import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-types";
 
 export async function bindExpenseAuthorization(input: {
   id: string; expected: ManagedExpenseResolution; version: number; author: string;

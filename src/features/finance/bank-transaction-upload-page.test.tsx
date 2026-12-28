@@ -38,6 +38,12 @@ const bankTwoReceipt: BankUploadResult["accounts"][number] = {
 };
 
 describe("BankTransactionUploadPage", () => {
+  it("does not present unavailable history as zero uploads", () => {
+    render(<BankTransactionUploadPage historyUnavailable initialAccountSubjects={[]} initialBankAccounts={testBankAccounts} />);
+    expect(screen.getByText(/최근 업로드 이력을 불러오지 못했습니다/)).toBeInTheDocument();
+    expect(screen.queryByText("최근 업로드·증분 반영 이력")).toBeNull();
+  });
+
   it("keeps the authenticated user identity in the header", () => {
     const logoutAction = vi.fn();
     render(

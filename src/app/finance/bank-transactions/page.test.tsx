@@ -2,6 +2,7 @@ vi.mock("next/cache", () => ({ unstable_cache: (load: unknown) => load }));
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FinanceAccessError } from "@/features/finance/finance-access-error";
 import Page from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   subjects: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/erp-shell", () => ({ ErpShell: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/app/finance/reimbursements/actions", () => ({ reimbursementLogin: mocks.login, reimbursementLogout: vi.fn() }));
 vi.mock("@/app/finance/bank-transactions/actions", () => ({ saveBankTransactionDetailOverridesAction: vi.fn(), saveBankTransactionReviewAction: vi.fn() }));
@@ -57,7 +59,7 @@ describe("전체 거래내역 route", () => {
 
   it("세션이 없으면 빈 표 대신 로그인하고 같은 조회 조건으로 다시 연다", async () => {
     const params = { searchParams: Promise.resolve({ origin: "BANK_TRANSACTION", q: "통신비", from: "2026-12-01", page: "2" }) };
-    mocks.actor.mockRejectedValueOnce(new Error("정산 업무 로그인이 필요합니다."));
+    mocks.actor.mockRejectedValueOnce(new FinanceAccessError("AUTH_REQUIRED", "정산 업무 로그인이 필요합니다."));
     mocks.login.mockResolvedValueOnce({ ok: true, message: "로그인했습니다." });
     const view = render(await Page(params));
     expect(screen.getByRole("heading", { name: "전체 거래내역" })).toBeInTheDocument();
@@ -79,12 +81,27 @@ describe("전체 거래내역 route", () => {
   });
 
   it("로그인된 계정에 권한이 없으면 로그인이나 0건 대신 권한 안내를 표시한다", async () => {
-    mocks.actor.mockRejectedValueOnce(new Error("지출결의 업무 권한이 없습니다."));
+    mocks.actor.mockRejectedValueOnce(new FinanceAccessError("FORBIDDEN", "지출결의 업무 권한이 없습니다."));
     render(await Page({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("alert")).toHaveTextContent("지출결의 업무 권한이 없습니다.");
     expect(screen.queryByRole("button", { name: "로그인" })).not.toBeInTheDocument();
     expect(screen.queryByText("거래 0건")).not.toBeInTheDocument();
     expect(mocks.list).not.toHaveBeenCalled();
+  });
+
+  it("자료 조회 실패를 빈 거래 목록으로 바꾸지 않는다", async () => {
+    mocks.list.mockRejectedValueOnce(new Error("private DB details"));
+    render(await Page({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole("button", { name: "다시 조회" })).toBeInTheDocument();
+    expect(screen.queryByText("거래 0건")).toBeNull();
+    expect(screen.queryByText(/private DB details/)).toBeNull();
+  });
+
+  it("분류 집계 실패 시 건수만 미확인으로 둔다", async () => {
+    mocks.status.mockRejectedValueOnce(new Error("timeout"));
+    const result = await Page({ searchParams: Promise.resolve({}) });
+    expect(result.props.statusCounts).toBeUndefined();
+    expect(result.props.pageData.totalCount).toBe(1);
   });
 
   it("정상적으로 조회된 빈 결과는 0건으로 표시한다", async () => {

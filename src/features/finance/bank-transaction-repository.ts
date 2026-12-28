@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { loadExpenseReviewTitles } from "./expense-subject-index";
 import { inferTransactionKind, readSuppliedBankTransactionId } from "./bank-transaction-import";
@@ -547,6 +548,13 @@ async function supportsBankTransactionDetailSearch(organizationId: string, searc
   return true;
 }
 
+// React scopes this cache to the current server render. Both the list and
+// status counts use identical organization-scoped search dependencies.
+const bankSearchInputs = cache((organizationId: string, search?: string) => Promise.all([
+  supportsBankTransactionDetailSearch(organizationId, search),
+  search ? linkedRefundWithdrawalIds(organizationId, search) : Promise.resolve([]),
+]));
+
 export async function listBankTransactions(
   organizationId: string,
   requestedPage = 1,
@@ -565,10 +573,7 @@ export async function listBankTransactions(
   }
   const from = (page - 1) * pageSize;
   const search = normalizedBankTransactionSearch(filters.query);
-  const [supportsDetailSearch, linkedWithdrawalIds] = await Promise.all([
-    supportsBankTransactionDetailSearch(organizationId, search),
-    search ? linkedRefundWithdrawalIds(organizationId, search) : Promise.resolve([]),
-  ]);
+  const [supportsDetailSearch, linkedWithdrawalIds] = await bankSearchInputs(organizationId, search);
   let request = supabase.schema(bankTransactionRepositorySchema).from("financial_activity_feed")
     .select("activity_id,origin_type,source_record_id,bank_account_id,transacted_at,transaction_kind,description,memo,deposit_amount,withdrawal_amount,activity_amount,balance_amount,counterparty,branch_name,uploaded_major_category,uploaded_account_title,recommended_account_subject_id,recommended_account_subject_name,confirmed_account_subject_id,operating_bank_account_2026,linked_welfare_detail,classification_status,classification_note,recommendation_reason,cash_impact,source_kind,accounting_treatment,recognition_status,actual_fund_amount,loss_amount,source_root_record_id,linkage_status", { count: "exact" })
     .eq("organization_id", organizationId);
@@ -815,6 +820,7 @@ export async function countBankTransactionsByStatus(
   organizationId: string,
   filters: Omit<BankTransactionListFilters, "classificationStatus"> = {},
   transactionIds?: string[],
+  unfilteredPage?: Promise<BankTransactionListPage>,
 ): Promise<BankTransactionStatusCounts> {
   const supabase = getSupabaseServerClient();
   const emptyCounts: BankTransactionStatusCounts = {
@@ -828,12 +834,10 @@ export async function countBankTransactionsByStatus(
   if (!supabase) return emptyCounts;
   if (transactionIds && transactionIds.length === 0 && filters.sourceReconciliationStatus && !filters.reviewRequired) return emptyCounts;
   const search = normalizedBankTransactionSearch(filters.query);
-  const [supportsDetailSearch, linkedWithdrawalIds] = await Promise.all([
-    supportsBankTransactionDetailSearch(organizationId, search),
-    search ? linkedRefundWithdrawalIds(organizationId, search) : Promise.resolve([]),
-  ]);
+  const [supportsDetailSearch, linkedWithdrawalIds] = await bankSearchInputs(organizationId, search);
 
   const entries = await Promise.all([undefined, ...bankTransactionClassificationStatuses].map(async (status) => {
+    if (!status && unfilteredPage) return ["ALL", (await unfilteredPage).totalCount] as const;
     let request = supabase.schema(bankTransactionRepositorySchema).from("financial_activity_feed")
       .select("activity_id", { count: "exact", head: true })
       .eq("organization_id", organizationId);
@@ -854,7 +858,8 @@ export async function countBankTransactionsByStatus(
     if (status) request = request.eq("classification_status", status);
     const { count, error } = await request;
     if (error) throw new Error(`은행거래 상태별 건수를 불러오지 못했어: ${error.message}`);
-    return [status ?? "ALL", count ?? 0] as const;
+    if (count == null) throw new Error("은행거래 상태별 건수가 누락되었습니다.");
+    return [status ?? "ALL", count] as const;
   }));
 
   return { ...emptyCounts, ...Object.fromEntries(entries) };

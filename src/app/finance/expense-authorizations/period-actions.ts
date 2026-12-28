@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { expenseDb, requireExpenseActor, requireExpenseRecord } from "@/features/finance/expense-authorization";
 import { previewExpenseApprovalRepair } from "@/features/finance/expense-approval-period";
 import { stripExpenseAuthorization } from "@/features/finance/expense-resolution-repository";
-import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-page";
+import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-types";
 
 export async function previewExpenseApprovalPeriodRepairAction(id: string, referenceDate: string, reason: string) {
   const actor = await requireExpenseActor("ADMIN");

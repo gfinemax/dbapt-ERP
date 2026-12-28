@@ -1,6 +1,7 @@
+import { measureServerRead } from "@/lib/measure-server-read";
+import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
 import { saveBankTransactionDetailOverridesAction, saveBankTransactionReviewAction } from "@/app/finance/bank-transactions/actions";
-import { ErpShell } from "@/components/erp-shell";
 import { accountChoices } from "@/features/basic-info/reference-cache";
 import { listBankAccountsFromSupabase } from "@/features/basic-info/bank-account-repository";
 import { BankTransactionListPage } from "@/features/finance/bank-transaction-list-page";
@@ -16,12 +17,10 @@ import {
   type BankTransactionClassificationStatus,
   type BankTransactionListFilters,
   type BankTransactionSourceReconciliationStatus,
-  type BankTransactionStatusCounts,
   type FinancialActivityOrigin,
   type ExternalRecognitionKind,
 } from "@/features/finance/bank-transaction-repository";
 import { requireExpenseActor } from "@/features/finance/expense-authorization";
-import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
 
 const classificationStatuses = new Set<BankTransactionClassificationStatus>([
   "UNREVIEWED",
@@ -45,15 +44,7 @@ export default async function FinanceBankTransactionsRoute({
   try {
     actor = await requireExpenseActor("READ");
   } catch (error) {
-    return (
-      <ErpShell activeDetailLabel="전체 거래내역" activeLabel="회계·자금" activeWorkspaceLabel="거래·대사">
-        <ReimbursementLogin
-          title="전체 거래내역"
-          description="거래내역을 보려면 본인 계정으로 로그인해 주세요. 로그인하면 선택한 조회 조건으로 거래를 불러옵니다."
-          error={error instanceof Error ? error.message : "은행 거래 조회 권한을 확인하지 못했습니다."}
-        />
-      </ErpShell>
-    );
+    return <FinanceAccessPanel title="전체 거래내역" workspace="거래·대사" error={error} />;
   }
   const query = await searchParams;
   const parsedPage = Number.parseInt(query.page ?? "1", 10);
@@ -82,20 +73,23 @@ export default async function FinanceBankTransactionsRoute({
       : undefined,
     transactionKind: query.kind === "입금" || query.kind === "출금" ? query.kind : undefined,
   };
-  const emptyStatusCounts: BankTransactionStatusCounts = { ALL: 0, CONFIRMED: 0, DEFERRED: 0, EXCLUDED: 0, RECOMMENDED: 0, UNREVIEWED: 0 };
   const sourceReconciliationPromise = filters.originType !== "EXTERNAL_RECOGNITION"
     ? loadBankTransactionSourceReconciliationSummary(actor.organization_id, filters.bankAccountId).catch(() => undefined)
     : Promise.resolve(undefined);
   const sourceReviewTransactionIdsPromise = filters.sourceReconciliationStatus || filters.reviewRequired
-    ? sourceReconciliationPromise.then((summary) => summary?.issues.map((issue) => issue.bankTransactionId) ?? [])
+    ? sourceReconciliationPromise.then((summary) => {
+      if (!summary) throw new Error("원본 대조 결과를 불러오지 못했습니다.");
+      return summary.issues.map((issue) => issue.bankTransactionId);
+    })
     : Promise.resolve(undefined);
-  const [bankAccounts, accountSubjects, sourceReconciliationSummary, activitySummary, pageData, statusCounts, ledgerSourceSummary, rulePreview, filteredSummary, externalRecognitionBreakdown] = await Promise.all([
+  const pagePromise = sourceReviewTransactionIdsPromise.then((sourceReviewTransactionIds) => measureServerRead("bank-list", () => listBankTransactions(actor.organization_id, page, filters, sourceReviewTransactionIds)));
+  const result = await Promise.all([
     listBankAccountsFromSupabase(actor.organization_id),
     accountChoices(actor.organization_id),
     sourceReconciliationPromise,
     loadFinancialActivitySummary(actor.organization_id).catch(() => undefined),
-    sourceReviewTransactionIdsPromise.then((sourceReviewTransactionIds) => listBankTransactions(actor.organization_id, page, filters, sourceReviewTransactionIds)),
-    sourceReviewTransactionIdsPromise.then((sourceReviewTransactionIds) => countBankTransactionsByStatus(actor.organization_id, {
+    pagePromise,
+    sourceReviewTransactionIdsPromise.then((sourceReviewTransactionIds) => measureServerRead("bank-status", () => countBankTransactionsByStatus(actor.organization_id, {
       bankAccountId: filters.bankAccountId,
       dateFrom: filters.dateFrom,
       dateTo: filters.dateTo,
@@ -105,7 +99,7 @@ export default async function FinanceBankTransactionsRoute({
       reviewRequired: filters.reviewRequired,
       sourceReconciliationStatus: filters.sourceReconciliationStatus,
       transactionKind: filters.transactionKind,
-    }, sourceReviewTransactionIds).catch(() => emptyStatusCounts)),
+    }, sourceReviewTransactionIds, classificationStatus ? undefined : pagePromise)).catch(() => undefined)),
     filters.bankAccountId
       ? loadLedgerBankSourceSummary(actor.organization_id, filters.bankAccountId).catch(() => undefined)
       : Promise.resolve(undefined),
@@ -122,7 +116,10 @@ export default async function FinanceBankTransactionsRoute({
     filters.originType === "EXTERNAL_RECOGNITION"
       ? loadExternalRecognitionBreakdown(actor.organization_id, filters).catch(() => undefined)
       : Promise.resolve(undefined),
-  ]);
+  ]).catch(() => null);
+  if (!result) return <FinanceAccessPanel userLabel={actor.display_name} error={null} title="전체 거래내역" />;
+  const [bankAccounts, accountSubjects, sourceReconciliationSummary, activitySummary, pageData, statusCounts,
+    ledgerSourceSummary, rulePreview, filteredSummary, externalRecognitionBreakdown] = result;
   const issuesByTransaction = new Map(sourceReconciliationSummary?.issues.map((issue) => [issue.bankTransactionId, issue]) ?? []);
   const pageDataWithReconciliation = {
     ...pageData,

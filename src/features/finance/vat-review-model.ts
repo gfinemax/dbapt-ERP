@@ -1,5 +1,5 @@
 import { paymentLabel, taxValid, vatReady, type Treatment } from "./expense-tax";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 
 export type ReviewItem = { id: string; name: string; gross: number; vat: number; category: Treatment };

@@ -38,7 +38,7 @@ describe("expense entry and server-authoritative saves", () => {
     localStorage.setItem("dbapt-erp:finance:expense-resolutions", JSON.stringify([{ id: "private", resolutionNo: "이전 조합 자료" }]));
     render(<ExpenseResolutionPage initialResolutions={[]} dataLoadError="조회 권한 없음" persistResolution={vi.fn()} />);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
-    expect(screen.getByRole("button", { name: "전체 0" })).toBeInTheDocument();
+    expect(screen.getByText(/전체 기준 0건/)).toBeInTheDocument();
     expect(screen.queryByText("이전 조합 자료")).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("조회 권한 없음");
   });
@@ -55,7 +55,7 @@ describe("expense entry and server-authoritative saves", () => {
     await screen.findByText(/저장하지 못했습니다/);
     expect(dialog.queryByText(/마지막 임시저장/)).not.toBeInTheDocument();
     expect(dialog.getByLabelText("건명 (필수)")).toHaveValue("3월 사용분 정산");
-    expect(screen.getByRole("button", { name: "전체 0" })).toBeInTheDocument();
+    expect(screen.getByText(/전체 기준 0건/)).toBeInTheDocument();
     expect(localStorage.getItem("dbapt-erp:finance:expense-resolutions")).toBeNull();
     const save = dialog.getByRole("button", { name: "임시저장" });
     fireEvent.click(save); fireEvent.click(save);
@@ -66,10 +66,11 @@ describe("expense entry and server-authoritative saves", () => {
     expect(dialog.getByRole("button", { name: "저장 중…" })).toBeDisabled();
     await act(async () => resolve(saved));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "전체 1" })).toBeInTheDocument();
+    expect(screen.getByText(/전체 기준 1건/)).toBeInTheDocument();
     view.unmount();
     render(<ExpenseResolutionPage initialResolutions={[saved]} initialResolutionId={saved.id} initialEntryStart="advance" persistResolution={persist} />);
-    dialog = await getExpenseResolutionDialog("지출결의서 상세");
+    dialog = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
+    expect(dialog.getByText(new RegExp(saved.resolutionNo))).toBeInTheDocument();
     expect(dialog.getAllByText("3월 사용분 정산").length).toBeGreaterThan(0);
     expect(screen.queryByRole("dialog", { name: "지출결의서 작성" })).not.toBeInTheDocument();
     expect(persist).toHaveBeenCalledTimes(2);
@@ -79,15 +80,15 @@ describe("expense entry and server-authoritative saves", () => {
     const persist = vi.fn(async (row: ManagedExpenseResolution) => row);
     const view = render(<ExpenseResolutionPage initialResolutions={[]} initialEntryStart="advance" persistResolution={persist} />);
     fireEvent.click((await getExpenseResolutionDialog()).getByRole("button", { name: "임시저장" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "전체 1" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/전체 기준 1건/)).toBeInTheDocument());
     view.rerender(<ExpenseResolutionPage initialResolutions={[]} persistResolution={persist} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "전체 0" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/전체 기준 0건/)).toBeInTheDocument());
     expect(localStorage.getItem("dbapt-erp:finance:expense-resolutions")).toBeNull();
   });
 
   it("shows a missing original without opening another record or creating a draft", () => {
     render(<ExpenseResolutionPage initialResolutions={[]} initialResolutionId="missing" initialEntryStart="advance" />);
-    expect(screen.getByRole("alert")).toHaveTextContent("해당 지출결의서를 찾을 수 없습니다");
+    expect(screen.getByRole("alert")).toHaveTextContent("해당 지출결의서를 열 수 없어요");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

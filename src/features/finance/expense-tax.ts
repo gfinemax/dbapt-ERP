@@ -1,4 +1,4 @@
-import type { ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-page";
+import type { ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-types";
 
 export type VatMode = "INCLUDED" | "EXCLUSIVE" | "MANUAL" | "EXEMPT" | "UNKNOWN";
 export type Treatment = "TAXABLE" | "NON_DEDUCTIBLE" | "NO_VAT" | "PENDING";

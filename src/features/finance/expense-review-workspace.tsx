@@ -8,7 +8,7 @@ import { buildCorrectionPreview, correctionItems, isReviewReceipt, reviewItemNam
 import { ClassificationPicker, ExpenseCorrectionChanges, useCorrectionOptions } from "./expense-resolution-correction-form";
 import { getExpenseSubjectPresentation, getResolutionAccountTitle, receiptCount } from "./expense-resolution-display";
 import { paymentLabel } from "./expense-tax";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { reviewEntry, type ReviewEntry } from "./expense-review-queue";
 import styles from "./expense-review-workspace.module.css";
 

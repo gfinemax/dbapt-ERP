@@ -2,7 +2,7 @@
 
 import type { ApprovalDocumentCandidate } from "@/features/approval/approval-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
-import type { BudgetSnapshot } from "./expense-resolution-page";
+import type { BudgetSnapshot } from "./expense-resolution-types";
 
 export function getBudgetSourcePresentation(input: { budgetDataError?: string; budgetLinked: boolean; hasApproval: boolean; isOutOfBudget: boolean; reservedAmount: number }) {
   if (input.budgetDataError) return ["예산 조회 실패", "공식 예산 확인 필요", input.budgetDataError] as const;

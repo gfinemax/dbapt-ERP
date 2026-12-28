@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { DraftDebitInput, previewDraftDebit } from "@/app/finance/expense-resolutions/debit-preview";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import type { ReimbursementMember } from "./reimbursement-domain";
 
 type Loader = typeof previewDraftDebit;

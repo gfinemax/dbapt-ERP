@@ -1,4 +1,4 @@
-import type { BudgetProfile, ManagedExpenseResolution } from "./expense-resolution-page";
+import type { BudgetProfile, ManagedExpenseResolution } from "./expense-resolution-types";
 import { resolveBudgetProfileById } from "./budget-profile-lookup";
 
 export function projectAnnualExpenseBudget(profile: BudgetProfile, additionalAmount: number) {

@@ -1,5 +1,5 @@
 import { normalizeFinanceMonth } from "./expense-resolution-list";
-import type { BudgetProfile, ManagedExpenseResolution, ResolutionFormState } from "./expense-resolution-page";
+import type { BudgetProfile, ManagedExpenseResolution, ResolutionFormState } from "./expense-resolution-types";
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
 
 export const expenseBudgetLinkMessage = "공식 예산 세부항목과 귀속월을 연결하거나 예산 외 집행 사유를 입력한 후 승인요청해줘.";

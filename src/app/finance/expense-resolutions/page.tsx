@@ -5,11 +5,11 @@ import { createWithdrawalDraftAction, refreshWithdrawalDraftsAction } from "./ac
 import { previewDraftDebit } from "./debit-preview";
 import { amendExpenseAccountingReviewAction, autoLinkExpenseAccountsAction, correctApprovedExpenseResolutionAction, loadApprovedExpenseCorrectionOptionsAction, loadExpenseAccountingReviewOptionsAction, loadExpenseAccountSubjectsAction } from "./actions";
 import { parseExpenseEntry } from "@/features/finance/expense-entry";
-import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-page";
+import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-types";
 import { listExpenseResolutionPageFromSupabase } from "@/features/finance/expense-resolution-repository";
-import { parseExpenseResolutionListRequest, type ExpenseResolutionListPage } from "@/features/finance/expense-resolution-list";
+import { parseExpenseResolutionListRequest } from "@/features/finance/expense-resolution-list";
 import { requireExpenseActor } from "@/features/finance/expense-authorization";
-import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
+import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
 import { loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
 import { loadQuickExpenseConversionDraft, type QuickExpenseConversionDraft } from "@/features/finance/quick-expense-conversion-repository";
 import { getEditBankTransactionCandidates, linkedBankIds, type ExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options";
@@ -33,12 +33,11 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   const initialWithdrawalsOpen = params.view === "withdrawals" && !Object.values(entry).some(Boolean);
   const listRequest = parseExpenseResolutionListRequest(params);
   let viewer;
-  try { viewer = await requireExpenseActor(); } catch (error) { return <ReimbursementLogin title="지출결의" description="본인 계정으로 로그인해서 지출결의 권한을 확인해줘." error={error instanceof Error ? error.message : "로그인이 필요합니다."} />; }
+  try { viewer = await requireExpenseActor(); } catch (error) { return <FinanceAccessPanel title="지출결의서 관리" workspace="전표·증빙" error={error} />; }
   let dataLoadError: string | undefined;
   let initialQuickExpense: QuickExpenseConversionDraft | undefined;
   let initialResolutionId = entry.resolutionId;
   let initialResolutions: ManagedExpenseResolution[] = [];
-  let initialListPage: ExpenseResolutionListPage | undefined;
   let initialFormOptions: ExpenseResolutionFormOptions | undefined;
   let initialBudgetProfiles = {};
   let budgetDataError: string | undefined;
@@ -65,14 +64,12 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
     formOptionsPromise,
   ] as const);
 
-  if (resolutionResult.status === "fulfilled") {
-    initialResolutions = resolutionResult.value?.items ?? [];
-    initialListPage = resolutionResult.value?.pagination;
+  if (resolutionResult.status === "rejected" || !resolutionResult.value) {
+    return <FinanceAccessPanel title="지출결의서 관리" workspace="전표·증빙" userLabel={viewer.display_name}
+      error={resolutionResult.status === "rejected" ? resolutionResult.reason : null} />;
   }
-  else {
-    console.warn(`[expense-resolutions] Supabase data unavailable: ${resolutionResult.reason instanceof Error ? resolutionResult.reason.message : String(resolutionResult.reason)}`);
-    dataLoadError = "지출결의 저장소에 연결하지 못했습니다. 목록이 최신 상태가 아닐 수 있습니다. 잠시 후 새로고침해주세요.";
-  }
+  initialResolutions = resolutionResult.value.items;
+  const initialListPage = resolutionResult.value.pagination;
 
   if (quickResult.status === "fulfilled" && quickResult.value) {
     const draft = quickResult.value;

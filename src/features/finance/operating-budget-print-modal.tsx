@@ -7,7 +7,7 @@ import type { readOperatingPrint } from "@/app/basic-info/operating-2026/actions
 
 import { Button } from "@/components/ui/button";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
-import type { BudgetProfile } from "./expense-resolution-page";
+import type { BudgetProfile } from "./expense-resolution-types";
 
 type OperatingBudgetPrintRow = {
   annualAmount: number;

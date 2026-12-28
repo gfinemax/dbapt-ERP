@@ -1,7 +1,8 @@
+import { FinanceAccessError } from "./finance-access-error";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { requireReimbursementIdentity } from "./reimbursement-auth";
 import type { ReimbursementMember } from "./reimbursement-domain";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 
 export type ExpenseAuthorization = {
   author_user_id: string | null;
@@ -17,7 +18,7 @@ export async function requireExpenseActor(permission: "READ" | "ADMIN" | "PAY" =
   const actor = await requireReimbursementIdentity();
   const allowed = permission === "READ" ? actor.permissions.some(p => ["ADMIN", "APPROVE", "PAY", "EXPENSE_EDIT"].includes(p))
     : actor.permissions.includes("ADMIN") || actor.permissions.includes(permission);
-  if (!allowed) throw new Error("지출결의 업무 권한이 없습니다.");
+  if (!allowed) throw new FinanceAccessError("FORBIDDEN", "지출결의 업무 권한이 없습니다.");
   return actor;
 }
 

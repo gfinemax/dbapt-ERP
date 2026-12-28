@@ -1,9 +1,10 @@
 "use client";
 
+import { finishFinanceTask } from "./finance-timing";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Pending, usePendingWithdrawals } from "./use-pending-withdrawals";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { withdrawalDraftSubject } from "./expense-resolution-form-options";
 import { expenseResolutionHref } from "./expense-entry";
 
@@ -25,34 +26,41 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
   onFinish: (saved: ManagedExpenseResolution[]) => void;
   busy: boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const [month, setMonth] = useState("");
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState(new Set<string>());
+  const { filter, setFilter, paged } = pending;
+  const { query, month } = filter;
+  const [selected, setSelected] = useState(new Map<string, Withdrawal>());
+  const edited = useRef(new Map<string, string>());
   const [review, setReview] = useState<DraftRow[]>([]);
   const [active, setActive] = useState("");
-  const [stopping, setStopping] = useState(false);
   const running = useRef(false);
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => {
+    if (!pending.loading) finishFinanceTask("withdrawals", pending.failed);
+  }, [pending.loading, pending.failed]);
+  useEffect(() => {
+    if (!active && !running.current) finishFinanceTask("drafts");
+  }, [active, review]);
   const stop = useRef(false);
   useEffect(() => () => { stop.current = true; }, []);
   const search = query.trim().toLowerCase().replaceAll(",", "");
-  const filtered = useMemo(() => pending.rows.filter(row =>
+  const filtered = useMemo(() => paged ? pending.rows : pending.rows.filter(row =>
     (!month || (row.sourceTransactionDate ?? row.transactedAt).startsWith(month))
     && (!search || `${row.accountLabel ?? ""} ${row.counterparty ?? ""} ${row.description} ${row.withdrawalAmount}`.toLowerCase().replaceAll(",", "").includes(search))),
-  [pending.rows, month, search]);
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const current = Math.min(page, pages);
+  [pending.rows, month, search, paged]);
+  const count = paged ? pending.filteredTotal ?? filtered.length : filtered.length;
+  const pages = Math.max(1, Math.ceil(count / pageSize));
+  const current = Math.min(pending.page, pages);
   const start = (current - 1) * pageSize;
-  const visible = filtered.slice(start, start + pageSize);
-  const checked = useMemo(() => pending.rows.filter(row => selected.has(row.id)), [pending.rows, selected]);
+  const visible = paged ? filtered : filtered.slice(start, start + pageSize);
+  const checked = Array.from(selected.values());
   const checkedOnPage = visible.filter(row => selected.has(row.id)).length;
   const chosenAmount = checked.reduce((sum, row) => sum + row.withdrawalAmount, 0);
 
   function select(rows: Withdrawal[], value: boolean) {
     setSelected(current => {
-      const next = new Set(current);
+      const next = new Map(current);
       for (const row of rows) {
-        if (value) next.add(row.id);
+        if (value) next.set(row.id, row);
         else next.delete(row.id);
       }
       return next;
@@ -74,6 +82,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
           const draft = await onSave(row.source, row.subject, saved);
           saved.push(draft);
           select([row.source], false);
+          edited.current.delete(row.source.id);
           setReview(current => current.map(item => item === row ? { ...row, saved: draft, error: undefined } : item));
         } catch (error) {
           const message = error instanceof Error && !/Server Components render|digest property/i.test(error.message)
@@ -122,6 +131,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
                 {saved ? <p className="font-semibold">{saved.subject}</p> : <input aria-label={`초안 건명 ${index + 1}`} className="w-full rounded-lg border bg-white px-3 py-2" disabled={Boolean(active)}
                   value={row.subject} onChange={event => {
                     const subject = event.target.value;
+                    edited.current.set(source.id, subject);
                     setReview(current => current.map(item => item === row ? { ...row, subject } : item));
                   }} />}
               </td>
@@ -151,23 +161,26 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
   }
   return <>
     <div className="flex flex-wrap items-center gap-2 p-4">
-      <input aria-label="미결의 출금 검색" className="min-w-40 flex-1 rounded-lg border bg-white px-3 py-2 text-sm" placeholder="계좌, 거래처, 적요, 출금액 검색" type="search" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} />
-      <input aria-label="출금월" className="rounded-lg border bg-white px-3 py-2 text-sm" type="month" value={month} onChange={e => { setMonth(e.target.value); setPage(1); }} />
-      {(query || month) && <button type="button" className={button} onClick={() => { setQuery(""); setMonth(""); setPage(1); }}>초기화</button>}
+      <input aria-label="미결의 출금 검색" className="min-w-40 flex-1 rounded-lg border bg-white px-3 py-2 text-sm" placeholder="계좌, 거래처, 적요, 출금액 검색" type="search" maxLength={150} value={query} onChange={e => { setFilter({ query: e.target.value, month, page: 1 }); }} />
+      <input aria-label="출금월" className="rounded-lg border bg-white px-3 py-2 text-sm" type="month" value={month} onChange={e => { setFilter({ query, month: e.target.value, page: 1 }); }} />
+      {(query || month) && <button type="button" className={button} onClick={() => { setFilter({ query: "", month: "", page: 1 }); }}>초기화</button>}
       <button type="button" className={button} disabled={pending.loading || busy} onClick={pending.refresh}>새로고침</button>
     </div>
-    {pending.loading ? <p role="status" className="p-6 text-center">미결의 출금을 불러오는 중…</p>
-      : pending.failed ? <p role="alert" className="p-6 text-center">출금내역을 불러오지 못했습니다. 새로고침해 주세요.</p>
-      : !filtered.length ? <p className="p-6 text-center">{pending.total ? "검색 조건에 맞는 출금이 없습니다." : "미결의 출금내역이 없습니다."}</p>
-      : <>
+    {!pending.loading && !pending.failed && (checked.length > 0 || visible.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-sm">
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-bold tabular-nums" role="status">선택 {checked.length}건 · {formatAmount(chosenAmount)}</span>
-            {checked.length > 0 && <button className="text-[var(--color-deep-cobalt)]" onClick={() => setSelected(new Set())} type="button">선택 해제</button>}
+            {checked.length > checkedOnPage && <span>현재 페이지 밖 {checked.length - checkedOnPage}건</span>}
+            {checked.length > 0 && <button className="text-[var(--color-deep-cobalt)]" onClick={() => setSelected(new Map())} type="button">선택 해제</button>}
           </div>
           <button className={primary} type="button" disabled={busy || !checked.length}
-            onClick={() => setReview(checked.map(source => ({ source, subject: withdrawalDraftSubject(source) })))}>선택 초안 자동작성</button>
+            onClick={() => setReview(checked.map(source => ({ source, subject: edited.current.get(source.id) ?? withdrawalDraftSubject(source) })))}>선택 초안 자동작성</button>
         </div>
+    )}
+    {pending.loading ? <p role="status" className="p-6 text-center">미결의 출금을 불러오는 중…</p>
+      : pending.failed ? <p role="alert" className="p-6 text-center">{pending.error || "출금내역을 불러오지 못했습니다. 새로고침해 주세요."}</p>
+      : !filtered.length ? <p className="p-6 text-center">{pending.total ? "검색 조건에 맞는 출금이 없습니다." : "미결의 출금내역이 없습니다."}</p>
+      : <>
         <div className="min-h-0 overflow-auto">
           <table aria-label="미결의 출금내역" className="w-full min-w-[36rem] text-left text-sm">
             <thead className="sticky top-0 bg-[var(--color-cloud-veil)] text-[var(--color-stone)]">
@@ -193,10 +206,10 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
           </table>
         </div>
         <nav aria-label="출금내역 페이지" className="flex items-center justify-center gap-3 border-t p-3 text-sm">
-          <span>{filtered.length.toLocaleString("ko-KR")}건</span>
-          <button type="button" className={button} disabled={current <= 1} onClick={() => setPage(current - 1)}>이전</button>
+          <span>{count.toLocaleString("ko-KR")}건</span>
+          <button type="button" className={button} disabled={current <= 1} onClick={() => setFilter({ ...filter, page: current - 1 })}>이전</button>
           <span>{current} / {pages}</span>
-          <button type="button" className={button} disabled={current >= pages} onClick={() => setPage(current + 1)}>다음</button>
+          <button type="button" className={button} disabled={current >= pages} onClick={() => setFilter({ ...filter, page: current + 1 })}>다음</button>
         </nav>
       </>}
   </>;

@@ -1,3 +1,5 @@
+import { awaitingPayment } from "./expense-payment-status";
+
 export type InboxDateSort = {
   direction: "asc" | "desc";
   key: "createdAt" | "actualExpenseDate";
@@ -44,7 +46,7 @@ export function inboxPage(index: InboxIndexRow[], pending: { id: string; totalPa
     if (filter === "내 결재대기" && !mine.has(row.id)) return false;
     if (filter === "결재완료" && row.approvalStatus !== "승인완료") return false;
     if (filter === "반려" && row.approvalStatus !== "반려") return false;
-    if (filter === "지급대기" && (row.approvalStatus !== "승인완료" || !["지급전", "지급대기"].includes(row.paymentStatus))) return false;
+    if (filter === "지급대기" && !awaitingPayment(row)) return false;
     const month = row.actualExpenseDate?.slice(0, 7);
     if (month) months.add(month);
     if (period && month !== period) return false;

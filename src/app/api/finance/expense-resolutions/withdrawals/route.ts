@@ -1,20 +1,33 @@
 import { requireExpenseActor } from "@/features/finance/expense-authorization";
-import { readPendingWithdrawals } from "@/features/finance/expense-pending-withdrawals";
+import { readPendingWithdrawalPage, type WithdrawalFilter } from "@/features/finance/expense-pending-withdrawals";
+import { financeFailure } from "@/features/finance/finance-access-error";
+import { measureServerRead } from "@/lib/measure-server-read";
 
-// Keep the background badge off the serial Server Action queue used by the editor.
-export async function GET(request: Request) {
-  const headers = { "Cache-Control": "private, no-store" };
-  let actor;
+const headers = { "Cache-Control": "private, no-store" };
+
+async function read(request: Request, rows: boolean, filter: WithdrawalFilter) {
   try {
-    actor = await requireExpenseActor();
-  } catch {
-    return new Response(null, { status: 403, headers });
-  }
-  try {
-    const rows = new URL(request.url).searchParams.get("rows") === "1";
-    return Response.json(await readPendingWithdrawals(actor.organization_id, rows, undefined, request.signal), { headers });
+    const actor = await requireExpenseActor();
+    const data = await measureServerRead(rows ? "withdrawal-page" : "withdrawal-count", () =>
+      readPendingWithdrawalPage(actor.organization_id, rows, filter, request.signal));
+    return Response.json(data, { headers });
   } catch (error) {
-    if (!request.signal.aborted) console.warn("[pending-withdrawals] Read failed", error);
-    return new Response(null, { status: 503, headers });
+    const status = { AUTH_REQUIRED: 401, FORBIDDEN: 403, UNAVAILABLE: 503 }[financeFailure(error)];
+    return new Response(null, { status, headers });
   }
+}
+
+export function GET(request: Request) {
+  return read(request, new URL(request.url).searchParams.get("rows") === "1", { page: 1, query: "", month: "" });
+}
+
+// Keep counterparty names and account search terms out of URLs.
+export async function POST(request: Request) {
+  const filter = await request.json().catch(() => null);
+  if (!Number.isInteger(filter?.page) || filter.page < 1 || filter.page > 2147483647
+    || typeof filter.query !== "string" || filter.query.length > 150
+    || typeof filter.month !== "string" || (filter.month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(filter.month))) {
+    return new Response(null, { status: 400, headers });
+  }
+  return read(request, true, { page: filter.page, query: filter.query, month: filter.month });
 }

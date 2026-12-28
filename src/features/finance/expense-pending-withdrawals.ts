@@ -87,3 +87,29 @@ export async function assertNoOtherBankResolution(organizationId: string, resolu
     if (linked) throw new Error(`이미 ${linked.resolution_no || "다른"} 결의서에 연결된 통장거래입니다.`);
   }
 }
+
+export type WithdrawalFilter = { page: number; query: string; month: string };
+
+// Cache only RPC availability during deployment, never transaction data.
+let retryRpcAfter = 0;
+
+export async function readPendingWithdrawalPage(organizationId: string, includeRows: boolean, filter: WithdrawalFilter, signal: AbortSignal) {
+  const search = filter.query.trim().replaceAll(",", "").toLowerCase();
+  if (process.env.ERP_WITHDRAWAL_READ !== "legacy" && Date.now() >= retryRpcAfter) {
+    const { data, error } = await expenseDb().schema("finance").rpc("pending_withdrawal_page", {
+      p_org: organizationId, p_rows: includeRows, p_page: filter.page, p_search: search, p_month: filter.month,
+    }).abortSignal(signal);
+    if (!error && data && Number.isInteger(data.total) && Array.isArray(data.rows) && data.rows.length <= 25) return data;
+    // Only a missing function during rollout is a compatibility case.
+    if (error?.code !== "PGRST202") throw new Error("미결의 출금을 조회하지 못했습니다.");
+    retryRpcAfter = Date.now() + 60_000;
+  }
+  signal.throwIfAborted();
+  const { total, rows } = await readPendingWithdrawals(organizationId, includeRows, undefined, signal);
+  const filtered = rows.filter(row =>
+    (!filter.month || row.sourceTransactionDate?.startsWith(filter.month))
+    && (!search || [row.accountLabel, row.counterparty, row.description, row.withdrawalAmount]
+      .join(" ").replaceAll(",", "").toLowerCase().includes(search)));
+  const page = Math.min(filter.page, Math.max(1, Math.ceil(filtered.length / 25)));
+  return { total, filteredTotal: filtered.length, page, rows: filtered.slice((page - 1) * 25, page * 25) };
+}

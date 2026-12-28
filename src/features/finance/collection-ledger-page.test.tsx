@@ -31,6 +31,8 @@ describe("collection ledger page", () => {
   it("shows authoritative ID separately from the display snapshot and the remaining balance", () => {
     render(<CollectionLedgerPage workspace={workspace} mode="collections" />);
     expect(screen.getByText(/peopleon-42/)).toBeInTheDocument();
+    expect(screen.getByText("미배분 입금 후보").parentElement).toHaveTextContent("1건");
+    expect(screen.getByRole("option", { name: /김조합.*가용 300원/ })).toHaveValue("bank2");
     expect(screen.getByText(/잔액 300원/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "수납 배분" })).toBeInTheDocument();
   });

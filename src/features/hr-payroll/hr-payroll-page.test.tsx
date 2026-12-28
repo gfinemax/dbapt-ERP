@@ -17,6 +17,8 @@ describe("HrPayrollPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "추가" }));
 
     const dialog = screen.getByRole("dialog", { name: "사원정보 입력" });
+    expect(screen.getByRole("note")).toHaveTextContent("저장되지 않으며");
+    expect(within(dialog).getByRole("button", { name: /저장 불가/ })).toBeDisabled();
     expect(within(dialog).getByLabelText("사원명")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("입사일자")).toBeInTheDocument();
     expect(within(dialog).getByText("공제 항목 자동계산")).toBeInTheDocument();
@@ -50,7 +52,7 @@ describe("HrPayrollPage", () => {
     expect(screen.getByRole("columnheader", { name: "기본급" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "차인지급액" })).toBeInTheDocument();
     expect(screen.getAllByText("3,036,100원").length).toBeGreaterThan(0);
-    expect(screen.getByText("급여 복사")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "급여 복사" })).toBeDisabled();
     expect(screen.getByText("전표처리")).toBeInTheDocument();
   });
 });

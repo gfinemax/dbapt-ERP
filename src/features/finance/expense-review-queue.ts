@@ -1,4 +1,4 @@
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { getExpenseSubjectPresentation } from "./expense-resolution-display";
 
 export function reviewEntry(row: ManagedExpenseResolution) {

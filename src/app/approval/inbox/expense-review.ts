@@ -4,7 +4,7 @@ import { canAmendExpenseAccountingReview } from "@/features/finance/expense-acce
 import { requireExpenseActor } from "@/features/finance/expense-authorization";
 import { getExpenseResolutionDetailFromSupabase, listExpenseApprovalInboxCandidatesFromSupabase } from "@/features/finance/expense-resolution-repository";
 import { reviewEntry } from "@/features/finance/expense-review-queue";
-import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-page";
+import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-types";
 
 export async function loadReviewQueue() {
   const actor = await requireExpenseActor();

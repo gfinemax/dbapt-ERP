@@ -1,5 +1,5 @@
 import type { ReimbursementMember } from "./reimbursement-domain";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 

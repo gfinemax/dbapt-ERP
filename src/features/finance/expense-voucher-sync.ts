@@ -1,4 +1,4 @@
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 
 export type ExpenseVoucherSyncTarget = {
   amount: number;

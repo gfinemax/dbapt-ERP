@@ -1,5 +1,5 @@
 import { buildCorrectionPreview, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { isPostageMerchant } from "./postal-expense";
 
 export function needsPostageReview(row: ManagedExpenseResolution) {

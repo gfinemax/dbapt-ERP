@@ -1,5 +1,6 @@
 "use client";
 
+import { finishFinanceTask } from "./finance-timing";
 import { cardMethods } from "./expense-tax";
 
 import { ChevronDown, FileSpreadsheet, X } from "lucide-react";
@@ -29,17 +30,29 @@ import type { ExecutionMethod, ExpenseBurdenType, ExpenseInputMethod, ExpenseTim
 import {
   AccountAllocationEditor,
   accountTitleOptions,
-  Badge,
-  batchEvidenceTypeOptions,
   BudgetProfilesContext,
   BudgetRow,
   CollapsibleFormSection,
-  createAccountAllocation,
-  createSingleExpenseItem,
   DetailItem,
   ExpenseResolutionBasicEditFields,
-  formatFileSize,
   FormSection,
+  QuestionChoiceGroup,
+  SingleExpenseItemsEditor,
+  SummaryTile,
+  TextareaInput,
+  TextInput,
+} from "./expense-resolution-fields";
+import { Badge } from "./expense-resolution-rows";
+import {
+  batchEvidenceTypeOptions,
+  legacyOperatingExpenseDetailOptions,
+  paymentTargets,
+  projectNameOptions,
+  transactionEvidenceTypeOptions,
+} from "./expense-resolution-options";
+import {
+  createAccountAllocation,
+  createSingleExpenseItem,
   getBudgetOverLabel,
   getExpenseBurdenLabel,
   getExpenseDateLabel,
@@ -47,19 +60,13 @@ import {
   getPaymentTarget,
   getPaymentTargetHeaderSummary,
   getPaymentTargetSummary,
-  legacyOperatingExpenseDetailOptions,
   maskAccountNumber,
-  OcrValue,
-  paymentTargets,
-  projectNameOptions,
-  QuestionChoiceGroup,
-  SingleExpenseItemsEditor,
   summarizeBatchItems,
-  SummaryTile,
-  TextareaInput,
-  TextInput,
   toNumber,
-  transactionEvidenceTypeOptions,
+} from "./expense-resolution-calculations";
+import { formatFileSize } from "./expense-resolution-attachments";
+import { OcrValue } from "./expense-resolution-fields";
+import {
   type AccountAllocation,
   type BatchExpenseItem,
   type BatchPaymentMode,
@@ -70,7 +77,7 @@ import {
   type ResolutionFormState,
   type SingleExpenseItem,
   type VoucherCreationMode,
-} from "./expense-resolution-page";
+} from "./expense-resolution-types";
 
 const expenseFieldClass = "h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm";
 const expenseLabelClass = "grid gap-1 text-sm font-semibold";
@@ -295,6 +302,7 @@ export function ExpenseResolutionCreateModal({
   const directPolicy = evaluateDirectExpensePolicy({ approvalLine: selectedApprovalRoute?.approvalLine, amount: totalAmount, budgetItem: formState.budgetItem, budgetOverReason: formState.budgetOverReason, expenseKind: formState.expenseKind, relatedContract: formState.relatedContract, relatedMeeting: formState.relatedMeeting, subject: formState.subject, reason: formState.reason, memo: formState.memo, source: formState.creationSource }, directExpenseSettings);
   const selectedApprovalDocument = approvalDocuments.find((document) => document.id === formState.approvalDocumentId);
   const [isExpenseDetailOpen, setIsExpenseDetailOpen] = useState(false);
+  useEffect(() => { if (isEditing) finishFinanceTask("edit"); }, [isEditing]);
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | "overview" | "evidence">(isEditing ? "overview" : 1);
   const creationStep = typeof currentStep === "number" ? currentStep : 1;
   const displaySubject = formState.subject ? getResolutionSubject(formState) : "건명 미입력";

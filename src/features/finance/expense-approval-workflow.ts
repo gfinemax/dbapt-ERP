@@ -1,6 +1,6 @@
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
 import { validateExpenseCompliance, type ExpenseComplianceSettings } from "./expense-compliance";
-import type { ApprovalStep, ExpenseResolutionHistoryItem, ManagedExpenseResolution, PaymentStatus, SettlementStatus } from "./expense-resolution-page";
+import type { ApprovalStep, ExpenseResolutionHistoryItem, ManagedExpenseResolution, PaymentStatus, SettlementStatus } from "./expense-resolution-types";
 import { getOrganizationExpenseApprovalLine } from "@/features/approval/organization-approval-line";
 
 export type ApprovalWorkflowCommand = "REQUEST" | "APPROVE" | "REJECT" | "CANCEL";

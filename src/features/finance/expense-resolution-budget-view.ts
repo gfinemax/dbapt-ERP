@@ -6,7 +6,7 @@ import { getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError, type Expen
 import { normalizeFinanceMonth } from "./expense-resolution-list";
 import { refreshOpenExpenseResolutionBudgetSnapshots } from "./expense-resolution-budget-refresh";
 import { listOperatingExpenseDetails } from "./operating-budget-repository";
-import type { BudgetProfile, ManagedExpenseResolution } from "./expense-resolution-page";
+import type { BudgetProfile, ManagedExpenseResolution } from "./expense-resolution-types";
 
 export { getExpenseResolutionBudgetLinkError } from "./expense-resolution-budget-link";
 export type { ExpenseBudgetLookupStatus } from "./expense-resolution-budget-link";

@@ -1,7 +1,7 @@
 import { approvalRepairBlockReason, expenseApprovalPeriodIssues } from "./expense-approval-period";
 import { hasExpenseApprovalRouteDrift } from "./expense-approval-routing";
 import type { ExpenseAuthorization } from "./expense-authorization";
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import type { ReimbursementMember } from "./reimbursement-domain";
 
 export type ExpenseAccountLinkResult = { ok: true; authorization: ExpenseAuthorization } | { ok: false; error: string };

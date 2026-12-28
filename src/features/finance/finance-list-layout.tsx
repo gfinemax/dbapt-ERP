@@ -21,7 +21,7 @@ export function FinancePageHeader({ breadcrumb, children, title }: FinancePageHe
 
 export type FinanceStatusTab = {
   active: boolean;
-  count: number;
+  count?: number;
   href: string;
   label: string;
 };
@@ -39,7 +39,7 @@ export function FinanceStatusTabs({ items, label }: { items: FinanceStatusTab[];
           >
             <span>{item.label}</span>
             <span className={`rounded-full px-1.5 py-0.5 text-[11px] ${item.active ? "bg-[var(--color-morning-tint)]" : "bg-[var(--color-cloud-veil)]"}`}>
-              {item.count.toLocaleString("ko-KR")}
+              {item.count?.toLocaleString("ko-KR") ?? "—"}
             </span>
           </Link>
         ))}

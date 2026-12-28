@@ -1,3 +1,4 @@
+import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
 import Link from "next/link";
 
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
@@ -16,27 +17,27 @@ import {
 import { hasSupabaseSecretConfig } from "@/lib/supabase/config";
 
 export default async function FinanceBankAutoMatchingRoute() {
-  let actor: Awaited<ReturnType<typeof requireExpenseActor>> | null = null;
-  let accessError: string | undefined;
+  let actor;
   try {
     actor = await requireExpenseActor("READ");
   } catch (error) {
-    accessError = error instanceof Error ? error.message : "Ledger 원장 연동 조회 권한을 확인하지 못했어.";
+    return <FinanceAccessPanel title="Ledger 원장 연동" workspace="연동·설정" error={error} />;
   }
   const remoteEnabled = hasSupabaseSecretConfig();
-  const accountSubjects = actor ? await accountChoices(actor.organization_id) : [];
-  const workboardResult = actor && remoteEnabled
+  const accountSubjects = await accountChoices(actor.organization_id).catch(() => null);
+  if (!accountSubjects) return <FinanceAccessPanel title="Ledger 원장 연동" workspace="연동·설정" error={null} />;
+  const workboardResult = remoteEnabled
     ? await loadLedgerBankSubjectRuleWorkboard(actor.organization_id, accountSubjects ?? []).then((workboard) => ({ error: undefined, workboard })).catch(() => ({
       error: "Ledger 분류 참고자료를 불러오지 못했어. 데이터베이스 반영 상태를 확인해줘.",
       workboard: emptyLedgerBankSubjectRuleWorkboard,
     }))
     : {
-      error: actor ? "Ledger 원장 연동 환경설정을 확인해줘." : "Ledger 원장 연동은 로그인 후 사용할 수 있어.",
+      error: "Ledger 원장 연동 환경설정을 확인해줘.",
       workboard: emptyLedgerBankSubjectRuleWorkboard,
     };
 
   return (
-    <ErpShell activeDetailLabel="Ledger 원장 연동" activeLabel="회계·자금" activeWorkspaceLabel="연동·설정" logoutAction={actor ? reimbursementLogout : undefined} userLabel={actor?.display_name}>
+    <ErpShell activeDetailLabel="Ledger 원장 연동" activeLabel="회계·자금" activeWorkspaceLabel="연동·설정" logoutAction={reimbursementLogout} userLabel={actor.display_name}>
       <div className="mx-auto flex max-w-[1480px] flex-col gap-5">
         <section className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5 lg:p-7">
           <p className="mb-3 inline-flex rounded-full bg-[var(--color-morning-tint)] px-3 py-1 text-xs font-semibold text-[var(--color-deep-cobalt)]">
@@ -54,7 +55,6 @@ export default async function FinanceBankAutoMatchingRoute() {
               <Link className="rounded-full border border-[var(--color-soft-border)] bg-white px-4 py-2 text-sm font-semibold" href="/finance/bank-unmatched">미매칭 내역</Link>
             </div>
           </div>
-          {accessError ? <p className="mt-4 rounded-lg bg-[var(--color-butter-soft)] px-3 py-2 text-sm font-semibold" role="alert">{accessError}</p> : null}
         </section>
 
         <LedgerBankSubjectRuleWorkboardPanel
@@ -62,8 +62,8 @@ export default async function FinanceBankAutoMatchingRoute() {
           initialWorkboard={workboardResult.workboard}
           key={`${accountSubjects?.length ?? 0}-${workboardResult.workboard.syncedCategoryCount}`}
           loadError={workboardResult.error}
-          loadTransactions={actor && remoteEnabled ? loadLedgerBankSubjectTransactionsAction : undefined}
-          saveRules={actor && remoteEnabled ? saveLedgerBankSubjectRulesAction : undefined}
+          loadTransactions={remoteEnabled ? loadLedgerBankSubjectTransactionsAction : undefined}
+          saveRules={remoteEnabled ? saveLedgerBankSubjectRulesAction : undefined}
         />
       </div>
     </ErpShell>

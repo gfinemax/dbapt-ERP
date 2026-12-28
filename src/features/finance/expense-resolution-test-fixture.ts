@@ -1,4 +1,4 @@
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 
 /** Synthetic test-only record. Never use these placeholders for operational data. */
 export function expenseResolutionFixture(overrides: Partial<ManagedExpenseResolution> = {}): ManagedExpenseResolution {

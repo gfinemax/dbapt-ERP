@@ -1,4 +1,4 @@
-import type { ManagedExpenseResolution } from "./expense-resolution-page";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import { getResolutionAccountTitle, getResolutionSubject, receiptCount } from "./expense-resolution-display";
 import type { ReimbursementMember } from "./reimbursement-domain";

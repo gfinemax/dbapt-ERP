@@ -1,11 +1,5 @@
 import type { ExpenseResolution } from "./expense-resolution-data";
-import type {
-  ApprovalStatus,
-  ApprovalStepStatus,
-  ManagedExpenseResolution,
-  PaymentStatus,
-  SettlementStatus,
-} from "./expense-resolution-page";
+import type { ApprovalStatus, ApprovalStepStatus, ManagedExpenseResolution, PaymentStatus, SettlementStatus } from "./expense-resolution-types";
 
 const approvalStatuses: Record<ExpenseResolution["approvalStatus"], ApprovalStatus> = {
   APPROVED: "승인완료",

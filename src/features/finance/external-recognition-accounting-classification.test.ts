@@ -32,7 +32,6 @@ describe("external recognition accounting classification", () => {
     expect(page).toContain('dongil_fixed_certificate: "동일건설 정액 필증"');
     expect(page).toContain('confirmed_loss: "확정결손"');
     expect(page).toContain('trust_receipt: "신탁수납 · 결손 아님"');
-    expect(page).toContain("미배분 통장 입금 후보");
   });
 
   it("keeps Dongil fixed certificates in a dedicated non-overlapping ledger tab", () => {
