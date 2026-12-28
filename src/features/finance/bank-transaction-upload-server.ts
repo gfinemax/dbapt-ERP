@@ -3,8 +3,11 @@ import { listBankAccountsFromSupabase } from "@/features/basic-info/bank-account
 import {
   buildBankTransactionUploadPreview,
   formatBankUploadIssue,
+  type BankTransactionUploadPreview,
   type BankTransactionUploadInput,
+  type BankUploadResult,
 } from "./bank-transaction-upload-input";
+import { buildBankTransactionUid, type SupabaseBankTransactionRow } from "./bank-transaction-repository";
 
 export async function prepareBankTransactionUploadForSave(
   input: BankTransactionUploadInput,
@@ -23,4 +26,40 @@ export async function prepareBankTransactionUploadForSave(
   const preview = buildBankTransactionUploadPreview(input, bankAccounts, accountSubjects ?? [], mode);
   if (preview.issues.length) throw new Error(preview.issues.slice(0, 3).map(formatBankUploadIssue).join(" "));
   return preview.rows;
+}
+
+export function summarizeBankTransactionUpload(
+  sourceRows: BankTransactionUploadPreview["rows"],
+  insertedRows: SupabaseBankTransactionRow[],
+): BankUploadResult {
+  const insertedByUid = new Map(insertedRows.map((row) => [row.bank_transaction_uid, row]));
+  const accounts = new Map<string, BankUploadResult["accounts"][number]>();
+
+  for (const source of sourceRows) {
+    let account = accounts.get(source.bankAccountId);
+    if (!account) {
+      account = { id: source.bankAccountId, label: source.bankAccountName, rows: [], savedDeposit: 0, savedWithdrawal: 0, importedCount: 0, duplicateCount: 0 };
+      accounts.set(account.id, account);
+    }
+    const uid = buildBankTransactionUid(source);
+    const inserted = insertedByUid.get(uid);
+    if (inserted) {
+      insertedByUid.delete(uid);
+      account.importedCount += 1;
+      account.savedDeposit += Number(inserted.deposit_amount);
+      account.savedWithdrawal += Number(inserted.withdrawal_amount);
+    } else {
+      account.duplicateCount += 1;
+    }
+    account.rows.push({
+      sourceLine: source.sourceLine,
+      transactedAt: inserted?.transacted_at ?? source.transactedAt,
+      description: inserted?.description ?? source.description,
+      depositAmount: Number(inserted?.deposit_amount ?? source.depositAmount),
+      withdrawalAmount: Number(inserted?.withdrawal_amount ?? source.withdrawalAmount),
+      transactionId: inserted?.id ?? null,
+    });
+  }
+
+  return { accounts: [...accounts.values()], importedCount: insertedRows.length, duplicateCount: sourceRows.length - insertedRows.length };
 }

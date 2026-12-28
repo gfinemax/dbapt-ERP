@@ -2,9 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 
-import { inferTransactionKind } from "@/features/finance/bank-transaction-import";
 import type { BankTransactionUploadInput } from "@/features/finance/bank-transaction-upload-input";
-import { prepareBankTransactionUploadForSave } from "@/features/finance/bank-transaction-upload-server";
+import { prepareBankTransactionUploadForSave, summarizeBankTransactionUpload } from "@/features/finance/bank-transaction-upload-server";
 import { applyBankTransactionReplacement, loadBankTransactionReplacementPreview } from "@/features/finance/bank-transaction-replacement";
 import {
   applyBankTransactionSheetEnrichment,
@@ -34,11 +33,7 @@ export async function createBankTransactionsAction(input: BankTransactionUploadI
   revalidatePath("/finance/bank-unmatched");
   revalidatePath("/finance/exp");
 
-  return {
-    duplicateCount: result.duplicateCount,
-    importedCount: result.transactions.length,
-    transactions: result.transactions.map((transaction) => ({ id: transaction.id, isWithdrawal: inferTransactionKind(transaction.transaction_kind, Number(transaction.deposit_amount), Number(transaction.withdrawal_amount)) === "출금" })),
-  };
+  return summarizeBankTransactionUpload(rows, result.transactions);
 }
 
 export async function loadBankTransactionReplacementPreviewAction(bankAccountId: string) {

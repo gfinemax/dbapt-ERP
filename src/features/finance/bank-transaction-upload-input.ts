@@ -20,7 +20,7 @@ export type BankTransactionUploadInput = {
 };
 
 type SourceRow = { cells: string[]; line: number };
-type Issue = { message: string; line?: number };
+export type BankUploadIssue = { message: string; label?: string; line?: number; scope?: "transaction" | "account" };
 type AccountTotals = {
   label: string;
   depositCount: number;
@@ -41,11 +41,34 @@ type SourceAccount = {
 
 export type BankTransactionUploadPreview = {
   sourceCount: number;
-  rows: Array<ParsedBankTransactionRow & { sourceLine: number }>;
-  issues: Issue[];
+  rows: Array<ParsedBankTransactionRow & { sourceLine: number; sourceAccountKey: string }>;
+  issues: BankUploadIssue[];
   sourceAccounts: SourceAccount[];
   accountTotals: Map<string, AccountTotals>;
   comparedSourceTotal: boolean;
+};
+
+export type BankUploadResultRow = {
+  sourceLine: number;
+  transactedAt: string;
+  description: string;
+  depositAmount: number;
+  withdrawalAmount: number;
+  transactionId: string | null;
+};
+
+export type BankUploadResult = {
+  accounts: Array<{
+    id: string;
+    label: string;
+    rows: BankUploadResultRow[];
+    savedDeposit: number;
+    savedWithdrawal: number;
+    importedCount: number;
+    duplicateCount: number;
+  }>;
+  importedCount: number;
+  duplicateCount: number;
 };
 
 export function bankUploadAccountLabel(account: RegisteredBankAccount) {
@@ -66,7 +89,10 @@ export function buildBankTransactionUploadPreview(
   try {
     records = readDelimitedRows(input.tableText);
   } catch (error) {
-    preview.issues.push({ message: error instanceof Error ? error.message : "거래내역 표를 읽지 못했습니다." });
+    preview.issues.push({
+      line: error instanceof DelimitedBankUploadError ? error.line : undefined,
+      message: error instanceof Error ? error.message : "거래내역 표를 읽지 못했습니다.",
+    });
     return preview;
   }
 
@@ -98,7 +124,7 @@ export function buildBankTransactionUploadPreview(
     const isTotal = isSourceTotal(row.cells, columns);
     if (!isTotal) preview.sourceCount += 1;
     if (row.cells.length !== headers.length) {
-      preview.issues.push({ line: row.line, message: `열 개수가 헤더와 다릅니다. 헤더 ${headers.length}개, 이 행 ${row.cells.length}개입니다. CSV 금액의 쉼표와 따옴표를 확인해 주세요.` });
+      preview.issues.push({ scope: isTotal ? undefined : "transaction", line: row.line, label: "열 개수 불일치", message: `열 개수가 헤더와 다릅니다. 헤더 ${headers.length}개, 이 행 ${row.cells.length}개입니다. CSV 금액의 쉼표와 따옴표를 확인해 주세요.` });
       continue;
     }
     if (isTotal) {
@@ -109,7 +135,7 @@ export function buildBankTransactionUploadPreview(
 
     const rowError = validateRow(row.cells, columns);
     if (rowError) {
-      preview.issues.push({ line: row.line, message: rowError });
+      preview.issues.push({ scope: "transaction", line: row.line, ...rowError });
       continue;
     }
 
@@ -122,7 +148,7 @@ export function buildBankTransactionUploadPreview(
       const mappedId = sourceKey && Object.hasOwn(input.accountMappings, sourceKey) ? input.accountMappings[sourceKey] : undefined;
       sourceAccount = resolveSourceAccount(sourceKey, number, label, mappedId, input.bankAccountId, bankAccounts, accountById, mode);
       sourceAccounts.set(sourceKey, sourceAccount);
-      if (sourceAccount.error) preview.issues.push({ line: row.line, message: `${sourceAccount.label} · ${sourceAccount.error}` });
+      if (sourceAccount.error) preview.issues.push({ scope: "account", line: row.line, message: `${sourceAccount.label} · ${sourceAccount.error}` });
     }
     validRows.push({ ...row, sourceAccount });
   }
@@ -147,7 +173,7 @@ export function buildBankTransactionUploadPreview(
     totals.depositTotal += row.depositAmount;
     totals.withdrawalCount += Number(row.withdrawalAmount > 0);
     totals.withdrawalTotal += row.withdrawalAmount;
-    return { ...row, sourceLine: line, bankAccountId: bankAccount?.id ?? "", bankAccountName: label };
+    return { ...row, sourceLine: line, sourceAccountKey: sourceAccount.key, bankAccountId: bankAccount?.id ?? "", bankAccountName: label };
   });
 
   if (!preview.sourceCount) preview.issues.push({ message: "업로드할 거래내역 행이 없습니다." });
@@ -161,8 +187,14 @@ export function buildBankTransactionUploadPreview(
   return preview;
 }
 
-export function formatBankUploadIssue(issue: Issue) {
+export function formatBankUploadIssue(issue: BankUploadIssue) {
   return issue.line ? `${issue.line}행 · ${issue.message}` : issue.message;
+}
+
+class DelimitedBankUploadError extends Error {
+  constructor(message: string, readonly line: number) {
+    super(message);
+  }
 }
 
 function readDelimitedRows(text: string): SourceRow[] {
@@ -197,28 +229,28 @@ function readDelimitedRows(text: string): SourceRow[] {
       else { field += char; if (char === "\n") line += 1; }
     } else if (char === delimiter) finishField();
     else if (char === "\n") { finishRecord(); line += 1; startLine = line; }
-    else if (closedQuote && !/\s/.test(char)) throw new Error(`${startLine}행 · 닫는 따옴표 뒤에 열 구분자가 필요합니다.`);
+    else if (closedQuote && !/\s/.test(char)) throw new DelimitedBankUploadError("닫는 따옴표 뒤에 열 구분자가 필요합니다.", startLine);
     else if (!closedQuote && char === '"' && !field.trim()) { field = ""; quoted = true; }
-    else if (!closedQuote && char === '"' && delimiter === ",") throw new Error(`${startLine}행 · CSV 열 안의 따옴표를 확인해 주세요.`);
+    else if (!closedQuote && char === '"' && delimiter === ",") throw new DelimitedBankUploadError("CSV 열 안의 따옴표를 확인해 주세요.", startLine);
     else if (!closedQuote) field += char;
   }
-  if (quoted) throw new Error(`${startLine}행 · 열의 따옴표가 닫히지 않았습니다.`);
+  if (quoted) throw new DelimitedBankUploadError("열의 따옴표가 닫히지 않았습니다.", startLine);
   finishRecord();
   return records;
 }
 
 function validateRow(cells: string[], columns: BankTransactionColumnMap) {
   if (!readBankTransactionDateTime(readCell(cells, columns.transactionDate), readCell(cells, columns.transactionTime))) {
-    return "거래일자 또는 시간이 올바르지 않습니다.";
+    return { label: "거래일시 확인", message: "거래일자 또는 시간이 올바르지 않습니다." };
   }
   const deposit = readBankTransactionAmount(readCell(cells, columns.depositAmount));
   const withdrawal = readBankTransactionAmount(readCell(cells, columns.withdrawalAmount));
   const balance = readBankTransactionAmount(readCell(cells, columns.balanceAmount));
-  if (deposit === null || withdrawal === null || balance === null) return "입금액·출금액·잔액은 원 단위 정수로 입력해 주세요.";
+  if (deposit === null || withdrawal === null || balance === null) return { label: "금액 형식 확인", message: "입금액·출금액·잔액은 원 단위 정수로 입력해 주세요." };
   const kind = readCell(cells, columns.transactionKind).replace(/\s/g, "");
   const explicit = ["입금", "수입", "입금거래"].includes(kind) ? "입금" : ["출금", "지급", "지출", "출금거래"].includes(kind) ? "출금" : null;
   if (!inferTransactionKind(explicit, deposit, withdrawal)) {
-    return "입금·출금 중 한쪽에만 양수 금액을 입력하고 거래구분을 확인해 주세요.";
+    return { label: "입출금 구분 확인", message: "입금·출금 중 한쪽에만 양수 금액을 입력하고 거래구분을 확인해 주세요." };
   }
   return null;
 }

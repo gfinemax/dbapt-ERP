@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { registeredAccountSubjects } from "@/features/basic-info/account-subject-data";
 import { BankTransactionUploadPage } from "./bank-transaction-upload-page";
+import type { BankUploadResult } from "./bank-transaction-upload-input";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -31,6 +32,10 @@ const testBankAccounts = [
     usageStatus: "사용" as const,
   },
 ];
+
+const bankTwoReceipt: BankUploadResult["accounts"][number] = {
+  id: "bank-002", label: "운영계좌", rows: [], savedDeposit: 0, savedWithdrawal: 0, importedCount: 0, duplicateCount: 0,
+};
 
 describe("BankTransactionUploadPage", () => {
   it("keeps the authenticated user identity in the header", () => {
@@ -74,7 +79,8 @@ describe("BankTransactionUploadPage", () => {
     expect(screen.getByText("업로드분류")).toBeInTheDocument();
     expect(screen.getByText("M/H 설치비")).toBeInTheDocument();
     expect(screen.getByText("신규후보")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "KB국민은행 · 국민은행 운영계좌 · 끝 0000" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "원본 편집" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("기간 2026-07-04 ~ 2026-07-05")).toBeInTheDocument();
     expect(screen.getByLabelText("계좌별 입출금 합계")).toHaveTextContent("출금 2건 4,200,000원");
   });
 
@@ -82,6 +88,44 @@ describe("BankTransactionUploadPage", () => {
     render(<BankTransactionUploadPage initialBankAccounts={testBankAccounts} />);
 
     expect(screen.getByLabelText("CSV/TSV/엑셀 파일 선택")).toHaveAttribute("accept", ".csv,.tsv,.txt,.xlsx");
+  });
+
+  it("explains an empty preview request and moves to the generated review every time", () => {
+    render(<BankTransactionUploadPage initialBankAccounts={testBankAccounts} />);
+    const input = screen.getByLabelText("거래내역 표 붙여넣기");
+    const create = screen.getByRole("button", { name: "미리보기 생성" });
+
+    expect(screen.queryByRole("button", { name: "미리보기로 이동" })).not.toBeInTheDocument();
+    fireEvent.click(create);
+    expect(screen.getByRole("alert")).toHaveTextContent("미리볼 거래내역이 없습니다.");
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+
+    fireEvent.change(input, { target: { value: "거래일자,계좌번호,적요,입금,출금\n2026/12/26,12345678901234,분담금,50000,0" } });
+    fireEvent.click(create);
+    const title = screen.getByRole("heading", { name: "업로드 미리보기" });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(title).toHaveFocus();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const goToPreview = screen.getByRole("button", { name: "미리보기로 이동" });
+      goToPreview.focus();
+      fireEvent.click(goToPreview);
+      expect(title).toHaveFocus();
+    }
+  });
+
+  it("reports an empty file at the upload controls and previews the next file automatically", async () => {
+    render(<BankTransactionUploadPage initialBankAccounts={testBankAccounts} />);
+    const fileInput = screen.getByLabelText("CSV/TSV/엑셀 파일 선택");
+    fireEvent.change(fileInput, { target: { files: [new File(["\n"], "빈 파일.csv")] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("선택한 파일에서 읽을 수 있는 거래내역을 찾지 못했습니다.");
+    expect(screen.queryByRole("button", { name: "미리보기로 이동" })).not.toBeInTheDocument();
+
+    const csv = "거래일자,계좌번호,적요,입금,출금\n2026/12/26,12345678901234,분담금,50000,0";
+    fireEvent.change(fileInput, { target: { files: [new File([csv], "은행거래.csv")] } });
+    expect(await screen.findByRole("button", { name: "전체 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "업로드 미리보기" })).toHaveFocus();
   });
 
   it("shows the audited sheet enrichment separately from the current empty preview", () => {
@@ -136,7 +180,7 @@ describe("BankTransactionUploadPage", () => {
     expect(within(history).getByText("이번 반영: 기존 연결 57건 · 신규 추가 19건")).toBeInTheDocument();
     expect(within(history).getByRole("link", { name: "ERP 거래 보기" })).toHaveAttribute("href", "/finance/bank-transactions?accountId=bank-001");
     expect(within(history).getByRole("link", { name: "원본 시트" })).toHaveAttribute("href", "https://docs.google.com/spreadsheets/d/sheet-document-id/edit");
-    expect(screen.getByText("미리보기 거래").parentElement).toHaveTextContent("0건");
+    expect(preview).toHaveTextContent("파일을 선택하거나 표를 붙여넣으면");
   });
 
   it("highlights bank transaction upload in the integration settings detail menu", () => {
@@ -148,7 +192,13 @@ describe("BankTransactionUploadPage", () => {
   });
 
   it("sends preview rows to the save action without creating vouchers", async () => {
-    const createBankTransactions = vi.fn().mockResolvedValue({ duplicateCount: 0, importedCount: 1, transactions: [{ id: "bank-transaction-1", isWithdrawal: true }] });
+    const createBankTransactions = vi.fn().mockResolvedValue({
+      duplicateCount: 0, importedCount: 1,
+      accounts: [{ ...bankTwoReceipt, importedCount: 1, savedWithdrawal: 3300000, rows: [{
+        transactionId: "bank-transaction-1", sourceLine: 2, depositAmount: 0, withdrawalAmount: 3300000,
+        description: "한빛세무회계", transactedAt: "2026-07-04T10:31:00+09:00",
+      }] }],
+    } satisfies BankUploadResult);
     render(<BankTransactionUploadPage createBankTransactions={createBankTransactions} initialAccountSubjects={registeredAccountSubjects} initialBankAccounts={testBankAccounts} />);
 
     fireEvent.change(screen.getByLabelText("업로드 대상 계좌"), { target: { value: "bank-002" } });
@@ -160,9 +210,11 @@ describe("BankTransactionUploadPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "거래내역 저장" }));
 
     expect(createBankTransactions).toHaveBeenCalledWith({ tableText, bankAccountId: "bank-002", accountMappings: {} });
-    expect(await screen.findByText("신규 1건을 저장했고 중복 제외 0건을 기록했습니다. 지출결의 최종 승인 후 거래별 전표를 자동 생성하며 확인 필요 계정만 검토합니다.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "1번 출금거래 사후결의 초안 작성" })).toHaveAttribute("href", "/finance/exp?bankTransactionId=bank-transaction-1");
-    expect(screen.getByRole("link", { name: "1번 출금거래 간편 등록" })).toHaveAttribute("href", "/finance/quick-expenses?method=bank-transfer&sourceId=bank-transaction-1");
+    const result = await screen.findByRole("region", { name: "저장 결과" });
+    expect(within(result).getByRole("status")).toHaveTextContent("신규 저장 1건중복 제외 0건");
+    expect(within(result).getByLabelText("저장된 계좌 입출금 합계")).toHaveTextContent("출금 3,300,000원");
+    expect(within(result).getByRole("link", { name: "2행 출금거래 사후결의 초안 작성" })).toHaveAttribute("href", "/finance/exp?bankTransactionId=bank-transaction-1");
+    expect(within(result).getByRole("link", { name: "2행 출금거래 간편 등록" })).toHaveAttribute("href", "/finance/quick-expenses?method=bank-transfer&sourceId=bank-transaction-1");
   });
 
   it("previews and applies an audited Ledger replacement only after all guards pass", async () => {
@@ -231,17 +283,26 @@ it("blocks ambiguous and misaligned rows with original line numbers", () => {
   const save = vi.fn();
   render(<BankTransactionUploadPage initialBankAccounts={testBankAccounts} createBankTransactions={save} />);
   fireEvent.change(screen.getByLabelText("업로드 대상 계좌"), { target: { value: "bank-002" } });
-  fireEvent.change(screen.getByLabelText("거래내역 표 붙여넣기"), { target: { value: [
+  const table = screen.getByLabelText<HTMLTextAreaElement>("거래내역 표 붙여넣기");
+  fireEvent.change(table, { target: { value: [
     "거래일자,입금,출금,잔액,적요",
     "2026/12/26,0,94,000,499,000,거래처",
     "",
     "2026/12/25,100,100,100,모호거래",
   ].join("\n") } });
   fireEvent.click(screen.getByRole("button", { name: "미리보기 생성" }));
-  expect(screen.getByRole("alert")).toHaveTextContent("2행 · 열 개수가 헤더와 다릅니다");
-  expect(screen.getByRole("alert")).toHaveTextContent("4행 · 입금·출금 중 한쪽에만 양수 금액");
-  expect(screen.getByRole("link", { name: "원본 입력으로 이동" })).toHaveAttribute("href", "#bank-upload-table");
-  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(screen.getByText("검증 완료").parentElement).toHaveTextContent("0건");
+  fireEvent.click(screen.getByRole("button", { name: "오류 2건 보기" }));
+  const queue = screen.getByRole("group", { name: "수정이 필요한 거래" });
+  expect(within(queue).getByRole("button", { name: /2행.*열 개수/ })).toBeInTheDocument();
+  fireEvent.click(within(queue).getByRole("button", { name: /4행.*한쪽에만/ }));
+  expect(screen.getByRole("region", { name: "원본 4행 상세" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "원본 4행 수정" }));
+  expect(table).toHaveFocus();
+  expect(table.value.slice(table.selectionStart, table.selectionEnd)).toBe("2026/12/25,100,100,100,모호거래");
+  fireEvent.change(table, { target: { value: table.value.replace("100,100,100", "0,100,100") } });
+  fireEvent.click(screen.getByRole("button", { name: "미리보기 생성" }));
+  expect(screen.getByRole("button", { name: "수정 필요 1" })).toBeInTheDocument();
   const saveButton = screen.getByRole("button", { name: "거래내역 저장" });
   expect(saveButton).toBeDisabled();
   fireEvent.click(saveButton);
@@ -249,18 +310,25 @@ it("blocks ambiguous and misaligned rows with original line numbers", () => {
 });
 
 it("reports duplicate rows separately and only offers actions for newly saved withdrawals", async () => {
- const save = vi.fn().mockResolvedValue({duplicateCount:2,importedCount:0,transactions:[]});
+ const save = vi.fn().mockResolvedValue({ duplicateCount: 2, importedCount: 0, accounts: [{
+   ...bankTwoReceipt, duplicateCount: 2,
+   rows: [2, 3].map((sourceLine) => ({ sourceLine, transactionId: null, description: "기존거래", transactedAt: "2026-09-08T00:00:00+09:00", depositAmount: 0, withdrawalAmount: 100 })),
+ }] } satisfies BankUploadResult);
  render(<BankTransactionUploadPage initialBankAccounts={testBankAccounts} createBankTransactions={save} />);
  fireEvent.change(screen.getByLabelText("업로드 대상 계좌"), { target: { value: "bank-002" } });
  fireEvent.change(screen.getByLabelText("거래내역 표 붙여넣기"),{target:{value:"거래일자\t출금\t적요\n2026/09/08\t100\t기존거래\n2026/09/08\t100\t기존거래"}});
  fireEvent.click(screen.getByRole("button",{name:"미리보기 생성"}));
  fireEvent.click(screen.getByRole("button",{name:"거래내역 저장"}));
- expect(await screen.findByText(/신규 0건을 저장했고 중복 제외 2건/)).toBeInTheDocument();
+ expect(await screen.findByRole("region", { name: "중복 제외 거래" })).toHaveTextContent("중복으로 제외");
+ expect(screen.getByLabelText("저장된 계좌 입출금 합계")).toHaveTextContent("출금 0원");
  expect(screen.queryByRole("link",{name:/사후결의 초안 작성/})).not.toBeInTheDocument();
 });
 
 it("previews quoted CSV, maps multiple accounts, and checks the original total before saving", async () => {
-  const save = vi.fn().mockResolvedValue({ duplicateCount: 0, importedCount: 2, transactions: [] });
+  const save = vi.fn().mockResolvedValue({ duplicateCount: 0, importedCount: 2, accounts: [
+    { ...bankTwoReceipt, id: "bank-001", label: "신탁계좌", savedWithdrawal: 94000, importedCount: 1 },
+    { ...bankTwoReceipt, savedDeposit: 40460, importedCount: 1 },
+  ] } satisfies BankUploadResult);
   render(<BankTransactionUploadPage initialBankAccounts={testBankAccounts} createBankTransactions={save} />);
   const text = [
     "거래일시,계좌번호,계좌구분,적요,입금액(원),출금액(원),잔액",
@@ -271,11 +339,15 @@ it("previews quoted CSV, maps multiple accounts, and checks the original total b
   const table = screen.getByLabelText("거래내역 표 붙여넣기");
   fireEvent.change(table, { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "미리보기 생성" }));
-  expect(screen.getByText("납부, 확인").closest("tr")).toHaveTextContent("94,000원");
-  expect(screen.getByText(/거래처 "정산"/).closest("tr")).toHaveTextContent("40,460원");
+  const reviewTable = within(screen.getByRole("table"));
+  expect(reviewTable.getByText("납부, 확인").closest("tr")).toHaveTextContent("94,000원");
+  expect(reviewTable.getByText(/거래처 "정산"/).closest("tr")).toHaveTextContent("40,460원");
   expect(screen.getByLabelText("원본 계좌 · 끝 1234")).toHaveValue("bank-001");
   const saveButton = screen.getByRole("button", { name: "거래내역 저장" });
   expect(saveButton).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "오류 1건 보기" }));
+  fireEvent.click(screen.getByRole("button", { name: "계좌 연결 확인" }));
+  expect(screen.getByLabelText("운영비")).toHaveFocus();
   fireEvent.change(screen.getByLabelText("운영비"), { target: { value: "bank-002" } });
   expect(screen.getByText(/원본 합계 일치/)).toBeInTheDocument();
   expect(screen.getByLabelText("계좌별 입출금 합계")).toHaveTextContent("입금 1건 40,460원");
@@ -284,11 +356,14 @@ it("previews quoted CSV, maps multiple accounts, and checks the original total b
     bankAccountId: "",
     accountMappings: { "number:12345678901234:": "bank-001", "label:운영비": "bank-002" },
   }));
-  expect(await screen.findByText(/신규 2건을 저장/)).toBeInTheDocument();
+  const result = await screen.findByRole("region", { name: "저장 결과" });
+  expect(within(result).getByRole("status")).toHaveTextContent("신규 저장 2건");
+  fireEvent.click(within(result).getByRole("button", { name: /운영계좌/ }));
+  expect(within(result).getByLabelText("저장된 계좌 입출금 합계")).toHaveTextContent("입금 40,460원");
 
+  fireEvent.click(screen.getByRole("button", { name: "원본 편집" }));
   fireEvent.change(table, { target: { value: text.replace('"40,460","94,000",', '"40,460","94,001",') } });
-  expect(saveButton).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "미리보기 생성" }));
   expect(screen.getByRole("alert")).toHaveTextContent("5행 · 원본 출금 합계와 거래 행의 합계가 일치하지 않습니다.");
-  expect(saveButton).toBeDisabled();
+  expect(screen.getByRole("button", { name: "거래내역 저장" })).toBeDisabled();
 });
