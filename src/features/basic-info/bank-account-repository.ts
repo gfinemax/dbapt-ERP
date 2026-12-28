@@ -96,7 +96,7 @@ export function mapBankAccountToUpdate(input: BankAccountInput): SupabaseBankAcc
   };
 }
 
-export async function listBankAccountsFromSupabase(organizationId?: string) {
+export async function listBankAccountsFromSupabase(organizationId?: string, options?: { excludeDeleted?: boolean }) {
   const supabase = getSupabaseServerClient();
 
   if (!supabase) {
@@ -109,6 +109,7 @@ export async function listBankAccountsFromSupabase(organizationId?: string) {
     .select(bankAccountSelect)
     .order("opened_at", { ascending: true });
   if (organizationId) query = query.eq("organization_id", organizationId);
+  if (options?.excludeDeleted) query = query.is("deleted_at", null);
   const { data, error } = await query;
 
   if (error) {

@@ -3,6 +3,8 @@ import { isPostageMerchant, postalExpenseKeyword } from "./postal-expense";
 import { welfareDetail } from "./welfare-detail";
 
 export type BankTransactionColumnMap = {
+  accountLabel?: number;
+  accountNumber?: number;
   balanceAmount?: number;
   branchName?: number;
   depositAmount?: number;
@@ -59,11 +61,13 @@ type RecommendationResult = {
 };
 
 const columnAliases: Record<keyof BankTransactionColumnMap, string[]> = {
+  accountLabel: ["계좌구분", "계좌명", "계좌별칭", "계좌", "통장명"],
+  accountNumber: ["계좌번호", "거래계좌번호", "조회계좌번호", "통장번호"],
   balanceAmount: ["잔액", "거래후잔액", "통장잔액"],
   branchName: ["거래점", "취급점", "처리점", "영업점", "상대은행"],
   depositAmount: ["입금", "입금액", "입금금액", "받은금액"],
-  description: ["적요", "거래내용", "내용", "메모", "기재내용"],
-  transactionDate: ["거래일자", "거래일", "일자", "날짜"],
+  description: ["적요", "거래내용", "내용", "메모", "기재내용", "통장표시내용", "통장인자내용", "통장기재내용"],
+  transactionDate: ["거래일자", "거래일", "일자", "날짜", "거래일시", "거래일자시간"],
   transactionKind: ["거래종류", "구분", "입출금구분", "거래구분"],
   transactionTime: ["거래시간", "시간"],
   uploadedAccountTitle: ["목", "계정과목", "구분계정과목", "세목"],
@@ -86,19 +90,25 @@ const keywordRules = [
   { keywords: ["pf수수료", "pf 수수료"], subjectName: "PF수수료" },
 ];
 
-export function detectBankTransactionColumns(headers: string[]): BankTransactionColumnMap {
-  return headers.reduce<BankTransactionColumnMap>((result, header, index) => {
+export function resolveBankTransactionColumns(headers: string[]) {
+  const columns: BankTransactionColumnMap = {};
+  const duplicates: string[] = [];
+  headers.forEach((header, index) => {
     const normalizedHeader = normalizeHeader(header);
     const matchedKey = (Object.entries(columnAliases) as Array<[keyof BankTransactionColumnMap, string[]]>).find(([, aliases]) =>
       aliases.some((alias) => normalizeHeader(alias) === normalizedHeader),
     )?.[0];
 
     if (matchedKey) {
-      result[matchedKey] = index;
+      if (columns[matchedKey] !== undefined) duplicates.push(header);
+      columns[matchedKey] = index;
     }
+  });
+  return { columns, duplicates };
+}
 
-    return result;
-  }, {});
+export function detectBankTransactionColumns(headers: string[]): BankTransactionColumnMap {
+  return resolveBankTransactionColumns(headers).columns;
 }
 
 export function parseBankTransactionRows(input: ParseBankTransactionRowsInput): ParsedBankTransactionRow[] {
@@ -166,12 +176,12 @@ export function validateBankTransactionReplacementHeaders(headers: string[]) {
   return missing;
 }
 
-export function validateBankTransactionReplacementRows(rows: ParsedBankTransactionRow[]) {
+export function validateBankTransactionReplacementRows(rows: Array<ParsedBankTransactionRow & { sourceLine?: number }>) {
   const errors: string[] = [];
   const sourceIds = new Set<string>();
   rows.forEach((row, index) => {
     const sourceId = readSuppliedBankTransactionId(row.raw);
-    const rowLabel = `${index + 1}행`;
+    const rowLabel = `${row.sourceLine ?? index + 1}행`;
     if (sourceId && sourceIds.has(sourceId)) errors.push(`${rowLabel}: 거래고유번호 ${sourceId}가 중복됐어.`);
     else if (sourceId) sourceIds.add(sourceId);
     if (!row.description.trim()) errors.push(`${rowLabel}: 적요가 비어 있어.`);
@@ -238,10 +248,10 @@ export function recommendAccountSubjectForTransaction(input: RecommendationInput
 }
 
 function normalizeHeader(value: string) {
-  return value.replace(/\s/g, "").trim().toLowerCase();
+  return value.replace(/\s/g, "").replace(/\(원\)$/, "").toLowerCase();
 }
 
-function readCell(row: string[], index: number | undefined) {
+export function readCell(row: string[], index: number | undefined) {
   if (index === undefined) {
     return "";
   }
@@ -249,16 +259,22 @@ function readCell(row: string[], index: number | undefined) {
   return `${row[index] ?? ""}`.trim();
 }
 
-function parseAmount(value: string) {
-  const cleaned = value.replace(/[^\d.-]/g, "");
-  const parsed = Number(cleaned);
+export function readBankTransactionAmount(value: string): number | null {
+  const source = value.trim();
+  if (source === "" || source === "-") return 0;
+  const text = source.replace(/\s*원$/, "");
+  if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(text)) return null;
+  const amount = Number(text.replace(/,/g, ""));
+  return Number.isSafeInteger(amount) ? amount : null;
+}
 
-  return Number.isFinite(parsed) ? parsed : 0;
+function parseAmount(value: string) {
+  return readBankTransactionAmount(value) ?? 0;
 }
 
 function parseNullableAmount(value: string) {
-  if (!value.trim()) return null;
-  return parseAmount(value);
+  if (!value.trim() || value.trim() === "-") return null;
+  return readBankTransactionAmount(value);
 }
 
 export function inferTransactionKind(value: string | null, depositAmount: number, withdrawalAmount: number): "입금" | "출금" | null {
@@ -269,26 +285,45 @@ export function inferTransactionKind(value: string | null, depositAmount: number
   return inferred;
 }
 
+export function readBankTransactionDateTime(dateValue: string, timeValue: string) {
+  const dateMatch = /^(\d{4}(?:[./-]\s*\d{1,2}[./-]\s*\d{1,2}\.?|\d{4}))(?:[ T]+(.+))?$/.exec(dateValue.trim());
+  if (!dateMatch) return null;
+  const [, sourceDate, embeddedTime] = dateMatch;
+  const dateText = sourceDate.replace(/\s/g, "");
+  const [year, month, day] = /^\d{8}$/.test(dateText)
+    ? [dateText.slice(0, 4), dateText.slice(4, 6), dateText.slice(6)] : dateText.split(/[./-]/);
+  const date = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  const midnight = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== date) return null;
+  const time = normalizeBankTime(timeValue);
+  const embedded = normalizeBankTime(embeddedTime ?? "");
+  if (time === null || embedded === null || (time && embedded && time !== embedded)) return null;
+  return { date, time: time || embedded };
+}
+
+function normalizeBankTime(value: string) {
+  const text = value.trim();
+  if (!text) return "";
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:\+09:?00)?$/.exec(text);
+  if (!match) return null;
+  const [, hour, minute, second = "00"] = match;
+  if (Number(hour) >= 24 || Number(minute) >= 60 || Number(second) >= 60) return null;
+  return `${hour.padStart(2, "0")}:${minute}:${second}`;
+}
+
 function combineDateTime(dateValue: string, timeValue: string, fallbackIndex: number) {
-  const normalizedDate = dateValue.replace(/[.]/g, "/").replace(/-/g, "/").trim();
-  const [year = "2026", month = "01", day = "01"] = normalizedDate.split("/").map((part) => part.padStart(2, "0"));
+  const normalized = readBankTransactionDateTime(dateValue, timeValue);
   const fallbackSeconds = fallbackIndex % 86_400;
   const fallbackTime = [
     Math.floor(fallbackSeconds / 3_600),
     Math.floor((fallbackSeconds % 3_600) / 60),
     fallbackSeconds % 60,
   ].map((part) => String(part).padStart(2, "0")).join(":");
-  const normalizedTime = timeValue.trim() || fallbackTime;
-  const [hour = "00", minute = "00", second = "00"] = normalizedTime.split(":").map((part) => part.padStart(2, "0"));
-
-  return `${year}-${month}-${day}T${hour}:${minute}:${second}.000+09:00`;
+  return `${normalized?.date ?? ""}T${normalized?.time || fallbackTime}.000+09:00`;
 }
 
 function buildRawRecord(headers: string[], row: string[]) {
-  return headers.reduce<Record<string, string>>((result, header, index) => {
-    result[header] = `${row[index] ?? ""}`;
-    return result;
-  }, {});
+  return Object.fromEntries(headers.map((header, index) => [header, `${row[index] ?? ""}`]));
 }
 
 function findSubject(subjects: RegisteredAccountSubject[], nameOrAlias: string) {

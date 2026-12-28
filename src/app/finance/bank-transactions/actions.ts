@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { inferTransactionKind } from "@/features/finance/bank-transaction-import";
-import type { ParsedBankTransactionRow } from "@/features/finance/bank-transaction-import";
+import type { BankTransactionUploadInput } from "@/features/finance/bank-transaction-upload-input";
+import { prepareBankTransactionUploadForSave } from "@/features/finance/bank-transaction-upload-server";
 import { applyBankTransactionReplacement, loadBankTransactionReplacementPreview } from "@/features/finance/bank-transaction-replacement";
 import {
   applyBankTransactionSheetEnrichment,
@@ -23,8 +24,9 @@ import {
   type LedgerBankSubjectTransactionQuery,
 } from "@/features/finance/ledger-bank-subject-rules";
 
-export async function createBankTransactionsAction(rows: ParsedBankTransactionRow[]) {
+export async function createBankTransactionsAction(input: BankTransactionUploadInput) {
   const actor = await requireExpenseActor("PAY");
+  const rows = await prepareBankTransactionUploadForSave(input, actor.organization_id);
   const result = await createBankTransactionsInSupabase(rows, actor.organization_id);
 
   revalidatePath("/finance/bank-transactions");
@@ -43,11 +45,9 @@ export async function loadBankTransactionReplacementPreviewAction(bankAccountId:
   return loadBankTransactionReplacementPreview(bankAccountId);
 }
 
-export async function applyBankTransactionReplacementAction(input: {
-  bankAccountId: string;
+export async function applyBankTransactionReplacementAction(input: BankTransactionUploadInput & {
   expectedOldCount: number;
   reason: string;
-  rows: ParsedBankTransactionRow[];
 }) {
   const result = await applyBankTransactionReplacement(input);
   revalidatePath("/finance/bank-transactions");

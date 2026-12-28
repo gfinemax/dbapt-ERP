@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import writeXlsxFile from "write-excel-file/node";
-import { readBankTransactionFile } from "./bank-transaction-file";
+import { readBankTransactionFile, readBankTransactionUploadFile } from "./bank-transaction-file";
+import { buildBankTransactionUploadPreview } from "./bank-transaction-upload-input";
 
 describe("bank transaction file reader", () => {
   it("reads the first worksheet from an xlsx file into tab-separated table text", async () => {
@@ -57,5 +58,35 @@ describe("bank transaction file reader", () => {
     const file = new File(["항,목,거래일자\n운영비,통신비,2026/07/04"], "은행거래.csv", { type: "text/csv" });
 
     await expect(readBankTransactionFile(file)).resolves.toBe("항,목,거래일자\n운영비,통신비,2026/07/04");
+  });
+
+  it("preserves xlsx date-times, embedded tabs and line breaks, and empty trailing cells in the upload preview", async () => {
+    const output = await writeXlsxFile([
+      ["거래일시", "적요", "출금", "잔액", "거래점"].map((value) => ({ value })),
+      [
+        { value: new Date("2026-12-26T12:36:46Z"), type: Date, format: "yyyy/mm/dd hh:mm:ss" },
+        { value: '거래처\tA\n정산 "2차"' },
+        { value: 94000 },
+        { value: 499000 },
+        { value: "" },
+      ],
+    ]);
+    const file = new File([Uint8Array.from(await output.toBuffer())], "은행거래.xlsx");
+    const tableText = await readBankTransactionUploadFile(file);
+    const preview = buildBankTransactionUploadPreview({ tableText, bankAccountId: "", accountMappings: {} }, [], []);
+    expect(preview.rows).toEqual([expect.objectContaining({
+      description: '거래처\tA\n정산 "2차"',
+      transactedAt: "2026-12-26T12:36:46.000+09:00",
+      withdrawalAmount: 94000,
+      balanceAmount: 499000,
+    })]);
+  });
+
+  it("reads Korean Windows CSV text and gives useful guidance for a legacy xls file", async () => {
+    const windowsCsv = new File([new Uint8Array([0xc0, 0xd4, 0xb1, 0xdd])], "은행거래.csv");
+    await expect(readBankTransactionUploadFile(windowsCsv)).resolves.toBe("입금");
+    const unicodeText = new File([Uint8Array.from(Buffer.from("\uFEFF거래일자\t입금", "utf16le"))], "은행거래.txt");
+    await expect(readBankTransactionUploadFile(unicodeText)).resolves.toBe("거래일자\t입금");
+    await expect(readBankTransactionUploadFile(new File([], "은행거래.xls"))).rejects.toThrow(".xlsx로 저장");
   });
 });

@@ -23,17 +23,19 @@ export default async function FinanceBankTransactionUploadRoute() {
   }
 
   const [bankAccounts, accountSubjects, sheetImportHistory] = actor ? await Promise.all([
-    listBankAccountsFromSupabase(actor.organization_id),
+    listBankAccountsFromSupabase(actor.organization_id, { excludeDeleted: true }),
     accountChoices(actor.organization_id),
     listBankTransactionSheetImportHistory(actor.organization_id).catch(() => []),
   ]) : [[], [], []];
   const canReplaceLedgerBank = actor?.permissions.some((permission) => ["ADMIN", "CLOSE"].includes(permission)) ?? false;
+  const canSaveBankTransactions = actor?.permissions.some((permission) => ["ADMIN", "PAY"].includes(permission)) ?? false;
 
   return (
     <BankTransactionUploadPage
       accessError={accessError}
+      bankAccountLoadError={bankAccounts === null ? "은행통장 목록을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요." : undefined}
       applyBankTransactionSheetEnrichment={canReplaceLedgerBank && hasSupabaseSecretConfig() ? applyBankTransactionSheetEnrichmentAction : undefined}
-      createBankTransactions={actor && hasSupabaseSecretConfig() ? createBankTransactionsAction : undefined}
+      createBankTransactions={canSaveBankTransactions && hasSupabaseSecretConfig() ? createBankTransactionsAction : undefined}
       applyBankTransactionReplacement={canReplaceLedgerBank && hasSupabaseSecretConfig() ? applyBankTransactionReplacementAction : undefined}
       initialAccountSubjects={accountSubjects ?? []}
       initialBankAccounts={bankAccounts ?? []}

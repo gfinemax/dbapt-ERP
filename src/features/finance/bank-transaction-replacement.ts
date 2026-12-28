@@ -3,9 +3,10 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import type { ParsedBankTransactionRow } from "./bank-transaction-import";
-import { readSuppliedBankTransactionId, validateBankTransactionReplacementRows } from "./bank-transaction-import";
+import { readSuppliedBankTransactionId } from "./bank-transaction-import";
 import { mapBankTransactionToInsert } from "./bank-transaction-repository";
+import type { BankTransactionUploadInput } from "./bank-transaction-upload-input";
+import { prepareBankTransactionUploadForSave } from "./bank-transaction-upload-server";
 import { requireReimbursementIdentity } from "./reimbursement-auth";
 
 const sourceSystem = "dbapt-ledger";
@@ -82,11 +83,9 @@ export async function loadBankTransactionReplacementPreview(bankAccountId: strin
   return parsePreview(data);
 }
 
-export async function applyBankTransactionReplacement(input: {
-  bankAccountId: string;
+export async function applyBankTransactionReplacement(input: BankTransactionUploadInput & {
   expectedOldCount: number;
   reason: string;
-  rows: ParsedBankTransactionRow[];
 }) {
   const actor = await requireReplacementActor(true);
   const reason = input.reason.trim();
@@ -94,13 +93,9 @@ export async function applyBankTransactionReplacement(input: {
   if (!Number.isSafeInteger(input.expectedOldCount) || input.expectedOldCount <= 0) {
     throw new Error("교체 대상 건수를 다시 확인해줘.");
   }
-  if (!input.rows.length || input.rows.some((row) => row.bankAccountId !== input.bankAccountId)) {
-    throw new Error("교체 파일과 선택한 계좌가 일치하는지 확인해줘.");
-  }
-  const validationErrors = validateBankTransactionReplacementRows(input.rows);
-  if (validationErrors.length) throw new Error(validationErrors.slice(0, 3).join(" "));
+  const validatedRows = await prepareBankTransactionUploadForSave(input, actor.organization_id, "replace");
 
-  const rows = input.rows.map((row, index) => {
+  const rows = validatedRows.map((row, index) => {
     const mapped = mapBankTransactionToInsert(row);
     const suppliedId = readSuppliedBankTransactionId(row.raw) || `ERP-ROW-${String(index + 2).padStart(4, "0")}-${createHash("sha256").update(JSON.stringify(row.raw)).digest("hex").slice(0, 12)}`;
     const sourceTransactionId = `${row.bankAccountId}:${suppliedId}`;
