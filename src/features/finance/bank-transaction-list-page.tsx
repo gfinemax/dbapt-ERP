@@ -34,7 +34,6 @@ import type {
 import { formatKrw } from "./finance-data";
 
 type Props = {
-  accessError?: string;
   accountSubjects?: RegisteredAccountSubject[];
   activitySummary?: FinancialActivitySummary;
   bankAccounts: RegisteredBankAccount[];
@@ -96,7 +95,6 @@ const emptyStatusCounts: BankTransactionStatusCounts = {
 };
 
 export function BankTransactionListPage({
-  accessError,
   accountSubjects = [],
   activitySummary,
   bankAccounts,
@@ -150,8 +148,6 @@ export function BankTransactionListPage({
             <span className="@max-[21rem]:hidden"><span className="hidden @lg:inline">은행 거래 </span>업로드</span>
           </Link>
         </FinancePageHeader>
-        {accessError ? <p className="rounded-lg bg-[var(--color-butter-soft)] px-3 py-2 text-sm font-semibold" role="alert">{accessError}</p> : null}
-
         <ActivityViewTabs filters={filters} />
         {filters.originType === "EXTERNAL_RECOGNITION" ? (
           <ExternalRecognitionKindTabs breakdown={externalRecognitionBreakdown} filters={filters} />
