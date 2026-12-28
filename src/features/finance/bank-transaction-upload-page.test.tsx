@@ -234,6 +234,7 @@ describe("BankTransactionUploadPage", () => {
     const result = await screen.findByRole("region", { name: "저장 결과" });
     expect(within(result).getByRole("status")).toHaveTextContent("신규 저장 1건중복 제외 0건");
     expect(within(result).getByLabelText("저장된 계좌 입출금 합계")).toHaveTextContent("출금 3,300,000원");
+    expect(within(result).getByRole("link", { name: "미결의 출금내역 보기" })).toHaveAttribute("href", "/finance/exp?view=withdrawals");
     expect(within(result).getByRole("link", { name: "2행 출금거래 사후결의 초안 작성" })).toHaveAttribute("href", "/finance/exp?bankTransactionId=bank-transaction-1");
     expect(within(result).getByRole("link", { name: "2행 출금거래 간편 등록" })).toHaveAttribute("href", "/finance/quick-expenses?method=bank-transfer&sourceId=bank-transaction-1");
   });

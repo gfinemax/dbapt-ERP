@@ -2,7 +2,8 @@
 
 import { calculateTax, changeTaxMode, type VatMode, type Treatment } from "./expense-tax";
 
-import { ArrowDownUp, ChevronDown, FilePlus2, FileSpreadsheet, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowDownUp, ChevronDown, FilePlus2, FileSpreadsheet, Search, SlidersHorizontal, Upload } from "lucide-react";
+import { ExpenseWithdrawals, usePendingWithdrawals, type LoadPendingWithdrawals } from "./expense-withdrawals";
 import type { FormEvent } from "react";
 import { useResolutionDetail } from "./use-resolution-detail";
 import { PaymentProcessModal, PrintValidationWarningModal, RejectionReasonModal, type PaymentFormState, type RejectionFormState } from "./expense-resolution-dialogs";
@@ -2091,6 +2092,8 @@ function createBankTransactionDraftFormState(transaction: BankTransactionResolut
   return {
     ...createFormState(nextNo, undefined, author),
     actualExpenseDate: sourceDate,
+    budgetPeriod: sourceDate.slice(0, 7),
+    subject: `${sourceDate} ${transaction.counterparty || transaction.description || "통장 출금"} 사후결의`,
     bankTransactionId: transaction.id,
     evidenceKind: "BANK_TRANSFER",
     evidenceStatus: "GENERAL",
@@ -2309,6 +2312,8 @@ export function ExpenseResolutionPage({
   initialFormOptions,
   loadAccountSubjects,
   loadFormOptions,
+  loadPendingWithdrawals,
+  initialWithdrawalsOpen = false,
   loadResolutionDetail,
   initialBankTransactions = [],
   initialCardTransactions = [],
@@ -2351,7 +2356,9 @@ export function ExpenseResolutionPage({
   initialNextResolutionNo?: string;
   initialFormOptions?: ExpenseResolutionFormOptions;
   loadAccountSubjects?: () => Promise<ExpenseAccountSubject[]>;
-  loadFormOptions?: () => Promise<ExpenseResolutionFormOptions>;
+  loadFormOptions?: (bankTransactionId?: string) => Promise<ExpenseResolutionFormOptions>;
+  loadPendingWithdrawals?: LoadPendingWithdrawals;
+  initialWithdrawalsOpen?: boolean;
   loadResolutionDetail?: (id: string) => Promise<ManagedExpenseResolution>;
   initialBankTransactions?: BankTransactionResolutionCandidate[];
   initialCardTransactions?: CorporateCardTransactionCandidate[];
@@ -2421,7 +2428,8 @@ export function ExpenseResolutionPage({
   const [evidenceOcrProgress, setEvidenceOcrProgress] = useState<Record<string, EvidenceOcrJobProgress>>({});
   const [activeTab, setActiveTab] = useState<ResolutionTabKey>(initialListPage?.scope ?? "all");
   const [localSubmittedOnly, setLocalSubmittedOnly] = useState(false);
-  const listScope = initialListPage ? initialListPage.scope ?? "all" : activeTab;
+  const withdrawals = usePendingWithdrawals(loadPendingWithdrawals, formOptions.bankTransactions, initialWithdrawalsOpen);
+  const listScope = withdrawals.open ? "withdrawals" : initialListPage ? initialListPage.scope ?? "all" : activeTab;
   const mineScope = listScope === "mine";
   const submittedOnly = mineScope && (initialListPage ? initialListPage.submittedOnly === true : localSubmittedOnly);
   const [searchQuery, setSearchQuery] = useState(initialListPage?.query ?? "");
@@ -2533,12 +2541,13 @@ export function ExpenseResolutionPage({
     .map((file) => file.ocrJobId)
     .join(",");
 
-  async function ensureFormOptions() {
-    if (formOptionsLoaded || !loadFormOptions) return formOptions;
+  async function ensureFormOptions(bankTransactionId?: string) {
+    if ((formOptionsLoaded && !bankTransactionId) || !loadFormOptions) return formOptions;
     setIsFormOptionsLoading(true);
     setSaveError("");
     try {
-      formOptionsRequest.current ??= loadFormOptions();
+      if (bankTransactionId) formOptionsRequest.current = loadFormOptions(bankTransactionId);
+      else formOptionsRequest.current ??= loadFormOptions();
       const options = await formOptionsRequest.current;
       setFormOptions(options);
       setFormOptionsLoaded(true);
@@ -2650,10 +2659,17 @@ export function ExpenseResolutionPage({
     return () => window.clearTimeout(timer);
   }, [formState.evidenceFiles, formState.expenseDetailId, formState.memo, formState.reason, formState.resolutionType, formState.singleItems, formState.subject, formState.vendorBusinessCategory, formState.vendorBusinessType, formState.vendorName, formOptions.expenseDetails, isFormOpen]);
 
-  async function openCreateModal() {
+  async function openCreateModal(bankTransactionId?: string) {
     if (isEditingInWorkspace) return;
-    const options = await ensureFormOptions();
+    const options = await ensureFormOptions(bankTransactionId);
     if (!options) return;
+    const selected = bankTransactionId && options.bankTransactions.find(row =>
+      row.id === bankTransactionId && !row.linkedResolutionId && row.withdrawalAmount > 0);
+    if (bankTransactionId && !selected) {
+      setSaveError("이미 연결되었거나 결의 대상에서 제외된 출금입니다. 목록을 다시 확인해 주세요.");
+      withdrawals.refresh();
+      return;
+    }
     setQuickConversionSourceId(null);
     setBatchImportResult(null);
     setBatchImportFileName("");
@@ -2662,7 +2678,8 @@ export function ExpenseResolutionPage({
     setVendorRegistrationNotice("");
     setEditingResolutionId(null);
     expenseDetailSelectionRef.current = "AUTO";
-    setFormState(createFormState(getNextResolutionNoForLoadedPage(resolutions, initialNextResolutionNo ?? options.nextResolutionNo), undefined, currentUserName));
+    const nextNo = getNextResolutionNoForLoadedPage(resolutions, initialNextResolutionNo ?? options.nextResolutionNo);
+    setFormState(selected ? createBankTransactionDraftFormState(selected, nextNo, currentUserName) : createFormState(nextNo, undefined, currentUserName));
     setIsCreateModalOpen(true);
   }
 
@@ -3792,6 +3809,9 @@ export function ExpenseResolutionPage({
         ? await convertQuickExpense(quickConversionSourceId, resolutionToSave)
         : persistResolution ? await persistResolution(resolutionToSave) : resolutionToSave;
       let savedResolution = savedDraft;
+      if (savedDraft.bankTransactionId || savedDraft.bankTransactions?.length || editingResolutionId) {
+        refreshBankSources();
+      }
       if (quickConversionSourceId) setQuickConversionSourceId(null);
       if (viewer && mode === "approval-request") {
         setResolutions(current => [savedDraft, ...current.filter(r => r.id !== savedDraft.id)]);
@@ -3812,6 +3832,7 @@ export function ExpenseResolutionPage({
         savedResolution = result.data;
         notifyExpenseApprovalChanged();
       }
+      withdrawals.setOpen(false);
       retainActionResult(savedResolution, mode === "draft" ? "임시저장했어." : "승인요청을 보냈어.");
       savingResolution.current = false;
       closeResolutionForm();
@@ -3913,7 +3934,12 @@ export function ExpenseResolutionPage({
 
   async function removeResolution(id: string) {
     if (!deleteResolution || !window.confirm("지출결의서를 삭제할까요? 감사로그에는 이력이 보존됩니다.")) return;
-    try { await deleteResolution(id, currentUserName); setResolutions((current) => current.filter((item) => item.id !== id)); setSelectedDetailId(null); } catch (error) { setSaveError(error instanceof Error ? error.message : "지출결의서를 삭제하지 못했습니다."); }
+    try {
+      await deleteResolution(id, currentUserName);
+      setResolutions((current) => current.filter((item) => item.id !== id));
+      setSelectedDetailId(null);
+      refreshBankSources();
+    } catch (error) { setSaveError(error instanceof Error ? error.message : "지출결의서를 삭제하지 못했습니다."); }
   }
 
   function rejectResolution(id: string) {
@@ -4108,7 +4134,14 @@ export function ExpenseResolutionPage({
     startListNavigation(() => router.push(expenseResolutionListHref(page, query, month, sort, initialListPage.scope, onlySubmitted)));
   }
 
+  function refreshBankSources() {
+    withdrawals.refresh();
+    formOptionsRequest.current = null;
+    setFormOptionsLoaded(false);
+  }
+
   function changeListScope(tab: ResolutionTabKey) {
+    withdrawals.setOpen(false);
     const scope = tab === "actionable" || tab === "mine" || tab === "processed" ? tab : undefined;
     if (initialListPage && scope !== initialListPage.scope) {
       const href = expenseResolutionListHref(1, searchQuery, monthFilter, sortOrder, scope);
@@ -4247,6 +4280,9 @@ export function ExpenseResolutionPage({
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-black tracking-tight sm:text-3xl">지출결의서 관리</h1>
           <div className="flex flex-wrap items-center gap-2">
+            <Link className="flex h-9 items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold hover:bg-blue-50" href="/finance/bank-transactions/upload">
+              <Upload aria-hidden="true" className="size-4" />은행 거래 업로드
+            </Link>
             {canPrepareBankDraftSubmissions(viewer) ? <Link className="flex h-9 items-center rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold" href="/finance/expense-authorizations#bank-draft-preparation-title">상신 준비</Link> : null}
             <details className="group relative">
               <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
@@ -4259,7 +4295,7 @@ export function ExpenseResolutionPage({
                 {viewer?.permissions.includes("ADMIN") ? <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-authorizations">작성자·결재선 계정 연결</Link> : null}
               </div>
             </details>
-            <Button className="rounded-lg bg-[var(--color-pressed-charcoal)] text-white hover:bg-[var(--color-midnight-ink)]" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={openCreateModal}>
+            <Button className="rounded-lg bg-[var(--color-pressed-charcoal)] text-white hover:bg-[var(--color-midnight-ink)]" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={() => void openCreateModal()}>
               <FilePlus2 className="size-4" />
               {isFormOptionsLoading ? "작성 정보 불러오는 중" : "지출결의 작성"}
             </Button>
@@ -4268,15 +4304,22 @@ export function ExpenseResolutionPage({
         </div>
 
         <div ref={workspaceRef} className="grid min-w-0 gap-3 xl:h-[max(26rem,calc(100dvh_-_var(--expense-resolution-workspace-top,13rem)_-_1.5rem))] xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
-          <section aria-label="지출결의서 검색 및 목록" className={`min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] ${selectedDetail ? "hidden xl:flex" : "flex"}`}>
+          <section aria-label="지출결의서 검색 및 목록" className={`min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] ${withdrawals.open ? "flex xl:col-span-2" : selectedDetail ? "hidden xl:flex" : "flex"}`}>
             <fieldset className="flex min-h-0 min-w-0 flex-1 flex-col" disabled={isEditingInWorkspace}>
-            <div className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto p-4">
-              <div aria-label="결의서 보기 범위" className="flex flex-wrap items-center gap-2" role="group">
+              <div aria-label="결의서 보기 범위" className="flex flex-wrap items-center gap-2 px-4 pt-4" role="group">
                 <button aria-pressed={listScope === "all"} className={scopeButtonClass(listScope === "all")} disabled={isListNavigationPending} onClick={() => changeListScope("all")} type="button">전체 결의서</button>
+                <button aria-pressed={withdrawals.open} className={scopeButtonClass(withdrawals.open)} disabled={isListNavigationPending || isFormOptionsLoading} onClick={() => {
+                  cancelPendingDetail();
+                  setSelectedDetailId(null);
+                  setSaveError("");
+                  withdrawals.setOpen(true);
+                }} type="button">미결의 출금내역 <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs tabular-nums text-amber-900">{withdrawals.failed ? "조회 실패" : withdrawals.total === undefined ? "…" : `${withdrawals.total.toLocaleString("ko-KR")}건`}</span></button>
                 <button aria-pressed={mineScope} className={scopeButtonClass(mineScope)} disabled={isListNavigationPending} onClick={() => changeListScope("mine")} type="button">내 작성문서</button>
                 <button aria-pressed={listScope === "actionable"} className={scopeButtonClass(listScope === "actionable")} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">내가 처리할 건</button>
                 <button aria-pressed={processedScope} className={scopeButtonClass(processedScope)} disabled={isListNavigationPending} onClick={() => changeListScope("processed")} type="button">내가 처리한 건</button>
               </div>
+            {withdrawals.open ? <ExpenseWithdrawals pending={withdrawals} busy={isFormOptionsLoading} onDraft={openCreateModal} /> : <>
+            <div className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto p-4">
               {mineScope ? <label className="inline-flex items-center gap-2 text-sm font-semibold">
                 <input checked={submittedOnly} disabled={isListNavigationPending} onChange={event => changeSubmissionFilter(event.target.checked)} type="checkbox" />상신 이력 있음
               </label> : null}
@@ -4339,9 +4382,10 @@ export function ExpenseResolutionPage({
                 <Button disabled={isListNavigationPending || initialListPage.page >= initialListPage.totalPages} onClick={() => navigateList(initialListPage.page + 1)} size="sm" variant="outline">다음</Button>
               </nav>
             ) : null}
+            </>}
             </fieldset>
           </section>
-          <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0">
+          {!withdrawals.open && <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0">
       {isEditingInWorkspace ? editor : selectedDetail ? (
         <ExpenseAccountSubjectGuide
           correctedId={selectedDetail.operatingAccount ? undefined : selectedDetail.correctedAccountSubjectId}
@@ -4411,7 +4455,7 @@ export function ExpenseResolutionPage({
         </ExpenseAccountSubjectGuide>
       ) : null}
             {!selectedDetail ? <p className="hidden h-full min-h-64 place-items-center rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-6 text-sm text-[var(--color-stone)] xl:grid">{pendingDetailId ? "결의서 상세를 불러오는 중…" : "목록에서 지출결의서를 선택해줘."}</p> : null}
-          </div>
+          </div>}
         </div>
       </div>
 

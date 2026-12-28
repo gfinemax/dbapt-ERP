@@ -1,6 +1,7 @@
 import { measureServerRead } from "@/lib/measure-server-read";
 import { readOperatingPrint } from "@/app/basic-info/operating-2026/actions";
 import { ExpenseResolutionPage } from "@/features/finance/expense-resolution-page";
+import { loadPendingWithdrawalsAction } from "./actions";
 import { previewDraftDebit } from "./debit-preview";
 import { amendExpenseAccountingReviewAction, autoLinkExpenseAccountsAction, correctApprovedExpenseResolutionAction, loadApprovedExpenseCorrectionOptionsAction, loadExpenseAccountingReviewOptionsAction, loadExpenseAccountSubjectsAction } from "./actions";
 import { parseExpenseEntry } from "@/features/finance/expense-entry";
@@ -29,6 +30,7 @@ export function selectExpenseResolutionBudgetItems(
 export default async function ExpenseResolutionsRoute({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   const params = await searchParams ?? {};
   const entry = parseExpenseEntry(params);
+  const initialWithdrawalsOpen = params.view === "withdrawals" && !Object.values(entry).some(Boolean);
   const listRequest = parseExpenseResolutionListRequest(params);
   let viewer;
   try { viewer = await requireExpenseActor(); } catch (error) { return <ReimbursementLogin title="지출결의" description="본인 계정으로 로그인해서 지출결의 권한을 확인해줘." error={error instanceof Error ? error.message : "로그인이 필요합니다."} />; }
@@ -51,7 +53,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
     organizationId,
   ));
   const formOptionsPromise = entry.start || entry.quickExpenseId || entry.editResolutionId || entry.bankTransactionId
-    ? loadExpenseResolutionFormOptions()
+    ? loadExpenseResolutionFormOptions(entry.bankTransactionId)
     : Promise.resolve(undefined);
   const [resolutionResult, quickResult, budgetResult, formOptionsResult] = await Promise.allSettled([
     resolutionPromise,
@@ -108,7 +110,8 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   }
   return (
     <ExpenseResolutionPage
-      key={`${viewer.organization_id}:${viewer.user_id}:${JSON.stringify(entry)}:${initialListPage?.page ?? "local"}:${initialListPage?.query ?? ""}:${initialListPage?.month ?? ""}:${initialListPage?.sort ?? ""}:${initialListPage?.scope ?? ""}:${initialListPage?.submittedOnly ?? false}`}
+      key={`${viewer.organization_id}:${viewer.user_id}:${JSON.stringify(entry)}:${initialWithdrawalsOpen}:${initialListPage?.page ?? "local"}:${initialListPage?.query ?? ""}:${initialListPage?.month ?? ""}:${initialListPage?.sort ?? ""}:${initialListPage?.scope ?? ""}:${initialListPage?.submittedOnly ?? false}`}
+      initialWithdrawalsOpen={initialWithdrawalsOpen}
       viewer={viewer}
       initialBankTransactionId={entry.bankTransactionId}
       initialEditResolutionId={entry.editResolutionId}
@@ -133,6 +136,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       loadAccountSubjects={loadExpenseAccountSubjectsAction}
       previewDebit={previewDraftDebit}
       loadFormOptions={loadExpenseResolutionFormOptionsAction}
+      loadPendingWithdrawals={loadPendingWithdrawalsAction}
       loadResolutionDetail={loadExpenseResolutionDetailAction}
       initialBudgetProfiles={initialBudgetProfiles}
       loadOperatingPrint={readOperatingPrint}

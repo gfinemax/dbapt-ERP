@@ -6,11 +6,12 @@ import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-opt
 import { accountChoices, expenseChoices } from "@/features/basic-info/reference-cache";
 import { requireExpenseActor } from "./expense-authorization";
 import { getNextExpenseResolutionNoFromSupabase } from "./expense-resolution-repository";
+import { readPendingWithdrawals } from "./expense-pending-withdrawals";
 
-export async function loadExpenseResolutionFormOptions(): Promise<ExpenseResolutionFormOptions> {
+export async function loadExpenseResolutionFormOptions(bankTransactionId?: string): Promise<ExpenseResolutionFormOptions> {
   const actor = await requireExpenseActor();
   const organizationId = actor.organization_id;
-  const [approvalDocuments, directExpenseSettings, bankTransactions, cardTransactions, expenseDetails, nextResolutionNo, subjects] = await Promise.all([
+  const [approvalDocuments, directExpenseSettings, bankTransactions, cardTransactions, expenseDetails, nextResolutionNo, subjects, selected] = await Promise.all([
     listApprovedApprovalDocumentCandidates(organizationId, 50),
     getExpenseComplianceSettings(organizationId),
     listUnresolvedWithdrawalTransactions(organizationId, 500),
@@ -18,11 +19,14 @@ export async function loadExpenseResolutionFormOptions(): Promise<ExpenseResolut
     expenseChoices(organizationId),
     getNextExpenseResolutionNoFromSupabase(actor),
     accountChoices(organizationId),
+    bankTransactionId ? readPendingWithdrawals(organizationId, true, bankTransactionId) : undefined,
   ]);
 
   return {
     approvalDocuments,
-    bankTransactions,
+    bankTransactions: selected
+      ? [...selected.rows, ...bankTransactions.filter(row => row.id !== bankTransactionId)]
+      : bankTransactions,
     cardTransactions,
     directExpenseSettings: directExpenseSettings ?? defaultExpenseComplianceSettings,
     expenseDetails,

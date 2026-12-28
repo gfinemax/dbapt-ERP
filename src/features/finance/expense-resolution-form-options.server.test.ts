@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   approvalDocuments: vi.fn(),
   bankTransactions: vi.fn(),
+  pending: vi.fn(),
   cardTransactions: vi.fn(),
   expenseDetails: vi.fn(),
   settings: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/features/approval/approval-repository", () => ({ listApprovedApprovalDocumentCandidates: mocks.approvalDocuments }));
 vi.mock("./expense-authorization", () => ({ requireExpenseActor: mocks.actor }));
+vi.mock("./expense-pending-withdrawals", () => ({ readPendingWithdrawals: mocks.pending }));
 vi.mock("./expense-compliance-repository", () => ({
   getExpenseComplianceSettings: mocks.settings,
   listUnresolvedWithdrawalTransactions: mocks.bankTransactions,
@@ -34,6 +36,14 @@ describe("expense resolution form options", () => {
     mocks.expenseDetails.mockResolvedValue([{ id: "detail-one" }]);
     mocks.settings.mockResolvedValue(null);
     mocks.nextResolutionNo.mockResolvedValue("지결-2026-0042");
+  });
+
+  it("checks the requested withdrawal even outside the recent options and removes stale entries", async () => {
+    mocks.pending.mockResolvedValueOnce({ rows: [{ id: "older" }] });
+    expect((await loadExpenseResolutionFormOptions("older")).bankTransactions).toEqual([{ id: "older" }, { id: "bank-one" }]);
+    expect(mocks.pending).toHaveBeenCalledWith("org-one", true, "older");
+    mocks.pending.mockResolvedValueOnce({ rows: [] });
+    expect((await loadExpenseResolutionFormOptions("bank-one")).bankTransactions).toEqual([]);
   });
 
   it("loads all creation-only data in one authenticated request", async () => {

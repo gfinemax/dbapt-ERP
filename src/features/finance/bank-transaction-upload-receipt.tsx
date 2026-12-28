@@ -23,6 +23,7 @@ export function BankTransactionUploadReceipt({ result }: { result: BankUploadRes
           <span>신규 저장 <strong>{bankUploadCount(result.importedCount)}건</strong></span>
           <span>중복 제외 <strong>{bankUploadCount(result.duplicateCount)}건</strong></span>
         </p>
+        <Link className="ml-auto rounded-lg border bg-white px-3 py-2 text-sm font-bold" href="/finance/exp?view=withdrawals">미결의 출금내역 보기</Link>
       </div>
       {account ? (
         <div className="grid min-w-0 overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] md:grid-cols-[minmax(185px,.78fr)_minmax(0,2.3fr)]">

@@ -1,5 +1,6 @@
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { requireExpenseActor } from "./expense-authorization";
+import { readExpenseSourcePages } from "./expense-source-pages";
 import { getPreliminaryBankExpenseGroupKey, type BankExpenseDraftManifestRow } from "./bank-expense-draft-manifest";
 
 type ManifestDatabaseRow = {
@@ -30,19 +31,19 @@ type ManifestDatabaseRow = {
   voucher_no: string | null;
 };
 
-export async function loadBankExpenseDraftManifest(input: { from: string; through: string }): Promise<BankExpenseDraftManifestRow[]> {
+export async function loadBankExpenseDraftManifest(input: { from?: string; through?: string } = {}): Promise<BankExpenseDraftManifestRow[]> {
   const actor = await requireExpenseActor();
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("지출결의 작성 예정표 저장소가 설정되지 않았어.");
-  const { data, error } = await supabase.schema("finance").from("bank_expense_draft_manifest")
-    .select("bank_transaction_id,source_transaction_date,amount,counterparty,description,classification_status,account_subject_id,account_subject_name,budget_candidate_count,budget_id,budget_name,expense_detail_candidate_count,expense_detail_id,expense_detail_name,existing_resolution_id,existing_resolution_no,approval_document_id,voucher_id,voucher_no,duplicate_resolution_id,duplicate_resolution_no,eligibility,recommendation_group_key,recommendation_basis,hold_reason")
-    .eq("organization_id", actor.organization_id)
-    .gte("source_transaction_date", input.from)
-    .lte("source_transaction_date", input.through)
-    .order("source_transaction_date")
-    .order("bank_transaction_id");
-  if (error) throw new Error(`지출결의 작성 예정표를 불러오지 못했어: ${error.message}`);
-  return ((data ?? []) as ManifestDatabaseRow[]).map((row) => {
+  const rows = await readExpenseSourcePages<ManifestDatabaseRow>((start, end) => {
+    const query = supabase.schema("finance").from("bank_expense_draft_manifest")
+      .select("bank_transaction_id,source_transaction_date,amount,counterparty,description,classification_status,account_subject_id,account_subject_name,budget_candidate_count,budget_id,budget_name,expense_detail_candidate_count,expense_detail_id,expense_detail_name,existing_resolution_id,existing_resolution_no,approval_document_id,voucher_id,voucher_no,duplicate_resolution_id,duplicate_resolution_no,eligibility,recommendation_group_key,recommendation_basis,hold_reason", { count: start ? undefined : "exact" })
+      .eq("organization_id", actor.organization_id);
+    if (input.from) query.gte("source_transaction_date", input.from);
+    if (input.through) query.lte("source_transaction_date", input.through);
+    return query.order("source_transaction_date", { ascending: false }).order("bank_transaction_id").range(start, end);
+  });
+  return rows.map((row) => {
     const mapped: BankExpenseDraftManifestRow = {
     accountSubjectId: row.account_subject_id ?? undefined,
     accountSubjectName: row.account_subject_name ?? undefined,

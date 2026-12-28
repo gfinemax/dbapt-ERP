@@ -37,6 +37,7 @@ import { convertQuickExpenseToResolution } from "@/features/finance/quick-expens
 import { isBankVerifiedCorporateCard } from "@/features/finance/corporate-card-transaction";
 import { getExpenseVoucherSyncTargets } from "@/features/finance/expense-voucher-sync";
 import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options.server";
+import { assertNoOtherBankResolution, readPendingWithdrawals } from "@/features/finance/expense-pending-withdrawals";
 import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
 import { storeReviewReceipt } from "@/features/finance/expense-review-receipt.server";
 
@@ -49,8 +50,13 @@ const expenseEvidenceBucket = "expense-evidence";
 const maxEvidenceFileSize = 10 * 1024 * 1024;
 const acceptedEvidenceTypes = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp", "text/plain", "text/csv"]);
 
-export async function loadExpenseResolutionFormOptionsAction() {
-  return loadExpenseResolutionFormOptions();
+export async function loadPendingWithdrawalsAction(includeRows: boolean) {
+  const actor = await requireExpenseActor();
+  return readPendingWithdrawals(actor.organization_id, includeRows);
+}
+
+export async function loadExpenseResolutionFormOptionsAction(bankTransactionId?: string) {
+  return loadExpenseResolutionFormOptions(bankTransactionId);
 }
 
 export async function loadExpenseAccountSubjectsAction() {
@@ -526,11 +532,11 @@ export async function saveExpenseResolutionAction(resolution: ManagedExpenseReso
     if (file.storageBucket !== expenseEvidenceBucket) throw new Error("지출 증빙 저장소가 일치하지 않습니다.");
     await requireExpenseFile(file.storagePath);
   }
-  if (resolution.bankTransactionId) {
-    const { data: linked, error: linkedError } = await supabase.schema("finance").from("expense_resolutions").select("id,resolution_no").eq("bank_transaction_id", resolution.bankTransactionId).neq("id", resolution.id).is("deleted_at", null).maybeSingle();
-    if (linkedError) throw new Error(`통장거래 중복연결 확인 실패: ${linkedError.message}`);
-    if (linked) throw new Error(`이미 ${linked.resolution_no} 결의서에 연결된 통장거래입니다.`);
-  }
+  await assertNoOtherBankResolution(actor.organization_id, resolution.id, [...new Set([
+    resolution.bankTransactionId,
+    ...(resolution.bankTransactions ?? []).map(link => link.id),
+    ...(resolution.expenseItems ?? []).map(item => item.bankTransactionId),
+  ].filter((id): id is string => Boolean(id)))]);
   if (resolution.cardTransactionId) {
     const { data: linkedCard, error: linkedCardError } = await supabase.schema("finance").from("corporate_card_transactions").select("linked_resolution_id").eq("id", resolution.cardTransactionId).maybeSingle();
     if (linkedCardError) throw new Error(`법인카드 거래 중복연결 확인 실패: ${linkedCardError.message}`);
@@ -672,6 +678,7 @@ export async function uploadExpenseFactSupportingFileAction(formData: FormData) 
 export async function linkBankTransactionAction(input: { bankTransactionId: string; resolutionId: string; actorLabel: string }) {
   const { actor, resolution, binding } = await requireExpenseRecord(input.resolutionId, true);
   await assertExpenseRelatedRow("bank_transactions", input.bankTransactionId, actor);
+  await assertNoOtherBankResolution(actor.organization_id, input.resolutionId, [input.bankTransactionId]);
   const { data: transaction, error } = await getSupabaseServerClient()!.schema("finance").from("bank_transactions").select("transacted_at,withdrawal_amount,deposit_amount,transaction_kind,raw_payload").eq("id", input.bankTransactionId).eq("organization_id", actor.organization_id).single();
   if (error || !transaction || inferTransactionKind(transaction.transaction_kind, Number(transaction.deposit_amount), Number(transaction.withdrawal_amount)) !== "출금") throw new Error("연결할 통장 출금거래를 찾을 수 없습니다. 입출금 구분과 금액을 확인해줘.");
   const actualExpenseDate = typeof transaction.raw_payload?.transaction_date === "string" && transaction.raw_payload.transaction_date

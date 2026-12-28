@@ -1812,6 +1812,49 @@ describe("ExpenseResolutionPage", () => {
     })));
   });
 
+  it("shows pending withdrawals only and fills a draft without saving", async () => {
+    vi.useRealTimers();
+    const source = {
+      id: "bank-dec", sourceTransactionDate: "2026-12-25", transactedAt: "2026-12-24T16:00:00Z",
+      description: "12월 인터넷 요금", counterparty: "KT", resolutionStatus: "UNRESOLVED", withdrawalAmount: 55000,
+    };
+    const persist = vi.fn();
+    render(<ExpenseResolutionPage initialResolutions={[]} persistResolution={persist} initialBankTransactions={[
+      source, { ...source, id: "already", linkedResolutionId: "other" }, { ...source, id: "deposit", withdrawalAmount: 0 },
+    ]} />);
+    const main = within(screen.getByRole("main"));
+    expect(main.getByRole("link", { name: "은행 거래 업로드" })).toHaveAttribute("href", "/finance/bank-transactions/upload");
+    fireEvent.click(main.getByRole("button", { name: /미결의 출금내역 1건/ }));
+    fireEvent.change(main.getByLabelText("출금월"), { target: { value: "2026-10" } });
+    expect(main.queryByRole("button", { name: "초안 작성" })).toBeNull();
+    fireEvent.click(main.getByRole("button", { name: "초기화" }));
+    fireEvent.click(main.getByRole("button", { name: "초안 작성" }));
+    const dialog = within(await getExpenseResolutionForm("지출결의서 작성"));
+    expect(dialog.getByLabelText("실제 출금일")).toHaveValue("2026-12-25");
+    expect(dialog.getByLabelText("거래처명")).toHaveValue("KT");
+    fireEvent.click(dialog.getByRole("button", { name: "다음 단계" }));
+    expect(dialog.getByLabelText("품목명 1")).toHaveValue("12월 인터넷 요금");
+    expect(dialog.getByLabelText("단가 1")).toHaveValue(55000);
+    expect(persist).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a withdrawal when selected and rejects a stale draft", async () => {
+    vi.useRealTimers();
+    const source = { id: "bank", transactedAt: "2026-12-25T00:00:00Z", description: "지출", resolutionStatus: "UNRESOLVED", withdrawalAmount: 5000 };
+    const load = vi.fn(async (includeRows: boolean) => ({ total: 1, rows: includeRows ? [source] : [] }));
+    const options = vi.fn(async () => ({
+      approvalDocuments: [], bankTransactions: [], cardTransactions: [], directExpenseSettings: defaultExpenseComplianceSettings, expenseDetails: [],
+    }));
+    render(<ExpenseResolutionPage initialResolutions={[]} loadPendingWithdrawals={load} loadFormOptions={options} />);
+    fireEvent.click(await screen.findByRole("button", { name: /미결의 출금내역 1건/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "초안 작성" }));
+    expect(await screen.findByText(/이미 연결되었거나/)).toBeInTheDocument();
+    expect(options).toHaveBeenCalledWith("bank");
+    expect(load).toHaveBeenCalledWith(false);
+    expect(load).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("connects a bank withdrawal through the budget-direct quick expense flow", async () => {
     render(<ExpenseResolutionPage initialBankTransactions={[{
       counterparty: "KT",
