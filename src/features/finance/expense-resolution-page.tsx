@@ -60,7 +60,7 @@ import type { ExpenseResolution, ExpenseResolutionType, ResolutionHistory } from
 import { getNextDocumentNo } from "./finance-numbering";
 import { projectAnnualExpenseBudget } from "./expense-resolution-budget-refresh";
 import { hasExtractedEvidenceData, normalizeEvidenceVendorFields, normalizeVendorName, type EvidenceOcrData, type EvidenceOcrJobProgress, type ExpenseEvidenceAttachment, type ExpenseEvidenceUploadResult } from "./expense-evidence";
-import { transitionExpenseApproval, type ApprovalTransitionRequest, type ApprovalTransitionResult, type ApprovalWorkflowCommand } from "./expense-approval-workflow";
+import type { ApprovalTransitionRequest, ApprovalTransitionResult, ApprovalWorkflowCommand } from "./expense-approval-workflow";
 import {
   buildExpenseApprovalRoute,
   expenseApprovalRouteRefreshMessage,
@@ -70,7 +70,7 @@ import {
   type ExpenseApprovalParticipant,
   type ExpenseApprovalRoute,
 } from "./expense-approval-routing";
-import { transitionExpenseDisbursement, type DisbursementTransitionRequest, type DisbursementTransitionResult } from "./expense-disbursement-workflow";
+import type { DisbursementTransitionRequest, DisbursementTransitionResult } from "./expense-disbursement-workflow";
 import type { ExpenseResolutionFilters } from "./expense-resolution-insights";
 import { ResolutionFilters } from "./expense-resolution-filters";
 import { tabItems, useExpenseResolutionList, type ResolutionTabKey } from "./use-expense-resolution-list";
@@ -3869,17 +3869,21 @@ export function ExpenseResolutionPage({
       return false;
     }
     try {
-      const result: ApprovalTransitionResult = transitionApproval
-        ? await transitionApproval({
-            actorLabel,
-            command,
-            expectedCurrentApprover: resolution.currentApprover,
-            expectedStatus: resolution.approvalStatus,
-            expectedAuthorizationVersion: resolution.authorization?.version,
-            reason,
-            resolutionId: resolution.id,
-          })
-        : { ok: true, data: transitionExpenseApproval({ actorLabel, command, reason, resolution, transitionedAt: getCurrentDateTime() }) };
+      let result: ApprovalTransitionResult;
+      if (transitionApproval) {
+        result = await transitionApproval({
+          actorLabel,
+          command,
+          expectedCurrentApprover: resolution.currentApprover,
+          expectedStatus: resolution.approvalStatus,
+          expectedAuthorizationVersion: resolution.authorization?.version,
+          reason,
+          resolutionId: resolution.id,
+        });
+      } else {
+        const { transitionExpenseApproval } = await import("./expense-approval-workflow");
+        result = { ok: true, data: transitionExpenseApproval({ actorLabel, command, reason, resolution, transitionedAt: getCurrentDateTime() }) };
+      }
       if (!result.ok) {
         setSaveError(result.error);
         return false;
@@ -3993,6 +3997,7 @@ export function ExpenseResolutionPage({
         transitioned = result.data;
         notifyExpenseApprovalChanged();
       } else {
+        const { transitionExpenseDisbursement } = await import("./expense-disbursement-workflow");
         transitioned = transitionExpenseDisbursement({ ...request, resolution, voucherNo: command === "VOUCHER_CREATE" ? getNextExpenseVoucherNo(resolutions) : undefined });
       }
       setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
