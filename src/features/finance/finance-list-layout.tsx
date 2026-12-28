@@ -2,30 +2,19 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 type FinancePageHeaderProps = {
-  action?: { href: string; label: string };
   breadcrumb: ReactNode;
-  description: string;
+  children?: ReactNode;
   title: string;
 };
 
-export function FinancePageHeader({ action, breadcrumb, description, title }: FinancePageHeaderProps) {
+export function FinancePageHeader({ breadcrumb, children, title }: FinancePageHeaderProps) {
   return (
-    <header className="rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] px-4 py-4 sm:px-5">
-      <p className="text-xs font-semibold text-[var(--color-deep-cobalt)]">{breadcrumb}</p>
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-normal">{title}</h1>
-          <p className="mt-1 text-sm leading-6 text-[var(--color-stone)]">{description}</p>
-        </div>
-        {action ? (
-          <Link
-            className="inline-flex min-h-11 items-center rounded-lg bg-[var(--color-pressed-charcoal)] px-4 text-sm font-semibold text-white hover:bg-[var(--color-deep-cobalt)] focus-visible:outline-2 focus-visible:outline-offset-2"
-            href={action.href}
-          >
-            {action.label}
-          </Link>
-        ) : null}
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <div className="mr-auto">
+        <p className="hidden text-xs font-semibold text-[var(--color-stone)] @lg:block">{breadcrumb}</p>
+        <h1 className="text-lg font-bold @min-[21rem]:text-xl @lg:text-2xl">{title}</h1>
       </div>
+      {children}
     </header>
   );
 }
@@ -39,12 +28,12 @@ export type FinanceStatusTab = {
 
 export function FinanceStatusTabs({ items, label }: { items: FinanceStatusTab[]; label: string }) {
   return (
-    <nav aria-label={label} className="overflow-x-auto border-b border-[var(--color-soft-border)] bg-white">
-      <div className="flex min-w-max items-center px-3">
+    <nav aria-label={label} className="overflow-x-auto rounded-t-xl border-b border-[var(--color-soft-border)] bg-white">
+      <div className="flex min-w-max items-center px-3 @max-[35rem]:min-w-full @max-[35rem]:justify-between @max-[35rem]:px-1">
         {items.map((item) => (
           <Link
             aria-current={item.active ? "page" : undefined}
-            className={`flex min-h-11 items-center gap-1.5 border-b-2 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)] ${item.active ? "border-[var(--color-deep-cobalt)] text-[var(--color-deep-cobalt)]" : "border-transparent text-[var(--color-stone)] hover:text-[var(--color-midnight-ink)]"}`}
+            className={`flex min-h-11 items-center gap-1.5 border-b-2 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)] @max-[35rem]:flex-1 @max-[35rem]:flex-col @max-[35rem]:gap-1 @max-[35rem]:px-0 @max-[35rem]:py-2 @max-[35rem]:text-xs ${item.active ? "border-[var(--color-deep-cobalt)] text-[var(--color-deep-cobalt)]" : "border-transparent text-[var(--color-stone)] hover:text-[var(--color-midnight-ink)]"}`}
             href={item.href}
             key={item.label}
           >
@@ -61,16 +50,16 @@ export function FinanceStatusTabs({ items, label }: { items: FinanceStatusTab[];
 
 export function FinanceToolbar({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky top-16 z-[6] border-b border-[var(--color-soft-border)] bg-white/95 px-3 py-3 backdrop-blur">
+    <div className="border-b bg-white px-3 py-2 @min-[60rem]:py-2.5">
       {children}
     </div>
   );
 }
 
-export function FinanceDataTable({ children, minWidthClass = "min-w-[900px]" }: { children: ReactNode; minWidthClass?: string }) {
+export function FinanceDataTable({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <div className="max-h-[65vh] min-h-[360px] overflow-auto">
-      <table className={`w-full border-collapse text-left text-sm ${minWidthClass}`}>{children}</table>
+    <div className="@min-[60rem]:max-h-[65vh] @min-[60rem]:overflow-auto">
+      <table aria-label={label} className="w-full table-fixed text-left text-sm @max-[60rem]:block">{children}</table>
     </div>
   );
 }

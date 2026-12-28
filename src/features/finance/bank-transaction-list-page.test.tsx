@@ -185,7 +185,13 @@ describe("BankTransactionListPage", () => {
       statusCounts={{ ...statusCounts, ALL: 1, CONFIRMED: 1 }}
     />);
 
-    expect(screen.getByRole("region", { name: "통합 거래 요약" })).toHaveTextContent("외부납입 인정30,000,000원1건 · 통장 입금 아님");
+    const summaryToggle = screen.getByRole("button", { name: "전체 기간 요약" });
+    expect(summaryToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "통합 거래 요약" })).not.toBeInTheDocument();
+    fireEvent.click(summaryToggle);
+    expect(summaryToggle).toHaveAttribute("aria-expanded", "true");
+    const summary = screen.getByRole("region", { name: "통합 거래 요약" });
+    expect(summary).toHaveTextContent("외부납입 인정30,000,000원1건 · 통장 입금 아님");
     expect(within(screen.getByRole("navigation", { name: "거래내역 구분" })).getByRole("link", { name: /외부납입 인정/ })).toHaveAttribute("aria-current", "page");
     expect(screen.getAllByText("외부납입 인정 · 확정결손")).toHaveLength(1);
     expect(screen.getByText("필증 인정")).toBeInTheDocument();
@@ -316,7 +322,7 @@ describe("BankTransactionListPage", () => {
     render(<BankTransactionListPage bankAccounts={bankAccounts} filters={{}} pageData={pageData} statusCounts={statusCounts} />);
 
     expect(screen.getAllByRole("columnheader")).toHaveLength(7);
-    expect(screen.getAllByRole("columnheader").every((header) => header.classList.contains("text-center"))).toBe(true);
+    expect(screen.getAllByRole("columnheader").every((header) => header.getAttribute("scope") === "col")).toBe(true);
     expect(screen.getByRole("columnheader", { name: "거래내역" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "금액" })).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "입금" })).not.toBeInTheDocument();
@@ -326,23 +332,37 @@ describe("BankTransactionListPage", () => {
     const transactionRow = screen.getByText("−55,000원").closest("tr");
     expect(transactionRow).not.toBeNull();
     const transactionCells = within(transactionRow!).getAllByRole("cell");
-    expect(transactionCells.every((cell) => cell.classList.contains("text-center"))).toBe(true);
+    expect(transactionCells).toHaveLength(7);
+    expect(transactionCells[4]).toHaveClass("text-right");
+    expect(screen.getByRole("columnheader", { name: "금액" })).toHaveClass("text-right");
     expect(transactionCells[3]).toHaveTextContent("9월 인터넷 요금");
     expect(transactionCells[3]).not.toHaveTextContent("항목구분");
     expect(transactionCells[3]).not.toHaveTextContent("업로드 계정항목");
     expect(transactionCells[3]).not.toHaveTextContent("관리자 비고");
     expect(within(transactionRow!).getByRole("link", { name: "인터넷 요금 거래내역 수정" })).toHaveAttribute("href", "/finance/bank-transactions?page=2&transactionId=transaction-1");
-    expect(screen.getByText("2026-09-27 09:00").closest("td")).toHaveClass("px-2", "py-2.5", "text-center");
-    expect(document.querySelector("table")).toHaveClass("min-w-[1040px]", "table-fixed");
-    expect([...document.querySelectorAll("colgroup col")].map((column) => column.className)).toEqual([
-      "w-[12%]",
-      "w-[13%]",
-      "w-[18%]",
-      "w-[25%]",
-      "w-[11%]",
-      "w-[14%]",
-      "w-[7%]",
-    ]);
+    expect(transactionCells[0]).toHaveTextContent("2026-09-27 09:00");
+    expect(screen.getByRole("table", { name: "거래내역 조회 결과" })).toHaveClass("table-fixed");
+  });
+
+  it("retains entered filters when the compact search panel closes and reopens", () => {
+    render(<BankTransactionListPage bankAccounts={bankAccounts} filters={{ dateFrom: "2026-09-01" }} pageData={pageData} />);
+    const toggle = screen.getByRole("button", { name: "거래 검색 · 조회 조건" });
+    const form = screen.getByRole("form", { name: "거래내역 조회" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toContainElement(form);
+    fireEvent.click(toggle);
+    fireEvent.change(within(form).getByRole("searchbox"), { target: { value: "문구점" } });
+    fireEvent.click(toggle);
+    expect(screen.getByRole("link", { name: "시작: 2026-09-01 필터 제거" })).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(form).getByRole("searchbox")).toHaveValue("문구점");
+    expect(within(form).getByLabelText("시작일")).toHaveValue("2026-09-01");
+  });
+
+  it("opens the source review filter without the conflicting review view", () => {
+    render(<BankTransactionListPage bankAccounts={bankAccounts} filters={{ reviewRequired: true }} pageData={pageData} sourceReconciliationSummary={sourceReconciliationSummary} />);
+    expect(screen.getByRole("link", { name: "1건 바로 보기" })).toHaveAttribute("href", "/finance/bank-transactions?sourceReview=required");
   });
 
   it("shows active filters as removable chips", () => {

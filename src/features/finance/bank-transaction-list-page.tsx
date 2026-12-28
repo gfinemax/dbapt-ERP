@@ -1,3 +1,4 @@
+import { TriangleAlert, Upload } from "lucide-react";
 import Link from "next/link";
 import { isPostageMerchant } from "./postal-expense";
 
@@ -11,6 +12,7 @@ import {
   FinanceStatusTabs,
   FinanceToolbar,
 } from "./finance-list-layout";
+import { BankTransactionPanel } from "./bank-transaction-panel";
 import { BankTransactionDetailDrawer } from "./bank-transaction-detail-drawer";
 import { BankTransactionExportDialog } from "./bank-transaction-export-dialog";
 import type {
@@ -62,17 +64,17 @@ const classificationLabels = {
 
 const classificationClasses = {
   CONFIRMED: "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
-  DEFERRED: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
+  DEFERRED: "bg-[var(--color-butter-soft)] text-amber-900",
   EXCLUDED: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
   RECOMMENDED: "bg-[var(--color-morning-tint)] text-[var(--color-deep-cobalt)]",
-  UNREVIEWED: "bg-[var(--color-sunset-soft)] text-[var(--color-tangerine)]",
+  UNREVIEWED: "bg-[var(--color-sunset-soft)] text-orange-900",
 } as const;
 
 const accountingResultClasses = {
   "계좌대체": "bg-[var(--color-morning-tint)] text-[var(--color-deep-cobalt)]",
   "전표 생성 완료": "bg-[var(--color-sprout)] text-[var(--color-green-ink)]",
   "취소·환불 연결": "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
-  "확인 필요": "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
+  "확인 필요": "bg-[var(--color-butter-soft)] text-amber-900",
 } as const;
 
 const statusTabLabels: Array<{ label: string; value?: BankTransactionClassificationStatus }> = [
@@ -122,13 +124,32 @@ export function BankTransactionListPage({
 
   return (
     <ErpShell activeDetailLabel="전체 거래내역" activeLabel="회계·자금" activeWorkspaceLabel="거래·대사" logoutAction={logoutAction} userLabel={userLabel}>
-      <div className="mx-auto flex max-w-[1480px] flex-col gap-4">
-        <FinancePageHeader
-          action={{ href: "/finance/bank-transactions/upload", label: "은행 거래 업로드" }}
-          breadcrumb="회계·자금 · 거래·대사 · 전체 거래내역"
-          description="실제 통장거래와 외부납입 인정을 원본별로 구분하고 필요한 범위만 한 화면에서 조회합니다."
-          title="전체 거래내역"
-        />
+      <div className="@container mx-auto flex max-w-[1480px] flex-col gap-2 @lg:gap-2.5">
+        <FinancePageHeader breadcrumb="회계·자금 · 거래·대사" title="전체 거래내역">
+          {activitySummary ? (
+            <BankTransactionPanel label="전체 기간 요약" variant="summary">
+              <section aria-label="통합 거래 요약" className="rounded-xl border bg-white">
+                <p className="px-3 py-2 text-xs font-semibold text-[var(--color-stone)]">모든 계좌 · 검색 조건 적용 전</p>
+                <div className="grid gap-px overflow-hidden rounded-b-xl border-t bg-[var(--color-soft-border)] @sm:grid-cols-2 @2xl:grid-cols-3 @min-[72rem]:grid-cols-6">
+                  <SummaryCard label="실제 통장 거래" value={`${activitySummary.bankTransactionCount.toLocaleString("ko-KR")}건`} note="은행 원본" />
+                  <SummaryCard label="통장 입금" value={formatKrw(activitySummary.bankDepositTotal)} note="조합계좌 현금" />
+                  <SummaryCard label="통장 출금" value={formatKrw(activitySummary.bankWithdrawalTotal)} note="조합계좌 현금" />
+                  <SummaryCard label="외부납입 인정" value={formatKrw(activitySummary.externalRecognitionTotal)} note={`${activitySummary.externalRecognitionCount.toLocaleString("ko-KR")}건 · 통장 입금 아님`} />
+                  <SummaryCard label="확정결손" value={formatKrw(activitySummary.confirmedLossTotal)} note="비현금 인정" />
+                  <SummaryCard label="신탁사 보관" value={formatKrw(activitySummary.trustHeldTotal)} note="조합계좌 외 보관" />
+                </div>
+              </section>
+            </BankTransactionPanel>
+          ) : null}
+          <Link
+            aria-label="은행 거래 업로드"
+            className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-lg bg-[var(--color-pressed-charcoal)] px-2 text-sm font-semibold text-white hover:bg-[var(--color-deep-cobalt)] @lg:gap-2 @lg:px-3"
+            href="/finance/bank-transactions/upload"
+          >
+            <Upload aria-hidden="true" className="size-4" />
+            <span className="@max-[21rem]:hidden"><span className="hidden @lg:inline">은행 거래 </span>업로드</span>
+          </Link>
+        </FinancePageHeader>
         {accessError ? <p className="rounded-lg bg-[var(--color-butter-soft)] px-3 py-2 text-sm font-semibold" role="alert">{accessError}</p> : null}
 
         <ActivityViewTabs filters={filters} />
@@ -136,38 +157,28 @@ export function BankTransactionListPage({
           <ExternalRecognitionKindTabs breakdown={externalRecognitionBreakdown} filters={filters} />
         ) : null}
 
-        {activitySummary ? (
-          <section aria-label="통합 거래 요약" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
-            <SummaryCard label="실제 통장 거래" value={`${activitySummary.bankTransactionCount.toLocaleString("ko-KR")}건`} note="은행 원본" />
-            <SummaryCard label="통장 입금" value={formatKrw(activitySummary.bankDepositTotal)} note="조합계좌 현금" />
-            <SummaryCard label="통장 출금" value={formatKrw(activitySummary.bankWithdrawalTotal)} note="조합계좌 현금" />
-            <SummaryCard label="외부납입 인정" value={formatKrw(activitySummary.externalRecognitionTotal)} note={`${activitySummary.externalRecognitionCount.toLocaleString("ko-KR")}건 · 통장 입금 아님`} />
-            <SummaryCard label="확정결손" value={formatKrw(activitySummary.confirmedLossTotal)} note="비현금 인정" />
-            <SummaryCard label="신탁사 보관" value={formatKrw(activitySummary.trustHeldTotal)} note="조합계좌 외 보관" />
-          </section>
-        ) : null}
-
         {sourceReconciliationSummary?.issueCount ? (
-          <section aria-label="원본 대조 알림" className="rounded-xl border border-[var(--color-mustard)] bg-[var(--color-butter-soft)]/55 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-lg font-black text-[var(--color-midnight-ink)]">원본 확인 필요 {sourceReconciliationSummary.issueCount.toLocaleString("ko-KR")}건</p>
-                <p className="mt-1 text-sm leading-6 text-[var(--color-stone)]">ERP에는 있지만 최신 Google 시트 반영 배치와 연결되지 않은 거래야. 계정과목의 `미확인`과는 별도의 원본 대조 상태야.</p>
-                <p className="mt-1 text-sm font-semibold text-[var(--color-mustard)]">
-                  집계 영향 · 입금 {formatKrw(sourceReconciliationSummary.depositImpact)} · 출금 {formatKrw(sourceReconciliationSummary.withdrawalImpact)}
-                </p>
-              </div>
-              <Link
-                className={`rounded-full px-4 py-2 text-sm font-bold ${filters.sourceReconciliationStatus ? "bg-[var(--color-midnight-ink)] text-white" : "border border-[var(--color-mustard)] bg-white text-[var(--color-midnight-ink)]"}`}
-                href={bankTransactionPageHref(1, { ...filters, sourceReconciliationStatus: filters.sourceReconciliationStatus ? undefined : "SOURCE_REVIEW_REQUIRED" })}
-              >
-                {filters.sourceReconciliationStatus ? "전체 거래로 돌아가기" : `${sourceReconciliationSummary.issueCount.toLocaleString("ko-KR")}건 바로 보기`}
-              </Link>
+          <section aria-label="원본 대조 알림" className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <p className="flex items-center gap-1.5 text-sm font-bold">
+                <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+                원본 확인 필요 {sourceReconciliationSummary.issueCount.toLocaleString("ko-KR")}건
+              </p>
+              <p className="break-keep text-xs font-semibold tabular-nums">
+                집계 영향 · 입금 {formatKrw(sourceReconciliationSummary.depositImpact)} · 출금 {formatKrw(sourceReconciliationSummary.withdrawalImpact)}
+              </p>
             </div>
+            <p className="col-span-2 break-keep text-xs text-amber-900 @lg:col-span-1 @lg:col-start-1">최신 Google 시트에 연결되지 않은 거래입니다. 계정과목 미확인과는 별개입니다.</p>
+            <Link
+              className={`col-start-2 row-start-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold @lg:row-end-3 ${filters.sourceReconciliationStatus ? "bg-[var(--color-midnight-ink)] text-white" : "border border-amber-300 bg-white hover:bg-amber-100"}`}
+              href={bankTransactionPageHref(1, { ...filters, reviewRequired: false, sourceReconciliationStatus: filters.sourceReconciliationStatus ? undefined : "SOURCE_REVIEW_REQUIRED" })}
+            >
+              {filters.sourceReconciliationStatus ? "원본 필터 해제" : `${sourceReconciliationSummary.issueCount.toLocaleString("ko-KR")}건 바로 보기`}
+            </Link>
           </section>
         ) : null}
 
-        <section className="overflow-visible rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)]">
+        <section className="rounded-xl border border-[var(--color-soft-border)] bg-white">
           <FinanceStatusTabs
             items={statusTabLabels.map((item) => ({
               active: filters.classificationStatus === item.value,
@@ -179,52 +190,60 @@ export function BankTransactionListPage({
           />
 
           <FinanceToolbar>
-            <form className="grid gap-2 xl:grid-cols-[minmax(240px,1fr)_minmax(130px,170px)_minmax(190px,250px)_minmax(300px,auto)_auto_auto]" method="get">
-              {filters.classificationStatus ? <input name="status" type="hidden" value={filters.classificationStatus} /> : null}
-              {filters.sourceReconciliationStatus ? <input name="sourceReview" type="hidden" value="required" /> : null}
-              {filters.originType ? <input name="origin" type="hidden" value={filters.originType} /> : null}
-              {filters.externalRecognitionKind ? <input name="externalKind" type="hidden" value={externalRecognitionKindParam(filters.externalRecognitionKind)} /> : null}
-              {filters.reviewRequired ? <input name="view" type="hidden" value="review" /> : null}
-              <label className="grid gap-1 text-xs font-semibold text-[var(--color-stone)]">
-                거래 검색
-                <input
-                  className="h-10 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm text-[var(--color-midnight-ink)]"
-                  defaultValue={filters.query ?? ""}
-                  name="q"
-                  placeholder="적요·거래처·조합원 검색"
-                  type="search"
-                />
-              </label>
-              <label className="grid gap-1 text-xs font-semibold text-[var(--color-stone)]">
-                입출금 구분
-                <select className="h-10 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm text-[var(--color-midnight-ink)]" defaultValue={filters.transactionKind ?? ""} name="kind">
-                  <option value="">전체 입출금</option>
-                  <option value="입금">입금</option>
-                  <option value="출금">출금</option>
-                </select>
-              </label>
-              <label className="grid gap-1 text-xs font-semibold text-[var(--color-stone)]">
-                은행통장
-                <select className="h-10 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm text-[var(--color-midnight-ink)] disabled:bg-[var(--color-cloud-veil)] disabled:text-[var(--color-fog)]" defaultValue={filters.bankAccountId ?? ""} disabled={filters.originType === "EXTERNAL_RECOGNITION"} name="accountId">
-                  {filters.originType === "EXTERNAL_RECOGNITION" ? <option value="">외부납입 인정에는 적용 안 됨</option> : <option value="">전체 계좌</option>}
-                  {bankAccounts.map((account) => <option key={account.id} value={account.id}>{bankAccountOptionLabel(account)}</option>)}
-                </select>
-              </label>
-              <fieldset className="grid grid-cols-[1fr_auto_1fr] items-end gap-1">
-                <legend className="sr-only">거래 기간</legend>
-                <label className="grid gap-1 text-xs font-semibold text-[var(--color-stone)]">
-                  시작일
-                  <input className="h-10 min-w-0 rounded-lg border border-[var(--color-soft-border)] bg-white px-2 text-sm text-[var(--color-midnight-ink)]" defaultValue={filters.dateFrom ?? ""} name="from" type="date" />
+            <BankTransactionPanel label="거래 검색 · 조회 조건">
+              <form
+                aria-label="거래내역 조회"
+                className="grid grid-cols-[7rem_minmax(0,1fr)] items-end gap-2 @min-[35rem]:grid-cols-[minmax(0,1fr)_7.5rem_minmax(0,1fr)] @min-[60rem]:grid-cols-[minmax(0,1.2fr)_7.5rem_minmax(0,1fr)_19rem_auto] [&_input]:w-full [&_label]:min-w-0 [&_select]:min-w-0 [&_select]:w-full"
+                key={bankTransactionPageHref(1, filters)}
+                method="get"
+              >
+                {filters.classificationStatus ? <input name="status" type="hidden" value={filters.classificationStatus} /> : null}
+                {filters.sourceReconciliationStatus ? <input name="sourceReview" type="hidden" value="required" /> : null}
+                {filters.originType ? <input name="origin" type="hidden" value={filters.originType} /> : null}
+                {filters.externalRecognitionKind ? <input name="externalKind" type="hidden" value={externalRecognitionKindParam(filters.externalRecognitionKind)} /> : null}
+                {filters.reviewRequired ? <input name="view" type="hidden" value="review" /> : null}
+                <label className="col-span-full grid gap-1 text-xs font-semibold text-[var(--color-stone)] @min-[35rem]:col-span-1">
+                  거래 검색
+                  <input
+                    className="h-10 min-w-0 rounded-lg border border-[var(--color-soft-border)] bg-white px-2 text-sm text-[var(--color-midnight-ink)]"
+                    defaultValue={filters.query ?? ""}
+                    name="q"
+                    placeholder="적요·거래처·조합원 검색"
+                    type="search"
+                  />
                 </label>
-                <span aria-hidden="true" className="pb-2.5 text-[var(--color-fog)]">–</span>
                 <label className="grid gap-1 text-xs font-semibold text-[var(--color-stone)]">
-                  종료일
-                  <input className="h-10 min-w-0 rounded-lg border border-[var(--color-soft-border)] bg-white px-2 text-sm text-[var(--color-midnight-ink)]" defaultValue={filters.dateTo ?? ""} name="to" type="date" />
+                  입출금 구분
+                  <select className="h-10 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm text-[var(--color-midnight-ink)]" defaultValue={filters.transactionKind ?? ""} name="kind">
+                    <option value="">전체 입출금</option>
+                    <option value="입금">입금</option>
+                    <option value="출금">출금</option>
+                  </select>
                 </label>
-              </fieldset>
-              <button className="h-10 self-end rounded-lg bg-[var(--color-pressed-charcoal)] px-4 text-sm font-semibold text-white" type="submit">조회</button>
-              <Link className="flex h-10 items-center justify-center self-end rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold text-[var(--color-stone)]" href="/finance/bank-transactions">초기화</Link>
-            </form>
+                <label className="grid gap-1 text-xs font-semibold text-[var(--color-stone)]">
+                  은행통장
+                  <select className="h-10 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm text-[var(--color-midnight-ink)] disabled:bg-[var(--color-cloud-veil)] disabled:text-[var(--color-fog)]" defaultValue={filters.bankAccountId ?? ""} disabled={filters.originType === "EXTERNAL_RECOGNITION"} name="accountId">
+                    {filters.originType === "EXTERNAL_RECOGNITION" ? <option value="">외부납입 인정에는 적용 안 됨</option> : <option value="">전체 계좌</option>}
+                    {bankAccounts.map((account) => <option key={account.id} value={account.id}>{bankAccountOptionLabel(account)}</option>)}
+                  </select>
+                </label>
+                <fieldset className="col-span-full grid min-w-0 grid-cols-2 items-end gap-2 @min-[35rem]:col-span-2 @min-[60rem]:col-span-1">
+                  <legend className="sr-only">거래 기간</legend>
+                  <label className="grid gap-1 text-xs font-semibold text-[var(--color-stone)]">
+                    시작일
+                    <input className="h-10 min-w-0 rounded-lg border border-[var(--color-soft-border)] bg-white px-2 text-sm text-[var(--color-midnight-ink)]" defaultValue={filters.dateFrom ?? ""} name="from" type="date" />
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold text-[var(--color-stone)]">
+                    종료일
+                    <input className="h-10 min-w-0 rounded-lg border border-[var(--color-soft-border)] bg-white px-2 text-sm text-[var(--color-midnight-ink)]" defaultValue={filters.dateTo ?? ""} name="to" type="date" />
+                  </label>
+                </fieldset>
+                <div className="col-span-full flex gap-2 whitespace-nowrap text-sm font-semibold @min-[35rem]:col-span-1">
+                  <button className="h-10 flex-1 cursor-pointer rounded-lg bg-[var(--color-pressed-charcoal)] px-4 text-white hover:bg-[var(--color-deep-cobalt)]" type="submit">조회</button>
+                  <Link className="flex h-10 flex-1 items-center justify-center rounded-lg border bg-white px-3 text-[var(--color-stone)] hover:bg-[var(--color-cloud-veil)]" href="/finance/bank-transactions">초기화</Link>
+                </div>
+              </form>
+            </BankTransactionPanel>
 
             {filterChips.length ? (
               <div aria-label="적용된 필터" className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -232,7 +251,7 @@ export function BankTransactionListPage({
                 {filterChips.map((chip) => (
                   <Link
                     aria-label={`${chip.label} 필터 제거`}
-                    className="rounded-full bg-[var(--color-cloud-veil)] px-2.5 py-1 text-xs font-semibold text-[var(--color-stone)] hover:text-[var(--color-midnight-ink)]"
+                    className="max-w-full rounded-full bg-[var(--color-cloud-veil)] px-2.5 py-1 text-xs font-semibold text-[var(--color-stone)] [overflow-wrap:anywhere] hover:text-[var(--color-midnight-ink)]"
                     href={bankTransactionPageHref(1, { ...filters, [chip.key]: undefined })}
                     key={chip.key}
                   >
@@ -244,111 +263,115 @@ export function BankTransactionListPage({
           </FinanceToolbar>
 
           {ledgerSourceSummary ? (
-            <section aria-label="ERP 거래 원본 구성" className="border-b border-[var(--color-soft-border)] bg-[var(--color-morning-tint)]/35 px-3 py-3">
-              <p className="mb-2 text-xs font-semibold text-[var(--color-stone)]">
-                선택 계좌의 전체 ERP 거래를 원본 출처별로 구분했어. 각 원본 건수는 전체 ERP 거래에 포함돼.
-              </p>
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
-                <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
-                  <p className="text-xs font-semibold text-[var(--color-stone)]">전체 ERP 거래</p>
-                  <p className="mt-0.5 text-lg font-black tabular-nums text-[var(--color-deep-cobalt)]">{ledgerSourceSummary.erpTransactionCount.toLocaleString("ko-KR")}건</p>
-                </div>
-                <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
-                  <p className="text-xs font-semibold text-[var(--color-stone)]">Ledger 원본 연계</p>
-                  <p className="mt-0.5 text-lg font-bold tabular-nums">{ledgerSourceSummary.ledgerSourceCount.toLocaleString("ko-KR")}건</p>
-                  <p className="text-xs text-[var(--color-stone)]">Ledger 원본 {ledgerSourceSummary.ledgerOriginalCount.toLocaleString("ko-KR")}건</p>
-                </div>
-                <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
-                  <p className="text-xs font-semibold text-[var(--color-stone)]">Google 시트 신규</p>
-                  <p className="mt-0.5 text-lg font-bold tabular-nums">{ledgerSourceSummary.googleSheetSourceCount.toLocaleString("ko-KR")}건</p>
-                  <p className="text-xs text-[var(--color-stone)]">ERP에 새로 등록</p>
-                </div>
-                <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
-                  <p className="text-xs font-semibold text-[var(--color-stone)]">기타 원본</p>
-                  <p className="mt-0.5 text-lg font-bold tabular-nums">{ledgerSourceSummary.otherSourceCount.toLocaleString("ko-KR")}건</p>
-                </div>
-                <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
-                  <p className="text-xs font-semibold text-[var(--color-stone)]">금액 없는 Ledger 원본</p>
-                  <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--color-mustard)]">{ledgerSourceSummary.zeroAmountSourceCount.toLocaleString("ko-KR")}건</p>
-                  <p className="text-xs text-[var(--color-stone)]">회계 집계 제외</p>
-                </div>
-              </div>
-              {ledgerSourceSummary.zeroAmountSources.length ? (
-                <details className="mt-2 rounded-lg border border-[var(--color-soft-border)] bg-white">
-                  <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-[var(--color-midnight-ink)]">
-                    금액 없는 Ledger 원본 {ledgerSourceSummary.zeroAmountSourceCount.toLocaleString("ko-KR")}건 보기
-                  </summary>
-                  <div className="max-h-72 overflow-auto border-t border-[var(--color-soft-border)]">
-                    <table className="w-full min-w-[720px] text-sm">
-                      <thead className="sticky top-0 bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
-                        <tr>
-                          <th className="px-3 py-2 text-center">Ledger 원본 ID</th>
-                          <th className="px-3 py-2 text-center">거래일시</th>
-                          <th className="px-3 py-2 text-center">원본 종류·적요</th>
-                          <th className="px-3 py-2 text-center">처리</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--color-soft-border)]">
-                        {ledgerSourceSummary.zeroAmountSources.map((row) => (
-                          <tr key={row.sourceTransactionId}>
-                            <td className="px-3 py-2 text-center font-semibold tabular-nums">{row.sourceTransactionId}</td>
-                            <td className="whitespace-nowrap px-3 py-2 text-center">{sourceTransactionDateTime(row.transactionDate, row.transactionTime)}</td>
-                            <td className="px-3 py-2 text-center"><strong>{row.transactionKind}</strong><span className="mx-1 text-[var(--color-fog)]">·</span>{row.description}</td>
-                            <td className="px-3 py-2 text-center"><span className="rounded-full bg-[var(--color-butter-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--color-mustard)]" title={row.issueDetail}>회계 집계 제외</span></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+            <section aria-label="ERP 거래 원본 구성" className="border-b bg-[var(--color-morning-tint)]/25 px-3">
+              <details className="open:pb-2">
+                <summary className="cursor-pointer py-2.5 text-sm font-semibold">
+                  선택 계좌 원본 구성 · 전체 {ledgerSourceSummary.erpTransactionCount.toLocaleString("ko-KR")}건
+                </summary>
+                <div className="grid gap-2 @sm:grid-cols-2 @min-[54rem]:grid-cols-5">
+                  <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
+                    <p className="text-xs font-semibold text-[var(--color-stone)]">전체 ERP 거래</p>
+                    <p className="mt-0.5 text-lg font-black tabular-nums text-[var(--color-deep-cobalt)]">{ledgerSourceSummary.erpTransactionCount.toLocaleString("ko-KR")}건</p>
                   </div>
-                </details>
-              ) : null}
+                  <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
+                    <p className="text-xs font-semibold text-[var(--color-stone)]">Ledger 원본 연계</p>
+                    <p className="mt-0.5 text-lg font-bold tabular-nums">{ledgerSourceSummary.ledgerSourceCount.toLocaleString("ko-KR")}건</p>
+                    <p className="text-xs text-[var(--color-stone)]">Ledger 원본 {ledgerSourceSummary.ledgerOriginalCount.toLocaleString("ko-KR")}건</p>
+                  </div>
+                  <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
+                    <p className="text-xs font-semibold text-[var(--color-stone)]">Google 시트 신규</p>
+                    <p className="mt-0.5 text-lg font-bold tabular-nums">{ledgerSourceSummary.googleSheetSourceCount.toLocaleString("ko-KR")}건</p>
+                    <p className="text-xs text-[var(--color-stone)]">ERP에 새로 등록</p>
+                  </div>
+                  <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
+                    <p className="text-xs font-semibold text-[var(--color-stone)]">기타 원본</p>
+                    <p className="mt-0.5 text-lg font-bold tabular-nums">{ledgerSourceSummary.otherSourceCount.toLocaleString("ko-KR")}건</p>
+                  </div>
+                  <div className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2">
+                    <p className="text-xs font-semibold text-[var(--color-stone)]">금액 없는 Ledger 원본</p>
+                    <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--color-mustard)]">{ledgerSourceSummary.zeroAmountSourceCount.toLocaleString("ko-KR")}건</p>
+                    <p className="text-xs text-[var(--color-stone)]">회계 집계 제외</p>
+                  </div>
+                </div>
+                {ledgerSourceSummary.zeroAmountSources.length ? (
+                  <details className="mt-2 rounded-lg border border-[var(--color-soft-border)] bg-white">
+                    <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-[var(--color-midnight-ink)]">
+                      금액 없는 Ledger 원본 {ledgerSourceSummary.zeroAmountSourceCount.toLocaleString("ko-KR")}건 보기
+                    </summary>
+                    <div className="max-h-72 overflow-auto border-t border-[var(--color-soft-border)]">
+                      <table className="w-full min-w-[720px] text-sm">
+                        <thead className="sticky top-0 bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
+                          <tr>
+                            <th className="px-3 py-2 text-center">Ledger 원본 ID</th>
+                            <th className="px-3 py-2 text-center">거래일시</th>
+                            <th className="px-3 py-2 text-center">원본 종류·적요</th>
+                            <th className="px-3 py-2 text-center">처리</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--color-soft-border)]">
+                          {ledgerSourceSummary.zeroAmountSources.map((row) => (
+                            <tr key={row.sourceTransactionId}>
+                              <td className="px-3 py-2 text-center font-semibold tabular-nums">{row.sourceTransactionId}</td>
+                              <td className="whitespace-nowrap px-3 py-2 text-center">{sourceTransactionDateTime(row.transactionDate, row.transactionTime)}</td>
+                              <td className="px-3 py-2 text-center"><strong>{row.transactionKind}</strong><span className="mx-1 text-[var(--color-fog)]">·</span>{row.description}</td>
+                              <td className="px-3 py-2 text-center"><span className="rounded-full bg-[var(--color-butter-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--color-mustard)]" title={row.issueDetail}>회계 집계 제외</span></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                ) : null}
+              </details>
             </section>
           ) : null}
 
           <div className="border-b border-[var(--color-soft-border)] bg-white px-3 py-2">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm font-semibold">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="mr-auto text-sm font-semibold">
                 조회 결과 <strong className="text-[var(--color-deep-cobalt)]">{pageData.totalCount.toLocaleString("ko-KR")}건</strong>
               </p>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                {canExport ? <BankTransactionExportDialog filters={filters} totalCount={pageData.totalCount} /> : null}
-                <FinancePagination
-                  compact
-                  hrefForPage={(targetPage) => bankTransactionPageHref(targetPage, filters)}
-                  page={pageData.page}
-                  pageSize={pageData.pageSize}
-                  totalCount={pageData.totalCount}
-                  totalPages={pageData.totalPages}
-                />
-              </div>
+              {canExport ? <BankTransactionExportDialog filters={filters} totalCount={pageData.totalCount} /> : null}
+              <FinancePagination
+                compact
+                hrefForPage={(targetPage) => bankTransactionPageHref(targetPage, filters)}
+                page={pageData.page}
+                pageSize={pageData.pageSize}
+                totalCount={pageData.totalCount}
+                totalPages={pageData.totalPages}
+              />
             </div>
-            {filteredSummary ? <FilteredSummaryCards summary={filteredSummary} /> : null}
+            {filteredSummary ? (
+              <BankTransactionPanel label="조회 결과 금액 합계">
+                <FilteredSummaryCards summary={filteredSummary} />
+              </BankTransactionPanel>
+            ) : null}
           </div>
 
-          <FinanceDataTable minWidthClass="min-w-[1040px] table-fixed">
-            <colgroup>
-              <col className="w-[12%]" />
-              <col className="w-[13%]" />
-              <col className="w-[18%]" />
-              <col className="w-[25%]" />
+          <FinanceDataTable label="거래내역 조회 결과">
+            <colgroup className="@max-[60rem]:hidden">
               <col className="w-[11%]" />
-              <col className="w-[14%]" />
-              <col className="w-[7%]" />
+              <col className="w-[13%]" />
+              <col className="w-[16%]" />
+              <col />
+              <col className="w-40" />
+              <col className="w-[15%]" />
+              <col className="w-40" />
             </colgroup>
-            <thead className="sticky top-0 z-[3] bg-[var(--color-cloud-veil)] text-xs font-semibold text-[var(--color-stone)] shadow-[0_1px_0_var(--color-soft-border)]">
+            <thead className="sticky top-0 z-[3] bg-[var(--color-cloud-veil)] text-xs font-semibold text-[var(--color-stone)] shadow-[0_1px_0_var(--color-soft-border)] @max-[60rem]:sr-only">
               <tr>
-                <th className="px-2 py-2.5 text-center">거래일시</th>
-                <th className="px-2 py-2.5 text-center">계좌</th>
-                <th className="px-2 py-2.5 text-center">적요·거래처</th>
-                <th className="px-2 py-2.5 text-center">거래내역</th>
-                <th className="px-2 py-2.5 text-center">금액</th>
-                <th className="px-2 py-2.5 text-center">계정과목</th>
-                <th className="px-2 py-2.5 text-center">상태</th>
+                <th scope="col" className="px-2 py-2.5 text-center">거래일시</th>
+                <th scope="col" className="px-2 py-2.5">계좌</th>
+                <th scope="col" className="px-2 py-2.5">적요·거래처</th>
+                <th scope="col" className="px-2 py-2.5">거래내역</th>
+                <th scope="col" className="px-2 py-2.5 text-right">금액</th>
+                <th scope="col" className="px-2 py-2.5">계정과목</th>
+                <th scope="col" className="px-2 py-2.5 text-center">상태</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--color-soft-border)]">
+            <tbody className="divide-y [overflow-wrap:anywhere] @max-[60rem]:block @min-[60rem]:[&_td]:px-2 @min-[60rem]:[&_td]:py-2">
               {!pageData.rows.length ? (
-                <tr><td className="px-3 py-12 text-center text-[var(--color-stone)]" colSpan={7}>조건에 맞는 거래내역이 없습니다.</td></tr>
+                <tr className="@max-[60rem]:block"><td className="text-center text-[var(--color-stone)] @max-[60rem]:block" colSpan={7}><p className="py-10">조건에 맞는 거래내역이 없습니다.</p></td></tr>
               ) : pageData.rows.map((transaction) => {
                 const isExternalRecognition = transaction.originType === "EXTERNAL_RECOGNITION";
                 const account = accounts.get(transaction.bankAccountId);
@@ -365,39 +388,40 @@ export function BankTransactionListPage({
                 const detailHref = `${currentListHref}${currentListHref.includes("?") ? "&" : "?"}transactionId=${encodeURIComponent(transaction.id)}`;
                 const transactionDetail = transaction.transactionDetail?.trim() || transaction.memo?.trim() || transaction.description?.trim() || "-";
                 return (
-                  <tr className="h-[52px] bg-white/70 hover:bg-[var(--color-cloud-veil)]/60" key={transaction.id}>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-center align-middle">{formatDate(transaction.transactedAt)}</td>
-                    <td className="px-2 py-2.5 text-center align-middle font-semibold" title={account ? `${account.accountName} · ${account.accountNo}` : undefined}>
+                  <tr className="hover:bg-[var(--color-sky-wash)]/60 @max-[60rem]:grid @max-[60rem]:grid-cols-[minmax(0,1fr)_auto] @max-[60rem]:gap-x-2 @max-[60rem]:gap-y-1.5 @max-[60rem]:p-3" key={transaction.id}>
+                    <td className="break-keep tabular-nums text-[var(--color-stone)] @max-[60rem]:text-xs @min-[60rem]:text-center">{formatDate(transaction.transactedAt)}</td>
+                    <td className="font-semibold @max-[60rem]:max-w-40 @max-[60rem]:text-right @max-[60rem]:text-xs" title={account ? `${account.accountName} · ${account.accountNo}` : undefined}>
                       {isExternalRecognition ? (
                         <><span className="block">{externalRecognitionKindLabel(transaction.sourceKind)}</span><span className="mt-0.5 block text-xs font-normal text-[var(--color-stone)]">{cashImpactLabel(transaction.cashImpact)}</span></>
                       ) : account ? compactAccountName(account) : "계좌 정보 없음"}
                     </td>
-                    <td className="break-words px-2 py-2.5 text-center align-middle">
+                    <td>
                       {isExternalRecognition ? (
                         <Link className="font-bold text-[var(--color-green-ink)] underline decoration-dotted underline-offset-4" href="/finance/collections">{transaction.description || "외부납입 인정"}</Link>
                       ) : (
                         <Link className="font-bold text-[var(--color-deep-cobalt)] underline decoration-dotted underline-offset-4" href={detailHref}>{transaction.description || "적요 없음"}</Link>
                       )}
-                      <p className="mt-0.5 text-xs text-[var(--color-stone)]">{transaction.counterparty || "-"}</p>
+                      {transaction.counterparty ? <p className="mt-0.5 text-xs text-[var(--color-stone)]">{transaction.counterparty}</p> : null}
                     </td>
-                    <td className="break-words px-2 py-2.5 text-center align-middle text-xs">
+                    <td className="col-span-full text-xs @max-[60rem]:flex @max-[60rem]:flex-wrap @max-[60rem]:items-center @max-[60rem]:gap-x-2">
                       {transaction.expenseReviewSubject && <p className="font-semibold text-amber-800">{transaction.expenseReviewSubject}</p>}
-                      <p className="line-clamp-2 text-sm leading-5 text-[var(--color-midnight-ink)]" title={transactionDetail}>{transactionDetail}</p>
+                      <p className="text-sm leading-5 text-[var(--color-midnight-ink)] @min-[60rem]:line-clamp-2" title={transactionDetail}>{transactionDetail}</p>
                       {!isExternalRecognition ? <Link
                         aria-label={`${transaction.description || "적요 없음"} 거래내역 수정`}
-                        className="mt-1 inline-block font-bold text-[var(--color-deep-cobalt)] underline decoration-dotted underline-offset-2"
+                        className="inline-flex min-h-6 items-center font-semibold text-[var(--color-deep-cobalt)] underline decoration-dotted underline-offset-2 @max-[60rem]:ml-auto"
                         href={detailHref}
                       >
                         거래내역 수정
                       </Link> : null}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-center align-middle">
-                      <p className={`font-bold tabular-nums ${transaction.transactionKind === "입금" ? "text-[var(--color-deep-cobalt)]" : "text-[var(--color-midnight-ink)]"}`}>
+                    <td className="col-start-2 row-start-2 text-right">
+                      <p className={`whitespace-nowrap font-bold tabular-nums ${transaction.transactionKind === "입금" ? "text-[var(--color-deep-cobalt)]" : "text-[var(--color-midnight-ink)]"}`}>
                         {isExternalRecognition ? formatKrw(transaction.amount) : signedAmount(transaction.amount, transaction.transactionKind)}
                       </p>
                       <p className="mt-0.5 text-xs text-[var(--color-stone)]">{isExternalRecognition ? cashImpactLabel(transaction.cashImpact) : transaction.transactionKind ?? "구분 미확인"}</p>
                     </td>
-                    <td className="break-words px-2 py-2.5 text-center align-middle font-semibold">
+                    <td className="col-span-full break-keep font-semibold @max-[60rem]:text-xs">
+                      <span className="mr-2 font-normal text-[var(--color-stone)] @min-[60rem]:hidden">계정과목</span>
                       {accountSubjectLabel}
                       {accountSubjectName === "도서인쇄비" && transaction.transactionKind === "출금"
                         && isPostageMerchant(transaction.originalDescription ?? transaction.description)
@@ -406,12 +430,14 @@ export function BankTransactionListPage({
                         <span className="mt-0.5 block text-xs font-normal text-[var(--color-stone)]">2026 운영비 · 원본 {transaction.confirmedAccountSubjectName}</span>
                       ) : transaction.confirmedAccountSubjectName ? <span className="mt-0.5 block text-xs font-normal text-[var(--color-green-ink)]">ERP 확정</span> : transaction.recommendedAccountSubjectName ? <span className="mt-0.5 block text-xs font-normal text-[var(--color-stone)]">추천</span> : null}
                     </td>
-                    <td className="px-2 py-2.5 text-center align-middle">
-                      {!isExternalRecognition && transaction.accountingResult ? <span className={`mx-auto flex w-fit rounded-full px-2 py-0.5 text-xs font-semibold ${accountingResultClasses[transaction.accountingResult]}`}>{transaction.accountingResult}</span> : null}
-                      <span className={`mx-auto flex w-fit rounded-full px-2 py-0.5 text-xs font-semibold ${!isExternalRecognition && transaction.accountingResult ? "mt-1" : ""} ${classificationClasses[transaction.classificationStatus]}`}>{isExternalRecognition ? externalStatusLabel(transaction.recognitionStatus, transaction.accountingTreatment) : classificationLabels[transaction.classificationStatus]}</span>
-                      {!isExternalRecognition && transaction.workflowStage ? <span className="mt-1 block text-xs font-semibold text-[var(--color-stone)]">{transaction.workflowStage}</span> : null}
-                      {isExternalRecognition ? <span className="mt-1 block text-xs font-semibold text-[var(--color-stone)]">{externalRecognitionKindLabel(transaction.sourceKind)} 원본</span> : null}
-                      {transaction.sourceReconciliationIssue ? <span className="mt-1 block text-xs font-bold text-[var(--color-mustard)]">원본 확인 필요</span> : null}
+                    <td className="col-span-full">
+                      <div className="flex flex-wrap items-center gap-1 text-xs font-semibold text-[var(--color-stone)] @min-[60rem]:justify-center">
+                        {!isExternalRecognition && transaction.accountingResult ? <span className={`whitespace-nowrap rounded-full px-2 py-0.5 ${accountingResultClasses[transaction.accountingResult]}`}>{transaction.accountingResult}</span> : null}
+                        <span className={`whitespace-nowrap rounded-full px-2 py-0.5 ${classificationClasses[transaction.classificationStatus]}`}>{isExternalRecognition ? externalStatusLabel(transaction.recognitionStatus, transaction.accountingTreatment) : classificationLabels[transaction.classificationStatus]}</span>
+                        {!isExternalRecognition && transaction.workflowStage ? <span className="whitespace-nowrap">{transaction.workflowStage}</span> : null}
+                        {isExternalRecognition ? <span className="break-keep">{externalRecognitionKindLabel(transaction.sourceKind)} 원본</span> : null}
+                        {transaction.sourceReconciliationIssue ? <span className="whitespace-nowrap font-bold text-amber-900">원본 확인 필요</span> : null}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -491,25 +517,28 @@ function ActivityViewTabs({ filters }: { filters: BankTransactionListFilters }) 
         ? "external"
         : "all";
   const items = [
-    { description: "은행 + 외부납입", label: "전체 거래내역", value: "all" },
-    { description: "실제 통장 입출금", label: "은행 거래내역", value: "bank" },
-    { description: "비현금·신탁 인정", label: "외부납입 인정", value: "external" },
-    { description: "미확인·보류·원본", label: "검토 필요", value: "review" },
+    { description: "은행 + 외부납입", label: "전체 거래내역", shortLabel: "전체", value: "all" },
+    { description: "실제 통장 입출금", label: "은행 거래내역", shortLabel: "은행", value: "bank" },
+    { description: "비현금·신탁 인정", label: "외부납입 인정", shortLabel: "외부납입", value: "external" },
+    { description: "미확인·보류·원본", label: "검토 필요", shortLabel: "검토 필요", value: "review" },
   ] as const;
 
   return (
-    <nav aria-label="거래내역 구분" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+    <nav aria-label="거래내역 구분" className="grid grid-cols-4 gap-1 rounded-xl border bg-white p-1">
       {items.map((item) => {
         const active = activeView === item.value;
         return (
           <Link
             aria-current={active ? "page" : undefined}
-            className={`rounded-xl border px-4 py-3 text-center transition focus-visible:outline-2 focus-visible:outline-offset-2 ${active ? "border-[var(--color-green-ink)] bg-[var(--color-sprout)] text-[var(--color-green-ink)]" : "border-[var(--color-soft-border)] bg-white text-[var(--color-midnight-ink)] hover:bg-[var(--color-morning-tint)]"}`}
+            className={`flex min-h-10 items-center justify-center gap-2 rounded-lg transition-colors ${active ? "bg-[var(--color-pressed-charcoal)] text-white" : "text-[var(--color-stone)] hover:bg-[var(--color-sky-wash)]"}`}
             href={activityViewHref(item.value, filters)}
             key={item.value}
           >
-            <span className="block text-sm font-black">{item.label}</span>
-            <span className="mt-0.5 block text-xs text-[var(--color-stone)]">{item.description}</span>
+            <span className="text-xs font-bold @lg:text-sm">
+              <span className="@max-lg:sr-only">{item.label}</span>
+              <span aria-hidden="true" className="@lg:hidden">{item.shortLabel}</span>
+            </span>
+            <span className="text-xs @max-[54rem]:sr-only">{item.description}</span>
           </Link>
         );
       })}
@@ -530,7 +559,7 @@ function ExternalRecognitionKindTabs({
     { key: "general", kind: "GENERAL" as const, label: "일반 외부납입", summary: breakdown?.general },
   ];
   return (
-    <nav aria-label="외부납입 원본 구분" className="grid gap-2 rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-morning-tint)]/35 p-2 md:grid-cols-3">
+    <nav aria-label="외부납입 원본 구분" className="grid gap-2 rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-morning-tint)]/35 p-2 @2xl:grid-cols-3">
       {items.map((item) => {
         const active = filters.externalRecognitionKind === item.kind;
         return (
@@ -549,7 +578,7 @@ function ExternalRecognitionKindTabs({
           </Link>
         );
       })}
-      <p className="md:col-span-3 px-1 text-xs text-[var(--color-stone)]">현재 유효한 외부납입 원본만 건수와 인정 합계에 반영해.</p>
+      <p className="col-span-full px-1 text-xs text-[var(--color-stone)]">현재 유효한 외부납입 원본만 건수와 인정 합계에 반영해.</p>
     </nav>
   );
 }
@@ -599,9 +628,9 @@ function sourceTransactionDateTime(date: string, time: string | null) {
 
 function SummaryCard({ label, note, value }: { label: string; note: string; value: string }) {
   return (
-    <div className="rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-3 text-center">
+    <div className="bg-white px-2 py-2 text-center">
       <p className="text-xs font-semibold text-[var(--color-stone)]">{label}</p>
-      <p className="mt-1 text-lg font-black tabular-nums text-[var(--color-midnight-ink)]">{value}</p>
+      <p className="mt-1 whitespace-nowrap font-bold tabular-nums text-[var(--color-midnight-ink)]">{value}</p>
       <p className="mt-0.5 text-xs text-[var(--color-stone)]">{note}</p>
     </div>
   );
@@ -613,7 +642,7 @@ function FilteredSummaryCards({ summary }: { summary: FilteredFinancialActivityS
     + Math.abs(summary.bankWithdrawalTotal)
     + Math.abs(summary.externalRecognitionTotal);
   return (
-    <section aria-label="검색 결과 금액 합계" className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+    <section aria-label="검색 결과 금액 합계" className="mt-2 grid gap-px overflow-hidden rounded-lg border bg-[var(--color-soft-border)] @min-[60rem]:grid-cols-[1.3fr_repeat(4,1fr)]">
       <SearchTotalCard
         emphasized
         label="조회 거래 총액"
@@ -634,10 +663,10 @@ function FilteredSummaryCards({ summary }: { summary: FilteredFinancialActivityS
 
 function SearchTotalCard({ emphasized = false, label, note, value }: { emphasized?: boolean; label: string; note: string; value: string }) {
   return (
-    <div className={`rounded-lg px-3 py-2 text-center ${emphasized ? "border border-[var(--color-green-ink)] bg-[var(--color-sprout)]" : "bg-[var(--color-cloud-veil)]"}`}>
+    <div className={`flex flex-wrap items-center justify-between gap-x-2 px-2 py-1 @min-[60rem]:block @min-[60rem]:py-2 @min-[60rem]:text-center ${emphasized ? "bg-[var(--color-sprout)]" : "bg-[var(--color-cloud-veil)]"}`}>
       <p className="text-xs font-semibold text-[var(--color-stone)]">{label}</p>
-      <p className="mt-0.5 font-black tabular-nums text-[var(--color-midnight-ink)]">{value}</p>
-      <p className="text-[11px] text-[var(--color-stone)]">{note}</p>
+      <p className="whitespace-nowrap text-sm font-bold tabular-nums text-[var(--color-midnight-ink)] @min-[70rem]:text-base">{value}</p>
+      <p className="basis-full text-[11px] text-[var(--color-stone)]">{note}</p>
     </div>
   );
 }
