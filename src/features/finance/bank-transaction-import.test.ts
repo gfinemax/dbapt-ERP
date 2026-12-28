@@ -5,11 +5,31 @@ import {
   detectBankTransactionColumns,
   parseBankTransactionRows,
   recommendAccountSubjectForTransaction,
+  resolveBankTransactionColumns,
   validateBankTransactionReplacementHeaders,
   validateBankTransactionReplacementRows,
 } from "./bank-transaction-import";
 
 describe("bank transaction import", () => {
+  it("keeps a separate memo without hiding duplicate columns or breaking memo-only statements", () => {
+    expect(resolveBankTransactionColumns(["메모", "적요"])).toEqual({
+      columns: { description: 1, memo: 0 }, duplicates: [],
+    });
+    expect(detectBankTransactionColumns(["메모"]).description).toBe(0);
+    expect(resolveBankTransactionColumns(["적요", "거래내용", "메모", "메모", "출금", "출금액"]).duplicates)
+      .toEqual(["거래내용", "메모", "출금액"]);
+
+    const [row] = parseBankTransactionRows({
+      accountSubjects: [],
+      headers: ["거래일자", "적요", "출금액", "메모"],
+      rows: [["2026.12.26", "문구점", "94,000", "회의 준비"]],
+      selectedBankAccountId: "bank-1",
+      selectedBankAccountName: "운영계좌",
+    });
+    expect(row.description).toBe("문구점");
+    expect(row.raw["메모"]).toBe("회의 준비");
+  });
+
   it("recognizes the exact post office withdrawal regardless of the uploaded label", () => {
     const input = { accountSubjects: registeredAccountSubjects, branchName: "", description: "우정사업본부 (우체국)",
       transactionKind: "출금" as const, uploadedAccountTitle: "지급수수료" };

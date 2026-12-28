@@ -63,7 +63,6 @@ export function BankTransactionUploadPage({
   const [fileName, setFileName] = useState("");
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [sourceError, setSourceError] = useState<string | null>(null);
   const [isReadingFile, setIsReadingFile] = useState(false);
   const fileVersion = useRef(0);
   const tableInput = useRef<HTMLTextAreaElement>(null);
@@ -85,6 +84,13 @@ export function BankTransactionUploadPage({
     () => bankAccounts.find((account) => account.id === selectedAccountId),
     [bankAccounts, selectedAccountId],
   );
+  const isPreviewPending = previewText === null && Boolean(tableText.trim());
+  useEffect(() => {
+    if (!isPreviewPending) return;
+    const timer = window.setTimeout(() => setPreviewText(tableText), 250);
+    return () => window.clearTimeout(timer);
+  }, [isPreviewPending, tableText]);
+
   const preview = useMemo(() => previewText === null ? null : buildBankTransactionUploadPreview({
     tableText: previewText, bankAccountId: selectedAccountId, accountMappings,
   }, bankAccounts, accountSubjects, uploadMode), [previewText, selectedAccountId, accountMappings, bankAccounts, accountSubjects, uploadMode]);
@@ -170,21 +176,6 @@ export function BankTransactionUploadPage({
     }
     setPreviewText(null);
     setFileError(null);
-    setSourceError(null);
-    clearSaveResult();
-  }
-
-  function createPreview(nextText = tableText) {
-    if (!nextText.trim()) {
-      setSourceError("미리볼 거래내역이 없습니다. 파일을 선택하거나 아래 입력란에 거래내역 표를 붙여넣어 주세요.");
-      editSource();
-      return;
-    }
-    setPreviewText(nextText);
-    setEditorOpen(false);
-    setFocusTarget({ kind: "preview" });
-    setFileError(null);
-    setSourceError(null);
     clearSaveResult();
   }
 
@@ -226,7 +217,9 @@ export function BankTransactionUploadPage({
         return;
       }
       setTableText(text);
-      createPreview(text);
+      setPreviewText(text);
+      setEditorOpen(false);
+      setFocusTarget({ kind: "preview" });
     } catch (error) {
       if (version === fileVersion.current) {
         setEditorOpen(true);
@@ -286,7 +279,7 @@ export function BankTransactionUploadPage({
         <header className="px-1 pb-1">
           <p className="text-xs font-semibold text-[var(--color-stone)]">회계·자금 / 연동·설정</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-[2rem]">은행 거래 업로드</h1>
-          <p className="mt-1.5 text-sm leading-6 text-[var(--color-stone)]">거래내역을 불러온 뒤 대상 계좌와 입출금 합계를 확인하고 저장합니다.</p>
+          <p className="mt-1.5 text-sm leading-6 text-[var(--color-stone)]">파일을 선택하거나 표를 붙여넣으면 미리보기가 자동으로 생성됩니다. 계좌와 입출금 합계를 확인한 후 저장해 주세요.</p>
         </header>
 
         <section aria-labelledby="bank-upload-input-title" className="overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)]">
@@ -321,8 +314,7 @@ export function BankTransactionUploadPage({
                 <label className="grid gap-2 text-sm font-semibold" htmlFor="bank-upload-table">
                   거래내역 표 붙여넣기
                   <textarea
-                    aria-describedby={sourceError ? "bank-upload-format bank-upload-source-error" : "bank-upload-format"}
-                    aria-invalid={sourceError ? true : undefined}
+                    aria-describedby="bank-upload-format"
                     className="min-h-32 w-full min-w-0 resize-y scroll-mt-36 overflow-x-auto rounded-xl border border-[var(--color-soft-border)] bg-white px-3 py-2.5 font-mono text-sm font-normal leading-6 text-[var(--color-midnight-ink)]"
                     disabled={isSaving}
                     id="bank-upload-table"
@@ -333,7 +325,6 @@ export function BankTransactionUploadPage({
                   />
                 </label>
                 <p className="mt-2 text-xs leading-5 text-[var(--color-stone)]" id="bank-upload-format">첫 줄에 거래일자 또는 거래일시, 적요, 입금·출금 헤더를 넣어 주세요. 계좌번호나 계좌구분 열이 있으면 계좌별로 연결할 수 있습니다.</p>
-                {sourceError ? <p className="mt-3 rounded-lg bg-[var(--color-sunset-soft)] px-3 py-2 text-sm font-semibold" id="bank-upload-source-error" role="alert">{sourceError}</p> : null}
               </div>
 
               <div className="min-w-0 rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] p-4">
@@ -423,17 +414,15 @@ export function BankTransactionUploadPage({
                 ) : null}
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--color-soft-border)] px-4 py-3 sm:px-5">
-              <Button className="h-10 rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={isSaving || isReadingFile} onClick={() => createPreview()} size="lg" type="button">
-                <FileSpreadsheet aria-hidden="true" className="size-4" />
-                {isReadingFile ? "파일 읽는 중…" : "미리보기 생성"}
-              </Button>
-            </div>
           </div>
         </section>
 
         {receipt ? (
           <BankTransactionUploadReceipt result={receipt} />
+        ) : isPreviewPending ? (
+          <p className="rounded-2xl border bg-[var(--color-paper-white)] px-5 py-8 text-center text-sm text-[var(--color-stone)]" role="status">
+            미리보기를 갱신하고 있습니다…
+          </p>
         ) : (
           <BankTransactionUploadReview
             accountMapping={uploadMode === "append" && preview?.sourceAccounts.some((account) => account.key) ? (

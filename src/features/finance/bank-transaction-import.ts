@@ -9,6 +9,7 @@ export type BankTransactionColumnMap = {
   branchName?: number;
   depositAmount?: number;
   description?: number;
+  memo?: number;
   transactionDate?: number;
   transactionKind?: number;
   transactionTime?: number;
@@ -66,7 +67,8 @@ const columnAliases: Record<keyof BankTransactionColumnMap, string[]> = {
   balanceAmount: ["잔액", "거래후잔액", "통장잔액"],
   branchName: ["거래점", "취급점", "처리점", "영업점", "상대은행"],
   depositAmount: ["입금", "입금액", "입금금액", "받은금액"],
-  description: ["적요", "거래내용", "내용", "메모", "기재내용", "통장표시내용", "통장인자내용", "통장기재내용"],
+  description: ["적요", "거래내용", "내용", "기재내용", "통장표시내용", "통장인자내용", "통장기재내용"],
+  memo: ["메모"],
   transactionDate: ["거래일자", "거래일", "일자", "날짜", "거래일시", "거래일자시간"],
   transactionKind: ["거래종류", "구분", "입출금구분", "거래구분"],
   transactionTime: ["거래시간", "시간"],
@@ -104,6 +106,8 @@ export function resolveBankTransactionColumns(headers: string[]) {
       columns[matchedKey] = index;
     }
   });
+  // Some bank exports have both columns. Only use 메모 as the description for memo-only formats.
+  if (columns.description === undefined && columns.memo !== undefined) columns.description = columns.memo;
   return { columns, duplicates };
 }
 
