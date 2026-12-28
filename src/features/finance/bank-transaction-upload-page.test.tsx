@@ -112,6 +112,16 @@ describe("BankTransactionUploadPage", () => {
       />,
     );
 
+    const historyControl = screen.getByText("최근 업로드·증분 반영 이력");
+    const sheetControl = screen.getByText("Google 시트 보정·증분 반영");
+    const input = screen.getByRole("region", { name: "거래내역 입력" });
+    const preview = screen.getByRole("region", { name: "업로드 미리보기" });
+    expect(input.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(preview.compareDocumentPosition(historyControl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(preview.compareDocumentPosition(sheetControl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(historyControl.closest("details")).not.toHaveAttribute("open");
+    expect(sheetControl.closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(historyControl);
     const history = screen.getByRole("region", { name: "최근 업로드·증분 반영 이력" });
     expect(within(history).getByText("국민은행 신탁계좌 · KB국민은행 (12345)")).toBeInTheDocument();
     expect(within(history).getByText("담당자 오학동 · 원본 시트1 76행")).toBeInTheDocument();
@@ -230,6 +240,8 @@ it("blocks ambiguous and misaligned rows with original line numbers", () => {
   fireEvent.click(screen.getByRole("button", { name: "미리보기 생성" }));
   expect(screen.getByRole("alert")).toHaveTextContent("2행 · 열 개수가 헤더와 다릅니다");
   expect(screen.getByRole("alert")).toHaveTextContent("4행 · 입금·출금 중 한쪽에만 양수 금액");
+  expect(screen.getByRole("link", { name: "원본 입력으로 이동" })).toHaveAttribute("href", "#bank-upload-table");
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
   const saveButton = screen.getByRole("button", { name: "거래내역 저장" });
   expect(saveButton).toBeDisabled();
   fireEvent.click(saveButton);

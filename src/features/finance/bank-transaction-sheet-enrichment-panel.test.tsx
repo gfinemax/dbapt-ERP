@@ -87,6 +87,7 @@ describe("BankTransactionSheetEnrichmentPanel", () => {
       source_row_count: 2,
     });
     render(<BankTransactionSheetEnrichmentPanel applyEnrichment={apply} bankAccounts={accounts} previewEnrichment={preview} />);
+    fireEvent.click(screen.getByText("Google 시트 보정·증분 반영"));
 
     fireEvent.change(screen.getByLabelText("Google 시트 표 붙여넣기"), { target: { value: "계좌구분\t거래일자\t거래시간\t거래종류\t적요\t입금\t출금\t항목구분\t메모\n기업(07111)\t2022-12-01\t10:00:00\t입금\t정동헌\t100\t\t차입금\t\n기업(07111)\t2025-05-17\t\t출금\t박노수\t\t3000500\t용역비\tPDF에만 있음" } });
     fireEvent.click(screen.getByRole("button", { name: "전체 대조 미리보기" }));
@@ -111,6 +112,7 @@ describe("BankTransactionSheetEnrichmentPanel", () => {
 
   it("loads the credit-union sheet profile when the exact account is selected", () => {
     render(<BankTransactionSheetEnrichmentPanel bankAccounts={accounts} />);
+    fireEvent.click(screen.getByText("Google 시트 보정·증분 반영"));
 
     fireEvent.change(screen.getByLabelText("대상 ERP 계좌"), { target: { value: "credit-union-account" } });
 

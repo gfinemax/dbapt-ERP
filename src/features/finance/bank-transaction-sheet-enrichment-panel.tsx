@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, FileCheck2, Upload } from "lucide-react";
+import { ChevronDown, ExternalLink, FileCheck2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ChangeEvent, type ReactNode, useMemo, useState } from "react";
 
@@ -124,17 +124,16 @@ export function BankTransactionSheetEnrichmentPanel({ applyEnrichment, bankAccou
   }
 
   return (
-    <section aria-label="Google 시트 보정·증분 반영" className="overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)]">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-soft-border)] p-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <FileCheck2 className="size-5 text-[var(--color-deep-cobalt)]" />
-            <h2 className="text-lg font-bold">Google 시트 보정·증분 반영</h2>
-          </div>
-          <p className="mt-2 max-w-4xl text-sm leading-6 text-[var(--color-stone)]">
-            Ledger 원본 ID는 유지하고 적요·메모·항목구분은 보정 이력으로 남겨. 시간 누락 거래는 날짜·입출금액과 적요로 유일하게 확인될 때만 자동 연결하고, 중복 후보는 처리 방법을 직접 선택해.
-          </p>
-        </div>
+    <details className="group overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)]">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-[var(--color-cloud-veil)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-deep-cobalt)] [&::-webkit-details-marker]:hidden">
+        <FileCheck2 aria-hidden="true" className="size-4 shrink-0 text-[var(--color-deep-cobalt)]" />
+        <span className="min-w-0 flex-1 text-sm font-semibold">Google 시트 보정·증분 반영</span>
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-[var(--color-stone)] transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-soft-border)] px-5 pt-4">
+        <p className="text-sm leading-6 text-[var(--color-stone)]">
+          Ledger 원본 ID를 유지하면서 적요·메모·항목구분을 보정합니다. 일치하는 거래가 여러 건이면 연결할 거래를 직접 선택해 주세요.
+        </p>
         <a className="inline-flex items-center gap-2 rounded-full border border-[var(--color-soft-border)] px-4 py-2 text-sm font-bold" href={`https://docs.google.com/spreadsheets/d/${sourceDocumentId}/edit`} rel="noreferrer" target="_blank">
           원본 시트 <ExternalLink className="size-4" />
         </a>
@@ -213,7 +212,7 @@ export function BankTransactionSheetEnrichmentPanel({ applyEnrichment, bankAccou
           </div>
         </div>
       ) : null}
-    </section>
+    </details>
   );
 
   function resetPreview(setter: (value: string) => void, value: string) {
