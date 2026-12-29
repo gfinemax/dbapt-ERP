@@ -3,7 +3,7 @@
 import { canProcessPayment } from "./expense-payment-status";
 import { paymentLabel, accountDisplay } from "./expense-tax";
 
-import { ChevronDown, ChevronRight, MoreHorizontal, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, MoreHorizontal, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -21,6 +21,7 @@ import { ExpenseCorrectionChanges, ExpenseResolutionCorrectionForm } from "./exp
 import { openReviewWindow } from "./expense-review-window";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { getExpenseDisplayTiming, getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
+import { linkedBankIds } from "./expense-resolution-form-options";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import { Badge } from "./expense-resolution-rows";
 import {
@@ -162,53 +163,88 @@ function ExpenseApprovalTimeline({ approvalLine, resolution }: { approvalLine: A
   );
 }
 
-function ExpenseApprovalFlowStrip({ approvalLine, resolution, includeSettlement = true }: {
-  approvalLine: ApprovalStep[]; resolution: ManagedExpenseResolution; includeSettlement?: boolean;
+function ExpenseApprovalProgress({ approvalLine, resolution, showStatus = false }: {
+  approvalLine: ApprovalStep[]; resolution: ManagedExpenseResolution; showStatus?: boolean;
 }) {
   const previewRoute = getExpenseApprovalPreviewRoute(resolution);
-  const approvalComplete = resolution.approvalStatus === "승인완료";
-  const paymentComplete = resolution.paymentStatus === "지급완료";
-  const voucherComplete = resolution.voucherStatus === "전표확정";
-  const paymentStepLabel = resolution.expenseKind === "BANK_POST_APPROVAL" ? "기존 출금 확인"
-    : resolution.expenseKind === "PERSONAL_REIMBURSEMENT" ? "환급 지급"
-    : resolution.expenseBurdenType === "CORPORATE_CARD" ? "카드사용 확인"
-    : "지급";
-  const submitted = resolution.approvalStatus !== "작성중"
-    ? resolution.history?.findLast(item => item.actionType === "REQUESTED_APPROVAL")
-    : undefined;
-  const authorStepLabel = submitted?.actionLabel === "작성자 1차결재·상신"
-    ? `${resolution.author.split(/\s+/)[0]} 작성·1차결재 완료`
-    : "작성 완료";
-  const steps = [
-    { complete: true, current: resolution.approvalStatus === "작성중", label: authorStepLabel },
-    ...((resolution.approvalStatus === "승인대기" ? undefined : previewRoute)?.approvalLine ?? approvalLine).map((step) => ({
-      complete: step.status === "승인완료",
-      current: step.status === "결재대기",
-      label: `${step.approver} ${previewRoute || step.role === "회계검토" || step.role === "최종결재" ? step.role : step.status}`,
-    })),
-    ...(includeSettlement ? [
-      { complete: paymentComplete, current: approvalComplete && !paymentComplete, label: paymentStepLabel },
-      { complete: voucherComplete, current: paymentComplete && !voucherComplete, label: "전표" },
-    ] : []),
-  ];
+  const draft = resolution.approvalStatus === "작성중";
+  const { steps } = getExpenseApprovalTimeline(resolution, draft && previewRoute ? previewRoute.approvalLine : approvalLine);
+  const submitted = resolution.history.findLast(item => item.actionType === "REQUESTED_APPROVAL");
+  const authorStepLabel = !draft && submitted?.actionLabel === "작성자 1차결재·상신" ? "작성·1차결재·상신" : "작성·상신";
+  const currentApprover = steps.find(step => step.current);
+  const rejectedBy = steps.find(step => step.status === "반려");
+  const statusLabel: Record<ManagedExpenseResolution["approvalStatus"], string> = {
+    작성중: "작성 중 · 상신 전",
+    승인대기: currentApprover ? `${currentApprover.name} ${currentApprover.action} 대기` : "결재 대기",
+    승인완료: "최종결재 완료",
+    반려: rejectedBy ? `${rejectedBy.name} 반려` : "결의서 반려",
+  };
+  const statusTone = {
+    작성중: "bg-slate-100 text-slate-700",
+    승인대기: "bg-blue-50 text-blue-900",
+    승인완료: "bg-emerald-50 text-emerald-800",
+    반려: "bg-red-50 text-red-800",
+  };
 
   return (
-    <ol aria-label="결의 진행 단계" className="flex flex-wrap items-center gap-1 py-2.5 sm:px-5">
-      {steps.map((step, index) => (
-        <li className="flex items-center gap-1" key={`${step.label}-${index}`}>
-          <span aria-current={step.current ? "step" : undefined} className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-bold ${
-            step.current
-              ? "border-blue-200 bg-blue-100 text-blue-900"
-              : step.complete
-                ? "border-[var(--color-pressed-charcoal)] bg-[var(--color-pressed-charcoal)] text-white"
-                : "border-[var(--color-soft-border)] bg-white text-[var(--color-stone)]"
-          }`}>
-            {step.label}
-          </span>
-          {index < steps.length - 1 ? <ChevronRight aria-hidden="true" className="size-4 text-[var(--color-fog)]" /> : null}
-        </li>
-      ))}
-    </ol>
+    <>
+      {showStatus ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold">결재 진행</h3>
+          <p className={`rounded-md px-2 py-1 text-xs font-bold ${statusTone[resolution.approvalStatus]}`}>{statusLabel[resolution.approvalStatus]}</p>
+        </div>
+      ) : null}
+      <ol aria-label="결의 진행 단계" className="mt-2 flex flex-wrap items-center gap-1">
+        {steps.toSorted((first, second) => first.number - second.number).map((step, index) => {
+          const authorStep = step.number === 1;
+          const current = step.current || (authorStep && draft);
+          const complete = step.status === "승인완료" || step.status === "작성완료";
+          const rejected = step.status === "반려";
+          const tone = current ? "border-blue-200 bg-blue-50 text-blue-900"
+            : rejected ? "border-red-200 bg-red-50 text-red-800"
+            : complete ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+            : "border-[var(--color-soft-border)] text-[var(--color-stone)]";
+          return (
+            <li className="flex items-center gap-1" key={step.number}>
+              <span aria-current={current ? "step" : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold ${tone}`}>
+                {complete ? <Check aria-hidden="true" className="size-3 shrink-0" /> : null}
+                {authorStep ? authorStepLabel : `${step.name} ${step.action}`}
+                {complete || rejected ? <span className="sr-only"> {rejected ? "반려" : "완료"}</span> : null}
+              </span>
+              {index < steps.length - 1 ? <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-[var(--color-fog)]" /> : null}
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
+function ExpenseSettlementStatus({ resolution, withdrawalStatus, voucherHref }: {
+  resolution: ManagedExpenseResolution; withdrawalStatus?: string; voucherHref?: string;
+}) {
+  const voucherStatus = resolution.voucherStatus ?? (resolution.voucherNo ? "전표초안" : undefined);
+  const accountingStatus = voucherStatus === "전표초안" ? "전표 초안 · 검토 대기" : voucherStatus ?? (
+    resolution.approvalStatus === "반려" ? "재상신 후 처리"
+      : resolution.approvalStatus !== "승인완료" ? "결재 완료 후 처리"
+      : resolution.paymentStatus === "지급완료" ? "전표 생성 대기"
+      : withdrawalStatus ? "출금 확인 후 처리" : "지급 완료 후 처리"
+  );
+
+  return (
+    <dl aria-label="지급 및 회계 상태" className="mt-3 flex flex-wrap gap-x-6 gap-y-2 border-t border-[var(--color-soft-border)] pt-3 text-xs">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <dt className="text-[var(--color-stone)]">{withdrawalStatus ? "기존 출금" : "지급"}</dt>
+        <dd className="font-semibold">{withdrawalStatus ?? resolution.paymentStatus}</dd>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <dt className="text-[var(--color-stone)]">회계 처리</dt>
+        <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+          <span>{accountingStatus}</span>
+          {voucherHref ? <Link className="text-blue-800 underline underline-offset-2" href={voucherHref}>전표 보기</Link> : null}
+        </dd>
+      </div>
+    </dl>
   );
 }
 
@@ -238,6 +274,7 @@ export function ExpenseResolutionDetailWorkspace({
   resolution,
   timelineItems,
   transferReceiptAttached,
+  voucherHref,
   workspace = false,
 }: {
   accountSubjectGuide?: ExpenseAccountSubjectGuideSlots;
@@ -266,6 +303,7 @@ export function ExpenseResolutionDetailWorkspace({
     voucher?: ReactNode; voucherNumbers?: string; voucherBelow?: boolean; footer?: ReactNode;
   };
   transferReceiptAttached: string;
+  voucherHref?: string;
   workspace?: boolean;
 }) {
   const [activeView, setActiveView] = useState<ExpenseDetailView>(initiallyShowHistory ? "history" : "overview");
@@ -282,8 +320,8 @@ export function ExpenseResolutionDetailWorkspace({
   const pendingRouteNeedsRefresh = resolution.approvalStatus === "승인대기" && Boolean(previewRoute);
   const approvalNotice = actionError || (pendingRouteNeedsRefresh ? pendingExpenseApprovalRefreshMessage : "");
   const bankPost = resolution.expenseKind === "BANK_POST_APPROVAL";
-  const withdrawalCount = resolution.bankTransactions?.length || Number(Boolean(resolution.bankTransactionId));
-  const withdrawalStatus = withdrawalCount ? `기존 출금 연결됨 · ${withdrawalCount}건` : "출금 원본 연결 필요";
+  const withdrawalCount = linkedBankIds(resolution).length;
+  const withdrawalStatus = withdrawalCount ? `통장 거래 ${withdrawalCount}건 연결` : "출금 확인 필요";
   const usageRate = Number.isFinite(budget.budgetUsageRate) ? Math.max(0, budget.budgetUsageRate) : 0;
   const hasRelatedInformation = Boolean(resolution.relatedContract || resolution.relatedMeeting || resolution.voucherNo);
   const nextAction = resolution.approvalStatus !== "승인완료"
@@ -335,6 +373,10 @@ export function ExpenseResolutionDetailWorkspace({
 
         {workspace && activeView === "overview" ? (
           <>
+            <section aria-label="결의 진행 요약" className={`mt-3 ${detailSurface} px-4 py-3`}>
+              <ExpenseApprovalProgress approvalLine={approvalLine} resolution={resolution} showStatus />
+              <ExpenseSettlementStatus resolution={resolution} voucherHref={voucherHref} withdrawalStatus={bankPost ? withdrawalStatus : undefined} />
+            </section>
             <dl className={`mt-4 divide-y divide-[var(--color-soft-border)] ${detailSurface} px-4 text-sm`}>
               {([
                 ["업무목적", resolution.reason || "미입력"],
@@ -356,10 +398,6 @@ export function ExpenseResolutionDetailWorkspace({
                 }} size="sm" type="button" variant="outline">보기</Button>
               ) : null}
             </div>
-            <section aria-label="결의 진행 요약" className={`mt-3 ${detailSurface} px-4 py-3`}>
-              <h3 className="text-sm font-bold">결재 진행</h3>
-              <ExpenseApprovalFlowStrip approvalLine={approvalLine} resolution={resolution} includeSettlement={false} />
-            </section>
             {canRequestApproval && resolution.approvalStatus === "작성중" && (!authorization.routeCurrent || !authorization.ready || approvalLineNeedsReview) ? (
               <p className="mt-3 text-xs font-semibold text-amber-900">{!authorization.routeCurrent ? expenseApprovalRouteRefreshMessage : approvalLineNeedsReview ? "원문 결재일과 결재선을 확인해줘." : "승인요청 전 작성자와 결재자의 계정 연결을 확인해줘."}</p>
             ) : null}
@@ -747,15 +785,6 @@ export function ExpenseResolutionDetailModal({
               </div>
               <p className="text-2xl font-black tabular-nums">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</p>
             </div>
-            <dl aria-label="지급 및 회계 상태" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-2 text-xs text-[var(--color-stone)]">
-              <div className="flex gap-2"><dt>지급</dt><dd className="font-semibold">
-                {bankPost ? (resolution.bankTransactions?.length || resolution.bankTransactionId ? "통장 출금 연결" : "출금 확인 필요") : resolution.paymentStatus}
-              </dd></div>
-              <div className="flex gap-2"><dt>회계</dt><dd className="font-semibold">
-                {resolution.voucherStatus ?? (resolution.approvalStatus === "승인완료" ? "장부 반영 대기" : "결재 후 검토")}
-              </dd></div>
-              <div className="flex gap-2"><dt>증빙</dt><dd className="font-semibold">{evidenceRows.length ? `${evidenceRows.length}건 첨부` : "미첨부"}</dd></div>
-            </dl>
           </header>
         ) : <>
         <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-b border-[var(--color-soft-border)] px-5 py-3">
@@ -777,8 +806,9 @@ export function ExpenseResolutionDetailModal({
           </div>
         </div>
 
-        <div className="flex-none overflow-x-auto border-b border-[var(--color-soft-border)] bg-white">
-          <div><p className="px-5 pt-2 text-xs font-semibold text-slate-600">{getExpenseApprovalBasisLabel(resolution)}</p><ExpenseApprovalFlowStrip approvalLine={approvalLine} resolution={resolution} /></div>
+        <div className="flex-none border-b border-[var(--color-soft-border)] bg-white px-5 py-2">
+          <p className="text-xs font-semibold text-slate-600">{getExpenseApprovalBasisLabel(resolution)}</p>
+          <ExpenseApprovalProgress approvalLine={approvalLine} resolution={resolution} />
         </div>
         </>}
 
@@ -825,6 +855,7 @@ export function ExpenseResolutionDetailModal({
             resolution={resolution}
             timelineItems={timelineItems}
             transferReceiptAttached={transferReceiptAttached}
+            voucherHref={linkedVoucherHref}
             workspace={workspace}
           />
         ) : (
