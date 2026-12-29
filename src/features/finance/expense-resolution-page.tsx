@@ -51,13 +51,7 @@ import {
 } from "./expense-resolution-calculations";
 import { type ExpenseCorrectionInput, type ExpenseCorrectionOptions, canCorrectExpense } from "./expense-resolution-correction";
 import { expenseResolutionTypeOptions, type ExpenseResolutionType } from "./expense-resolution-data";
-import {
-  type RejectionFormState,
-  type PaymentFormState,
-  PaymentProcessModal,
-  RejectionReasonModal,
-  PrintValidationWarningModal,
-} from "./expense-resolution-dialogs";
+import type { PaymentFormState, RejectionFormState } from "./expense-resolution-dialogs";
 import { getAllocationSubject, getResolutionAccountTitle, subjectAfterAllocationEdit } from "./expense-resolution-display";
 import {
   getExpenseAuthorizationReadiness,
@@ -218,6 +212,10 @@ const OperatingBudgetPrintModal = dynamic(
 );
 
 const ExpenseWithdrawals = lazy(() => import("./expense-withdrawals").then(module => ({ default: module.ExpenseWithdrawals })));
+const loadDialogs = () => import("./expense-resolution-dialogs");
+const PaymentProcessModal = lazy(() => loadDialogs().then(module => ({ default: module.PaymentProcessModal })));
+const RejectionReasonModal = lazy(() => loadDialogs().then(module => ({ default: module.RejectionReasonModal })));
+const PrintValidationWarningModal = lazy(() => loadDialogs().then(module => ({ default: module.PrintValidationWarningModal })));
 
 const ExpenseResolutionCreateModal = dynamic(
   () => import("./expense-resolution-create-modal").then((module) => module.ExpenseResolutionCreateModal),
@@ -2383,40 +2381,42 @@ export function ExpenseResolutionPage({
 
       {factConfirmationTarget ? <ExpenseFactConfirmationModal actorLabel={currentUserName} deleteConfirmation={deleteFactConfirmation} detailItem={factConfirmationTarget.detailItem} listConfirmations={listFactConfirmations} onClose={() => setFactConfirmationTarget(null)} onSave={saveFactConfirmation} onUploadSupportingFile={uploadFactSupportingFile} resolution={factConfirmationTarget.resolution} /> : null}
 
-      {paymentTarget ? (
-        <PaymentProcessModal
-          form={paymentForm}
-          onCancel={() => setPaymentTargetId(null)}
-          onChange={updatePaymentForm}
-          onSubmit={completePayment}
-          onSubmitItem={completeBatchItemPayment}
-          resolution={paymentTarget}
-        />
-      ) : null}
+      <Suspense fallback={<p role="status" className="fixed inset-0 z-[70] grid place-items-center bg-white/80">처리 창을 준비하는 중…</p>}>
+        {paymentTarget ? (
+          <PaymentProcessModal
+            form={paymentForm}
+            onCancel={() => setPaymentTargetId(null)}
+            onChange={updatePaymentForm}
+            onSubmit={completePayment}
+            onSubmitItem={completeBatchItemPayment}
+            resolution={paymentTarget}
+          />
+        ) : null}
 
-      {rejectionForm ? (
-        <RejectionReasonModal
-          form={rejectionForm}
-          onCancel={() => setRejectionForm(null)}
-          onChange={(reason) => setRejectionForm((current) => (current ? { ...current, error: "", reason } : current))}
-          onSubmit={submitRejection}
-        />
-      ) : null}
+        {rejectionForm ? (
+          <RejectionReasonModal
+            form={rejectionForm}
+            onCancel={() => setRejectionForm(null)}
+            onChange={(reason) => setRejectionForm((current) => (current ? { ...current, error: "", reason } : current))}
+            onSubmit={submitRejection}
+          />
+        ) : null}
+
+        {printWarning ? (
+          <PrintValidationWarningModal
+            onCancel={() => setPrintWarning(null)}
+            onContinue={continuePrintAfterWarning}
+            onEdit={printWarningResolution && !isLegacySmallExpenseResolution(printWarningResolution) ? editPrintWarningResolution : undefined}
+            warnings={printWarning.warnings}
+          />
+        ) : null}
+      </Suspense>
 
       {printPreviewTarget ? (
         <ExpenseResolutionPrintPreviewModal
           createEvidenceDownloadUrl={createEvidenceDownloadUrl}
           onClose={() => setPrintPreviewTargetId(null)}
           resolution={printPreviewTarget}
-        />
-      ) : null}
-
-      {printWarning ? (
-        <PrintValidationWarningModal
-          onCancel={() => setPrintWarning(null)}
-          onContinue={continuePrintAfterWarning}
-          onEdit={printWarningResolution && !isLegacySmallExpenseResolution(printWarningResolution) ? editPrintWarningResolution : undefined}
-          warnings={printWarning.warnings}
         />
       ) : null}
 

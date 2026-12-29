@@ -2341,6 +2341,10 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(within(detailDialog).getByRole("button", { name: "인쇄하기" }));
     fireEvent.click(within(detailDialog).getByRole("menuitem", { name: "보관용 PDF 생성" }));
 
+    await act(async () => {
+      await import("./expense-resolution-dialogs");
+      await vi.runOnlyPendingTimersAsync();
+    });
     const warningDialog = screen.getByRole("dialog", { name: "보관용 출력 전 확인" });
     expect(within(warningDialog).getByText(/거래처가 입력되지 않았습니다/)).toBeInTheDocument();
     fireEvent.click(within(warningDialog).getByRole("button", { name: "수정하기" }));
