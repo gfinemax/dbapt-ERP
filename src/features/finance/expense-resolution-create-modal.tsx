@@ -105,6 +105,7 @@ export function ExpenseResolutionCreateModal({
   debitPreview,
   formState,
   settlementCandidates,
+  canRequestApproval,
   canRestoreHistorical = false,
   editingApprovalStatus,
   initialEditSection,
@@ -161,6 +162,7 @@ export function ExpenseResolutionCreateModal({
   debitPreview?: ReactNode;
   formState: ResolutionFormState;
   settlementCandidates: ExpenseResolutionListItem[];
+  canRequestApproval: boolean;
   canRestoreHistorical?: boolean;
   editingApprovalStatus?: ManagedExpenseResolution["approvalStatus"];
   initialEditSection?: ExpenseResolutionEditSection;
@@ -200,6 +202,11 @@ export function ExpenseResolutionCreateModal({
   onAccountAllocationChange: (id: string, key: keyof AccountAllocation, value: string) => void;
 }) {
   const budgetProfiles = useContext(BudgetProfilesContext);
+  const approvalBlockReason = !canRequestApproval
+    ? "연결된 작성자가 승인요청할 수 있습니다. 수정사항은 저장할 수 있습니다."
+    : budgetLinkPanel && !budgetSnapshot.budgetId && !formState.budgetOverReason.trim()
+      ? "승인요청 전에 공식 예산을 연결하거나 예산 외 집행 사유를 입력해 주세요."
+      : undefined;
   const today = seoulToday();
   const isBankPostApproval = formState.expenseKind === "BANK_POST_APPROVAL";
   const route = isBankPostApproval ? resolveBankPostApprovalRoute(formState.approvalRoute, formState.author) : formState.approvalRoute;
@@ -545,7 +552,8 @@ export function ExpenseResolutionCreateModal({
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute("open", "");
     const target = initialEditSection && document.getElementById(initialEditSection === "overview" ? "expense-reason" : initialEditSection === 3 ? "expense-approval-review-title" : "expense-edit-details");
-    (target || headingRef.current)?.focus({ preventScroll: true });
+    if (target) target.focus();
+    else headingRef.current?.focus({ preventScroll: true });
     return () => {
       if (dialog.close) dialog.close();
       else dialog.removeAttribute("open");
@@ -1532,6 +1540,7 @@ export function ExpenseResolutionCreateModal({
             </div>
           ) : null}
           {isEditing && editingApprovalStatus === "승인대기" ? <p className="w-full text-sm font-medium text-[var(--color-stone)]">수정사항을 저장하면 작성중으로 돌아갑니다. 결재를 다시 요청해야 합니다.</p> : null}
+          {currentStep === 3 && approvalBlockReason ? <p className="mb-2 text-sm font-semibold text-amber-900" role="status">{approvalBlockReason}</p> : null}
           <div className="flex flex-wrap justify-end gap-2">
             <Button className="mr-auto" disabled={isSaving} onClick={onCancel} variant="outline">취소</Button>
             {!isEditing && (currentStep === 2 || currentStep === 3) ? <Button className="rounded-full" onClick={() => setCurrentStep(currentStep === 3 ? 2 : 1)} variant="outline">이전</Button> : null}
@@ -1544,7 +1553,7 @@ export function ExpenseResolutionCreateModal({
             {!isEditing && (currentStep === 1 || currentStep === 2) ? (
               <Button className="rounded-full" onClick={() => moveToField(currentStep === 1 ? 2 : 3, "expense-edit-details")} variant="outline">다음 단계</Button>
             ) : currentStep === 3 ? (
-              <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={isSaving || isBudgetLoading || hasUnlinkedCorporateCard} onClick={onRequestApproval}>{hasUnlinkedCorporateCard ? (formState.cardSettlementMode === "BANK_DIRECT" ? "통장거래 연결 후 승인" : "카드내역 연결 후 승인") : isEditing ? "수정 후 승인요청" : "승인요청"}</Button>
+              <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={isSaving || isBudgetLoading || hasUnlinkedCorporateCard || Boolean(approvalBlockReason)} onClick={onRequestApproval}>{hasUnlinkedCorporateCard ? (formState.cardSettlementMode === "BANK_DIRECT" ? "통장거래 연결 후 승인" : "카드내역 연결 후 승인") : isEditing ? "수정 후 승인요청" : "승인요청"}</Button>
             ) : null}
           </div>
         </footer>

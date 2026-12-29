@@ -2108,6 +2108,7 @@ export function ExpenseResolutionPage({
       expenseDetails={formOptions.expenseDetails}
       primaryAccounts={formOptions.primaryAccounts}
       settlementCandidates={settlementCandidates}
+      canRequestApproval={!viewer || !formEditingResolution?.authorization?.author_user_id || formEditingResolution.authorization.author_user_id === viewer.user_id}
       canRestoreHistorical={canManageAccounting(viewer?.permissions)}
       editingApprovalStatus={formEditingResolution?.approvalStatus}
       initialEditSection={editingSection}

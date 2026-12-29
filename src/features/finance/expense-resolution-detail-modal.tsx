@@ -18,6 +18,7 @@ import type { ExpenseFactConfirmation, ExpenseFactConfirmationInput } from "./ex
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
 import { ExpenseCorrectionChanges } from "./expense-correction-changes";
+import { ExpenseResolutionPaperViewport } from "./expense-resolution-paper-viewport";
 import { openReviewWindow } from "./expense-review-window";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { getExpenseDisplayTiming, getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
@@ -45,6 +46,7 @@ import { type ApprovalStep, type BatchExpenseItem, type ExpenseResolutionEditSec
 
 const ReviewWorkspace = lazy(() => import("./expense-review-workspace").then(mod => ({ default: mod.ExpenseReviewWorkspace })));
 const ExpenseResolutionCorrectionForm = lazy(() => import("./expense-resolution-correction-form").then(module => ({ default: module.ExpenseResolutionCorrectionForm })));
+const DraftDocument = lazy(() => import("./expense-resolution-print-preview").then(module => ({ default: module.ExpenseResolutionPrintPreviewModal })));
 const DocumentViewer = dynamic(
   () => import("./expense-resolution-document-viewer").then(module => module.ExpenseResolutionDocumentViewer),
   { ssr: false, loading: () => <p role="status">결의서를 불러오는 중…</p> },
@@ -124,7 +126,7 @@ function FactField({ className = "", label, onChange, type = "text", value }: { 
   return <label className={`grid gap-1 rounded-lg border p-3 ${className}`}><span className="text-xs font-bold text-gray-500">{label}</span><input className="border-0 bg-transparent font-semibold outline-none print:appearance-none" onChange={(event) => onChange(event.target.value)} type={type} value={value} /></label>;
 }
 
-type ExpenseDetailView = "evidence" | "history" | "overview" | "expenses";
+type ExpenseDetailView = "document" | "evidence" | "history" | "overview" | "expenses";
 const compactExpenseDetailLayoutEnabled = true;
 
 function ExpenseApprovalTimeline({ approvalLine, resolution }: { approvalLine: ApprovalStep[]; resolution: ManagedExpenseResolution }) {
@@ -260,6 +262,7 @@ export function ExpenseResolutionDetailWorkspace({
   budgetDataError,
   canApprove,
   canRequestApproval,
+  draftOriginal,
   evidenceRows,
   isCorporateCardPayment,
   isApprovalActionPending,
@@ -286,6 +289,7 @@ export function ExpenseResolutionDetailWorkspace({
   budgetDataError?: string;
   canApprove: boolean;
   canRequestApproval: boolean;
+  draftOriginal?: ReactNode;
   evidenceRows: ReturnType<typeof getEvidenceRows>;
   isCorporateCardPayment: boolean;
   isApprovalActionPending: boolean;
@@ -309,7 +313,9 @@ export function ExpenseResolutionDetailWorkspace({
   workspace?: boolean;
   workspaceAction?: ReactNode;
 }) {
-  const [activeView, setActiveView] = useState<ExpenseDetailView>(initiallyShowHistory ? "history" : "overview");
+  const [selectedView, setActiveView] = useState<ExpenseDetailView>();
+  const activeView = (selectedView === "document" && !draftOriginal ? undefined : selectedView)
+    ?? (initiallyShowHistory ? "history" : draftOriginal ? "document" : "overview");
   const [expandedItemId, setExpandedItemId] = useState<string>();
   const accountValue = accountSubjectGuide?.value ?? resolution.operatingAccount ?? getResolutionAccountTitle(resolution);
   const expenseItems = resolution.resolutionType === "BATCH" ? resolution.expenseItems : [];
@@ -338,6 +344,7 @@ export function ExpenseResolutionDetailWorkspace({
           : undefined;
 
   const viewOptions: Array<{ label: string; value: ExpenseDetailView }> = [
+    ...(draftOriginal ? [{ label: "결의서 원본", value: "document" as const }] : []),
     { label: review ? "결의서 원본" : workspace ? "요약" : "전체요약", value: "overview" },
     ...(!workspace ? [{ label: review ? "상세정보" : `지출 ${itemCount}건`, value: "expenses" as const }] : []),
     { label: `증빙 ${evidenceRows.length}건`, value: "evidence" },
@@ -363,10 +370,11 @@ export function ExpenseResolutionDetailWorkspace({
             >
               {option.label}
             </button>
-            {option.value === "overview" && onOpenDocument ? <Button aria-haspopup="dialog" className="h-auto rounded-full px-4 py-2" onClick={onOpenDocument} type="button" variant="outline">결의서 원본</Button> : null}
+            {option.value === (draftOriginal ? "document" : "overview") && onOpenDocument ? <Button aria-haspopup="dialog" className="h-auto rounded-full px-4 py-2" onClick={onOpenDocument} type="button" variant="outline">{draftOriginal ? "원본 크게 보기" : "결의서 원본"}</Button> : null}
           </Fragment>)}
           {activeView === "overview" && review?.zoom}
         </nav>
+        {activeView === "document" ? draftOriginal : null}
         {activeView === "overview" && review?.original}
 
         {isLegacySmallExpenseResolution(resolution) ? (
@@ -767,6 +775,7 @@ export function ExpenseResolutionDetailModal({
 
   const canRequest = canRequestApproval && authorization.routeCurrent && authorization.ready && !approvalLineNeedsReview;
   const isDraft = resolution.approvalStatus === "작성중";
+  const canOpenDraftEditor = Boolean(workspace && onEdit && (isDraft || resolution.approvalStatus === "반려"));
   const accountSetup = isDraft && canRequestApproval && !authorization.ready && authorization.routeCurrent && !approvalLineNeedsReview
     ? <Link className="font-semibold underline" href={`/finance/expense-authorizations?id=${encodeURIComponent(resolution.id)}`}>계정 연결 화면 열기</Link> : null;
   const draftPrerequisite = onReviewBudget ? <Button onClick={() => { setIsDocumentOpen(false); onReviewBudget(); }} type="button" variant="outline">예산 귀속 확인</Button>
@@ -784,7 +793,7 @@ export function ExpenseResolutionDetailModal({
       const canReview = Boolean(onEdit || editHref || (isDraft && canRequestApproval));
       if (canReview || draftPrerequisite) workspaceAction = <div className="flex flex-wrap items-center gap-2">
         {draftPrerequisite}
-        {canReview ? <Button onClick={() => setIsDocumentOpen(true)} type="button" aria-haspopup="dialog">상신 전 검토</Button> : null}
+        {canReview ? <Button onClick={() => canOpenDraftEditor ? onEdit?.(3) : setIsDocumentOpen(true)} type="button" aria-haspopup="dialog">상신 전 검토</Button> : null}
       </div>;
     } else if (approvalDecision) workspaceAction = approvalDecision;
     else if (onProcessPayment && canProcessPayment(resolution)) workspaceAction = <Button onClick={handlePayment} type="button">지급처리</Button>;
@@ -880,6 +889,13 @@ export function ExpenseResolutionDetailModal({
             budgetDataError={budgetDataError}
             canApprove={canApprove}
             canRequestApproval={canRequestApproval}
+            draftOriginal={canOpenDraftEditor ? (
+              <ExpenseResolutionPaperViewport className="mt-3 overflow-x-auto rounded-lg border bg-[var(--color-cloud-veil)]">
+                <Suspense fallback={<p className="p-4 text-sm" role="status">결의서 원본을 불러오는 중…</p>}>
+                  <DraftDocument inline onClose={onClose} resolution={resolution} />
+                </Suspense>
+              </ExpenseResolutionPaperViewport>
+            ) : undefined}
             evidenceRows={evidenceRows}
             isCorporateCardPayment={isCorporateCardPayment}
             isApprovalActionPending={isApprovalActionPending}
