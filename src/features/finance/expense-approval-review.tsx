@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/inbox/voucher-review";
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
 import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
-import { ExpenseCorrectionChanges } from "./expense-resolution-correction-form";
+import { ExpenseCorrectionChanges } from "./expense-correction-changes";
 import { ExpenseReviewWorkspace, ReviewPaper } from "./expense-review-workspace";
 import { openReviewWindow } from "./expense-review-window";
 import { needsPostageReview, postageReview } from "./expense-postage-review";

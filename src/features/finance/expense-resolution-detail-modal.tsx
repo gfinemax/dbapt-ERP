@@ -17,7 +17,7 @@ import type { ExpenseAccountSubjectGuideSlots } from "./expense-account-subject-
 import type { ExpenseFactConfirmation, ExpenseFactConfirmationInput } from "./expense-compliance-repository";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
-import { ExpenseCorrectionChanges, ExpenseResolutionCorrectionForm } from "./expense-resolution-correction-form";
+import { ExpenseCorrectionChanges } from "./expense-correction-changes";
 import { openReviewWindow } from "./expense-review-window";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { getExpenseDisplayTiming, getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
@@ -44,6 +44,7 @@ import {
 import { type ApprovalStep, type BatchExpenseItem, type ExpenseResolutionHistoryItem, type ManagedExpenseResolution } from "./expense-resolution-types";
 
 const ReviewWorkspace = lazy(() => import("./expense-review-workspace").then(mod => ({ default: mod.ExpenseReviewWorkspace })));
+const ExpenseResolutionCorrectionForm = lazy(() => import("./expense-resolution-correction-form").then(module => ({ default: module.ExpenseResolutionCorrectionForm })));
 const DocumentViewer = dynamic(
   () => import("./expense-resolution-document-viewer").then(module => module.ExpenseResolutionDocumentViewer),
   { ssr: false, loading: () => <p role="status">결의서를 불러오는 중…</p> },
@@ -825,12 +826,14 @@ export function ExpenseResolutionDetailModal({
               onClose={id => { setCorrection(undefined); if (id !== resolution.id) onClose(); }} />
           </Suspense>
         ) : isCorrectionOpen && onCorrect ? (
-          <ExpenseResolutionCorrectionForm
-            loadOptions={loadCorrectionOptions}
-            onClose={() => setCorrection(undefined)}
-            onSave={onCorrect}
-            resolution={resolution}
-          />
+          <Suspense fallback={<p role="status">정정 화면을 불러오는 중…</p>}>
+            <ExpenseResolutionCorrectionForm
+              loadOptions={loadCorrectionOptions}
+              onClose={() => setCorrection(undefined)}
+              onSave={onCorrect}
+              resolution={resolution}
+            />
+          </Suspense>
         ) : compactExpenseDetailLayoutEnabled ? (
           <ExpenseResolutionDetailWorkspace
             accountSubjectGuide={accountSubjectGuide}

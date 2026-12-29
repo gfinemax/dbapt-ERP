@@ -5,7 +5,8 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "rea
 import { createPortal } from "react-dom";
 import { loadReviewDocument, loadReviewQueue } from "@/app/approval/inbox/expense-review";
 import { buildCorrectionPreview, correctionItems, isReviewReceipt, reviewItemName, reviewReceiptError, reviewReceiptTypes, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
-import { ClassificationPicker, ExpenseCorrectionChanges, useCorrectionOptions } from "./expense-resolution-correction-form";
+import { ExpenseCorrectionChanges } from "./expense-correction-changes";
+import { ClassificationPicker, useCorrectionOptions } from "./expense-resolution-correction-form";
 import { getExpenseSubjectPresentation, getResolutionAccountTitle, receiptCount } from "./expense-resolution-display";
 import { paymentLabel } from "./expense-tax";
 import type { ManagedExpenseResolution } from "./expense-resolution-types";

@@ -2,14 +2,15 @@
 
 import { notifyExpenseApprovalChanged } from "@/features/finance/expense-approval-notifications";
 
-import { useState, useTransition } from "react";
+import { lazy, Suspense, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { configureSmallExpenseRoles, createSmallExpenseAction, reviewSmallExpenses } from "@/app/approval/small-expense/actions";
-import { SmallExpenseForm } from "./small-expense-form";
 import { organizationApprovalLine } from "./organization-approval-line";
 import { canConfirmSmallExpense, smallExpenseStatusLabels, summarizeSmallExpenses, type SmallExpense } from "./small-expense-domain";
 import type { SmallExpenseWorkspace } from "./small-expense-repository";
+
+const SmallExpenseForm = lazy(() => import("./small-expense-form").then(module => ({ default: module.SmallExpenseForm })));
 
 const box = "rounded-2xl border border-[var(--color-soft-border)] bg-white p-5";
 const input = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
@@ -45,7 +46,13 @@ export function SmallExpensePage({ workspace: w, mode = "register", initialId }:
     {mode === "review" && registrar && <p className={box}>이 달의 지출 수정은 <Link className="font-semibold underline" href={`/finance/expenses/small?month=${w.month}`}>등록·보완 내역</Link>에서 할 수 있습니다.</p>}
     {!w.roles ? <p className={box}>관리자가 등록 담당자와 확인·확정 담당자 계정을 지정하면 사용할 수 있습니다.</p> : null}
     <section className={`${box} grid gap-4 sm:grid-cols-3`} aria-label="월별 집계"><div>확인·보완 대기<p className="mt-2 text-2xl font-bold">{summary.pendingCount}건</p></div><div>확정 내역<p className="mt-2 text-2xl font-bold">{summary.confirmedCount}건</p></div><div>확정 금액<p className="mt-2 text-2xl font-bold">{money(summary.confirmedAmount)}</p></div></section>
-    {canRegister ? <section><h2 className="mb-3 text-lg font-bold">{editing ? "소액지출 보완" : "소액지출 등록"}</h2>{editing ? <button className="mb-3 text-sm underline" onClick={() => setEditing(undefined)}>새 내역 등록으로 돌아가기</button> : null}<SmallExpenseForm key={editing ? `${editing.id}:${editing.revision}` : "new"} initial={editing} limit={w.limit} members={w.members} budgets={w.budgets} sources={w.sources} userId={w.member.user_id} month={w.month} action={async data => { await createSmallExpenseAction(data); setEditing(undefined); notifyExpenseApprovalChanged(); router.refresh(); }} /></section> : null}
+    {canRegister ? <section>
+      <h2 className="mb-3 text-lg font-bold">{editing ? "소액지출 보완" : "소액지출 등록"}</h2>
+      {editing ? <button className="mb-3 text-sm underline" onClick={() => setEditing(undefined)}>새 내역 등록으로 돌아가기</button> : null}
+      <Suspense fallback={<p role="status">소액지출 등록 양식을 불러오는 중…</p>}>
+        <SmallExpenseForm key={editing ? `${editing.id}:${editing.revision}` : "new"} initial={editing} limit={w.limit} members={w.members} budgets={w.budgets} sources={w.sources} userId={w.member.user_id} month={w.month} action={async data => { await createSmallExpenseAction(data); setEditing(undefined); notifyExpenseApprovalChanged(); router.refresh(); }} />
+      </Suspense>
+    </section> : null}
     <section className={box}><h2 className="text-lg font-bold">사용내역과 증빙</h2>
       {chair ? <p className="mt-2 text-sm text-slate-600">내용과 영수증을 확인한 뒤 여러 건을 선택해 한 번에 확정할 수 있습니다. 본인 사용·등록 건은 직접 확정할 수 없습니다.</p> : null}
       <div className="mt-4 space-y-3">{w.rows.length ? w.rows.map(row => <article id={`small-${row.id}`} className="scroll-mt-40 rounded-xl border border-slate-200 p-4" key={`${row.id}:${row.revision}`}>
