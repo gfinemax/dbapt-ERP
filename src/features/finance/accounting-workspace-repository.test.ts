@@ -1,21 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReimbursementMember } from "./reimbursement-domain";
-const mocks = vi.hoisted(() => ({ db: vi.fn(), eq: vi.fn(), from: vi.fn(), identity: vi.fn(), is: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn(), order: vi.fn(), rpc: vi.fn(), select: vi.fn() }));
+const mocks = vi.hoisted(() => ({ db: vi.fn(), eq: vi.fn(), from: vi.fn(), gte: vi.fn(), identity: vi.fn(), is: vi.fn(), limit: vi.fn(), lt: vi.fn(), maybeSingle: vi.fn(), order: vi.fn(), overrideTypes: vi.fn(), rpc: vi.fn(), select: vi.fn() }));
 vi.mock("./reimbursement-auth", () => ({ requireReimbursementIdentity: mocks.identity }));
 vi.mock("./reimbursement-repository", () => ({ reimbursementDb: mocks.db }));
-import { assertLegacyVoucherEditable, confirmAccountingDrafts, correctAccountingVoucherAccounts, createAccountingBankAccountSubject, findAccountingVoucherIdByResolutionId, loadAccountingWorkspace, runAccountingCommand, type AccountingCommand } from "./accounting-workspace-repository";
+import { assertLegacyVoucherEditable, confirmAccountingDrafts, correctAccountingVoucherAccounts, createAccountingBankAccountSubject, findAccountingVoucherIdByResolutionId, loadAccountingVoucherPreview, loadAccountingWorkspace, runAccountingCommand, type AccountingCommand } from "./accounting-workspace-repository";
 const member: ReimbursementMember = { organization_id: "verified-org", user_id: "verified-user", display_name: "담당자", permissions: ["APPROVE"], active: true };
 const input = { source_kind: "RECOGNITION", source_id: "tx", source_signature: "snapshot-signature", voucher_date: "2026-03-01", lines: [] };
 beforeEach(() => {
   vi.clearAllMocks();
-  const query = { eq: mocks.eq, from: mocks.from, is: mocks.is, limit: mocks.limit, maybeSingle: mocks.maybeSingle, order: mocks.order, rpc: mocks.rpc, select: mocks.select };
-  for (const method of [mocks.eq, mocks.from, mocks.is, mocks.limit, mocks.order, mocks.select]) method.mockReturnValue(query);
-  mocks.identity.mockResolvedValue(member);
-  mocks.db.mockReturnValue({ schema: () => query });
+  const { db, identity, ...query } = mocks;
+  for (const method of [mocks.eq, mocks.from, mocks.gte, mocks.is, mocks.limit, mocks.lt, mocks.order, mocks.select]) method.mockReturnValue(query);
+  identity.mockResolvedValue(member);
+  db.mockReturnValue({ schema: () => query });
   mocks.rpc.mockResolvedValue({ data: { id: "voucher", lock_version: 1 }, error: null });
   mocks.maybeSingle.mockResolvedValue({ data: { id: "first-voucher" }, error: null });
 });
 describe("accounting draft service boundary", () => {
+  it("reads a small month-scoped voucher preview and enforces the same reading permissions", async () => {
+    mocks.overrideTypes.mockResolvedValue({ data: [{ id: "recent" }], error: null });
+    await expect(loadAccountingVoucherPreview({ ...member, permissions: ["ACCOUNTING"] }, "2026-12")).resolves.toEqual([{ id: "recent" }]);
+    expect(mocks.eq).toHaveBeenCalledWith("organization_id", member.organization_id);
+    expect(mocks.gte).toHaveBeenCalledWith("voucher_date", "2026-12-01");
+    expect(mocks.lt).toHaveBeenCalledWith("voucher_date", "2027-01-01");
+    expect(mocks.limit).toHaveBeenCalledWith(12);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.db.mockClear();
+    await expect(loadAccountingVoucherPreview({ ...member, permissions: [] }, "")).rejects.toThrow("권한");
+    expect(mocks.db).not.toHaveBeenCalled();
+  });
   it("checks legacy mutation access with Auth scope before the original record is written", async () => {
     await assertLegacyVoucherEditable("original-text-id");
     expect(mocks.rpc).toHaveBeenCalledWith("accounting_legacy_check", { p_org: member.organization_id, p_actor: member.user_id, p_resolution_id: "original-text-id" });

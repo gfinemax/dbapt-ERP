@@ -1,6 +1,8 @@
 import { requireReimbursementIdentity } from "./reimbursement-auth";
 import { reimbursementDb } from "./reimbursement-repository";
-import { hasAccountingPermission, type ReimbursementPermission } from "./reimbursement-domain";
+import { hasAccountingPermission, type ReimbursementMember, type ReimbursementPermission } from "./reimbursement-domain";
+import { nextFinanceMonth } from "./expense-resolution-list";
+import { measureServerRead } from "@/lib/measure-server-read";
 
 export type AccountingSourceKind = "RECOGNITION" | "PAYMENT" | "TRANSFER";
 export type AccountingLineInput = { account_subject_id: string | null; description: string; debit_amount: number; credit_amount: number };
@@ -12,6 +14,7 @@ export type AccountingVoucher = {
   bank_account_subject_id?: string | null; suggested_debit_account_subject_id?: string | null;
   lines: (AccountingLineInput & { id: string; sort_order: number })[];
 };
+export type AccountingVoucherPreview = Pick<AccountingVoucher, "id" | "voucher_no" | "voucher_date" | "approval_status" | "memo">;
 export type AccountingBankAccount = {
   id: string; bank_name: string; account_name: string; account_no_last4: string; account_type: string; usage_status: string;
   account_purpose: string; opened_at: string | null; closed_at: string | null; linked_account_subject_id: string | null; linked_account_subject_name: string | null;
@@ -39,10 +42,28 @@ export async function assertLegacyVoucherEditable(resolutionId: string): Promise
   if (error) throw new Error(error.message);
 }
 
-export async function loadAccountingWorkspace(): Promise<AccountingWorkspace> {
-  const member = await requireReimbursementIdentity();
+function assertAccountingReader(member: ReimbursementMember) {
   if (!member.active || !member.permissions.some(p => ["ADMIN", "ACCOUNTING", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p))) throw new Error("회계 자료 조회 권한이 필요합니다.");
-  const { data, error } = await reimbursementDb().schema("finance").rpc("accounting_workspace_v2", { p_org: member.organization_id, p_actor: member.user_id });
+}
+
+export async function loadAccountingVoucherPreview(member: ReimbursementMember, month: string): Promise<AccountingVoucherPreview[]> {
+  assertAccountingReader(member);
+  let query = reimbursementDb().schema("finance").from("vouchers")
+    .select("id,voucher_no,voucher_date,approval_status,memo")
+    .eq("organization_id", member.organization_id).is("deleted_at", null);
+  if (month) query = query.gte("voucher_date", `${month}-01`).lt("voucher_date", `${nextFinanceMonth(month)}-01`);
+  const { data, error } = await measureServerRead("voucher-preview", async () => query
+    .order("voucher_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false })
+    .limit(12).overrideTypes<AccountingVoucherPreview[], { merge: false }>());
+  if (error) throw new Error(`최근 전표 조회 실패: ${error.message}`);
+  return data ?? [];
+}
+
+export async function loadAccountingWorkspace(verifiedMember?: ReimbursementMember): Promise<AccountingWorkspace> {
+  const member = verifiedMember ?? await requireReimbursementIdentity();
+  assertAccountingReader(member);
+  const { data, error } = await measureServerRead("voucher-workspace", async () => reimbursementDb().schema("finance")
+    .rpc("accounting_workspace_v2", { p_org: member.organization_id, p_actor: member.user_id }));
   if (error) throw new Error(`회계 자료 조회 실패: ${error.message}`);
   if (!data || !["vouchers", "accounts", "bank_accounts", "sources"].every(key => Array.isArray(data[key]))) throw new Error("회계 자료 조회 결과를 확인해주세요.");
   return { vouchers: data.vouchers, accounts: data.accounts, bank_accounts: data.bank_accounts, sources: data.sources, viewer: { permissions: [...member.permissions] }, policy: { confirmation_enabled: true } };
@@ -85,9 +106,9 @@ export async function correctAccountingVoucherAccounts(input: AccountingAccountC
   return { corrected_count: data.corrected_count, corrected_ids: data.corrected_ids };
 }
 
-export async function findAccountingVoucherIdByResolutionId(resolutionId: string): Promise<string | null> {
-  const member = await requireReimbursementIdentity();
-  if (!member.active || !member.permissions.some(p => ["ADMIN", "ACCOUNTING", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p))) throw new Error("회계 자료 조회 권한이 필요합니다.");
+export async function findAccountingVoucherIdByResolutionId(resolutionId: string, verifiedMember?: ReimbursementMember): Promise<string | null> {
+  const member = verifiedMember ?? await requireReimbursementIdentity();
+  assertAccountingReader(member);
   const { data, error } = await reimbursementDb().schema("finance").from("vouchers")
     .select("id")
     .eq("organization_id", member.organization_id)

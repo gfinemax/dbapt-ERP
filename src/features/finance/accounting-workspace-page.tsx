@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmAccountingDraftBatch, correctAccountingAccounts, createAccountingBankSubject, saveAccountingDraft } from "@/app/finance/accounting-actions";
 import { canManageAccounting } from "./reimbursement-domain";
@@ -14,7 +14,7 @@ const secondary = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm
 const money = (value: number | null) => value === null ? "금액 확인 필요" : `${Number(value).toLocaleString("ko-KR")}원`;
 const sourceLabels = { RECOGNITION: "거래 발생", PAYMENT: "실제 지급·회수", TRANSFER: "계좌 간 이체" };
 const financeMonthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
-const voucherListScrollStorageKey = "finance.accounting.voucher-list-scroll";
+const voucherPageSize = 30;
 const normalizeFinanceMonth = (value: string | undefined) => financeMonthPattern.test(value?.trim() ?? "") ? value!.trim() : "";
 const financeMonthFromDate = (value: string | null | undefined) => normalizeFinanceMonth(value?.slice(0, 7));
 const formatFinanceMonth = (value: string) => value ? `${value.slice(0, 4)}년 ${Number(value.slice(5, 7))}월` : "전체 기간";
@@ -45,17 +45,19 @@ function voucherTotals(voucher: Voucher) {
   return { debit, credit, amount: Math.max(debit, credit) };
 }
 
-function voucherHasAccountIssue(voucher: Voucher, workspace: AccountingWorkspace) {
-  const accountMap = new Map(workspace.accounts.map(account => [account.id, account]));
-  return voucher.lines.some(line => !line.account_subject_id || !accountMap.get(line.account_subject_id)?.is_active);
+function voucherHasAccountIssue(voucher: Voucher, activeAccounts: ReadonlySet<string>) {
+  return voucher.lines.some(line => !line.account_subject_id || !activeAccounts.has(line.account_subject_id));
 }
 
-function voucherReviewIssue(voucher: Voucher, workspace: AccountingWorkspace) {
+function activeAccountIds(workspace: AccountingWorkspace) {
+  return new Set(workspace.accounts.filter(account => account.is_active).map(account => account.id));
+}
+
+function voucherReviewIssue(voucher: Voucher, activeAccounts: ReadonlySet<string>, totals = voucherTotals(voucher)) {
   if (voucher.source_stale) return "원본 변경";
   if (voucher.lines.length < 2) return "분개 확인 필요";
-  if (voucherHasAccountIssue(voucher, workspace)) return "계정 확인 필요";
+  if (voucherHasAccountIssue(voucher, activeAccounts)) return "계정 확인 필요";
   if (voucher.lines.some(line => (Number(line.debit_amount) > 0) === (Number(line.credit_amount) > 0))) return "차대 구분 확인";
-  const totals = voucherTotals(voucher);
   if (totals.debit <= 0 || totals.debit !== totals.credit) return "차대 불일치";
   return null;
 }
@@ -88,10 +90,11 @@ function AccountCorrectionPanel({ canManageAccounts, voucher, workspace }: { can
   const busy = useRef(false);
   const creditAccountId = bank?.linked_account_subject_id ?? voucher.bank_account_subject_id ?? "";
   const creditAccount = workspace.accounts.find(account => account.id === creditAccountId);
+  const activeAccounts = activeAccountIds(workspace);
   const related = workspace.vouchers.filter(candidate => candidate.approval_status === "승인완료"
-    && voucherHasAccountIssue(candidate, workspace)
     && candidate.bank_account_id === voucher.bank_account_id
-    && (voucher.expense_resolution_id ? candidate.expense_resolution_id === voucher.expense_resolution_id : candidate.id === voucher.id));
+    && (voucher.expense_resolution_id ? candidate.expense_resolution_id === voucher.expense_resolution_id : candidate.id === voucher.id)
+    && voucherHasAccountIssue(candidate, activeAccounts));
   const targetIds = related.length ? related.map(candidate => candidate.id) : [voucher.id];
   function operationKey(signature: string) {
     const existing = keys.current.get(signature);
@@ -143,8 +146,9 @@ function VoucherDetailPanel({ canDraft, canManageAccounts, onEdit, selected, wor
   const [tab, setTab] = useState<"LINES" | "SOURCE">("LINES");
   if (!selected) return <section className={`${card} flex min-h-72 items-center justify-center text-center text-sm text-slate-500`} aria-label="전표 상세"><p>왼쪽 목록에서 전표를 선택하면<br />분개와 연결 원본을 바로 확인할 수 있어.</p></section>;
   const totals = voucherTotals(selected);
-  const issue = voucherReviewIssue(selected, workspace);
-  const hasAccountIssue = voucherHasAccountIssue(selected, workspace);
+  const activeAccounts = activeAccountIds(workspace);
+  const issue = voucherReviewIssue(selected, activeAccounts);
+  const hasAccountIssue = voucherHasAccountIssue(selected, activeAccounts);
   const source = workspace.sources.find(item => item.kind === selected.source_kind && item.id === selected.source_id);
   return <section className={`${card} space-y-4 xl:max-h-[calc(100vh-10rem)] xl:overflow-y-auto`} aria-label="전표 상세" key={selected.id}>
     <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold text-slate-500">선택 전표</p><h2 className="mt-1 text-xl font-bold">{selected.voucher_no}</h2><p className="mt-1 text-sm text-slate-600">{selected.voucher_date} · {selected.memo || "메모 없음"}</p></div><div className="flex flex-wrap gap-2">{statusBadge(selected.approval_status, selected.approval_status === "승인완료" ? "green" : "blue")}{issue ? statusBadge(issue, "amber") : statusBadge("분개 정상", "green")}</div></div>
@@ -179,7 +183,7 @@ function DraftEditor({ workspace, voucher, initialSource, onSaved, onClose }: { 
       const input = { ...(baseVoucher ? { id: baseVoucher.id, lock_version: baseVoucher.lock_version } : { source_kind: source.kind, source_id: source.id }), source_signature: source.signature, voucher_date: String(data.get("voucher_date")), memo: String(data.get("memo")), lines: lines.map(line => ({ account_subject_id: line.account_subject_id, description: line.description, debit_amount: line.debit_amount, credit_amount: line.credit_amount })) };
       const signature = JSON.stringify({ command, input }); const key = keys.current.get(signature) ?? crypto.randomUUID(); keys.current.set(signature, key);
       busy.current = true; setError("");
-      start(async () => { try { const result = await saveAccountingDraft(command, input, key); router.refresh(); onSaved(result.id); } catch(cause) { setError(cause instanceof Error ? cause.message : "초안 저장 실패"); } finally { busy.current = false; } });
+      start(async () => { try { const result = await saveAccountingDraft(command, input, key); onSaved(result.id); router.refresh(); } catch(cause) { setError(cause instanceof Error ? cause.message : "초안 저장 실패"); } finally { busy.current = false; } });
     }}>
       <div className="grid gap-3 sm:grid-cols-2"><label className="sm:col-span-2">연결할 원본<select className={field} value={source ? `${source.kind}:${source.id}` : ""} disabled={Boolean(baseVoucher)} onChange={e => setSource(workspace.sources.find(s => `${s.kind}:${s.id}` === e.target.value))} required><option value="">거래·지급·이체 원본 선택</option>{workspace.sources.filter(s => !s.blocked_reason && (!s.existing_voucher_id || s.existing_voucher_id === voucher?.id)).map(s => <option key={`${s.kind}:${s.id}`} value={`${s.kind}:${s.id}`}>{sourceLabels[s.kind]} · {s.number} · {s.title} · {money(s.amount)}</option>)}</select></label>
       <label>회계 귀속일<input type="date" className={field} name="voucher_date" defaultValue={voucher?.voucher_date ?? ""} required /></label><label>검토 메모·처리 근거<input className={field} name="memo" defaultValue={voucher?.memo ?? ""} required /></label></div>
@@ -227,6 +231,7 @@ export function AccountingWorkspacePage({
   const [search, setSearch] = useState(initialSearch);
   const [filter, setFilter] = useState(accountingFilters.has(initialFilter) ? initialFilter : "ALL");
   const [month, setMonth] = useState(normalizeFinanceMonth(initialMonth));
+  const [requestedPage, setRequestedPage] = useState<number>();
   const [workspaceTab, setWorkspaceTab] = useState<"VOUCHERS" | "SOURCES">("VOUCHERS");
   const [batchMode, setBatchMode] = useState(false);
   const [confirmationReason, setConfirmationReason] = useState("");
@@ -242,12 +247,18 @@ export function AccountingWorkspacePage({
   const canConfirm = canDraft && workspace.policy.confirmation_enabled;
   const selected = workspace.vouchers.find(v => v.id === selectedId);
   const normalizedSearch = search.trim().toLocaleLowerCase();
+  const voucherReview = useMemo(() => {
+    const activeAccounts = activeAccountIds(workspace);
+    return new Map(workspace.vouchers.map(voucher => {
+      const totals = voucherTotals(voucher);
+      return [voucher.id, { totals, issue: voucherReviewIssue(voucher, activeAccounts, totals) }];
+    }));
+  }, [workspace]);
+  const sourceIndex = useMemo(() => new Map(workspace.sources.map(source => [`${source.kind}:${source.id}`, source])), [workspace.sources]);
   const months = useMemo(() => listFinanceMonths(workspace.vouchers.map(voucher => voucher.voucher_date)), [workspace.vouchers]);
   const monthVouchers = useMemo(() => workspace.vouchers.filter(voucher => !month || financeMonthFromDate(voucher.voucher_date) === month), [month, workspace.vouchers]);
   const visible = useMemo(() => monthVouchers.filter(voucher => {
-    const source = workspace.sources.find(item => item.kind === voucher.source_kind && item.id === voucher.source_id);
-    const searchable = `${voucher.voucher_date} ${voucher.voucher_no} ${voucher.memo ?? ""} ${source?.number ?? ""} ${source?.title ?? ""} ${voucher.lines.map(line => line.description).join(" ")}`.toLocaleLowerCase();
-    const issue = voucherReviewIssue(voucher, workspace);
+    const issue = voucherReview.get(voucher.id)?.issue;
     const matchesFilter = filter === "ALL"
       || (filter === "CONFIRMED" && voucher.approval_status === "승인완료")
       || (filter === "DRAFT" && voucher.approval_status === "승인대기")
@@ -255,51 +266,48 @@ export function AccountingWorkspacePage({
       || (filter === "MANAGED" && voucher.managed)
       || (filter === "LEGACY" && !voucher.managed)
       || (filter === "STALE" && voucher.source_stale);
-    return (!normalizedSearch || searchable.includes(normalizedSearch)) && matchesFilter;
-  }), [filter, monthVouchers, normalizedSearch, workspace]);
+    if (!matchesFilter || !normalizedSearch) return matchesFilter;
+    const source = sourceIndex.get(`${voucher.source_kind}:${voucher.source_id}`);
+    const searchable = `${voucher.voucher_date} ${voucher.voucher_no} ${voucher.memo ?? ""} ${source?.number ?? ""} ${source?.title ?? ""} ${voucher.lines.map(line => line.description).join(" ")}`.toLocaleLowerCase();
+    return searchable.includes(normalizedSearch);
+  }), [filter, monthVouchers, normalizedSearch, sourceIndex, voucherReview]);
+  const pageCount = Math.max(1, Math.ceil(visible.length / voucherPageSize));
+  const selectedPage = Math.floor(Math.max(0, visible.findIndex(voucher => voucher.id === selectedId)) / voucherPageSize);
+  const page = Math.min(requestedPage ?? selectedPage, pageCount - 1);
   const summary = useMemo(() => ({
     total: monthVouchers.length,
     confirmed: monthVouchers.filter(voucher => voucher.approval_status === "승인완료").length,
     drafts: monthVouchers.filter(voucher => voucher.approval_status === "승인대기").length,
-    review: monthVouchers.filter(voucher => voucherReviewIssue(voucher, workspace)).length,
+    review: monthVouchers.filter(voucher => voucherReview.get(voucher.id)?.issue).length,
     sources: workspace.sources.filter(source => !source.existing_voucher_id).length,
-  }), [monthVouchers, workspace]);
+  }), [monthVouchers, voucherReview, workspace.sources]);
   const selectedAmount = selectedForConfirmation.reduce((total, id) => {
-    const voucher = workspace.vouchers.find(candidate => candidate.id === id);
-    return total + (voucher ? voucherTotals(voucher).amount : 0);
+    return total + (voucherReview.get(id)?.totals.amount ?? 0);
   }, 0);
-  useLayoutEffect(() => {
-    const stored = window.sessionStorage.getItem(voucherListScrollStorageKey);
-    if (!stored) return;
-    try {
-      const saved = JSON.parse(stored) as { voucherId?: string; scrollTop?: number };
-      if (saved.voucherId !== initialVoucherId || !Number.isFinite(saved.scrollTop)) return;
-      if (voucherListRef.current) voucherListRef.current.scrollTop = saved.scrollTop!;
-      window.sessionStorage.removeItem(voucherListScrollStorageKey);
-    } catch {
-      window.sessionStorage.removeItem(voucherListScrollStorageKey);
-    }
-  }, [initialVoucherId]);
   function replaceLocation(next: { filter?: string; month?: string; search?: string; voucherId?: string } = {}) {
-    router.replace(buildAccountingWorkspaceHref({
+    const href = buildAccountingWorkspaceHref({
       filter: next.filter ?? filter,
       month: next.month ?? month,
       search: next.search ?? search,
       voucherId: next.voucherId ?? selectedId,
-    }), { scroll: false });
+    });
+    window.history.replaceState(null, "", href);
   }
   function choose(id: string) {
-    if (voucherListRef.current) {
-      window.sessionStorage.setItem(voucherListScrollStorageKey, JSON.stringify({ voucherId: id, scrollTop: voucherListRef.current.scrollTop }));
-    }
     setSelectedId(id);
+    setRequestedPage(undefined);
     replaceLocation({ voucherId: id });
+  }
+  function choosePage(nextPage: number) {
+    setRequestedPage(nextPage);
+    if (voucherListRef.current) voucherListRef.current.scrollTop = 0;
   }
   function changeMonth(value: string) {
     const nextMonth = normalizeFinanceMonth(value);
     const candidates = workspace.vouchers.filter(voucher => !nextMonth || financeMonthFromDate(voucher.voucher_date) === nextMonth);
     const nextSelectedId = candidates.some(voucher => voucher.id === selectedId) ? selectedId : candidates[0]?.id ?? "";
     setMonth(nextMonth);
+    choosePage(0);
     setSelectedId(nextSelectedId);
     setSelectedForConfirmation([]);
     replaceLocation({ month: nextMonth, voucherId: nextSelectedId });
@@ -307,10 +315,12 @@ export function AccountingWorkspacePage({
   function changeFilter(value: string) {
     const nextFilter = accountingFilters.has(value) ? value : "ALL";
     setFilter(nextFilter);
+    choosePage(0);
     replaceLocation({ filter: nextFilter });
   }
   function changeSearch(value: string) {
     setSearch(value);
+    choosePage(0);
     replaceLocation({ search: value });
   }
   function toggleConfirmation(id: string) { setSelectedForConfirmation(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]); }
@@ -356,7 +366,12 @@ export function AccountingWorkspacePage({
     <section className={card}><div className="flex flex-wrap gap-2 border-b border-slate-200" role="tablist" aria-label="전표 업무 구분"><button className={`border-b-2 px-3 py-2 text-sm font-bold ${workspaceTab === "VOUCHERS" ? "border-slate-900" : "border-transparent text-slate-500"}`} onClick={() => setWorkspaceTab("VOUCHERS")} role="tab" aria-selected={workspaceTab === "VOUCHERS"}>전표 목록</button><button className={`border-b-2 px-3 py-2 text-sm font-bold ${workspaceTab === "SOURCES" ? "border-slate-900" : "border-transparent text-slate-500"}`} onClick={() => setWorkspaceTab("SOURCES")} role="tab" aria-selected={workspaceTab === "SOURCES"}>원본 연결 대기 <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs">{summary.sources}</span></button></div>
       <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_190px_auto] md:items-end"><label className="text-sm font-semibold">검색<input className={field} value={search} onChange={event => changeSearch(event.target.value)} placeholder={workspaceTab === "VOUCHERS" ? "전표번호·내용·원본 검색" : "원본번호·거래내용 검색"} /></label>{workspaceTab === "VOUCHERS" ? <><label className="text-sm font-semibold">회계 귀속월<select aria-label="전표 회계 귀속월" className={field} value={month} onChange={event => changeMonth(event.target.value)}><option value="">전체 기간</option>{months.map(value => <option key={value} value={value}>{formatFinanceMonth(value)}</option>)}</select></label><label className="text-sm font-semibold">조회 구분<select className={field} value={filter} onChange={event => changeFilter(event.target.value)}><option value="ALL">전체</option><option value="CONFIRMED">확정</option><option value="DRAFT">초안</option><option value="REVIEW">검토 필요</option><option value="MANAGED">원본 연결 전표</option><option value="LEGACY">기존 기록</option><option value="STALE">원본 변경</option></select></label></> : <><div /><div /></>}{workspaceTab === "VOUCHERS" && canConfirm ? <button className={batchMode ? primary : secondary} onClick={toggleBatchMode} type="button">{batchMode ? "일괄 선택 종료" : "일괄 선택"}</button> : null}</div>
     </section>
-    {workspaceTab === "VOUCHERS" ? <div className="grid items-start gap-4 xl:grid-cols-2"><section className={`${card} order-2 min-w-0 xl:order-1 xl:max-h-[calc(100vh-10rem)] xl:overflow-y-auto`} aria-label="전표 목록" ref={voucherListRef}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold">전표 {visible.length}건</h2><p className="text-xs text-slate-500">{formatFinanceMonth(month)} 기준 {monthVouchers.length}건 · 전표를 선택하면 오른쪽에서 분개와 원본을 바로 확인할 수 있어.</p></div>{batchMode ? statusBadge("확정 가능한 초안만 선택", "blue") : null}</div><div className="space-y-2">{visible.map(voucher => { const blocked = confirmationBlockReason(voucher, workspace); const issue = voucherReviewIssue(voucher, workspace); const totals = voucherTotals(voucher); const selectable = batchMode && canConfirm && voucher.managed && voucher.approval_status === "승인대기"; return <div className={`flex items-start gap-3 rounded-xl border p-3 transition-colors ${voucher.id === selectedId ? "border-blue-500 bg-blue-50" : "border-slate-200 hover:border-slate-300"}`} key={voucher.id}>{selectable ? <input aria-label={`${voucher.voucher_no} 일괄 확정 선택`} checked={selectedForConfirmation.includes(voucher.id)} className="mt-1 size-4" disabled={Boolean(blocked) || confirmationPending} onChange={() => toggleConfirmation(voucher.id)} type="checkbox" /> : null}<button className="min-w-0 flex-1 text-left" aria-pressed={voucher.id === selectedId} onClick={() => choose(voucher.id)}><span className="flex flex-wrap items-start justify-between gap-2"><span><strong className="block">{voucher.voucher_no}</strong><span className="mt-0.5 block text-xs text-slate-500">{voucher.voucher_date} · {voucher.managed ? "원본 연결" : "기존 기록"}</span></span><strong className="tabular-nums">{money(totals.amount)}</strong></span><span className="mt-2 block truncate text-sm">{voucher.memo || "메모 없음"}</span><span className="mt-2 flex flex-wrap gap-1.5">{statusBadge(voucher.approval_status, voucher.approval_status === "승인완료" ? "green" : "blue")}{issue ? statusBadge(issue, "amber") : statusBadge("정상", "green")}</span>{selectable && blocked ? <span className="mt-2 block text-xs font-semibold text-amber-800">확정 제외 · {blocked}</span> : null}</button></div>; })}{!visible.length ? <p className="py-12 text-center text-sm text-slate-500">검색 조건에 맞는 전표가 없어.</p> : null}</div></section><div className="order-1 min-w-0 xl:sticky xl:top-36 xl:order-2 xl:self-start"><VoucherDetailPanel key={selected?.id ?? "empty"} canDraft={canDraft} canManageAccounts={canManageAccounts} onEdit={() => { if (!selected) return; setNewSource(undefined); setEditing(selected.id); }} selected={selected} workspace={workspace} /></div></div> : <section className={card} aria-label="원본 연결 대기"><div className="mb-4"><h2 className="text-lg font-bold">회계 연결할 원본</h2><p className="mt-1 text-sm text-slate-600">지급과 계좌이체의 실제 금액을 확인한 뒤 전표 초안을 작성해. 이미 연결된 원본은 기존 전표로 이동해.</p></div><div className="space-y-2">{workspace.sources.filter(source => `${source.number ?? ""} ${source.title}`.toLocaleLowerCase().includes(normalizedSearch)).map(source => <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4" key={`${source.kind}:${source.id}`}><div><p className="font-semibold">{source.title}</p><p className="mt-1 text-sm text-slate-600">{sourceLabels[source.kind]} · {source.number ?? "번호 없음"} · {money(source.amount)} · {source.occurred_at ?? "일자 확인 필요"}</p></div>{source.existing_voucher_id ? <button className={secondary} onClick={() => { setWorkspaceTab("VOUCHERS"); choose(source.existing_voucher_id!); }}>연결 전표 확인</button> : source.blocked_reason ? <p role="status" className="max-w-md text-sm font-semibold text-amber-800">{source.blocked_reason}</p> : canDraft ? <button className={secondary} onClick={() => { setNewSource(source); setEditing(`new:${crypto.randomUUID()}`); }}>이 원본으로 초안 작성</button> : null}</div>)}</div></section>}
+    {workspaceTab === "VOUCHERS" ? <div className="grid items-start gap-4 xl:grid-cols-2"><section className={`${card} order-2 min-w-0 xl:order-1 xl:max-h-[calc(100vh-10rem)] xl:overflow-y-auto`} aria-label="전표 목록" ref={voucherListRef}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold">전표 {visible.length}건</h2><p className="text-xs text-slate-500">{formatFinanceMonth(month)} 기준 {monthVouchers.length}건 · 전표를 선택하면 오른쪽에서 분개와 원본을 바로 확인할 수 있어.</p></div>{batchMode ? statusBadge("확정 가능한 초안만 선택", "blue") : null}</div><div className="space-y-2">{visible.slice(page * voucherPageSize, (page + 1) * voucherPageSize).map(voucher => { const { issue, totals } = voucherReview.get(voucher.id)!; const selectable = batchMode && canConfirm && voucher.managed && voucher.approval_status === "승인대기"; const blocked = selectable ? confirmationBlockReason(voucher, workspace) : null; return <div className={`flex items-start gap-3 rounded-xl border p-3 transition-colors ${voucher.id === selectedId ? "border-blue-500 bg-blue-50" : "border-slate-200 hover:border-slate-300"}`} key={voucher.id}>{selectable ? <input aria-label={`${voucher.voucher_no} 일괄 확정 선택`} checked={selectedForConfirmation.includes(voucher.id)} className="mt-1 size-4" disabled={Boolean(blocked) || confirmationPending} onChange={() => toggleConfirmation(voucher.id)} type="checkbox" /> : null}<button className="min-w-0 flex-1 text-left" aria-pressed={voucher.id === selectedId} onClick={() => choose(voucher.id)}><span className="flex flex-wrap items-start justify-between gap-2"><span><strong className="block">{voucher.voucher_no}</strong><span className="mt-0.5 block text-xs text-slate-500">{voucher.voucher_date} · {voucher.managed ? "원본 연결" : "기존 기록"}</span></span><strong className="tabular-nums">{money(totals.amount)}</strong></span><span className="mt-2 block truncate text-sm">{voucher.memo || "메모 없음"}</span><span className="mt-2 flex flex-wrap gap-1.5">{statusBadge(voucher.approval_status, voucher.approval_status === "승인완료" ? "green" : "blue")}{issue ? statusBadge(issue, "amber") : statusBadge("정상", "green")}</span>{selectable && blocked ? <span className="mt-2 block text-xs font-semibold text-amber-800">확정 제외 · {blocked}</span> : null}</button></div>; })}{!visible.length ? <p className="py-12 text-center text-sm text-slate-500">검색 조건에 맞는 전표가 없어.</p> : null}</div>
+      {pageCount > 1 ? <nav aria-label="전표 목록 페이지" className="mt-4 flex items-center justify-between gap-2 border-t pt-3 text-sm">
+        <button className={secondary} disabled={page === 0} onClick={() => choosePage(page - 1)} type="button">이전</button>
+        <span>{page + 1} / {pageCount}</span>
+        <button className={secondary} disabled={page + 1 >= pageCount} onClick={() => choosePage(page + 1)} type="button">다음</button>
+      </nav> : null}</section><div className="order-1 min-w-0 xl:sticky xl:top-36 xl:order-2 xl:self-start"><VoucherDetailPanel key={selected?.id ?? "empty"} canDraft={canDraft} canManageAccounts={canManageAccounts} onEdit={() => { if (!selected) return; setNewSource(undefined); setEditing(selected.id); }} selected={selected} workspace={workspace} /></div></div> : <section className={card} aria-label="원본 연결 대기"><div className="mb-4"><h2 className="text-lg font-bold">회계 연결할 원본</h2><p className="mt-1 text-sm text-slate-600">지급과 계좌이체의 실제 금액을 확인한 뒤 전표 초안을 작성해. 이미 연결된 원본은 기존 전표로 이동해.</p></div><div className="space-y-2">{workspace.sources.filter(source => `${source.number ?? ""} ${source.title}`.toLocaleLowerCase().includes(normalizedSearch)).map(source => <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4" key={`${source.kind}:${source.id}`}><div><p className="font-semibold">{source.title}</p><p className="mt-1 text-sm text-slate-600">{sourceLabels[source.kind]} · {source.number ?? "번호 없음"} · {money(source.amount)} · {source.occurred_at ?? "일자 확인 필요"}</p></div>{source.existing_voucher_id ? <button className={secondary} onClick={() => { setWorkspaceTab("VOUCHERS"); choose(source.existing_voucher_id!); }}>연결 전표 확인</button> : source.blocked_reason ? <p role="status" className="max-w-md text-sm font-semibold text-amber-800">{source.blocked_reason}</p> : canDraft ? <button className={secondary} onClick={() => { setNewSource(source); setEditing(`new:${crypto.randomUUID()}`); }}>이 원본으로 초안 작성</button> : null}</div>)}</div></section>}
     {batchMode && selectedForConfirmation.length > 0 ? <section className="sticky bottom-3 z-20 rounded-2xl border border-slate-300 bg-white/95 p-4 shadow-xl backdrop-blur" aria-label="선택 전표 일괄 확정"><div className="grid gap-3 lg:grid-cols-[auto_minmax(260px,1fr)_auto] lg:items-end"><div><p className="text-sm font-bold">선택 {selectedForConfirmation.length}건</p><p className="text-xs text-slate-500">합계 {money(selectedAmount)}</p></div><label className="text-sm font-semibold">일괄 확인 근거<input className={field} value={confirmationReason} onChange={event => setConfirmationReason(event.target.value)} placeholder="예: 은행거래 및 증빙 대조 완료" /></label><button className={primary} disabled={confirmationPending || confirmationReason.trim().length < 2} onClick={submitConfirmation} type="button">{confirmationPending ? "확정 처리 중..." : `선택 ${selectedForConfirmation.length}건 전표 확정`}</button></div><p className="mt-2 text-xs text-slate-600">선택한 전표는 한 번에 검증하며, 한 건이라도 조건이 맞지 않으면 전체 확정을 취소해.</p>{confirmationMessage ? <p className="mt-2 text-sm font-semibold text-green-800" role="status">{confirmationMessage}</p> : null}{confirmationError ? <p className="mt-2 text-sm font-semibold text-red-700" role="alert">{confirmationError}</p> : null}</section> : confirmationMessage ? <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800" role="status">{confirmationMessage}</p> : null}
   </div>;
 }

@@ -35,12 +35,16 @@ type ExpenseResolutionRow = {
 };
 
 const actionableListFields = [
-  "approvalLine", "approvalPolicy", "approvalParticipants", "approvalRoute",
-  "voucherGenerated", "approvedAt", "disbursedAt", "history", "budgetId", "budgetOverReason",
+  "id", "approvalStatus", "paymentStatus", "expenseKind", "creationSource", "approvalSkipReason",
+  "approvalLine", "approvalPolicy", "approvalParticipants", "approvalRoute", "voucherNo", "voucherStatus",
+  "voucherGenerated", "approvedAt", "actualPaidAmount", "paidAt", "disbursedAt", "budgetId", "budgetOverReason",
 ] as const satisfies readonly (keyof ManagedExpenseResolution)[];
 
-type ExpenseResolutionListRow = ExpenseResolutionListItem & Omit<ExpenseResolutionRow, "resolution_data"> &
-  Partial<Pick<ManagedExpenseResolution, typeof actionableListFields[number]>> & { budgetCheckStatus?: string };
+type ExpenseResolutionListRow = ExpenseResolutionListItem & Omit<ExpenseResolutionRow, "resolution_data">;
+type ExpenseResolutionWorkRow = Pick<ManagedExpenseResolution, typeof actionableListFields[number]> & {
+  binding: ExpenseAuthorization | null;
+  budgetCheckStatus?: string;
+};
 
 type ExpenseResolutionItemRow = {
   item_data: BatchExpenseItem | SingleExpenseItem;
@@ -345,15 +349,14 @@ export async function listExpenseResolutionPageFromSupabase(
   const canPay = hasAccountingPermission(actor, "PAY");
   const managesAccounting = hasAccountingPermission(actor, "ADMIN");
   const submittedOnly = mine && request.submittedOnly === true;
-  const fields = actionable ? [...expenseResolutionListFields, ...actionableListFields] : expenseResolutionListFields;
-  const documentColumns = fields.map((field) => `${field}:resolution_data->${field}`).join(",");
+  const documentColumns = expenseResolutionListFields.map((field) => `${field}:resolution_data->${field}`).join(",");
   const listSelection = `${documentColumns},operating_account_2026,binding:expense_authorization_bindings${mine ? "!inner" : ""}(author_user_id,steps,version)`;
   const selection = submittedOnly
     ? `${listSelection},submission:expense_workflow_audit_logs()`
     : processed
       ? `${listSelection},my_decisions:expense_workflow_audit_logs!inner(created_at,outcome:after_data->>approvalStatus,step:before_data->>currentApprover)`
       : actionable
-        ? `${listSelection},budgetCheckStatus:resolution_data->budgetSnapshot->>budgetCheckStatus,own:expense_authorization_bindings(),assigned:expense_authorization_bindings()`
+        ? `${actionableListFields.map(field => `${field}:resolution_data->${field}`).join(",")},binding:expense_authorization_bindings(author_user_id,steps,version),budgetCheckStatus:resolution_data->budgetSnapshot->>budgetCheckStatus,own:expense_authorization_bindings(),assigned:expense_authorization_bindings()`
         : listSelection;
   let query = supabase
     .schema(expenseResolutionRepositorySchema)
@@ -447,9 +450,9 @@ export async function listExpenseResolutionPageFromSupabase(
       : query
         .order("updated_at", { ascending: false })
         .order("id", { ascending: false });
-  async function readRange(from: number, size: number) {
+  async function readRange<Row>(from: number, size: number) {
     const { data, error, count } = await orderedQuery.range(from, from + size - 1)
-      .overrideTypes<ExpenseResolutionListRow[], { merge: false }>();
+      .overrideTypes<Row[], { merge: false }>();
     if (error) throw new Error(`Failed to list expense resolutions: ${error.message}`);
     const rows = data ?? [];
     return {
@@ -466,31 +469,43 @@ export async function listExpenseResolutionPageFromSupabase(
     ? getExpenseResolutionDetailFromSupabase(request.includeId, actor).catch(() => undefined)
     : undefined;
   if (actionable) {
-    items = [];
+    const pageLabels = new Map<string, string>();
     total = 0;
     const batchSize = 150;
     for (let from = 0; ; from += batchSize) {
-      const { rows } = await readRange(from, batchSize);
-      const workflows = await getPayableResolutionWorkflows(supabase, actor, rows);
+      const { rows } = await readRange<ExpenseResolutionWorkRow>(from, batchSize);
+      const [workflows, approvalHistories] = await Promise.all([
+        getPayableResolutionWorkflows(supabase, actor, rows),
+        getLegacyWorkApprovalHistories(supabase, actor, rows),
+      ]);
       for (const row of rows) {
         const resolution = {
           ...row,
           approvalLine: row.approvalLine ?? [],
-          history: row.history ?? [],
+          history: approvalHistories.get(row.id) ?? [],
           authorization: row.binding,
           workflowTransactionId: workflows.get(row.id),
         };
         const workLabel = expenseResolutionWorkLabel(resolution, actor, row.budgetCheckStatus);
         if (!workLabel) continue;
-        if (total >= offset && items.length < request.pageSize) {
-          items.push({ ...toExpenseResolutionListItem(row, row.operating_account_2026, row.binding), workLabel });
-        }
+        if (total >= offset && pageLabels.size < request.pageSize) pageLabels.set(row.id, workLabel);
         total++;
       }
       if (rows.length < batchSize) break;
     }
+    const { data: visibleRows, error } = pageLabels.size
+      ? await supabase.schema(expenseResolutionRepositorySchema).from("expense_resolutions")
+        .select(listSelection).eq("organization_id", actor.organization_id).eq("binding.organization_id", actor.organization_id)
+        .is("deleted_at", null).in("id", [...pageLabels.keys()]).overrideTypes<ExpenseResolutionListRow[], { merge: false }>()
+      : { data: [], error: null };
+    if (error) throw new Error(`Failed to read expense resolution work page: ${error.message}`);
+    const byId = new Map((visibleRows ?? []).map(row => [row.id, row]));
+    items = [...pageLabels].flatMap(([id, workLabel]) => {
+      const row = byId.get(id);
+      return row ? [{ ...toExpenseResolutionListItem(row, row.operating_account_2026, row.binding), workLabel }] : [];
+    });
   } else {
-    const { count, rows } = await readRange(offset, request.pageSize);
+    const { count, rows } = await readRange<ExpenseResolutionListRow>(offset, request.pageSize);
     items = rows.map(row => toExpenseResolutionListItem(row, row.operating_account_2026, row.binding));
     total = count;
     if (processed) {
@@ -642,7 +657,7 @@ async function hydrateExpenseResolutionRows(
 async function getPayableResolutionWorkflows(
   supabase: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
   actor: ReimbursementMember,
-  sourceRows: ExpenseResolutionListRow[],
+  sourceRows: ExpenseResolutionWorkRow[],
 ) {
   const payableIds = sourceRows.filter(canProcessPayment).map(row => row.id);
   const { data: workflowData, error: workflowError } = payableIds.length
@@ -654,6 +669,21 @@ async function getPayableResolutionWorkflows(
     : { data: [], error: null };
   if (workflowError) throw new Error(`Failed to list integrated expense links: ${workflowError.message}`);
   return new Map(((workflowData ?? []) as { id: string; source_id: string }[]).map(item => [item.source_id, item.id]));
+}
+
+async function getLegacyWorkApprovalHistories(
+  supabase: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
+  actor: ReimbursementMember,
+  workRows: ExpenseResolutionWorkRow[],
+) {
+  const ids = workRows.filter(row => row.approvalStatus === "승인대기" && !row.approvalPolicy && row.approvalRoute === "SECRETARY_CHAIR")
+    .map(row => row.id);
+  if (!ids.length) return new Map<string, ManagedExpenseResolution["history"]>();
+  const { data, error } = await supabase.schema(expenseResolutionRepositorySchema).from("expense_resolutions")
+    .select("id,history:resolution_data->history").eq("organization_id", actor.organization_id).is("deleted_at", null).in("id", ids)
+    .overrideTypes<{ id: string; history: ManagedExpenseResolution["history"] | null }[], { merge: false }>();
+  if (error) throw new Error(`Failed to read legacy expense approval history: ${error.message}`);
+  return new Map((data ?? []).map(row => [row.id, row.history ?? []]));
 }
 
 export async function getExpenseResolutionDetailFromSupabase(id: string, verifiedActor?: ReimbursementMember) {

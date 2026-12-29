@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import { parseExpenseResolutionListRequest } from "./expense-resolution-list";
 import { listExpenseResolutionPageFromSupabase } from "./expense-resolution-repository";
-import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
+import { expenseResolutionFixture, legacyPendingSecretaryExpenseFixture } from "./expense-resolution-test-fixture";
 
 const db = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServerClient: db }));
@@ -64,9 +64,17 @@ it("narrows actionable candidates by identity and checks the actual approval ste
   ];
   const fetchPage = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
+    if (url.searchParams.has("id")) {
+      expect(url.searchParams.get("id")).toBe("in.(own-draft)");
+      expect(url.searchParams.get("organization_id")).toBe("eq.org");
+      expect(url.searchParams.get("select")).toContain("expenseItems:resolution_data->expenseItems");
+      return Response.json([rows[0]]);
+    }
     expect(url.searchParams.get("own.author_user_id")).toBe("eq.viewer");
     expect(url.searchParams.get("assigned.steps")).toBe('cs.[{"approver_user_id":"viewer"}]');
     expect(url.searchParams.get("or")).toContain("assigned.not.is.null");
+    expect(url.searchParams.get("select")).not.toContain("expenseItems");
+    expect(url.searchParams.get("select")).not.toContain("history");
     return Response.json(rows);
   });
   db.mockReturnValue(createClient("https://local.invalid", "test", {
@@ -76,7 +84,7 @@ it("narrows actionable candidates by identity and checks the actual approval ste
   const page = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({ scope: "actionable" }), viewer);
   expect(page?.items.map(row => [row.id, row.workLabel])).toEqual([["own-draft", "예산 귀속 확인"]]);
   expect(page?.pagination.total).toBe(1);
-  expect(fetchPage).toHaveBeenCalledTimes(1);
+  expect(fetchPage).toHaveBeenCalledTimes(2);
 });
 
 it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger work to a %s without treating other drafts as tasks", async permission => {
@@ -92,6 +100,10 @@ it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger wor
     auth: { persistSession: false, autoRefreshToken: false, storageKey: `shared-queue-${permission}` },
     global: { fetch: async input => {
       const url = new URL(String(input));
+      if (url.searchParams.has("id")) {
+        expect(url.searchParams.get("id")).toBe("in.(budget,returned,ledger)");
+        return Response.json(rows.slice(0, 3).reverse());
+      }
       expect(url.searchParams.get("or")).toContain("voucher_status.neq.전표확정");
       expect(url.searchParams.get("select")).toContain("budgetCheckStatus:resolution_data->budgetSnapshot->>budgetCheckStatus");
       return Response.json(rows);
@@ -104,6 +116,30 @@ it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger wor
     ["budget", "예산 귀속 확인"], ["returned", "반려 후 수정"], ["ledger", "회계 확인"],
   ]);
   expect(page?.pagination.total).toBe(3);
+});
+
+it("reads approval history only for legacy candidates and keeps an outdated approval route out of the work list", async () => {
+  const legacy = legacyPendingSecretaryExpenseFixture();
+  const { history, ...candidate } = legacy;
+  const binding = { author_user_id: "author", steps: [{ order: 1, approver_user_id: "chair" }], version: 1 };
+  const fetchPage = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    if (url.searchParams.has("id")) {
+      expect(url.searchParams.get("select")).toBe("id,history:resolution_data->history");
+      expect(url.searchParams.get("organization_id")).toBe("eq.org");
+      return Response.json([{ id: legacy.id, history }]);
+    }
+    return Response.json([{ ...candidate, approvalPolicy: null, binding }]);
+  });
+  db.mockReturnValue(createClient("https://local.invalid", "test", {
+    auth: { persistSession: false, autoRefreshToken: false, storageKey: "actionable-legacy-history" },
+    global: { fetch: fetchPage },
+  }));
+  const result = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({ scope: "actionable" }), {
+    user_id: "chair", organization_id: "org", active: true, display_name: "안동연", permissions: ["APPROVE"],
+  });
+  expect(result?.items).toEqual([]);
+  expect(fetchPage).toHaveBeenCalledTimes(2);
 });
 
 it.each([

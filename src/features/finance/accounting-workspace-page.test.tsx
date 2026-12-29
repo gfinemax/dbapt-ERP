@@ -35,7 +35,7 @@ function openDraft() { fireEvent.click(screen.getByRole("button", { name: "연�
 function openSources() { fireEvent.click(screen.getByRole("tab", { name: /원본 연결 대기/ })); }
 function enterBatchMode() { fireEvent.click(screen.getByRole("button", { name: "일괄 선택" })); }
 function submit() { fireEvent.submit(screen.getByRole("button", { name: "초안 저장" }).closest("form")!); }
-beforeEach(() => { vi.resetAllMocks(); window.sessionStorage.clear(); mocks.save.mockResolvedValue({ id: "saved-id", lock_version: 4 }); mocks.confirm.mockResolvedValue({ confirmed_count: 1, confirmed_ids: ["draft"] }); mocks.createBankSubject.mockResolvedValue({ bank_account_id: "bank", account_subject_id: "bank-subject", account_subject_name: "신협 보통예금(0467)" }); mocks.correct.mockResolvedValue({ corrected_count: 1, corrected_ids: ["legacy"] }); });
+beforeEach(() => { vi.resetAllMocks(); window.history.replaceState(null, "", "/finance"); mocks.save.mockResolvedValue({ id: "saved-id", lock_version: 4 }); mocks.confirm.mockResolvedValue({ confirmed_count: 1, confirmed_ids: ["draft"] }); mocks.createBankSubject.mockResolvedValue({ bank_account_id: "bank", account_subject_id: "bank-subject", account_subject_name: "신협 보통예금(0467)" }); mocks.correct.mockResolvedValue({ corrected_count: 1, corrected_ids: ["legacy"] }); });
 
 describe("accounting drafts and original records", () => {
   it("shows an invalid source for review without treating unknown amounts as zero or allowing draft creation", () => {
@@ -117,16 +117,16 @@ describe("accounting drafts and original records", () => {
 
   it("updates the adjacent detail panel and URL when another voucher is selected", () => {
     const workspace = fixture();
-    const view = render(<AccountingWorkspacePage workspace={workspace} initialVoucherId="legacy" />);
+    render(<AccountingWorkspacePage workspace={workspace} initialVoucherId="legacy" />);
     const detail = screen.getByRole("region", { name: "전표 상세" });
     const list = screen.getByRole("region", { name: "전표 목록" });
     list.scrollTop = 480;
     expect(within(detail).getByRole("heading", { name: "기존-2025-007" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /전표-2026-001.*승인대기/ }));
     expect(within(screen.getByRole("region", { name: "전표 상세" })).getByRole("heading", { name: "전표-2026-001" })).toBeInTheDocument();
-    expect(mocks.replace).toHaveBeenCalledWith("/finance?voucherId=draft", { scroll: false });
-    list.scrollTop = 0;
-    view.rerender(<AccountingWorkspacePage workspace={workspace} initialVoucherId="draft" />);
+    expect(window.location.search).toBe("?voucherId=draft");
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.refresh).not.toHaveBeenCalled();
     expect(screen.getByRole("region", { name: "전표 목록" })).toHaveProperty("scrollTop", 480);
   });
 
@@ -137,7 +137,26 @@ describe("accounting drafts and original records", () => {
     expect(screen.getByText("2026년 3월 기준 1건", { exact: false })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /전표-2026-001.*승인대기/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /기존-2025-007.*승인완료/ })).not.toBeInTheDocument();
-    expect(mocks.replace).toHaveBeenCalledWith("/finance?voucherId=draft&month=2026-03", { scroll: false });
+    expect(window.location.search).toBe("?voucherId=draft&month=2026-03");
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("renders one page of voucher rows while searching the entire loaded list", () => {
+    const workspace = fixture();
+    workspace.vouchers.push(...Array.from({ length: 32 }, (_, index) => ({
+      ...workspace.vouchers[0], id: `voucher-${index}`, voucher_no: `목록전표-${index}`,
+    })));
+    render(<AccountingWorkspacePage workspace={workspace} />);
+    const list = within(screen.getByRole("region", { name: "전표 목록" }));
+    expect(list.getByRole("heading", { name: "전표 34건" })).toBeInTheDocument();
+    expect(list.queryByRole("button", { name: /목록전표-31/ })).not.toBeInTheDocument();
+    fireEvent.click(list.getByRole("button", { name: "다음" }));
+    expect(list.getByRole("button", { name: /목록전표-31/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "검색" }), { target: { value: "목록전표-0" } });
+    expect(list.getByRole("heading", { name: "전표 1건" })).toBeInTheDocument();
+    expect(list.getByRole("button", { name: /목록전표-0/ })).toBeInTheDocument();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
   it("filters from the status summary and hides confirmed voucher checkboxes in batch mode", () => {
@@ -168,7 +187,7 @@ describe("accounting drafts and original records", () => {
       { account_subject_id: "old", description: "상대 계정 검토", debit_amount: 0, credit_amount: 600 },
     ] }]);
     expect(mocks.refresh).toHaveBeenCalledOnce();
-    expect(mocks.replace).toHaveBeenCalledWith("/finance?voucherId=saved-id", { scroll: false });
+    expect(window.location.search).toBe("?voucherId=saved-id");
     expect(screen.queryByRole("region", { name: "전표 초안 작성" })).not.toBeInTheDocument();
   });
 
@@ -176,7 +195,7 @@ describe("accounting drafts and original records", () => {
     render(<AccountingWorkspacePage workspace={fixture()} />);
     openSources();
     fireEvent.click(screen.getByRole("button", { name: "연결 전표 확인" }));
-    expect(mocks.replace).toHaveBeenCalledWith("/finance?voucherId=draft", { scroll: false });
+    expect(window.location.search).toBe("?voucherId=draft");
     expect(screen.getByRole("region", { name: "전표 상세" })).toHaveTextContent("전표-2026-001");
     fireEvent.click(screen.getByRole("button", { name: "원본으로 전표 작성" }));
     expect(screen.queryByRole("option", { name: /사무실 임차료/ })).not.toBeInTheDocument();
