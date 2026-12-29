@@ -6,7 +6,7 @@ import { cardMethods } from "./expense-tax";
 
 import { ChevronDown, FileSpreadsheet, X } from "lucide-react";
 import type { ChangeEvent, ReactNode } from "react";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ApprovalDocumentCandidate } from "@/features/approval/approval-domain";
@@ -73,6 +73,7 @@ import {
   type BatchPaymentMode,
   type BudgetSnapshot,
   type EvidenceType,
+  type ExpenseResolutionEditSection,
   type ManagedExpenseResolution,
   type PaymentMethod,
   type ResolutionFormState,
@@ -83,6 +84,7 @@ import {
 const expenseFieldClass = "h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm";
 const expenseLabelClass = "grid gap-1 text-sm font-semibold";
 const expenseHintClass = "text-xs font-bold text-[var(--color-stone)]";
+const DraftDocumentViewer = lazy(() => import("./expense-resolution-document-viewer").then(module => ({ default: module.ExpenseResolutionDocumentViewer })));
 
 export function ExpenseResolutionCreateModal({
   bankTransactionCandidates,
@@ -105,6 +107,7 @@ export function ExpenseResolutionCreateModal({
   settlementCandidates,
   canRestoreHistorical = false,
   editingApprovalStatus,
+  initialEditSection,
   isEditing,
   workspace = false,
   isQuickConversion,
@@ -124,6 +127,7 @@ export function ExpenseResolutionCreateModal({
   onImportBatchExpenseFile,
   onApplyEvidenceOcr,
   onOpenEvidenceOriginal,
+  onPreviewDocument,
   onRemoveEvidenceFile,
   onRetryEvidenceFile,
   onReviewBatchBudget,
@@ -160,6 +164,7 @@ export function ExpenseResolutionCreateModal({
   settlementCandidates: ExpenseResolutionListItem[];
   canRestoreHistorical?: boolean;
   editingApprovalStatus?: ManagedExpenseResolution["approvalStatus"];
+  initialEditSection?: ExpenseResolutionEditSection;
   isEditing: boolean;
   workspace?: boolean;
   isQuickConversion: boolean;
@@ -179,6 +184,7 @@ export function ExpenseResolutionCreateModal({
   onImportBatchExpenseFile: (file: File) => void | Promise<void>;
   onApplyEvidenceOcr: (id: string) => void | Promise<void>;
   onOpenEvidenceOriginal: (storagePath: string) => void | Promise<void>;
+  onPreviewDocument: () => ManagedExpenseResolution | undefined;
   onRemoveEvidenceFile: (id: string) => void | Promise<void>;
   onRetryEvidenceFile: (id: string) => void | Promise<void>;
   onReviewBatchBudget: (itemNo: number) => void;
@@ -308,7 +314,8 @@ export function ExpenseResolutionCreateModal({
   const selectedApprovalDocument = approvalDocuments.find((document) => document.id === formState.approvalDocumentId);
   const [isExpenseDetailOpen, setIsExpenseDetailOpen] = useState(false);
   useEffect(() => { if (isEditing) finishFinanceTask("edit"); }, [isEditing]);
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | "overview" | "evidence">(isEditing ? "overview" : 1);
+  const [currentStep, setCurrentStep] = useState<ExpenseResolutionEditSection>(isEditing ? initialEditSection ?? "overview" : 1);
+  const [documentPreview, setDocumentPreview] = useState<ManagedExpenseResolution>();
   const creationStep = typeof currentStep === "number" ? currentStep : 1;
   const displaySubject = formState.subject ? getResolutionSubject(formState) : "건명 미입력";
   const showEvidence = isEditing ? currentStep === "evidence" : currentStep === 2;
@@ -529,8 +536,10 @@ export function ExpenseResolutionCreateModal({
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (workspace) headingRef.current?.focus();
-  }, [workspace]);
+    if (!workspace) return;
+    const target = initialEditSection && document.getElementById(initialEditSection === "overview" ? "expense-reason" : initialEditSection === 3 ? "expense-approval-review-title" : "expense-edit-details");
+    (target || headingRef.current)?.focus();
+  }, [initialEditSection, workspace]);
 
   const editor = (
       <section
@@ -638,7 +647,7 @@ export function ExpenseResolutionCreateModal({
           type="file"
         />
 
-        <div className={`grid min-w-0 gap-4 p-4 sm:p-5 ${workspace || (isEditing && currentStep !== 2 && currentStep !== 3) ? "" : "xl:grid-cols-[minmax(0,1fr)_320px]"}`} id={isEditing ? "expense-edit-details" : undefined}>
+        <div className={`grid min-w-0 gap-4 p-4 sm:p-5 ${workspace || (isEditing && currentStep !== 2 && currentStep !== 3) ? "" : "xl:grid-cols-[minmax(0,1fr)_320px]"}`} id="expense-edit-details" tabIndex={-1}>
           <div className="grid min-w-0 gap-4">
             {evidenceUploadError ? (
               <div className="rounded-xl border border-[var(--color-tangerine)]/35 bg-[var(--color-sunset-soft)] px-5 py-4" role="alert">
@@ -1538,6 +1547,7 @@ export function ExpenseResolutionCreateModal({
                 {currentStep === 3 ? "검토 닫기" : "승인요청 검토"}
               </Button>
             ) : null}
+            {currentStep === 3 ? <Button disabled={isSaving || isBudgetLoading} className="rounded-full" onClick={() => setDocumentPreview(onPreviewDocument())} type="button" variant="outline">결의서 미리보기</Button> : null}
             <Button disabled={isSaving || isBudgetLoading} className="rounded-full" onClick={() => void handleSaveDraft()} variant={isEditing && currentStep !== 3 ? "default" : "outline"}>{isSaving ? "저장 중…" : isEditing ? "수정사항 저장" : hasUnlinkedCorporateCard ? "카드 사용 임시등록" : "임시저장"}</Button>
             {!isEditing && creationStep < 3 ? (
               <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={() => setCurrentStep(creationStep === 1 ? 2 : 3)}>다음 단계</Button>
@@ -1546,6 +1556,15 @@ export function ExpenseResolutionCreateModal({
             ) : null}
           </div>
         </div>
+        {documentPreview ? <Suspense fallback={<p role="status">결의서 원본을 불러오는 중…</p>}>
+          <DraftDocumentViewer resolution={documentPreview} onClose={() => setDocumentPreview(undefined)}
+            reviewNote="현재 입력 내용을 미리 봅니다. 저장이나 승인요청은 작성 화면에서 진행합니다."
+            onEditSection={(section) => {
+              setDocumentPreview(undefined);
+              const step = !isEditing && section === "overview" ? 1 : !isEditing && section === "evidence" ? 2 : section;
+              moveToField(step, step === "overview" ? "expense-reason" : step === 3 ? "expense-approval-review-title" : "expense-edit-details");
+            }} />
+        </Suspense> : null}
       </section>
   );
 

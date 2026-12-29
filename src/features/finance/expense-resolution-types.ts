@@ -12,6 +12,7 @@ import type { BudgetMappingStatus } from "./operating-budget-classification";
 import type { ExpenseApprovalPolicy, ApprovalRecordKind } from "@/features/approval/approval-effective-policy";
 
 export type ApprovalStepStatus = "대기" | "결재대기" | "승인완료" | "반려";
+export type ExpenseResolutionEditSection = "overview" | "evidence" | 1 | 2 | 3;
 
 export type ApprovalStatus = "작성중" | "승인대기" | "승인완료" | "반려";
 

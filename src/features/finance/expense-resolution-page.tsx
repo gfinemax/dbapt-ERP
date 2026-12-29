@@ -101,6 +101,7 @@ import type {
   BudgetProfile,
   BatchExpenseItem,
   ResolutionFormState,
+  ExpenseResolutionEditSection,
   SingleExpenseItem,
   AccountAllocation,
   PaymentMethod,
@@ -424,6 +425,7 @@ export function ExpenseResolutionPage({
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(!initialEditResolution && !initialResolutionId && Boolean(initialBankDraft || initialEntryStart || initialQuickExpense));
   const [editingResolutionId, setEditingResolutionId] = useState<string | null>(initialEditResolution?.id ?? null);
   const [editingBudgetLink, setEditingBudgetLink] = useState(false);
+  const [editingSection, setEditingSection] = useState<ExpenseResolutionEditSection>();
   const isEditingInWorkspace = Boolean(editingResolutionId && !isCreateModalOpen);
   const isFormOpen = isCreateModalOpen || isEditingInWorkspace;
   const [offPageResolutionId, setOffPageResolutionId] = useState<string>();
@@ -714,6 +716,7 @@ export function ExpenseResolutionPage({
     setIsCreateModalOpen(false);
     setEditingResolutionId(null);
     setEditingBudgetLink(false);
+    setEditingSection(undefined);
     setQuickConversionSourceId(null);
     setSaveError("");
     if (isEditingInWorkspace) {
@@ -734,7 +737,7 @@ export function ExpenseResolutionPage({
       : resolution.author === currentUserName && ["작성중", "승인대기", "반려"].includes(resolution.approvalStatus));
   }
 
-  async function openEditWorkspace(resolution: ManagedExpenseResolution, budgetLink = false) {
+  async function openEditWorkspace(resolution: ManagedExpenseResolution, budgetLink = false, section?: ExpenseResolutionEditSection) {
     if (!canEditResolution(resolution)) {
       setSaveError("작성중·승인대기·반려 문서는 연결된 작성자, 지출결의 수정 담당자 또는 관리자만 수정할 수 있습니다.");
       setSelectedDetailId(resolution.id);
@@ -757,6 +760,7 @@ export function ExpenseResolutionPage({
     setSelectedDetailId(resolution.id);
     setEditingResolutionId(resolution.id);
     setEditingBudgetLink(budgetLink);
+    setEditingSection(section);
     expenseDetailSelectionRef.current = "MANUAL";
     setFormState(createEditFormState(resolution));
   }
@@ -2107,6 +2111,7 @@ export function ExpenseResolutionPage({
       settlementCandidates={settlementCandidates}
       canRestoreHistorical={canManageAccounting(viewer?.permissions)}
       editingApprovalStatus={formEditingResolution?.approvalStatus}
+      initialEditSection={editingSection}
       isEditing={Boolean(editingResolutionId)}
       isQuickConversion={Boolean(quickConversionSourceId)}
       isEvidenceUploading={isEvidenceUploading}
@@ -2134,6 +2139,7 @@ export function ExpenseResolutionPage({
       onBatchItemChange={updateBatchItem}
       onSingleItemChange={updateSingleItem}
       onAccountAllocationChange={updateAccountAllocation}
+      onPreviewDocument={() => buildResolutionForSave("draft", formState, formOptions) || undefined}
       onRequestApproval={async () => { await saveResolution("approval-request"); }}
       onSaveDraft={() => saveResolution("draft")}
       onUploadEvidenceFiles={uploadEvidenceFiles}
@@ -2151,7 +2157,7 @@ export function ExpenseResolutionPage({
   );
   const saveSelectedCorrection = canAmendSelectedReview ? amendAccountingReview : correctApprovedResolution;
   const editSelectedResolution = selectedDetail && canEditResolution(selectedDetail)
-    ? () => { void openEditWorkspace(selectedDetail); }
+    ? (section?: ExpenseResolutionEditSection) => { void openEditWorkspace(selectedDetail, false, section); }
     : undefined;
 
   return (

@@ -80,10 +80,13 @@ describe("ExpenseResolutionPage", () => {
       transitionApproval={transitionApproval} viewer={{ active: true, display_name: "오학동", organization_id: "org", permissions: ["ADMIN"], user_id: "author" }} />);
 
     const detail = await screen.findByRole("region", { name: "지출결의서 상세" });
-    fireEvent.click(within(detail).getByRole("button", { name: "승인요청" }));
-    expect(await within(detail).findByRole("alert")).toHaveTextContent(error);
+    fireEvent.click(within(detail).getByRole("button", { name: "상신 전 검토" }));
+    const original = within(await screen.findByRole("dialog", { name: "축하화환 사후결의" }));
+    expect(transitionApproval).not.toHaveBeenCalled();
+    fireEvent.click(original.getByRole("button", { name: "승인요청" }));
+    expect(await original.findByRole("alert")).toHaveTextContent(error);
     expect(within(detail).getByText("작성중")).toBeInTheDocument();
-    expect(within(detail).getByRole("button", { name: "승인요청" })).toBeEnabled();
+    expect(original.getByRole("button", { name: "승인요청" })).toBeEnabled();
   });
 
   it("formats approval dates with month, day, and time", () => {
@@ -357,6 +360,31 @@ describe("ExpenseResolutionPage", () => {
     }} />);
     fireEvent.click(screen.getByRole("button", { name: "예산 확인 필요" }));
     expect(navigation.push).toHaveBeenCalledWith("/finance/expense-resolutions?q=%EC%BF%A0%ED%8C%A1&month=2026-12&attention=budget");
+  });
+
+  it("opens the requested editor section from the original and previews unsaved changes without saving", async () => {
+    vi.useRealTimers();
+    const draft = expenseResolutionFixture({ subject: "기존 작성 제목", author: "오학동" });
+    const persistResolution = vi.fn();
+    render(<ExpenseResolutionPage initialResolutions={[draft]} persistResolution={persistResolution}
+      viewer={{ active: true, display_name: "오학동", organization_id: "org", permissions: ["ACCOUNTING"], user_id: "author" }} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /기존 작성 제목 상세보기$/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "결의서 원본" }));
+    const original = within(await screen.findByRole("dialog", { name: "기존 작성 제목" }));
+    fireEvent.click(original.getByRole("button", { name: "금액·계정·예산" }));
+
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    expect(editor.getByRole("button", { name: "금액·계정·예산" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.change(editor.getByLabelText("건명 (필수)"), { target: { value: "수정 중인 결의 제목" } });
+    fireEvent.click(editor.getByRole("button", { name: "승인요청 검토" }));
+    fireEvent.click(editor.getByRole("button", { name: "결의서 미리보기" }));
+    const preview = within(await screen.findByRole("dialog", { name: "수정 중인 결의 제목" }));
+    expect(preview.getByRole("heading", { name: "지출결의서" })).toBeInTheDocument();
+    expect(persistResolution).not.toHaveBeenCalled();
+    fireEvent.click(preview.getByRole("button", { name: "증빙·연결정보" }));
+    expect(editor.getByRole("button", { name: "증빙·결재" })).toHaveAttribute("aria-expanded", "true");
+    expect(editor.getByLabelText("건명 (필수)")).toHaveValue("수정 중인 결의 제목");
   });
 
   it("uses the same budget task in the work list and its draft detail", async () => {
@@ -869,7 +897,7 @@ describe("ExpenseResolutionPage", () => {
 
     const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
     fireEvent.click(detail.getByRole("button", { name: "계정 자동 연결" }));
-    expect(await detail.findByRole("button", { name: "승인요청" })).toBeEnabled();
+    expect(await detail.findByRole("button", { name: "상신 전 검토" })).toBeEnabled();
     expect(autoLinkAccounts).toHaveBeenCalledExactlyOnceWith(resolution.id);
     expect(transitionApproval).not.toHaveBeenCalled();
   });
