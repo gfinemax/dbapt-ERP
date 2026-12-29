@@ -1,6 +1,18 @@
 "use client";
 
+import { Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import styles from "./expense-resolution-workspace.module.css";
+
+export function PaperZoomControls({ zoom, onChange }: { zoom: number; onChange: (value: number) => void }) {
+  return (
+    <div className={styles.zoom} role="group" aria-label="원본 배율">
+      <button type="button" aria-label="축소" disabled={zoom <= 0.5} onClick={() => onChange(zoom - 0.25)}><Minus size={15} /></button>
+      <button type="button" aria-label="너비 맞춤" onClick={() => onChange(1)}>{zoom === 1 ? "너비 맞춤" : Math.round(zoom * 100) + "%"}</button>
+      <button type="button" aria-label="확대" disabled={zoom >= 3} onClick={() => onChange(zoom + 0.25)}><Plus size={15} /></button>
+    </div>
+  );
+}
 
 export function ExpenseResolutionPaperViewport({ children, className, zoom = 1 }: {
   children: ReactNode;

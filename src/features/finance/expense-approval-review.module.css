@@ -28,7 +28,7 @@
   border-radius: 16px;
   box-shadow: 0 12px 45px #0f172a30;
 }
-.header, .title, .tools, .zoom, .menu summary {
+.header, .title, .tools, .menu summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -67,7 +67,7 @@
 }
 .secondaryAction:hover:not(:disabled) { color: var(--accent); text-decoration: underline; }
 .secondaryAction:disabled { opacity: .5; cursor: default; }
-.tools button:not([role=menuitem]), .tools summary, .zoom button {
+.tools button:not([role=menuitem]), .tools summary {
   color: var(--ink);
   border: 1px solid var(--line);
   background: white;
@@ -86,7 +86,7 @@
 .dialog .viewport:focus-visible { outline-offset: -2px; }
 .tools { margin-left: auto; }
 .menu { position: relative; z-index: 20; }
-.menu summary, .zoom button {
+.menu summary {
   cursor: pointer;
   list-style: none;
   border: 1px solid var(--line);
@@ -110,7 +110,7 @@
 }
 .menu button { display: block; padding: 9px; text-align: left; width: 100%; font-size: 14px; font-weight: 600; cursor: pointer; }
 .menu button span { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
-.menu button:hover, .menu summary:hover, .zoom button:hover { background: var(--soft); }
+.menu button:hover, .menu summary:hover { background: var(--soft); }
 .dialog > div:has(> aside) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(320px, 31%, 460px);
@@ -183,28 +183,9 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  align-items: center;
-  flex: none;
   margin: 0 -16px;
   padding: 0 16px;
-  border-bottom: 1px solid var(--line);
-  background: white;
-  gap: 4px;
 }
-.dialog nav [aria-pressed] {
-  font-size: 14px;
-  font-weight: 650;
-  padding: 13px 10px;
-  border: none;
-  border-radius: 0;
-  color: var(--muted);
-  background: white;
-  cursor: pointer;
-}
-.dialog nav [aria-pressed=true] { color: var(--accent); box-shadow: inset 0 -3px var(--accent); }
-.zoom { margin-left: auto; padding: 5px 0; gap: 4px; }
-.zoom button { display: grid; place-items: center; height: 30px; font-size: 12px; }
-.zoom button:disabled { opacity: .45; }
 .viewport { margin-top: 16px; overflow: auto; flex: 1 1 0; min-height: 150px; }
 .decision { display: grid; gap: 10px; margin: 14px 0; }
 .receipt {
@@ -337,7 +318,6 @@
   .dialog > div:has(> aside) > div:first-child { overflow: visible; }
   .viewport { flex: none; height: min(65dvh, 135vw); }
   .dialog[data-full=true] .viewport { height: calc(100dvh - 210px); }
-  .dialog nav [aria-pressed] { font-size: 12px; padding: 10px 4px; }
   .decision {
     flex: none;
     max-height: 45dvh;

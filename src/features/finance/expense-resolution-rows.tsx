@@ -1,4 +1,5 @@
 import { memo } from "react";
+import styles from "./expense-resolution-workspace.module.css";
 import { isExpenseResolutionDocument, type ExpenseResolutionListItem, type ExpenseResolutionListPage } from "./expense-resolution-list";
 import { expenseResolutionWorkLabel } from "./expense-resolution-insights";
 import type { ReimbursementMember } from "./reimbursement-domain";
@@ -54,16 +55,21 @@ export const ResolutionRows = memo(function ResolutionRows({
     const vendor = resolution.representativeVendorName || resolution.vendorName || "거래처 미입력";
     const decision = processedScope ? decisions?.[resolution.id] : undefined;
     const work = actionableScope && (isExpenseResolutionDocument(resolution) ? expenseResolutionWorkLabel(resolution, viewer) : resolution.workLabel);
+    const status = !processedScope && resolution.approvalStatus === "승인완료"
+      ? resolution.voucherStatus ?? (resolution.paymentStatus === "지급전" ? "승인완료" : resolution.paymentStatus)
+      : resolution.approvalStatus;
     return (
-      <tr className={`relative ${selected ? "bg-[var(--color-morning-tint)]/80" : "hover:bg-[var(--color-cloud-veil)]"}`} key={resolution.id}>
+      <tr className={`relative ${selected ? "bg-[var(--color-morning-tint)]" : "hover:bg-[var(--color-cloud-veil)]"}`} key={resolution.id}>
         <td className={`border-l-2 px-2 py-2.5 sm:px-3 ${selected ? "border-l-[var(--color-deep-cobalt)]" : "border-l-transparent"}`}>
           <p className="whitespace-nowrap text-xs tabular-nums">{resolution.actualExpenseDate || "—"}</p>
           <p className="truncate text-[11px] text-[var(--color-stone)]" title={resolution.resolutionNo}>{resolution.resolutionNo}</p>
         </td>
         <td className="px-2 py-2.5 sm:px-3">
-          <button aria-current={selected || undefined} aria-label={`${resolution.resolutionNo} ${subject} 상세보기`} className="block w-full cursor-pointer truncate rounded text-left font-bold after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" id={`expense-row-${resolution.id}`} onClick={() => { void openDetailModal(resolution.id); }} title={subject} type="button">{subject}</button>
+          <button aria-current={selected || undefined} aria-label={`${resolution.resolutionNo} ${subject} 상세보기`} className="block w-full cursor-pointer truncate rounded text-left font-bold after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" id={`expense-row-${resolution.id}`} onClick={() => { void openDetailModal(resolution.id); }} title={subject} type="button">
+            {resolution.actualExpenseDate && subject.startsWith(resolution.actualExpenseDate + " ") ? subject.slice(resolution.actualExpenseDate.length + 1) : subject}
+          </button>
           <p className="mt-0.5 truncate text-xs text-[var(--color-stone)]" title={vendor}>{resolution.operatingAccount && <strong>{resolution.operatingAccount} · </strong>}{vendor}</p>
-          {work ? <p className="mt-0.5 text-xs font-semibold text-blue-900">{work}</p> : null}
+          {work ? <p className="mt-0.5 text-xs font-semibold text-[var(--color-deep-cobalt)]">{work}</p> : null}
           {decision ? <p className="mt-1 flex flex-wrap gap-x-1 text-xs text-[var(--color-stone)]">
             <strong className="text-[var(--color-midnight-ink)]">{decision.label}</strong>
             <time dateTime={decision.actedAt}>{new Date(decision.actedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short", hourCycle: "h23" })}</time>
@@ -71,7 +77,7 @@ export const ResolutionRows = memo(function ResolutionRows({
         </td>
         <td className="whitespace-nowrap px-2 py-2.5 text-right text-xs font-bold tabular-nums sm:px-3 sm:text-sm">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</td>
         <td className="px-1 py-2.5 text-center">
-          <Badge value={!processedScope && resolution.approvalStatus === "승인완료" ? (resolution.voucherStatus ?? (resolution.paymentStatus === "지급전" ? "승인완료" : resolution.paymentStatus)) : resolution.approvalStatus} />
+          <span className={styles.status} data-status={status}>{status}</span>
           {processedScope && resolution.approvalStatus === "승인대기" && resolution.currentApprover ? <p className="mt-1 text-xs text-[var(--color-stone)]">{resolution.currentApprover}</p> : null}
         </td>
       </tr>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight, Check, CircleAlert, CircleCheck, ChevronDown, ExternalLink, LoaderCircle, Pencil, Undo2, Maximize2, Minimize2, Minus, Plus, Printer, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, CircleAlert, CircleCheck, ChevronDown, ExternalLink, LoaderCircle, Pencil, Undo2, Maximize2, Minimize2, Printer, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Suspense, use, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period"
 import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
 import { ExpenseCorrectionChanges } from "./expense-correction-changes";
 import { ExpenseReviewWorkspace } from "./expense-review-workspace";
-import { ExpenseResolutionPaperViewport } from "./expense-resolution-paper-viewport";
+import { ExpenseResolutionPaperViewport, PaperZoomControls } from "./expense-resolution-paper-viewport";
 import { openReviewWindow } from "./expense-review-window";
 import { needsPostageReview, postageReview } from "./expense-postage-review";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
@@ -448,11 +448,7 @@ function ReviewContent(props: ReviewProps) {
             original: <ExpenseResolutionPaperViewport className={styles.viewport} zoom={zoom}>
               <ExpenseResolutionPrintPreviewModal inline resolution={resolution} onClose={() => undefined} />
             </ExpenseResolutionPaperViewport>,
-            zoom: <div className={styles.zoom}>
-              <button aria-label="축소" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}><Minus size={15} /></button>
-              <button aria-label="너비 맞춤" onClick={() => setZoom(1)}>{zoom === 1 ? "너비 맞춤" : Math.round(zoom * 100) + "%"}</button>
-              <button aria-label="확대" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.25)}><Plus size={15} /></button>
-            </div>,
+            zoom: <PaperZoomControls zoom={zoom} onChange={setZoom} />,
           }} />}
       {mobile && !correcting && !full && decision}
     </section>

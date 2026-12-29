@@ -347,6 +347,8 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(viewerTrigger);
     const viewer = await screen.findByRole("dialog", { name: "복사용지 구입" });
     expect(within(viewer).getByRole("heading", { name: "지출결의서" })).toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole("button", { name: "축소" }));
+    expect(within(viewer).getByRole("button", { name: "너비 맞춤" })).toHaveTextContent("75%");
     fireEvent.click(within(viewer).getByRole("button", { name: "결의서 보기 닫기" }));
     expect(viewer).not.toBeInTheDocument();
     expect(viewerTrigger).toHaveFocus();
@@ -375,7 +377,13 @@ describe("ExpenseResolutionPage", () => {
     expect(detail.getByRole("button", { name: "결의서 원본" })).toHaveAttribute("aria-pressed", "true");
     const inlineOriginal = within(detail.getByRole("region", { name: "결의서 원본 보기" }));
     expect(await inlineOriginal.findByText("기존 작성 제목")).toBeInTheDocument();
+    const zoom = within(detail.getByRole("group", { name: "원본 배율" }));
+    fireEvent.click(zoom.getByRole("button", { name: "확대" }));
+    expect(zoom.getByRole("button", { name: "너비 맞춤" })).toHaveTextContent("125%");
+    fireEvent.click(zoom.getByRole("button", { name: "너비 맞춤" }));
+    expect(zoom.getByRole("button", { name: "너비 맞춤" })).toHaveTextContent("너비 맞춤");
     fireEvent.click(detail.getByRole("button", { name: "요약" }));
+    expect(detail.queryByRole("group", { name: "원본 배율" })).not.toBeInTheDocument();
     expect(detail.getByRole("region", { name: "결의 진행 요약" })).toBeInTheDocument();
     fireEvent.click(detail.getByRole("button", { name: "원본 크게 보기" }));
     const original = within(await screen.findByRole("dialog", { name: "기존 작성 제목" }));

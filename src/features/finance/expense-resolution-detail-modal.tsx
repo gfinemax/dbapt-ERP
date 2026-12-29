@@ -3,7 +3,7 @@
 import { canProcessPayment } from "./expense-payment-status";
 import { paymentLabel, accountDisplay } from "./expense-tax";
 
-import { Check, ChevronDown, ChevronRight, MoreHorizontal, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Maximize2, MoreHorizontal, Printer, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -18,7 +18,8 @@ import type { ExpenseFactConfirmation, ExpenseFactConfirmationInput } from "./ex
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
 import { ExpenseCorrectionChanges } from "./expense-correction-changes";
-import { ExpenseResolutionPaperViewport } from "./expense-resolution-paper-viewport";
+import { ExpenseResolutionPaperViewport, PaperZoomControls } from "./expense-resolution-paper-viewport";
+import styles from "./expense-resolution-workspace.module.css";
 import { openReviewWindow } from "./expense-review-window";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { getExpenseDisplayTiming, getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
@@ -268,7 +269,6 @@ export function ExpenseResolutionDetailWorkspace({
   isApprovalActionPending,
   initiallyShowHistory,
   linkedApproval,
-  onOpenDocument,
   onConfirmVoucher,
   onCreateFactConfirmation,
   onCreateVoucher,
@@ -295,7 +295,6 @@ export function ExpenseResolutionDetailWorkspace({
   isApprovalActionPending: boolean;
   initiallyShowHistory: boolean;
   linkedApproval?: ApprovalDocumentCandidate;
-  onOpenDocument?: () => void;
   onConfirmVoucher?: () => void;
   onCreateFactConfirmation?: (detailItem?: BatchExpenseItem) => void;
   onCreateVoucher?: () => void;
@@ -314,6 +313,7 @@ export function ExpenseResolutionDetailWorkspace({
   workspaceAction?: ReactNode;
 }) {
   const [selectedView, setActiveView] = useState<ExpenseDetailView>();
+  const [zoom, setZoom] = useState(1);
   const activeView = (selectedView === "document" && !draftOriginal ? undefined : selectedView)
     ?? (initiallyShowHistory ? "history" : draftOriginal ? "document" : "overview");
   const [expandedItemId, setExpandedItemId] = useState<string>();
@@ -354,27 +354,29 @@ export function ExpenseResolutionDetailWorkspace({
   const Inspector = workspace ? "details" : "aside";
 
   return (
-    <div className={workspace ? "min-h-0 flex-1 overflow-y-auto" : "grid min-h-0 flex-1 bg-[var(--color-sky-wash)]/35 xl:grid-cols-[minmax(0,1fr)_360px]"}>
-      <div className={workspace ? "min-w-0 p-4" : "min-h-0 overflow-y-auto p-4 xl:overflow-hidden"}>
-        {workspace && approvalNotice ? <p className="mb-3 rounded-md bg-red-50 p-2 text-sm font-semibold text-red-700" role="alert">{approvalNotice}</p> : null}
-        {workspaceAction ? <section aria-label="지금 할 일" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-2.5">
-          <h3 className="text-sm font-bold text-blue-950">지금 할 일</h3>{workspaceAction}
-        </section> : null}
-        <nav aria-label="지출결의서 상세 보기" className="flex flex-wrap gap-2">
-          {viewOptions.map((option) => <Fragment key={option.value}>
-            <button
+    <div className={workspace ? "min-h-0 flex-1 overflow-y-auto bg-[var(--color-cloud-veil)]" : "grid min-h-0 flex-1 bg-[var(--color-sky-wash)]/35 xl:grid-cols-[minmax(0,1fr)_360px]"}>
+      <div className={workspace ? "min-w-0 px-3 pb-3" : "min-h-0 overflow-y-auto p-4 xl:overflow-hidden"}>
+        {workspace && approvalNotice ? <p className="my-3 rounded-md bg-red-50 p-2 text-sm font-semibold text-red-700" role="alert">{approvalNotice}</p> : null}
+        {workspaceAction}
+        <nav aria-label="지출결의서 상세 보기" className={workspace ? `${styles.tabs} sticky top-0 z-[2] -mx-3` : review ? styles.tabs : "flex flex-wrap gap-2"}>
+          {viewOptions.map((option) => (
+            <button key={option.value}
               aria-pressed={activeView === option.value || (workspace && option.value === "overview" && activeView === "expenses")}
-              className={`rounded-full border px-4 py-2 text-sm font-bold ${activeView === option.value || (workspace && option.value === "overview" && activeView === "expenses") ? "border-[var(--color-pressed-charcoal)] bg-[var(--color-pressed-charcoal)] text-white" : "border-[var(--color-soft-border)] bg-white text-[var(--color-stone)]"}`}
+              className={workspace || review ? undefined : `rounded-full border px-4 py-2 text-sm font-bold ${activeView === option.value ? "border-[var(--color-pressed-charcoal)] bg-[var(--color-pressed-charcoal)] text-white" : "border-[var(--color-soft-border)] bg-white text-[var(--color-stone)]"}`}
               onClick={() => setActiveView(option.value)}
               type="button"
             >
               {option.label}
             </button>
-            {option.value === (draftOriginal ? "document" : "overview") && onOpenDocument ? <Button aria-haspopup="dialog" className="h-auto rounded-full px-4 py-2" onClick={onOpenDocument} type="button" variant="outline">{draftOriginal ? "원본 크게 보기" : "결의서 원본"}</Button> : null}
-          </Fragment>)}
+          ))}
+          {activeView === "document" && <PaperZoomControls zoom={zoom} onChange={setZoom} />}
           {activeView === "overview" && review?.zoom}
         </nav>
-        {activeView === "document" ? draftOriginal : null}
+        {activeView === "document" && (
+          <ExpenseResolutionPaperViewport className="mt-3 overflow-auto rounded-lg" zoom={zoom}>
+            {draftOriginal}
+          </ExpenseResolutionPaperViewport>
+        )}
         {activeView === "overview" && review?.original}
 
         {isLegacySmallExpenseResolution(resolution) ? (
@@ -546,8 +548,8 @@ export function ExpenseResolutionDetailWorkspace({
         ) : null}
       </div>
 
-      <Inspector className={workspace ? `mx-4 mb-4 ${detailSurface} p-3` : "min-h-0 overflow-y-auto border-t border-[var(--color-soft-border)] bg-white p-4 xl:border-t-0 xl:border-l"} aria-label="결재 및 예산 판단">
-        {workspace ? <summary className="mb-2 cursor-pointer text-sm font-bold">결재선·예산·지급 정보</summary> : null}
+      <Inspector className={workspace ? "border-t border-[var(--color-soft-border)] bg-white px-4 py-3" : "min-h-0 overflow-y-auto border-t border-[var(--color-soft-border)] bg-white p-4 xl:border-t-0 xl:border-l"} aria-label="결재 및 예산 판단">
+        {workspace ? <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-bold in-open:mb-2">결재선·예산·지급 정보<ChevronDown aria-hidden="true" className="size-4 in-open:rotate-180" /></summary> : null}
         {workspace ? <p className="mb-3 text-xs font-semibold text-slate-600">{getExpenseApprovalBasisLabel(resolution)}</p> : null}
         {!review?.voucherBelow && review?.voucher}
         {!workspace && nextAction ? (
@@ -809,28 +811,30 @@ export function ExpenseResolutionDetailModal({
       <section
         aria-labelledby="expense-resolution-detail-title"
         aria-modal={workspace ? undefined : true}
-        className={workspace ? "flex min-h-[30rem] min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] xl:h-full xl:min-h-0" : "flex h-[calc(100vh-24px)] w-full max-w-[1480px] flex-col overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] shadow-[0_24px_80px_rgba(16,20,24,0.22)]"}
+        className={workspace ? "flex min-h-[30rem] min-w-0 flex-col overflow-hidden bg-white xl:h-full xl:min-h-0" : "flex h-[calc(100vh-24px)] w-full max-w-[1480px] flex-col overflow-hidden rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] shadow-[0_24px_80px_rgba(16,20,24,0.22)]"}
         onClick={(event) => event.stopPropagation()}
         role={workspace ? "region" : "dialog"}
       >
         {workspace ? (
-          <header className="flex-none border-b border-[var(--color-soft-border)] px-4 py-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h2 className="min-w-0 break-words text-xl font-black"><span className="sr-only" id="expense-resolution-detail-title">지출결의서 상세</span>{getResolutionSubject(resolution)}</h2>
-              <nav aria-label="결의서 이동" className="flex flex-wrap gap-1">
-                {resolution.approvalStatus === "작성중" && !isCorrectionOpen ? renderEditAction("수정") : null}
-                <Button aria-label="이전 결의서" disabled={!onPrevious || isApprovalActionPending || isCorrectionOpen} onClick={onPrevious} size="sm" type="button" variant="outline">이전</Button>
-                <Button aria-label="다음 결의서" disabled={!onNext || isApprovalActionPending || isCorrectionOpen} onClick={onNext} size="sm" type="button" variant="outline">다음</Button>
-                <Button aria-label="상세 닫기" onClick={onClose} size="sm" type="button" variant="ghost"><X aria-hidden="true" className="size-4" /></Button>
+          <header className="flex-none border-b border-[var(--color-soft-border)] px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="min-w-0 flex-[1_1_14rem] text-lg font-black [overflow-wrap:anywhere]"><span className="sr-only" id="expense-resolution-detail-title">지출결의서 상세</span>{getResolutionSubject(resolution)}</h2>
+              <nav aria-label="결의서 이동" className="ml-auto flex flex-wrap items-center gap-1">
+                {!isCorrectionOpen && <Button aria-haspopup="dialog" onClick={() => setIsDocumentOpen(true)} size="sm" type="button" variant="outline">
+                  <Maximize2 aria-hidden="true" />{canOpenDraftEditor ? "원본 크게 보기" : "결의서 원본"}
+                </Button>}
+                {isDraft && !isCorrectionOpen ? renderEditAction("수정") : null}
+                <Button aria-label="이전 결의서" disabled={!onPrevious || isApprovalActionPending || isCorrectionOpen} onClick={onPrevious} size="icon-sm" type="button" variant="outline"><ChevronLeft /></Button>
+                <Button aria-label="다음 결의서" disabled={!onNext || isApprovalActionPending || isCorrectionOpen} onClick={onNext} size="icon-sm" type="button" variant="outline"><ChevronRight /></Button>
+                <Button aria-label="상세 닫기" onClick={onClose} size="icon-sm" type="button" variant="outline"><X /></Button>
               </nav>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-stone)]">
-                <span>{resolution.resolutionNo}</span><Badge value={resolution.approvalStatus} />
-                {getExpenseDisplayTiming(resolution) === "REIMBURSEMENT" ? <Badge value="사후결의" /> : null}
-                {resolution.correctionRevision ? <span className="font-bold">정정본 v{resolution.correctionRevision + 1}</span> : null}
-              </div>
-              <p className="text-2xl font-black tabular-nums">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--color-stone)]">
+              <span>{resolution.resolutionNo}</span>
+              <span className={styles.status} data-status={resolution.approvalStatus}>{resolution.approvalStatus}</span>
+              {getExpenseDisplayTiming(resolution) === "REIMBURSEMENT" ? <span className={styles.status}>사후결의</span> : null}
+              {resolution.correctionRevision ? <span>정정본 v{resolution.correctionRevision + 1}</span> : null}
+              <strong className="border-l border-[var(--color-soft-border)] pl-3 text-xl text-[var(--color-midnight-ink)] tabular-nums">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</strong>
             </div>
           </header>
         ) : <>
@@ -859,7 +863,7 @@ export function ExpenseResolutionDetailModal({
         </div>
         </>}
 
-        {debitPreview}
+        {(!workspace || isCorrectionOpen) && debitPreview}
         {actionSuccess ? (
           <div className="flex shrink-0 flex-wrap gap-2 bg-emerald-50 p-3 text-sm text-emerald-900">
             <p className="font-bold" role="status">{actionSuccess.label}</p>
@@ -890,11 +894,9 @@ export function ExpenseResolutionDetailModal({
             canApprove={canApprove}
             canRequestApproval={canRequestApproval}
             draftOriginal={canOpenDraftEditor ? (
-              <ExpenseResolutionPaperViewport className="mt-3 overflow-x-auto rounded-lg border bg-[var(--color-cloud-veil)]">
-                <Suspense fallback={<p className="p-4 text-sm" role="status">결의서 원본을 불러오는 중…</p>}>
-                  <DraftDocument inline onClose={onClose} resolution={resolution} />
-                </Suspense>
-              </ExpenseResolutionPaperViewport>
+              <Suspense fallback={<p className="p-4 text-sm" role="status">결의서 원본을 불러오는 중…</p>}>
+                <DraftDocument inline onClose={onClose} resolution={resolution} />
+              </Suspense>
             ) : undefined}
             evidenceRows={evidenceRows}
             isCorporateCardPayment={isCorporateCardPayment}
@@ -905,7 +907,6 @@ export function ExpenseResolutionDetailModal({
             onCreateFactConfirmation={onCreateFactConfirmation}
             onCreateVoucher={onCreateVoucher}
             onOpenEvidence={onOpenEvidence}
-            onOpenDocument={workspace ? () => setIsDocumentOpen(true) : undefined}
             onProcessPayment={onProcessPayment}
             onRequestApproval={() => { void handleRequestApproval(); }}
             resolution={resolution}
@@ -913,7 +914,12 @@ export function ExpenseResolutionDetailModal({
             transferReceiptAttached={transferReceiptAttached}
             voucherHref={linkedVoucherHref}
             workspace={workspace}
-            workspaceAction={workspaceAction}
+            workspaceAction={workspace && (debitPreview || workspaceAction) ? (
+              <div className="-mx-3 flex flex-wrap items-center gap-2 border-b border-[var(--color-soft-border)] bg-white px-3 py-2 not-has-[section]:hidden">
+                {debitPreview && <div className="empty:hidden [&>section]:rounded-md [&>section]:px-2 [&>section]:py-1.5 [&>section]:text-xs">{debitPreview}</div>}
+                {workspaceAction && <section aria-label="지금 할 일" className="ml-auto">{workspaceAction}</section>}
+              </div>
+            ) : null}
           />
         ) : (
         <div className="grid max-h-[72vh] gap-5 overflow-y-auto bg-[var(--color-sky-wash)]/45 p-6 xl:grid-cols-2">
@@ -1218,7 +1224,7 @@ export function ExpenseResolutionDetailModal({
               onClick={() => setIsPrintMenuOpen((current) => !current)}
               variant="outline"
             >
-              인쇄하기
+              {workspace && <Printer aria-hidden="true" />} 인쇄하기
               <ChevronDown className="size-4" />
             </Button>
             {isPrintMenuOpen ? (

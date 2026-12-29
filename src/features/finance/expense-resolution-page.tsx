@@ -95,6 +95,7 @@ import {
 } from "./expense-resolution-list";
 import { currentUserName, currentUser, transactionEvidenceTypeOptions, evidenceTypeOptions } from "./expense-resolution-options";
 import { ResolutionRows } from "./expense-resolution-rows";
+import styles from "./expense-resolution-workspace.module.css";
 import { prepareResolutionForSave } from "./expense-resolution-save";
 import type {
   ManagedExpenseResolution,
@@ -261,10 +262,6 @@ function downloadTextFile({ content, fileName, mimeType }: { content: string; fi
 
 function isCurrentUserApprover(resolution: ManagedExpenseResolution, viewer?: ReimbursementMember) {
   return viewer ? canApproveExpense(resolution, viewer) : resolution.currentApprover === currentUserName;
-}
-
-function scopeButtonClass(active: boolean) {
-  return `rounded-full border border-[var(--color-soft-border)] px-3 py-1.5 text-sm font-bold ${active ? "bg-[var(--color-pressed-charcoal)] text-white" : "bg-white text-[var(--color-stone)] hover:bg-[var(--color-cloud-veil)]"}`;
 }
 
 export function ExpenseResolutionPage({
@@ -2162,6 +2159,7 @@ export function ExpenseResolutionPage({
 
   return (
     <BudgetProfilesContext.Provider value={budgetProfiles}>
+    <div className={styles.management}>
     <ErpShell
       userLabel={currentUserName}
       activeDetailLabel="지출결의서 관리"
@@ -2174,7 +2172,7 @@ export function ExpenseResolutionPage({
         }
       }}
     >
-      <div className="mx-auto flex max-w-[1560px] flex-col gap-3">
+      <div className="mx-auto flex max-w-[1800px] flex-col gap-3">
         <div className="flex flex-col gap-3" ref={workspaceHeaderRef}>
         {saveError && !isFormOpen && !selectedDetail ? <p role="alert" className="rounded-xl border border-orange-300 bg-orange-50 p-4">{saveError}</p> : null}
         {selectedDetailId && !selectedDetail && !dataLoadError ? <p role="alert" className="rounded-xl border p-4">해당 지출결의서를 열 수 없어요. 결의서번호와 조회 권한을 확인해줘.</p> : null}
@@ -2186,7 +2184,7 @@ export function ExpenseResolutionPage({
           </div>
         ) : null}
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-black tracking-tight sm:text-3xl">지출결의서 관리</h1>
+          <h1 className="text-xl font-black tracking-tight sm:text-2xl">지출결의서 관리</h1>
           <div className="flex flex-wrap items-center gap-2" inert={savingWithdrawals}>
             <details className="group relative">
               <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
@@ -2198,7 +2196,7 @@ export function ExpenseResolutionPage({
                 {canManageAccounting(viewer?.permissions) ? <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-authorizations">작성자·결재선 계정 연결</Link> : null}
               </div>
             </details>
-            <Button className="rounded-lg bg-[var(--color-pressed-charcoal)] text-white hover:bg-[var(--color-midnight-ink)]" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={() => void openCreateModal()}>
+            <Button className="h-9 rounded-lg bg-[var(--color-pressed-charcoal)] text-white hover:bg-[var(--color-midnight-ink)]" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={() => void openCreateModal()}>
               <FilePlus2 className="size-4" />
               {isFormOptionsLoading ? "작성 정보 불러오는 중" : "지출결의 작성"}
             </Button>
@@ -2206,19 +2204,19 @@ export function ExpenseResolutionPage({
         </header>
         </div>
 
-        <div ref={workspaceRef} className="grid min-w-0 gap-3 xl:h-[max(26rem,calc(100dvh_-_var(--expense-resolution-workspace-top,13rem)_-_1.5rem))] xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
-          <section aria-label="지출결의서 검색 및 목록" className={`min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] ${withdrawals.open ? "flex xl:col-span-2" : selectedDetail ? "hidden xl:flex" : "flex"}`}>
+        <div ref={workspaceRef} className={`${styles.workspace} grid min-w-0 xl:h-[max(26rem,calc(100dvh_-_var(--expense-resolution-workspace-top,13rem)_-_1.5rem))] xl:grid-cols-[clamp(29rem,41%,42rem)_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]`}>
+          <section aria-label="지출결의서 검색 및 목록" className={`min-h-0 min-w-0 flex-col overflow-hidden bg-white ${withdrawals.open ? "flex xl:col-span-2" : selectedDetail ? "hidden xl:flex" : "flex"}`}>
             <fieldset className="flex min-h-0 min-w-0 flex-1 flex-col" disabled={isEditingInWorkspace}>
-              <div aria-label="결의서 보기 범위" className="flex flex-wrap items-center gap-2 px-4 pt-4" role="group" inert={savingWithdrawals}>
-                <button aria-pressed={listScope === "actionable"} className={scopeButtonClass(listScope === "actionable")} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">처리할 일</button>
-                <button aria-pressed={!withdrawals.open && listScope !== "actionable"} className={scopeButtonClass(!withdrawals.open && listScope !== "actionable")} disabled={isListNavigationPending} onClick={() => changeListScope("all")} type="button">전체 결의서</button>
-                <button aria-pressed={withdrawals.open} className={scopeButtonClass(withdrawals.open)} disabled={isListNavigationPending || isFormOptionsLoading} onClick={() => {
+              <div aria-label="결의서 보기 범위" className={styles.tabs} role="group" inert={savingWithdrawals}>
+                <button aria-pressed={listScope === "actionable"} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">처리할 일</button>
+                <button aria-pressed={!withdrawals.open && listScope !== "actionable"} disabled={isListNavigationPending} onClick={() => changeListScope("all")} type="button">전체 결의서</button>
+                <button aria-pressed={withdrawals.open} disabled={isListNavigationPending || isFormOptionsLoading} onClick={() => {
                   cancelPendingDetail();
                   setSelectedDetailId(null);
                   setSaveError("");
                   if (!withdrawals.open) startFinanceTask("withdrawals");
                   withdrawals.setOpen(true);
-                }} type="button">결의서 미연결 출금 <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs tabular-nums text-slate-700">{withdrawals.failed ? "조회 실패" : withdrawals.total === undefined ? "…" : `${withdrawals.total.toLocaleString("ko-KR")}건`}</span></button>
+                }} type="button">결의서 미연결 출금 <span className="ml-1 rounded-md bg-[var(--color-morning-tint)] px-1.5 py-0.5 text-xs tabular-nums text-[var(--color-deep-cobalt)]">{withdrawals.failed ? "조회 실패" : withdrawals.total === undefined ? "…" : `${withdrawals.total.toLocaleString("ko-KR")}건`}</span></button>
               </div>
             {withdrawals.open ? <>
               <div className="flex flex-wrap items-center gap-3 px-4 pt-3 text-sm font-semibold" inert={savingWithdrawals}>
@@ -2233,8 +2231,8 @@ export function ExpenseResolutionPage({
               onSave={saveSelectedWithdrawal} onFinish={finishWithdrawalDrafts} />
               </Suspense>
             </> : <>
-            <div className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto p-4">
-              <div role="group" aria-label="확인할 결의서" className="flex flex-wrap gap-2">
+            <div className="max-h-[55%] shrink-0 space-y-2.5 overflow-y-auto px-3 py-3">
+              <div role="group" aria-label="확인할 결의서" className="flex flex-wrap gap-1.5 [&_button]:px-2 [&_button]:text-xs">
                 <Button aria-pressed={mineScope} disabled={isListNavigationPending} onClick={() => changeListScope(mineScope ? "all" : "mine")} size="sm" type="button" variant={mineScope ? "default" : "outline"}>내 작성문서</Button>
                 {expenseResolutionAttentionOptions.map(({ value, label }) => (
                   <Button key={value} aria-pressed={attention === value} disabled={isListNavigationPending}
@@ -2246,10 +2244,10 @@ export function ExpenseResolutionPage({
               {mineScope ? <label className="inline-flex items-center gap-2 text-sm font-semibold">
                 <input checked={submittedOnly} disabled={isListNavigationPending} onChange={event => changeSubmissionFilter(event.target.checked)} type="checkbox" />상신 이력 있음
               </label> : null}
-              <form className="flex flex-wrap items-center gap-2" onSubmit={submitListSearch}>
+              <form className="flex flex-wrap items-center gap-2 max-sm:[&>label]:basis-full" onSubmit={submitListSearch}>
                 <label className="flex min-w-44 flex-1 items-center gap-2 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2 text-[var(--color-stone)]">
                   <Search aria-hidden="true" className="size-4 shrink-0" />
-                  <input aria-label="지출결의서 검색" className="min-w-0 flex-1 bg-transparent text-sm text-[var(--color-midnight-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" onChange={(event) => setSearchQuery(event.target.value)} placeholder="결의서번호, 건명, 거래처 검색" value={searchQuery} />
+                  <input aria-label="지출결의서 검색" className="w-full min-w-0 flex-1 bg-transparent text-sm text-[var(--color-midnight-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" onChange={(event) => setSearchQuery(event.target.value)} placeholder="결의서번호, 건명, 거래처 검색" value={searchQuery} />
                 </label>
                 <input aria-label="지출결의 실제 지출월" className="max-w-36 rounded-lg border border-[var(--color-soft-border)] bg-white px-2 py-2 text-sm" onChange={(event) => changeResolutionMonth(event.target.value)} type="month" value={monthFilter} />
                 <button className="rounded-lg bg-[var(--color-pressed-charcoal)] px-3 py-2 text-sm font-bold text-white disabled:opacity-60" disabled={isListNavigationPending} type="submit">검색</button>
@@ -2280,7 +2278,7 @@ export function ExpenseResolutionPage({
               </div>
             </div>
             <div ref={listViewport} onScroll={event => { listScrollTop.current = event.currentTarget.scrollTop; }} aria-busy={isListNavigationPending} className="max-h-[calc(100dvh-21rem)] min-h-36 flex-1 overflow-auto xl:max-h-none xl:min-h-0">
-              <table aria-label="지출결의서 목록" className="w-full table-fixed border-collapse text-left text-sm">
+              <table aria-label="지출결의서 목록" className={`${styles.list} w-full table-fixed border-collapse text-left text-sm`}>
                 <thead className="sticky top-0 z-[1] bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
                   <tr>
                     <th aria-sort={sortOrder === "expense_date_asc" ? "ascending" : sortOrder === "expense_date_desc" ? "descending" : "none"} className="w-[23%] px-2 py-2.5 sm:px-3" scope="col">
@@ -2308,7 +2306,7 @@ export function ExpenseResolutionPage({
             </>}
             </fieldset>
           </section>
-          {!withdrawals.open && <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0">
+          {!withdrawals.open && <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0 xl:border-l xl:border-[var(--color-soft-border)]">
       {selectedDetail ? (
         <ExpenseAccountSubjectGuide
           correctedId={selectedDetail.operatingAccount ? undefined : selectedDetail.correctedAccountSubjectId}
@@ -2370,7 +2368,7 @@ export function ExpenseResolutionPage({
         )}
         </ExpenseAccountSubjectGuide>
       ) : null}
-            {!selectedDetail ? <p className="hidden h-full min-h-64 place-items-center rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-6 text-sm text-[var(--color-stone)] xl:grid">{pendingDetailId ? "결의서 상세를 불러오는 중…" : "목록에서 지출결의서를 선택해줘."}</p> : null}
+            {!selectedDetail ? <p className="hidden h-full min-h-64 place-items-center bg-[var(--color-cloud-veil)] p-6 text-sm text-[var(--color-stone)] xl:grid">{pendingDetailId ? "결의서 상세를 불러오는 중…" : "목록에서 지출결의서를 선택해줘."}</p> : null}
           </div>}
         </div>
       </div>
@@ -2421,6 +2419,7 @@ export function ExpenseResolutionPage({
         <OperatingBudgetPrintModal budgetProfiles={initialBudgetProfiles} loadOperatingPrint={loadOperatingPrint} onClose={() => setIsOperatingBudgetPrintOpen(false)} />
       ) : null}
     </ErpShell>
+    </div>
     </BudgetProfilesContext.Provider>
   );
 }
