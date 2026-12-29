@@ -766,6 +766,11 @@ export function ExpenseResolutionDetailModal({
   }
 
   const canRequest = canRequestApproval && authorization.routeCurrent && authorization.ready && !approvalLineNeedsReview;
+  const isDraft = resolution.approvalStatus === "작성중";
+  const accountSetup = isDraft && canRequestApproval && !authorization.ready && authorization.routeCurrent && !approvalLineNeedsReview
+    ? <Link className="font-semibold underline" href={`/finance/expense-authorizations?id=${encodeURIComponent(resolution.id)}`}>계정 연결 화면 열기</Link> : null;
+  const draftPrerequisite = onReviewBudget ? <Button onClick={() => { setIsDocumentOpen(false); onReviewBudget(); }} type="button" variant="outline">예산 귀속 확인</Button>
+    : isDraft ? accountLinkAction ?? accountSetup : null;
   const approvalDecision = resolution.approvalStatus === "승인대기" && canApprove ? (
     <div className="ml-auto flex flex-wrap items-center justify-end gap-2" role="group" aria-label="결재 처리">
       {warnings && <span className="rounded-md bg-amber-50 px-2 py-1 text-xs font-bold text-amber-900">{warnings}</span>}
@@ -775,12 +780,12 @@ export function ExpenseResolutionDetailModal({
   ) : null;
   let workspaceAction: ReactNode;
   if (workspace && !isLegacySmallExpenseResolution(resolution)) {
-    if (resolution.approvalStatus === "작성중" || resolution.approvalStatus === "반려") {
-      if (resolution.approvalStatus === "작성중" && accountLinkAction) workspaceAction = accountLinkAction;
-      else if (onReviewBudget) workspaceAction = <Button onClick={onReviewBudget} type="button">예산 귀속 확인</Button>;
-      else if (resolution.approvalStatus === "반려") workspaceAction = renderEditAction("수정 후 재요청");
-      else if (canRequest) workspaceAction = <Button onClick={() => setIsDocumentOpen(true)} type="button" aria-haspopup="dialog">상신 전 검토</Button>;
-      else if (canRequestApproval && !authorization.ready && authorization.routeCurrent && !approvalLineNeedsReview) workspaceAction = <Link className="font-semibold underline" href={`/finance/expense-authorizations?id=${encodeURIComponent(resolution.id)}`}>계정 연결 화면 열기</Link>;
+    if (isDraft || resolution.approvalStatus === "반려") {
+      const canReview = Boolean(onEdit || editHref || (isDraft && canRequestApproval));
+      if (canReview || draftPrerequisite) workspaceAction = <div className="flex flex-wrap items-center gap-2">
+        {draftPrerequisite}
+        {canReview ? <Button onClick={() => setIsDocumentOpen(true)} type="button" aria-haspopup="dialog">상신 전 검토</Button> : null}
+      </div>;
     } else if (approvalDecision) workspaceAction = approvalDecision;
     else if (onProcessPayment && canProcessPayment(resolution)) workspaceAction = <Button onClick={handlePayment} type="button">지급처리</Button>;
     else if (resolution.approvalStatus === "승인완료" && resolution.paymentStatus === "지급완료" && resolution.voucherStatus !== "전표확정") {
@@ -1268,7 +1273,7 @@ export function ExpenseResolutionDetailModal({
           {!workspace && resolution.voucherStatus === "전표확정" ? (
             <>{voucherHref ? <a className="inline-flex h-10 items-center justify-center rounded-full border border-[var(--color-soft-border)] bg-white px-4 text-sm font-semibold" href={voucherHref}>전표보기</a> : null}{onCancelVoucher ? <Button className="rounded-full text-red-700" onClick={onCancelVoucher} variant="outline">전표취소</Button> : null}</>
           ) : null}
-          {resolution.approvalStatus === "반려" && (!workspace || Boolean(onReviewBudget)) && (editHref || onEdit) ? (
+          {resolution.approvalStatus === "반려" && (editHref || onEdit) ? (
             renderEditAction("수정 후 재요청")
           ) : null}
           {!workspace ? <Button className="hidden rounded-full sm:inline-flex" onClick={onClose} variant="outline">
@@ -1277,11 +1282,11 @@ export function ExpenseResolutionDetailModal({
         </div> : null}
       </section>
       {isDocumentOpen && <DocumentViewer resolution={resolution} onClose={() => setIsDocumentOpen(false)} error={actionError}
-        reviewNote={resolution.approvalStatus === "작성중" ? "승인요청 전에 지출 내용과 증빙, 예산, 결재선을 확인하세요." : undefined}
+        reviewNote={onReviewBudget ? "결의서 내용을 먼저 확인·수정할 수 있습니다. 승인요청 전 예산 귀속을 확인하세요."
+          : isDraft ? "승인요청 전에 지출 내용과 증빙, 예산, 결재선을 확인하세요." : undefined}
         onEditSection={onEdit && ["작성중", "반려"].includes(resolution.approvalStatus) ? section => { setIsDocumentOpen(false); onEdit(section); } : undefined}
-        action={resolution.approvalStatus !== "작성중" ? undefined : onReviewBudget
-          ? <Button onClick={() => { setIsDocumentOpen(false); onReviewBudget(); }} type="button">예산 귀속 확인</Button>
-          : canRequest ? <Button disabled={isApprovalActionPending} onClick={async () => { if (await handleRequestApproval()) setIsDocumentOpen(false); }} type="button">승인요청</Button> : undefined}
+        action={draftPrerequisite ?? (isDraft && canRequest
+          ? <Button disabled={isApprovalActionPending} onClick={async () => { if (await handleRequestApproval()) setIsDocumentOpen(false); }} type="button">승인요청</Button> : undefined)}
       />}
     </div>
   );

@@ -399,6 +399,13 @@ describe("ExpenseResolutionPage", () => {
     const task = within(await screen.findByRole("region", { name: "지금 할 일" }));
     expect(task.getByRole("button", { name: "예산 귀속 확인" })).toBeInTheDocument();
     expect(task.queryByRole("button", { name: "승인요청" })).not.toBeInTheDocument();
+    fireEvent.click(task.getByRole("button", { name: "상신 전 검토" }));
+    const original = within(await screen.findByRole("dialog", { name: "예산 확인 대상" }));
+    expect(original.getByRole("button", { name: "예산 귀속 확인" })).toBeInTheDocument();
+    expect(original.getByRole("button", { name: "기본정보·업무목적" })).toBeInTheDocument();
+    expect(original.getByRole("button", { name: "금액·계정·예산" })).toBeInTheDocument();
+    expect(original.getByRole("button", { name: "증빙·연결정보" })).toBeInTheDocument();
+    expect(original.queryByRole("button", { name: "승인요청" })).not.toBeInTheDocument();
   });
 
   it("shows a confirmed voucher beside accounting status and outside the approval route", async () => {
