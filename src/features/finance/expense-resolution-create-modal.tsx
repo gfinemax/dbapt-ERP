@@ -6,7 +6,7 @@ import { cardMethods } from "./expense-tax";
 
 import { ChevronDown, FileSpreadsheet, X } from "lucide-react";
 import type { ChangeEvent, ReactNode } from "react";
-import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ApprovalDocumentCandidate } from "@/features/approval/approval-domain";
@@ -34,7 +34,6 @@ import {
   BudgetProfilesContext,
   BudgetRow,
   CollapsibleFormSection,
-  DetailItem,
   ExpenseResolutionBasicEditFields,
   FormSection,
   QuestionChoiceGroup,
@@ -66,6 +65,7 @@ import {
   toNumber,
 } from "./expense-resolution-calculations";
 import { formatFileSize } from "./expense-resolution-attachments";
+import { ExpenseResolutionPaperViewport } from "./expense-resolution-paper-viewport";
 import { OcrValue } from "./expense-resolution-fields";
 import {
   type AccountAllocation,
@@ -84,7 +84,7 @@ import {
 const expenseFieldClass = "h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm";
 const expenseLabelClass = "grid gap-1 text-sm font-semibold";
 const expenseHintClass = "text-xs font-bold text-[var(--color-stone)]";
-const DraftDocumentViewer = lazy(() => import("./expense-resolution-document-viewer").then(module => ({ default: module.ExpenseResolutionDocumentViewer })));
+const DraftDocument = lazy(() => import("./expense-resolution-print-preview").then(module => ({ default: module.ExpenseResolutionPrintPreviewModal })));
 
 export function ExpenseResolutionCreateModal({
   bankTransactionCandidates,
@@ -109,7 +109,6 @@ export function ExpenseResolutionCreateModal({
   editingApprovalStatus,
   initialEditSection,
   isEditing,
-  workspace = false,
   isQuickConversion,
   isEvidenceUploading,
   onAddBatchItem,
@@ -127,7 +126,7 @@ export function ExpenseResolutionCreateModal({
   onImportBatchExpenseFile,
   onApplyEvidenceOcr,
   onOpenEvidenceOriginal,
-  onPreviewDocument,
+  buildDocumentPreview,
   onRemoveEvidenceFile,
   onRetryEvidenceFile,
   onReviewBatchBudget,
@@ -166,7 +165,6 @@ export function ExpenseResolutionCreateModal({
   editingApprovalStatus?: ManagedExpenseResolution["approvalStatus"];
   initialEditSection?: ExpenseResolutionEditSection;
   isEditing: boolean;
-  workspace?: boolean;
   isQuickConversion: boolean;
   isEvidenceUploading: boolean;
   onAddBatchItem: () => void;
@@ -184,7 +182,7 @@ export function ExpenseResolutionCreateModal({
   onImportBatchExpenseFile: (file: File) => void | Promise<void>;
   onApplyEvidenceOcr: (id: string) => void | Promise<void>;
   onOpenEvidenceOriginal: (storagePath: string) => void | Promise<void>;
-  onPreviewDocument: () => ManagedExpenseResolution | undefined;
+  buildDocumentPreview: (form: ResolutionFormState) => ManagedExpenseResolution | undefined;
   onRemoveEvidenceFile: (id: string) => void | Promise<void>;
   onRetryEvidenceFile: (id: string) => void | Promise<void>;
   onReviewBatchBudget: (itemNo: number) => void;
@@ -315,11 +313,13 @@ export function ExpenseResolutionCreateModal({
   const [isExpenseDetailOpen, setIsExpenseDetailOpen] = useState(false);
   useEffect(() => { if (isEditing) finishFinanceTask("edit"); }, [isEditing]);
   const [currentStep, setCurrentStep] = useState<ExpenseResolutionEditSection>(isEditing ? initialEditSection ?? "overview" : 1);
-  const [documentPreview, setDocumentPreview] = useState<ManagedExpenseResolution>();
-  const creationStep = typeof currentStep === "number" ? currentStep : 1;
+  const [showMobilePaper, setShowMobilePaper] = useState(false);
+  const [paperZoom, setPaperZoom] = useState(1);
+  const previewForm = useDeferredValue(formState);
+  const documentPreview = buildDocumentPreview(previewForm);
   const displaySubject = formState.subject ? getResolutionSubject(formState) : "건명 미입력";
-  const showEvidence = isEditing ? currentStep === "evidence" : currentStep === 2;
-  const showRelatedInformation = isEditing ? showEvidence : currentStep === 3;
+  const showEvidence = currentStep === "evidence" || (!isEditing && currentStep === 2);
+  const showRelatedInformation = currentStep === "evidence" || (!isEditing && currentStep === 3);
   const hasUnlinkedCorporateCard = formState.quickEntryMode === "BUDGET_DIRECT"
     && formState.quickPaymentMethod === "CORPORATE_CARD"
     && !(formState.cardSettlementMode === "BANK_DIRECT" ? formState.bankTransactions.length : formState.cardTransactionId);
@@ -330,6 +330,7 @@ export function ExpenseResolutionCreateModal({
   const [ocrUndoSnapshot, setOcrUndoSnapshot] = useState<Pick<ResolutionFormState, "plannedPaymentDate" | "vendorName" | "vendorAddress" | "vendorBusinessCategory" | "vendorBusinessNumber" | "vendorBusinessType" | "vendorContact" | "vendorRepresentative" | "singleItems" | "accountAllocations" | "budgetItem" | "budgetRecommendation" | "budgetPeriod" | "operationExpenseDetail" | "supplyAmount" | "vat"> | null>(null);
   const evidenceFileInputRef = useRef<HTMLInputElement>(null);
   const moveToField = (step: typeof currentStep, fieldId: string) => {
+    setShowMobilePaper(false);
     setCurrentStep(step);
     window.setTimeout(() => {
       const field = document.getElementById(fieldId);
@@ -366,7 +367,7 @@ export function ExpenseResolutionCreateModal({
     if (label === "건명 입력") return moveToField(isEditing ? "overview" : 1, "expense-subject");
     if (label === "프로젝트 선택") return moveToField(1, "expense-project-name");
     if (label === "지출사유 입력") return moveToField(isEditing ? "overview" : 2, "expense-reason");
-    if (label === `${formState.evidenceType} 첨부` && isEditing) return moveToField("evidence", "expense-evidence-add");
+    if (label === `${formState.evidenceType} 첨부`) return moveToField("evidence", "expense-evidence-add");
     setCurrentStep(stepOneLabels.includes(label) ? 1 : 2);
   };
   const stepOneLabels = ["건명 입력", "프로젝트 선택", "지급계좌 확인", "실제 출금일", "통장 출금거래 연결", "집행방식", "비용부담 유형", "원 사전결의 연결"];
@@ -437,12 +438,13 @@ export function ExpenseResolutionCreateModal({
   const stepItems = [
     { key: 1 as const, label: isBankPostApproval ? "출금·기본정보" : "지급·기본정보", remaining: stepOneRemaining },
     { key: 2 as const, label: "금액·증빙", remaining: stepTwoRemaining },
+    { key: "evidence" as const, label: "증빙·연결정보", remaining: 0 },
     { key: 3 as const, label: "검토·승인", remaining: incompleteReviewItems.length },
   ];
   const editSections = [
     { key: 2, label: "금액·계정·예산", summary: `${formatExpenseResolutionAmount(totalAmount)} · ${formState.budgetItem || "예산항목 미선택"}` },
     { key: 1, label: isBankPostApproval ? "출금·거래" : "지급·거래", summary: `${formState.vendorName || "거래처 미입력"} · ${formState.projectName || "프로젝트 미선택"}` },
-    { key: "evidence", label: "증빙·결재", summary: `증빙 ${formState.evidenceFiles.length}개 · ${editingApprovalStatus ?? "작성중"}` },
+    { key: "evidence", label: "증빙·연결정보", summary: `증빙 ${formState.evidenceFiles.length}개` },
   ] as const;
   const duplicateEvidenceIds = findDuplicateEvidenceIds(formState.evidenceFiles);
   const displayedSupplyAmount = isBatch ? batchSummary.totalSupplyAmount : formState.singleItems.reduce((sum, item) => sum + item.supplyAmount, 0);
@@ -534,20 +536,30 @@ export function ExpenseResolutionCreateModal({
     setLastSavedAt(new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date()));
   }
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (!workspace) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const trigger = document.activeElement;
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute("open", "");
     const target = initialEditSection && document.getElementById(initialEditSection === "overview" ? "expense-reason" : initialEditSection === 3 ? "expense-approval-review-title" : "expense-edit-details");
-    (target || headingRef.current)?.focus();
-  }, [initialEditSection, workspace]);
+    (target || headingRef.current)?.focus({ preventScroll: true });
+    return () => {
+      if (dialog.close) dialog.close();
+      else dialog.removeAttribute("open");
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [initialEditSection]);
 
-  const editor = (
-      <section
+  return (
+      <dialog
         aria-labelledby="expense-resolution-dialog-title"
-        aria-modal={workspace ? undefined : true}
-        className={`@container w-full min-w-0 overflow-hidden border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] ${workspace ? "flex h-full max-h-[max(20rem,calc(100dvh-14rem))] min-h-0 flex-col rounded-xl xl:max-h-none" : `rounded-2xl shadow-[0_24px_80px_rgba(16,20,24,0.22)] ${isEditing ? "flex max-h-[calc(100dvh-1rem)] max-w-5xl flex-col sm:max-h-[calc(100dvh-3rem)]" : "max-w-7xl"}`}`}
-        onClick={(event) => event.stopPropagation()}
-        role={workspace ? "region" : "dialog"}
+        aria-modal="true"
+        className="fixed inset-0 m-auto h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-[90rem] overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-white shadow-xl backdrop:bg-slate-900/50 open:flex open:flex-col"
+        onCancel={(event) => { event.preventDefault(); onCancel(); }}
+        ref={dialogRef}
       >
         <input
           accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv"
@@ -559,76 +571,86 @@ export function ExpenseResolutionCreateModal({
           tabIndex={isEditing ? -1 : undefined}
           type="file"
         />
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--color-soft-border)] px-4 py-4 sm:px-6 sm:py-5">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-soft-border)] px-3 py-2 sm:px-5">
           <div className="min-w-0">
-            <h2 className="text-2xl font-bold" id="expense-resolution-dialog-title" ref={headingRef} tabIndex={workspace ? -1 : undefined}>
+            <h2 className="text-lg font-bold sm:text-xl" id="expense-resolution-dialog-title" ref={headingRef} tabIndex={-1}>
               {isEditing ? "지출결의서 수정" : isQuickConversion ? "간편지출을 정식결의로 전환" : "지출결의서 작성"}
             </h2>
             {isEditing ? (
               <p className="mt-1 break-words text-sm font-semibold text-[var(--color-stone)]">{formState.resolutionNo} · {displaySubject}</p>
             ) : <>
-              <p className="mt-2 text-sm leading-6 text-[var(--color-stone)]">
-                {isQuickConversion
-                  ? "기존 사용내용과 증빙을 가져왔어. 프로젝트·계정·세금 구분을 확인하면 원본과 연결된 지출결의 초안으로 저장돼."
-                  : isBankPostApproval
-                    ? "기존 통장 출금을 연결해 사후결의를 상신합니다."
-                    : "지출 유형에 맞춰 결의서를 작성하고 상신합니다."}
-              </p>
-              <p className="mt-2 text-xs font-semibold text-[var(--color-green-ink)]">{lastSavedAt ? `마지막 임시저장 ${lastSavedAt}` : "아직 저장되지 않음 · 변경사항은 임시저장으로 보관할 수 있습니다."}</p>
+              <p className="text-xs font-semibold text-[var(--color-stone)]">{lastSavedAt ? `마지막 임시저장 ${lastSavedAt}` : "아직 저장되지 않음"}</p>
             </>}
           </div>
-          <button aria-label={workspace ? "수정 닫기" : "닫기"} className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)] disabled:opacity-50" disabled={isSaving} onClick={onCancel} type="button">
+          <div className="flex shrink-0 items-center gap-2">
+          <Button className="lg:hidden" onClick={() => setShowMobilePaper(!showMobilePaper)} size="sm" type="button" variant="outline">
+            {showMobilePaper ? "입력으로 돌아가기" : "원본 보기"}
+          </Button>
+          <button aria-label={isEditing ? "수정 닫기" : "닫기"} className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)] disabled:opacity-50" disabled={isSaving} onClick={onCancel} type="button">
             <X className="size-4" />
           </button>
-        </div>
+          </div>
+        </header>
 
-        <div className={isEditing ? "min-h-0 flex-1 overflow-y-auto overscroll-contain" : undefined}>
+        <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <section aria-label="입력 중인 결의서 원본" className={`min-h-0 min-w-0 flex-col bg-[var(--color-cloud-veil)] lg:flex ${showMobilePaper ? "flex" : "hidden"}`}>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-white px-3 py-2">
+              <h3 className="text-sm font-bold">결의서 원본</h3>
+              <div className="flex items-center gap-1">
+                <Button aria-label="원본 축소" disabled={paperZoom <= 0.75} onClick={() => setPaperZoom(paperZoom - 0.25)} size="sm" type="button" variant="outline">−</Button>
+                <Button onClick={() => setPaperZoom(1)} size="sm" type="button" variant="outline">너비 맞춤</Button>
+                <Button aria-label="원본 확대" disabled={paperZoom >= 2} onClick={() => setPaperZoom(paperZoom + 0.25)} size="sm" type="button" variant="outline">+</Button>
+              </div>
+            </div>
+            <ExpenseResolutionPaperViewport className="min-h-0 flex-1 overflow-auto overscroll-contain" zoom={paperZoom}>
+              <Suspense fallback={<p className="p-4 text-sm" role="status">결의서 원본을 불러오는 중…</p>}>
+                {documentPreview ? <DraftDocument inline onClose={onCancel} resolution={documentPreview} /> : null}
+              </Suspense>
+            </ExpenseResolutionPaperViewport>
+          </section>
+          <section aria-label="지출결의 입력" className={`@container min-h-0 min-w-0 flex-col lg:flex lg:border-l ${showMobilePaper ? "hidden" : "flex"}`}>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {isEditing ? (
-          <div className="grid gap-4 px-4 pt-4 sm:px-6 sm:pt-5">
-            <dl aria-label="현재 결의 요약" className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-[var(--color-cloud-veil)] p-4 text-sm @lg:grid-cols-4">
-              <div className="min-w-0"><dt className="text-xs text-[var(--color-stone)]">거래처</dt><dd className="break-words font-bold">{formState.vendorName || "미입력"}</dd></div>
-              <div><dt className="text-xs text-[var(--color-stone)]">{isBankPostApproval ? "실제 출금일" : "지출일"}</dt><dd className="font-bold">{formState.actualExpenseDate || formState.plannedPaymentDate || "미입력"}</dd></div>
-              <div><dt className="text-xs text-[var(--color-stone)]">{isBankPostApproval ? "결의금액" : "총지급액"}</dt><dd className="font-bold">{formatExpenseResolutionAmount(totalAmount)}</dd></div>
-              <div><dt className="text-xs text-[var(--color-stone)]">결재상태</dt><dd className="font-bold">{editingApprovalStatus ?? "작성중"}</dd></div>
-            </dl>
-            {budgetLinkPanel}
-            <ExpenseResolutionBasicEditFields
-              form={formState}
-              onAllocationChange={onAccountAllocationChange}
-              onBatchItemChange={onBatchItemChange}
-              onReasonChange={(value) => onChange("reason", value)}
-              onSingleItemChange={onSingleItemChange}
-              onSubjectChange={(value) => onChange("subject", value)}
-            />
-            <div aria-label="상세 수정" className="grid gap-2 @lg:grid-cols-3" role="group">
+          <>
+            <div aria-label="상세 수정" className="sticky top-0 z-10 flex flex-wrap gap-1 border-b bg-white p-2" role="group">
               {editSections.map(({ key, label, summary }) => (
                 <button
                   aria-controls="expense-edit-details"
                   aria-expanded={currentStep === key}
                   aria-label={label}
-                  className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-deep-cobalt)] ${currentStep === key ? "border-[var(--color-deep-cobalt)] bg-[var(--color-morning-tint)]" : "border-[var(--color-soft-border)] bg-white"}`}
+                  className={`flex min-w-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)] ${currentStep === key ? "border-[var(--color-deep-cobalt)] bg-[var(--color-morning-tint)]" : "border-[var(--color-soft-border)] bg-white"}`}
                   key={key}
-                  onClick={() => setCurrentStep(currentStep === key ? "overview" : key)}
+                  onClick={() => currentStep === key ? moveToField("overview", "expense-reason") : moveToField(key, "expense-edit-details")}
                   type="button"
                 >
-                  <span className="min-w-0"><span className="block text-sm font-bold">{label}</span><span className="mt-0.5 block break-words text-xs text-[var(--color-stone)]">{summary}</span></span>
-                  <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${currentStep === key ? "rotate-180" : ""}`} />
+                  <span title={summary}>{label}</span>
+                  <ChevronDown aria-hidden="true" className={`size-3 shrink-0 ${currentStep === key ? "rotate-180" : ""}`} />
                 </button>
               ))}
             </div>
-          </div>
-        ) : <nav aria-label="지출결의 작성 단계" className="grid grid-cols-3 border-b border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] px-5 py-3">
+            <div className="grid gap-3 px-3 pt-3 sm:px-4">
+              {budgetLinkPanel}
+              <ExpenseResolutionBasicEditFields
+                form={formState}
+                onAllocationChange={onAccountAllocationChange}
+                onBatchItemChange={onBatchItemChange}
+                onReasonChange={(value) => onChange("reason", value)}
+                onSingleItemChange={onSingleItemChange}
+                onSubjectChange={(value) => onChange("subject", value)}
+              />
+            </div>
+          </>
+        ) : <nav aria-label="지출결의 작성 단계" className="sticky top-0 z-10 grid grid-cols-2 gap-1 border-b border-[var(--color-soft-border)] bg-white px-3 py-2 @lg:grid-cols-4">
           {stepItems.map((step) => (
             <button
               aria-current={currentStep === step.key ? "step" : undefined}
               className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition ${
-                currentStep === step.key ? "bg-[var(--color-pressed-charcoal)] text-white" : creationStep > step.key ? "text-[var(--color-green-ink)]" : "text-[var(--color-stone)]"
+                currentStep === step.key ? "bg-[var(--color-pressed-charcoal)] text-white" : "text-[var(--color-stone)] hover:bg-[var(--color-cloud-veil)]"
               }`}
               key={step.key}
-              onClick={() => setCurrentStep(step.key)}
+              onClick={() => moveToField(step.key, "expense-edit-details")}
               type="button"
             >
-              <span className="flex size-6 items-center justify-center rounded-full border border-current text-xs">{creationStep > step.key ? "✓" : step.key}</span>
               {step.label}
               {step.remaining > 0 ? <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-black text-[var(--color-tangerine)]">{step.remaining}</span> : null}
             </button>
@@ -647,8 +669,12 @@ export function ExpenseResolutionCreateModal({
           type="file"
         />
 
-        <div className={`grid min-w-0 gap-4 p-4 sm:p-5 ${workspace || (isEditing && currentStep !== 2 && currentStep !== 3) ? "" : "xl:grid-cols-[minmax(0,1fr)_320px]"}`} id="expense-edit-details" tabIndex={-1}>
+        <div className="grid min-w-0 scroll-mt-24 gap-4 p-3 outline-none sm:p-4" id="expense-edit-details" tabIndex={-1}>
           <div className="grid min-w-0 gap-4">
+            {!isEditing && currentStep === 1 ? <FormSection title="건명·업무목적">
+              <TextInput id="expense-subject" label="건명 (필수)" maxLength={60} onChange={(value) => onChange("subject", value)} value={formState.subject} />
+              <TextareaInput id="expense-reason" label="업무목적" onChange={(value) => onChange("reason", value)} value={formState.reason} />
+            </FormSection> : null}
             {evidenceUploadError ? (
               <div className="rounded-xl border border-[var(--color-tangerine)]/35 bg-[var(--color-sunset-soft)] px-5 py-4" role="alert">
                 <p className="font-bold text-[var(--color-tangerine)]">증빙자료를 처리하지 못했습니다.</p>
@@ -915,17 +941,6 @@ export function ExpenseResolutionCreateModal({
                   ))}
                 </select>
               </label>
-              {!isEditing ? <label className="grid gap-1 text-sm font-semibold col-span-full">
-                <span>건명 (필수)</span>
-                <input
-                  id="expense-subject"
-                  className={expenseFieldClass}
-                  maxLength={60}
-                  onChange={(event) => onChange("subject", event.target.value)}
-                  placeholder="예: 정기총회 준비, 7월 사무실 비품구매"
-                  value={formState.subject}
-                />
-              </label> : null}
               {formState.expenseTiming === "ADVANCE" ? (
                 <label className={expenseLabelClass}>
                   <span>집행방식</span>
@@ -1370,26 +1385,6 @@ export function ExpenseResolutionCreateModal({
             </CollapsibleFormSection> : null}
             {currentStep === 1 && isCorporateCardPayment ? <section className="rounded-xl border border-[var(--color-green-ink)]/25 bg-[var(--color-mint-wash)] px-5 py-4"><h3 className="font-bold text-[var(--color-green-ink)]">공용 법인카드 결제완료</h3><p className="mt-1 text-sm font-semibold text-[var(--color-stone)]">이미 법인카드로 결제한 건이므로 지급대상·지급계좌를 입력하지 않으며 별도 계좌이체도 발생하지 않습니다.</p></section> : null}
 
-            {currentStep === 3 ? <section className="grid gap-4 rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">기본·지급정보</h3><p className="mt-1 text-sm text-[var(--color-stone)]">{formState.projectName || "프로젝트 미선택"} · {displaySubject} · {isCorporateCardPayment ? "공용 법인카드 결제완료" : selectedPaymentTarget.label}</p></div><Button onClick={() => setCurrentStep(1)} size="sm" type="button" variant="outline">기본정보 수정</Button></div>
-              <div className="grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
-                <DetailItem label={isBankPostApproval ? "실제 출금일" : "지출일"} value={(isBankPostApproval ? formState.actualExpenseDate : formState.plannedPaymentDate) || "-"} />
-                <DetailItem label="거래처" value={formState.vendorName || "-"} />
-                <DetailItem label="사업자등록번호" value={formState.vendorBusinessNumber || "-"} />
-                <DetailItem label="대표자" value={formState.vendorRepresentative || "-"} />
-                <DetailItem label="업태·종목" value={[formState.vendorBusinessType, formState.vendorBusinessCategory].filter(Boolean).join(" · ") || "-"} />
-                <DetailItem label={isBankPostApproval ? "결의금액" : "총지급액"} value={formatExpenseResolutionAmount(totalAmount)} />
-                <DetailItem label="계정과목" value={formState.accountAllocations.map((item) => item.accountTitle).join(", ") || "-"} />
-              </div>
-              <div className="rounded-lg bg-white p-3"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="font-bold">지출내역·증빙</p><p className="mt-1 break-words text-sm text-[var(--color-stone)]">품목 {isBatch ? formState.batchItems.length : formState.singleItems.length}건 · 증빙 {formState.evidenceFiles.length}개 · {formState.reason || "지출사유 미입력"}</p></div><Button onClick={() => setCurrentStep(2)} size="sm" type="button" variant="outline">{isEditing ? "금액·계정 수정" : "금액·증빙 수정"}</Button></div></div>
-              <div className="grid gap-3 @lg:grid-cols-2">
-                <div className="rounded-lg bg-white p-3"><p className="font-bold">지출 품목</p><div className="mt-2 grid gap-1 text-sm text-[var(--color-stone)]">{(isBatch ? formState.batchItems.map((item) => ({ id: item.id, label: item.itemTitle, total: item.totalAmount })) : formState.singleItems.map((item) => ({ id: item.id, label: item.itemName, total: item.totalAmount }))).map((item) => <p key={item.id}>{item.label || "품목명 미입력"} · {formatExpenseResolutionAmount(item.total)}</p>)}</div></div>
-                <div className="rounded-lg bg-white p-3"><p className="font-bold">증빙자료</p><div className="mt-2 grid gap-1 text-sm text-[var(--color-stone)]">{formState.evidenceFiles.length ? formState.evidenceFiles.map((file) => <p key={file.id}>{file.fileName} · {file.ocrStatus === "CONFIRMED" ? "확인완료" : "확인 필요"}</p>) : <p>첨부된 증빙 없음</p>}</div></div>
-                <div className="rounded-lg bg-white p-3"><p className="font-bold">계정과목 분할</p><div className="mt-2 grid gap-1 text-sm text-[var(--color-stone)]">{isBatch ? <p>일괄결의 항목별 계정과목 적용</p> : formState.accountAllocations.map((item) => <p key={item.id}>{item.accountTitle} · {item.budgetItem} · {formatExpenseResolutionAmount(toNumber(item.amount))}</p>)}</div></div>
-                <div className="rounded-lg bg-white p-3"><p className="font-bold">예산 상태</p><p className={`mt-2 text-sm font-bold ${projectedBudgetRemaining >= 0 ? "text-[var(--color-green-ink)]" : "text-[var(--color-tangerine)]"}`}>{budgetSnapshot.budgetCheckStatus} · 결의 후 잔여 {formatExpenseResolutionAmount(projectedBudgetRemaining)}</p></div>
-              </div>
-            </section> : null}
-
             {showRelatedInformation ? <FormSection title="계약·회의 연결">
               <TextInput label="관련계약" onChange={(value) => onChange("relatedContract", value)} value={formState.relatedContract} />
               <TextInput label="관련회의/의결" onChange={(value) => onChange("relatedMeeting", value)} value={formState.relatedMeeting} />
@@ -1511,7 +1506,7 @@ export function ExpenseResolutionCreateModal({
         </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--color-soft-border)] bg-white px-4 py-3 sm:px-6 sm:py-4">
+        <footer className="max-h-[45dvh] shrink-0 overflow-y-auto border-t border-[var(--color-soft-border)] bg-white px-3 py-2">
           {isBudgetLoading ? <p role="status">공식 예산을 불러오는 중…</p> : null}
           {budgetError ? <p role="alert">{budgetError}</p> : null}
           {saveError ? (
@@ -1537,42 +1532,25 @@ export function ExpenseResolutionCreateModal({
             </div>
           ) : null}
           {isEditing && editingApprovalStatus === "승인대기" ? <p className="w-full text-sm font-medium text-[var(--color-stone)]">수정사항을 저장하면 작성중으로 돌아갑니다. 결재를 다시 요청해야 합니다.</p> : null}
-          <Button disabled={isSaving} className="rounded-full" onClick={onCancel} variant="outline">
-            취소
-          </Button>
           <div className="flex flex-wrap justify-end gap-2">
-            {!isEditing && creationStep > 1 ? <Button className="rounded-full" onClick={() => setCurrentStep(creationStep === 3 ? 2 : 1)} variant="outline">이전</Button> : null}
-            {isEditing ? (
+            <Button className="mr-auto" disabled={isSaving} onClick={onCancel} variant="outline">취소</Button>
+            {!isEditing && (currentStep === 2 || currentStep === 3) ? <Button className="rounded-full" onClick={() => setCurrentStep(currentStep === 3 ? 2 : 1)} variant="outline">이전</Button> : null}
+            {isEditing || currentStep !== 3 ? (
               <Button className="rounded-full" disabled={isSaving} onClick={() => currentStep === 3 ? moveToField("overview", "expense-reason") : moveToField(3, "expense-approval-review-title")} type="button" variant="outline">
                 {currentStep === 3 ? "검토 닫기" : "승인요청 검토"}
               </Button>
             ) : null}
-            {currentStep === 3 ? <Button disabled={isSaving || isBudgetLoading} className="rounded-full" onClick={() => setDocumentPreview(onPreviewDocument())} type="button" variant="outline">결의서 미리보기</Button> : null}
             <Button disabled={isSaving || isBudgetLoading} className="rounded-full" onClick={() => void handleSaveDraft()} variant={isEditing && currentStep !== 3 ? "default" : "outline"}>{isSaving ? "저장 중…" : isEditing ? "수정사항 저장" : hasUnlinkedCorporateCard ? "카드 사용 임시등록" : "임시저장"}</Button>
-            {!isEditing && creationStep < 3 ? (
-              <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={() => setCurrentStep(creationStep === 1 ? 2 : 3)}>다음 단계</Button>
+            {!isEditing && (currentStep === 1 || currentStep === 2) ? (
+              <Button className="rounded-full" onClick={() => moveToField(currentStep === 1 ? 2 : 3, "expense-edit-details")} variant="outline">다음 단계</Button>
             ) : currentStep === 3 ? (
               <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={isSaving || isBudgetLoading || hasUnlinkedCorporateCard} onClick={onRequestApproval}>{hasUnlinkedCorporateCard ? (formState.cardSettlementMode === "BANK_DIRECT" ? "통장거래 연결 후 승인" : "카드내역 연결 후 승인") : isEditing ? "수정 후 승인요청" : "승인요청"}</Button>
             ) : null}
           </div>
+        </footer>
+          </section>
         </div>
-        {documentPreview ? <Suspense fallback={<p role="status">결의서 원본을 불러오는 중…</p>}>
-          <DraftDocumentViewer resolution={documentPreview} onClose={() => setDocumentPreview(undefined)}
-            reviewNote="현재 입력 내용을 미리 봅니다. 저장이나 승인요청은 작성 화면에서 진행합니다."
-            onEditSection={(section) => {
-              setDocumentPreview(undefined);
-              const step = !isEditing && section === "overview" ? 1 : !isEditing && section === "evidence" ? 2 : section;
-              moveToField(step, step === "overview" ? "expense-reason" : step === 3 ? "expense-approval-review-title" : "expense-edit-details");
-            }} />
-        </Suspense> : null}
-      </section>
-  );
-
-  if (workspace) return editor;
-  return (
-    <div className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[var(--color-sky-wash)]/88 ${isEditing ? "p-2 sm:p-6" : "px-4 py-8"}`} onClick={onCancel}>
-      {editor}
-    </div>
+      </dialog>
   );
 }
 

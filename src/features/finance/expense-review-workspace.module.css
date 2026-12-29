@@ -40,8 +40,6 @@
   cursor: pointer; background: #23466e; color: white; border-radius: 8px; padding: 8px 16px; white-space: nowrap;
 }
 .paper { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.sheet { width: 210mm; margin-inline: auto; }
-.sheet :global(.expense-resolution-document-stack) { background: transparent; padding: 0; }
 .workspace::backdrop, .original::backdrop { background: #14243c66; }
 .workspace button:enabled, .workspace summary { cursor: pointer; }
 .workspace button:disabled { opacity: .48; }

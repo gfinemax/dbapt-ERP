@@ -1605,7 +1605,7 @@ export function ExpenseResolutionPage({
   }
 
   function buildResolutionForSave(
-    mode: "draft" | "approval-request", form: ResolutionFormState, options: ExpenseResolutionFormOptions,
+    mode: "preview" | "draft" | "approval-request", form: ResolutionFormState, options: ExpenseResolutionFormOptions,
     source?: BankTransactionResolutionCandidate,
     profiles = budgetProfiles,
   ) {
@@ -2075,7 +2075,6 @@ export function ExpenseResolutionPage({
 
   const editor = isFormOpen ? (
     <ExpenseResolutionCreateModal
-      workspace={isEditingInWorkspace}
       batchImportError={batchImportError}
       batchImportFileName={batchImportFileName}
       batchImportResult={batchImportResult}
@@ -2139,7 +2138,7 @@ export function ExpenseResolutionPage({
       onBatchItemChange={updateBatchItem}
       onSingleItemChange={updateSingleItem}
       onAccountAllocationChange={updateAccountAllocation}
-      onPreviewDocument={() => buildResolutionForSave("draft", formState, formOptions) || undefined}
+      buildDocumentPreview={(form) => buildResolutionForSave("preview", form, formOptions) || undefined}
       onRequestApproval={async () => { await saveResolution("approval-request"); }}
       onSaveDraft={() => saveResolution("draft")}
       onUploadEvidenceFiles={uploadEvidenceFiles}
@@ -2309,7 +2308,7 @@ export function ExpenseResolutionPage({
             </fieldset>
           </section>
           {!withdrawals.open && <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0">
-      {isEditingInWorkspace ? editor : selectedDetail ? (
+      {selectedDetail ? (
         <ExpenseAccountSubjectGuide
           correctedId={selectedDetail.operatingAccount ? undefined : selectedDetail.correctedAccountSubjectId}
           key={selectedDetail.id}
@@ -2375,7 +2374,7 @@ export function ExpenseResolutionPage({
         </div>
       </div>
 
-      {isCreateModalOpen ? editor : null}
+      {editor}
 
 
       {factConfirmationTarget ? <ExpenseFactConfirmationModal actorLabel={currentUserName} deleteConfirmation={deleteFactConfirmation} detailItem={factConfirmationTarget.detailItem} listConfirmations={listFactConfirmations} onClose={() => setFactConfirmationTarget(null)} onSave={saveFactConfirmation} onUploadSupportingFile={uploadFactSupportingFile} resolution={factConfirmationTarget.resolution} /> : null}

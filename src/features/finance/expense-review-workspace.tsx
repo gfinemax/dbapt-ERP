@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { loadReviewDocument, loadReviewQueue } from "@/app/approval/inbox/expense-review";
 import { buildCorrectionPreview, correctionItems, isReviewReceipt, reviewItemName, reviewReceiptError, reviewReceiptTypes, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { ExpenseCorrectionChanges } from "./expense-correction-changes";
+import { ExpenseResolutionPaperViewport } from "./expense-resolution-paper-viewport";
 import { ClassificationPicker, useCorrectionOptions } from "./expense-resolution-correction-form";
 import { getExpenseSubjectPresentation, getResolutionAccountTitle, receiptCount } from "./expense-resolution-display";
 import { paymentLabel } from "./expense-tax";
@@ -25,26 +26,6 @@ type Props = {
 const Original = lazy(() => import("./expense-resolution-print-preview").then(m => ({ default: m.ExpenseResolutionPrintPreviewModal })));
 const money = (amount: number) => amount.toLocaleString("ko-KR") + "원";
 const normalize = (text: string) => text.replace(/\s/g, "").toLowerCase();
-
-export function ReviewPaper({ children, className, zoom = 1 }: {
-  children: React.ReactNode; className?: string; zoom?: number;
-}) {
-  const viewport = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(1);
-  useEffect(() => {
-    const element = viewport.current;
-    const sheet = element?.firstElementChild;
-    if (!element || !sheet || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (element.clientWidth && sheet.clientWidth) setFit(element.clientWidth / sheet.clientWidth);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return <div ref={viewport} className={className} aria-label="결의서 원본 보기" role="region" tabIndex={0}>
-    <div className={styles.sheet} style={{ zoom: fit * zoom }}>{children}</div>
-  </div>;
-}
 
 function useReviewDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -346,11 +327,11 @@ export function ExpenseReviewWorkspace({ resolution, popup: target, restorePosit
         <button type="button" onClick={() => popup.focus()}>보완 창 보기</button>
       </header>
       {placement === "error" && <p role="status" className={styles.error}>브라우저에서 창 관리 권한을 허용하거나 보완 창을 직접 옮겨 주세요.</p>}
-      <ReviewPaper key={current.id} className={styles.paper}>
+      <ExpenseResolutionPaperViewport key={current.id} className={styles.paper}>
         <Suspense fallback={<p role="status">원본을 불러오는 중…</p>}>
           <Original inline resolution={current} onClose={() => undefined} />
         </Suspense>
-      </ReviewPaper>
+      </ExpenseResolutionPaperViewport>
     </dialog>
     {createPortal(editor, popup.document.body)}
   </>;

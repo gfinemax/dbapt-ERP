@@ -300,6 +300,9 @@ export function ExpenseResolutionPrintPreviewModal({
   const warningTextClass = "font-bold text-[var(--color-tangerine)]";
   const isBatchResolution = resolution.resolutionType === "BATCH";
   const expenseTiming = getExpenseDisplayTiming(resolution);
+  const expenseDate = (expenseTiming === "ADVANCE"
+    ? resolution.plannedPaymentDate || resolution.actualExpenseDate
+    : resolution.actualExpenseDate || resolution.plannedPaymentDate) || "";
   const subject = getResolutionSubject(resolution);
   const printAmountSummary = getExpensePrintAmountSummary({
     actualUsedAmount: resolution.actualUsedAmount,
@@ -313,7 +316,7 @@ export function ExpenseResolutionPrintPreviewModal({
     : resolution.singleItems?.length
       ? resolution.singleItems.map((item, index) => ({
           description: getSingleExpensePrintDescription(resolution, item),
-          expenseDate: resolution.plannedPaymentDate || resolution.actualExpenseDate || "",
+          expenseDate,
           id: item.id,
           itemNo: index + 1,
           supplyAmount: String(item.supplyAmount),
@@ -326,7 +329,7 @@ export function ExpenseResolutionPrintPreviewModal({
         {
           id: `${resolution.id}-print-item`,
           itemNo: 1,
-          expenseDate: resolution.plannedPaymentDate || resolution.actualExpenseDate || "",
+          expenseDate,
           vendorName: resolution.vendorName,
           itemTitle: resolution.operationExpenseDetail || resolution.expenseType,
           accountTitle: resolution.expenseType,
@@ -524,7 +527,7 @@ export function ExpenseResolutionPrintPreviewModal({
                 <PrintCell end label="예산항목" value={resolution.expenseDetailId && resolution.operationExpenseDetail
                   ? accountDisplay(resolution.budgetItem, resolution.operationExpenseDetail) : resolution.budgetItem || "-"} />
                 <PrintCell label="작성자" value={getExpensePrintPersonName(resolution.author)} />
-                <PrintCell end label="지출일" value={resolution.plannedPaymentDate || resolution.actualExpenseDate || "-"} />
+                <PrintCell end label="지출일" value={expenseDate || "-"} />
                 {resolution.expenseKind === "PERSONAL_REIMBURSEMENT" ? <PrintCell label="정산정보" value={`${resolution.settlementRecipient ?? resolution.advancePayer ?? "-"} · ${resolution.settlementStatus}`} wide /> : null}
               </div>
             </section>

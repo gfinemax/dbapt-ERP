@@ -26,27 +26,28 @@ type SaveContext = {
 
 export function prepareResolutionForSave(
   { formEditingResolution, viewer, initialBudgetProfiles, formBankTransactionCandidates, resolutions, setSaveError }: SaveContext,
-  mode: "draft" | "approval-request", formState: ResolutionFormState, formOptions: ExpenseResolutionFormOptions,
+  mode: "preview" | "draft" | "approval-request", formState: ResolutionFormState, formOptions: ExpenseResolutionFormOptions,
   source?: BankTransactionResolutionCandidate,
 ) {
   const editingResolution = source ? undefined : formEditingResolution;
+  const isPreview = mode === "preview";
   const { formSingleSummary, formTotalAmount, accountTitle, formBudgetSnapshot, accountAllocationTotal, settlementDifference } =
     getFormAmounts(formState, initialBudgetProfiles, editingResolution);
-  if (viewer && mode === "approval-request") {
-    const binding = formEditingResolution?.authorization;
-    const canLinkOnSave = formEditingResolution && canAutoLinkExpenseAccounts(formEditingResolution, viewer);
+  if (viewer && editingResolution && mode === "approval-request") {
+    const binding = editingResolution.authorization;
+    const canLinkOnSave = canAutoLinkExpenseAccounts(editingResolution, viewer);
     if ((!binding?.author_user_id || !binding.steps.length) && !canLinkOnSave) { setSaveError("먼저 초안을 저장하고 작성자·결재선 계정 연결을 확인한 뒤 승인요청해주세요."); return; }
   }
   const batchSummary = summarizeBatchItems(formState.batchItems);
   const isBatch = formState.resolutionType === "BATCH";
   const totalPaymentAmount = isBatch ? batchSummary.totalAmount : formTotalAmount;
-  if (!isBatch && formSingleSummary.items.some(i => i.supplyAmount < 0 || i.vatAmount < 0 ||
+  if (!isPreview && !isBatch && formSingleSummary.items.some(i => i.supplyAmount < 0 || i.vatAmount < 0 ||
     (i.vatMode === "MANUAL" && i.vatAmount > Math.ceil(i.totalAmount / 11)+1))) {
     setSaveError("품목별 공급가액과 부가세를 확인해 주세요."); return false;
   }
   const bankGross = formState.bankTransactions.reduce((sum,entry)=>sum+entry.amount,0)
     || source?.withdrawalAmount || formBankTransactionCandidates.find(bank=>bank.id===formState.bankTransactionId)?.withdrawalAmount;
-  if (!isBatch && bankGross && bankGross !== totalPaymentAmount) {
+  if (!isPreview && !isBatch && bankGross && bankGross !== totalPaymentAmount) {
     setSaveError("결의금액이 통장 출금액과 다릅니다. 부가세 포함 여부를 확인해 주세요."); return false;
   }
   const itemBudgetProfiles = isBatch
@@ -59,13 +60,17 @@ export function prepareResolutionForSave(
       : undefined
     : resolveBudgetProfile(formState.budgetItem, formState.budgetPeriod, initialBudgetProfiles);
   const linkedApproval = formOptions.approvalDocuments.find((document) => document.id === formState.approvalDocumentId);
-  let approvalPolicy: ExpenseApprovalPolicy;
+  let approvalPolicy: ExpenseApprovalPolicy | undefined;
   try { approvalPolicy = createExpenseApprovalPolicy(formState.approvalRecordKind, formState.originalApprovalDate, undefined, formState.originalApprovalReference); }
-  catch (error) { setSaveError(error instanceof Error ? error.message : "결재 기준일을 확인해주세요."); return false; }
+  catch (error) {
+    if (!isPreview) { setSaveError(error instanceof Error ? error.message : "결재 기준일을 확인해주세요."); return false; }
+  }
   const route = formState.expenseKind === "BANK_POST_APPROVAL"
     ? resolveBankPostApprovalRoute(formState.approvalRoute, formState.author) : formState.approvalRoute;
-  const approvalRoute = buildExpenseApprovalRoute(route, approvalPolicy.referenceDate);
-  if (approvalRoute.error) { setSaveError(approvalRoute.error); return false; }
+  const approvalRoute = approvalPolicy
+    ? buildExpenseApprovalRoute(route, approvalPolicy.referenceDate)
+    : { approvalLine: [], participants: [], error: "" };
+  if (!isPreview && approvalRoute.error) { setSaveError(approvalRoute.error); return false; }
   const directPolicy = evaluateDirectExpensePolicy({ approvalLine: approvalRoute.approvalLine, amount: totalPaymentAmount, budgetItem: formState.budgetItem, budgetOverReason: formState.budgetOverReason, expenseKind: formState.expenseKind, relatedContract: formState.relatedContract, relatedMeeting: formState.relatedMeeting, subject: formState.subject, reason: formState.reason, memo: formState.memo, source: formState.creationSource }, formOptions.directExpenseSettings);
   if (mode === "approval-request") {
     if (formState.expenseTiming === "SETTLEMENT") {
@@ -105,7 +110,7 @@ export function prepareResolutionForSave(
       return;
     }
   }
-  const approvalStatus: ApprovalStatus = mode === "draft" || viewer ? "작성중" : "승인대기";
+  const approvalStatus: ApprovalStatus = mode === "approval-request" && !viewer ? "승인대기" : "작성중";
   const firstApprover = approvalRoute.approvalLine[0];
   const isAlreadyPaid = formState.expenseTiming === "REIMBURSEMENT" && (formState.expenseBurdenType === "CORPORATE_CARD" || formState.expenseBurdenType === "ORGANIZATION_PAID");
   const usesAdvanceFields = formState.expenseTiming === "SETTLEMENT" || (formState.expenseTiming === "ADVANCE" && formState.executionMethod === "EMPLOYEE_ADVANCE");
@@ -125,7 +130,7 @@ export function prepareResolutionForSave(
     expenseKind: formState.expenseKind,
     accountingDate: formState.accountingDate,
     actualExpenseDate: formState.actualExpenseDate,
-    draftedAt: new Date().toISOString(),
+    draftedAt: isPreview ? editingResolution?.draftedAt : new Date().toISOString(),
     isPostApproval: formState.expenseKind === "BANK_POST_APPROVAL" || formState.expenseTiming !== "ADVANCE",
     evidenceKind: formState.evidenceKind,
     evidenceStatus: formState.evidenceStatus,
@@ -201,7 +206,7 @@ export function prepareResolutionForSave(
     approvalLine,
     approvalPolicy,
     approvalParticipants: approvalRoute.participants,
-    approvalRoute: route,
+    approvalRoute: approvalPolicy ? route : undefined,
     approvalStatus,
     currentApprover: mode === "approval-request" && !viewer ? getApproverLabel(firstApprover) : undefined,
     paymentStatus: isAlreadyPaid && !viewer && !source ? "지급완료" : "지급전",
@@ -220,7 +225,7 @@ export function prepareResolutionForSave(
     budgetSnapshot: isBatch ? createBudgetSnapshot(formState.budgetItem, batchSummary.totalAmount, formState.budgetPeriod, initialBudgetProfiles, editingResolution?.budgetId, editingResolution?.budgetMonth, editingResolution?.approvalStatus, editingResolution?.totalPaymentAmount) : formBudgetSnapshot,
     printRecords: [],
     memo: formState.memo,
-    history: [
+    history: isPreview ? [] : [
       createHistoryItem({
         actionAt: getCurrentDateTime(),
         actionLabel: "지출결의서 작성",
@@ -246,7 +251,7 @@ export function prepareResolutionForSave(
               evidenceAttached: formState.evidenceFiles.length > 0,
               evidenceFiles: formState.evidenceFiles,
               evidenceMaterials: formState.evidenceFiles.map((file) => file.fileName),
-              history: [
+              history: isPreview ? editingResolution.history : [
                 ...editingResolution.history,
                 createHistoryItem({
                   actionAt: getCurrentDateTime(),

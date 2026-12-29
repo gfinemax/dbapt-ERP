@@ -8,7 +8,8 @@ import { loadBankVoucherReview, type BankVoucherReview } from "@/app/approval/in
 import { getLegacyPendingExpenseApprovalRoute } from "./expense-approval-period";
 import { ExpenseResolutionDetailWorkspace, type ExpenseResolutionDetailModal } from "./expense-resolution-detail-modal";
 import { ExpenseCorrectionChanges } from "./expense-correction-changes";
-import { ExpenseReviewWorkspace, ReviewPaper } from "./expense-review-workspace";
+import { ExpenseReviewWorkspace } from "./expense-review-workspace";
+import { ExpenseResolutionPaperViewport } from "./expense-resolution-paper-viewport";
 import { openReviewWindow } from "./expense-review-window";
 import { needsPostageReview, postageReview } from "./expense-postage-review";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
@@ -444,9 +445,9 @@ function ReviewContent(props: ReviewProps) {
                     {resolution.approvalStatus === "작성중" ? "수정" : "전체 수정 후 재요청"} <ArrowUpRight aria-hidden size={16} />
                   </a>)}
             </>,
-            original: <ReviewPaper className={styles.viewport} zoom={zoom}>
+            original: <ExpenseResolutionPaperViewport className={styles.viewport} zoom={zoom}>
               <ExpenseResolutionPrintPreviewModal inline resolution={resolution} onClose={() => undefined} />
-            </ReviewPaper>,
+            </ExpenseResolutionPaperViewport>,
             zoom: <div className={styles.zoom}>
               <button aria-label="축소" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}><Minus size={15} /></button>
               <button aria-label="너비 맞춤" onClick={() => setZoom(1)}>{zoom === 1 ? "너비 맞춤" : Math.round(zoom * 100) + "%"}</button>
