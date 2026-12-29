@@ -12,7 +12,7 @@ export const expenseResolutionListFields = [
 
 export type ExpenseResolutionListItem = Pick<ManagedExpenseResolution,
   typeof expenseResolutionListFields[number] | "operatingAccount" | "authorization" | "workflowTransactionId"
->;
+> & { workLabel?: string };
 
 export function isExpenseResolutionDocument(resolution: ExpenseResolutionListItem | undefined): resolution is ManagedExpenseResolution {
   return Boolean(resolution && "budgetSnapshot" in resolution);

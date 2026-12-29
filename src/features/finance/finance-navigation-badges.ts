@@ -86,7 +86,7 @@ function mapSnapshot(snapshot: FinanceNavigationBadgeSnapshot): FinanceNavigatio
   const cleanupPending = snapshot.card_link_pending + snapshot.evidence_pending + snapshot.resolution_required
     + snapshot.route_unclassified + snapshot.budget_review_pending;
   return {
-    "전체 지출": snapshot.resolution_required + snapshot.route_unclassified,
+    "지출 원본": snapshot.resolution_required + snapshot.route_unclassified,
     "지출 등록·신청": snapshot.route_unclassified,
     "법인카드 내역 연결": snapshot.card_link_pending,
     "선지급 사용정산": snapshot.advance_settlement_open,

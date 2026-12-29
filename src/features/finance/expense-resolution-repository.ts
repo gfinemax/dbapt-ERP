@@ -10,7 +10,7 @@ import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import { normalizeExpenseTiming, normalizeInputMethod, normalizeResolutionMode } from "./expense-resolution-domain";
 import { expenseResolutionListFields, getExpenseResolutionSearchPattern, nextFinanceMonth, type ExpenseResolutionListItem, type ExpenseResolutionListPage, type ExpenseResolutionListRequest } from "./expense-resolution-list";
 import { hasAccountingPermission, type ReimbursementMember } from "./reimbursement-domain";
-import { isActionableExpenseResolution } from "./expense-resolution-insights";
+import { expenseResolutionWorkLabel } from "./expense-resolution-insights";
 import { canProcessPayment } from "./expense-payment-status";
 
 export const expenseResolutionRepositorySchema = "finance";
@@ -36,11 +36,11 @@ type ExpenseResolutionRow = {
 
 const actionableListFields = [
   "approvalLine", "approvalPolicy", "approvalParticipants", "approvalRoute",
-  "voucherGenerated", "approvedAt", "disbursedAt", "history",
+  "voucherGenerated", "approvedAt", "disbursedAt", "history", "budgetId", "budgetOverReason",
 ] as const satisfies readonly (keyof ManagedExpenseResolution)[];
 
 type ExpenseResolutionListRow = ExpenseResolutionListItem & Omit<ExpenseResolutionRow, "resolution_data"> &
-  Partial<Pick<ManagedExpenseResolution, typeof actionableListFields[number]>>;
+  Partial<Pick<ManagedExpenseResolution, typeof actionableListFields[number]>> & { budgetCheckStatus?: string };
 
 type ExpenseResolutionItemRow = {
   item_data: BatchExpenseItem | SingleExpenseItem;
@@ -343,6 +343,7 @@ export async function listExpenseResolutionPageFromSupabase(
   const processed = request.scope === "processed";
   const actionable = request.scope === "actionable";
   const canPay = hasAccountingPermission(actor, "PAY");
+  const managesAccounting = hasAccountingPermission(actor, "ADMIN");
   const submittedOnly = mine && request.submittedOnly === true;
   const fields = actionable ? [...expenseResolutionListFields, ...actionableListFields] : expenseResolutionListFields;
   const documentColumns = fields.map((field) => `${field}:resolution_data->${field}`).join(",");
@@ -352,7 +353,7 @@ export async function listExpenseResolutionPageFromSupabase(
     : processed
       ? `${listSelection},my_decisions:expense_workflow_audit_logs!inner(created_at,outcome:after_data->>approvalStatus,step:before_data->>currentApprover)`
       : actionable
-        ? `${listSelection},own:expense_authorization_bindings(),assigned:expense_authorization_bindings()`
+        ? `${listSelection},budgetCheckStatus:resolution_data->budgetSnapshot->>budgetCheckStatus,own:expense_authorization_bindings(),assigned:expense_authorization_bindings()`
         : listSelection;
   let query = supabase
     .schema(expenseResolutionRepositorySchema)
@@ -405,14 +406,15 @@ export async function listExpenseResolutionPageFromSupabase(
   if (request.attention === "evidence") {
     query = query.or("resolution_data->>evidenceAttached.is.null,resolution_data->>evidenceAttached.eq.false");
   }
-  if (request.attention === "budget") {
-    query = query.or([
-      "resolution_data->budgetSnapshot->>budgetCheckStatus.in.(예산항목 선택 필요,예산초과)",
-      'and(expense_kind.eq.BANK_POST_APPROVAL,approval_status.in.(작성중,반려),budget_id.is.null,or(resolution_data->>budgetOverReason.is.null,resolution_data->>budgetOverReason.eq.""))',
-    ].join(","));
-  }
+  const missingBudgetReason = 'or(resolution_data->>budgetOverReason.is.null,resolution_data->>budgetOverReason.eq."")';
+  const budgetConditions = [
+    `and(resolution_data->budgetSnapshot->>budgetCheckStatus.eq."예산항목 선택 필요",${missingBudgetReason})`,
+    `and(resolution_data->budgetSnapshot->>budgetCheckStatus.eq.예산초과,${missingBudgetReason})`,
+    `and(expense_kind.eq.BANK_POST_APPROVAL,approval_status.in.(작성중,반려),budget_id.is.null,${missingBudgetReason})`,
+  ].join(",");
+  if (request.attention === "budget") query = query.or(budgetConditions);
   if (request.attention === "accounting") {
-    query = query.eq("approval_status", "승인완료").or("voucher_status.is.null,voucher_status.neq.전표확정");
+    query = query.eq("approval_status", "승인완료").eq("payment_status", "지급완료").or("voucher_status.is.null,voucher_status.neq.전표확정");
   }
   if (actionable) {
     // Binding checks narrow the result in SQL. The existing policy handles current steps
@@ -425,6 +427,11 @@ export async function listExpenseResolutionPageFromSupabase(
         "and(approval_status.in.(작성중,반려),own.not.is.null)",
         "and(approval_status.eq.승인대기,assigned.not.is.null)",
         ...(canPay ? ["and(approval_status.eq.승인완료,payment_status.in.(지급대기,부분지급))"] : []),
+        ...(managesAccounting ? [
+          "approval_status.eq.반려",
+          `and(approval_status.eq.작성중,or(${budgetConditions}))`,
+          "and(approval_status.eq.승인완료,payment_status.eq.지급완료,or(voucher_status.is.null,voucher_status.neq.전표확정))",
+        ] : []),
       ].join(","));
   }
   const orderedQuery = request.sort === "expense_date_asc"
@@ -473,9 +480,10 @@ export async function listExpenseResolutionPageFromSupabase(
           authorization: row.binding,
           workflowTransactionId: workflows.get(row.id),
         };
-        if (!isActionableExpenseResolution(resolution, actor)) continue;
+        const workLabel = expenseResolutionWorkLabel(resolution, actor, row.budgetCheckStatus);
+        if (!workLabel) continue;
         if (total >= offset && items.length < request.pageSize) {
-          items.push(toExpenseResolutionListItem(row, row.operating_account_2026, row.binding));
+          items.push({ ...toExpenseResolutionListItem(row, row.operating_account_2026, row.binding), workLabel });
         }
         total++;
       }
@@ -500,7 +508,7 @@ export async function listExpenseResolutionPageFromSupabase(
   const detail = await detailRequest;
   if (detail) {
     const existingIndex = items.findIndex((item) => item.id === request.includeId);
-    if (existingIndex >= 0) items[existingIndex] = detail;
+    if (existingIndex >= 0) items[existingIndex] = { ...detail, workLabel: items[existingIndex].workLabel };
     else {
       detailOutsidePageId = detail.id;
       items = [detail, ...items];

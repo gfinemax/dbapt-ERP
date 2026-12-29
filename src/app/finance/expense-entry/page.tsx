@@ -142,7 +142,7 @@ export default async function ExpenseEntryRoute({
       userLabel={member?.display_name ?? "로그인 필요"}
       logoutAction={reimbursementLogout}
       activeLabel="회계·자금"
-      activeWorkspaceLabel="전표·증빙"
+      activeWorkspaceLabel="지출결의"
       activeDetailLabel="지출 등록·신청"
     >
       <div className="mx-auto max-w-7xl">

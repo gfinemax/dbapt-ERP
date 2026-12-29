@@ -74,9 +74,36 @@ it("narrows actionable candidates by identity and checks the actual approval ste
     global: { fetch: fetchPage },
   }));
   const page = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({ scope: "actionable" }), viewer);
-  expect(page?.items.map(row => row.id)).toEqual(["own-draft"]);
+  expect(page?.items.map(row => [row.id, row.workLabel])).toEqual([["own-draft", "예산 귀속 확인"]]);
   expect(page?.pagination.total).toBe(1);
   expect(fetchPage).toHaveBeenCalledTimes(1);
+});
+
+it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger work to a %s without treating other drafts as tasks", async permission => {
+  const binding = { author_user_id: "another-author", steps: [], version: 1 };
+  const rows = [
+    { ...expenseResolutionFixture({ id: "budget", expenseKind: "BANK_POST_APPROVAL" }), binding },
+    { ...expenseResolutionFixture({ id: "returned", approvalStatus: "반려" }), binding },
+    { ...expenseResolutionFixture({ id: "ledger", approvalStatus: "승인완료", paymentStatus: "지급완료", voucherStatus: "전표초안" }), binding },
+    { ...expenseResolutionFixture({ id: "ordinary" }), budgetSnapshot: undefined, binding },
+    { ...expenseResolutionFixture({ id: "complete", approvalStatus: "승인완료", paymentStatus: "지급완료", voucherStatus: "전표확정" }), binding },
+  ];
+  db.mockReturnValue(createClient("https://local.invalid", "test", {
+    auth: { persistSession: false, autoRefreshToken: false, storageKey: `shared-queue-${permission}` },
+    global: { fetch: async input => {
+      const url = new URL(String(input));
+      expect(url.searchParams.get("or")).toContain("voucher_status.neq.전표확정");
+      expect(url.searchParams.get("select")).toContain("budgetCheckStatus:resolution_data->budgetSnapshot->>budgetCheckStatus");
+      return Response.json(rows);
+    } },
+  }));
+  const page = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({ scope: "actionable" }), {
+    user_id: "manager", organization_id: "org", active: true, display_name: "담당자", permissions: [permission],
+  });
+  expect(page?.items.map(row => [row.id, row.workLabel])).toEqual([
+    ["budget", "예산 귀속 확인"], ["returned", "반려 후 수정"], ["ledger", "회계 확인"],
+  ]);
+  expect(page?.pagination.total).toBe(3);
 });
 
 it.each([

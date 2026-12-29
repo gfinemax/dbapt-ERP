@@ -132,6 +132,7 @@ import {
   useRef,
   useDeferredValue,
   useTransition,
+  useCallback,
   useMemo,
   useEffect,
   useEffectEvent,
@@ -438,6 +439,8 @@ export function ExpenseResolutionPage({
   } = useResolutionDetail(initialEditResolution?.id ?? initialResolutionId ?? null, loadResolutionDetail, setResolutions, setSaveError);
   const [actionSuccess, setActionSuccess] = useState<{ id: string; label: string; href?: string }>();
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const listViewport = useRef<HTMLDivElement>(null);
+  const listScrollTop = useRef(0);
   const workspaceHeaderRef = useRef<HTMLDivElement>(null);
   const [linkingAccountId, setLinkingAccountId] = useState<string>();
   const [rejectionForm, setRejectionForm] = useState<RejectionFormState | null>(null);
@@ -505,10 +508,6 @@ export function ExpenseResolutionPage({
   const showBudgetLinkPanel = !isFormBudgetLoading && formState.resolutionType === "SINGLE" && formEditingResolution && (editingBudgetLink || getBudgetLinkProblem(formEditingResolution));
   const selectedBudgetLinkProblem = selectedDetail && ["작성중", "반려"].includes(selectedDetail.approvalStatus)
     ? getBudgetLinkProblem(selectedDetail) || (saveError.includes(expenseBudgetLinkMessage) ? expenseBudgetLinkMessage : undefined)
-    : undefined;
-  const selectedPreparationHref = selectedDetail?.expenseKind === "BANK_POST_APPROVAL"
-    && selectedDetail.approvalStatus === "작성중" && selectedDetail.actualExpenseDate && canPrepareBankDraftSubmissions(viewer)
-    ? `/finance/expense-authorizations?month=${encodeURIComponent(selectedDetail.actualExpenseDate.slice(0, 7))}#bank-draft-preparation-title`
     : undefined;
   const processedScope = listScope === "processed";
   const activeTabItem = tabItems.find(item => item.key === activeTab) ?? tabItems[0];
@@ -776,9 +775,15 @@ export function ExpenseResolutionPage({
     setActionSuccess(undefined);
     setSaveError("");
     requestAnimationFrame(() => {
+      if (listViewport.current) listViewport.current.scrollTop = listScrollTop.current;
       document.getElementById(`expense-row-${selectedId}`)?.focus({ preventScroll: true });
     });
   }
+
+  const openListDetail = useCallback((id: string) => {
+    listScrollTop.current = listViewport.current?.scrollTop ?? 0;
+    return openDetailModal(id);
+  }, [openDetailModal]);
 
   async function openDetailEvidence(storagePath: string) {
     if (!createEvidenceDownloadUrl) return;
@@ -2081,7 +2086,7 @@ export function ExpenseResolutionPage({
           bankId: [...bankIds][0], amount: formTotalAmount, title: accountTitle, month: formState.budgetPeriod + "-01",
           budgetId: formBudgetSnapshot.budgetId, detailId: formState.expenseDetailId || undefined,
         }) : null}
-      budgetLinkPanel={showBudgetLinkPanel ? <ExpenseBudgetLinkPanel budgetSnapshot={formBudgetSnapshot} form={formState} details={formOptions.expenseDetails} profiles={budgetProfiles} onReasonChange={(value) => updateFormValue("budgetOverReason", value)} onLink={(detail) => {
+      budgetLinkPanel={showBudgetLinkPanel ? <ExpenseBudgetLinkPanel budgetSnapshot={formBudgetSnapshot} focusOnOpen={editingBudgetLink} form={formState} details={formOptions.expenseDetails} profiles={budgetProfiles} onReasonChange={(value) => updateFormValue("budgetOverReason", value)} onLink={(detail) => {
         expenseDetailSelectionRef.current = "MANUAL";
         setFormState((current) => ({
           ...current,
@@ -2141,6 +2146,9 @@ export function ExpenseResolutionPage({
   const canAmendSelectedReview = Boolean(amendAccountingReview && selectedDetail && canAmendExpenseAccountingReview(selectedDetail, viewer));
   const canManageLegacyVoucher = !selectedDetail?.workflowTransactionId && (!viewer
     || (hasAccountingPermission(viewer, "PAY") && hasAccountingPermission(viewer, "APPROVE")));
+  const reviewBudget = selectedDetail?.resolutionType === "SINGLE" && canEditResolution(selectedDetail) && (
+    Boolean(selectedBudgetLinkProblem) || (listScope === "actionable" && selectedDetail.approvalStatus === "작성중" && matchesExpenseResolutionAttention(selectedDetail, "budget"))
+  );
   const saveSelectedCorrection = canAmendSelectedReview ? amendAccountingReview : correctApprovedResolution;
   const editSelectedResolution = selectedDetail && canEditResolution(selectedDetail)
     ? () => { void openEditWorkspace(selectedDetail); }
@@ -2152,7 +2160,7 @@ export function ExpenseResolutionPage({
       userLabel={currentUserName}
       activeDetailLabel="지출결의서 관리"
       activeLabel="회계·자금"
-      activeWorkspaceLabel="전표·증빙"
+      activeWorkspaceLabel="지출결의"
       fitDesktopViewport
       onQuickMenuSelect={(label) => {
         if (label === "지출결의 작성") {
@@ -2174,16 +2182,11 @@ export function ExpenseResolutionPage({
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-black tracking-tight sm:text-3xl">지출결의서 관리</h1>
           <div className="flex flex-wrap items-center gap-2" inert={savingWithdrawals}>
-            <Link className="flex h-9 items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold hover:bg-blue-50" href="/finance/bank-transactions/upload">
-              <Upload aria-hidden="true" className="size-4" />은행 거래 업로드
-            </Link>
-            {canPrepareBankDraftSubmissions(viewer) ? <Link className="flex h-9 items-center rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold" href="/finance/expense-authorizations#bank-draft-preparation-title">상신 준비</Link> : null}
             <details className="group relative">
               <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
                 더보기 <ChevronDown aria-hidden="true" className="size-4" />
               </summary>
               <div className="absolute right-0 z-20 mt-1 grid w-56 gap-1 rounded-xl border border-[var(--color-soft-border)] bg-white p-2 text-sm shadow-md">
-                <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-resolutions/bank-draft-manifest">통장거래 작성 예정표</Link>
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50 disabled:opacity-50" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={openExcelImportModal} type="button">엑셀 가져오기</button>
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50" onClick={() => setIsOperatingBudgetPrintOpen(true)} type="button">운영비 예산표 출력</button>
                 {canManageAccounting(viewer?.permissions) ? <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-authorizations">작성자·결재선 계정 연결</Link> : null}
@@ -2201,26 +2204,32 @@ export function ExpenseResolutionPage({
           <section aria-label="지출결의서 검색 및 목록" className={`min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] ${withdrawals.open ? "flex xl:col-span-2" : selectedDetail ? "hidden xl:flex" : "flex"}`}>
             <fieldset className="flex min-h-0 min-w-0 flex-1 flex-col" disabled={isEditingInWorkspace}>
               <div aria-label="결의서 보기 범위" className="flex flex-wrap items-center gap-2 px-4 pt-4" role="group" inert={savingWithdrawals}>
-                <button aria-pressed={listScope === "all"} className={scopeButtonClass(listScope === "all")} disabled={isListNavigationPending} onClick={() => changeListScope("all")} type="button">전체 결의서</button>
+                <button aria-pressed={listScope === "actionable"} className={scopeButtonClass(listScope === "actionable")} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">처리할 일</button>
+                <button aria-pressed={!withdrawals.open && listScope !== "actionable"} className={scopeButtonClass(!withdrawals.open && listScope !== "actionable")} disabled={isListNavigationPending} onClick={() => changeListScope("all")} type="button">전체 결의서</button>
                 <button aria-pressed={withdrawals.open} className={scopeButtonClass(withdrawals.open)} disabled={isListNavigationPending || isFormOptionsLoading} onClick={() => {
                   cancelPendingDetail();
                   setSelectedDetailId(null);
                   setSaveError("");
                   if (!withdrawals.open) startFinanceTask("withdrawals");
                   withdrawals.setOpen(true);
-                }} type="button">미결의 출금내역 <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs tabular-nums text-amber-900">{withdrawals.failed ? "조회 실패" : withdrawals.total === undefined ? "…" : `${withdrawals.total.toLocaleString("ko-KR")}건`}</span></button>
-                <button aria-pressed={mineScope} className={scopeButtonClass(mineScope)} disabled={isListNavigationPending} onClick={() => changeListScope("mine")} type="button">내 작성문서</button>
-                <button aria-pressed={listScope === "actionable"} className={scopeButtonClass(listScope === "actionable")} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">내가 처리할 건</button>
-                <button aria-pressed={processedScope} className={scopeButtonClass(processedScope)} disabled={isListNavigationPending} onClick={() => changeListScope("processed")} type="button">내가 처리한 건</button>
+                }} type="button">결의서 미연결 출금 <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs tabular-nums text-slate-700">{withdrawals.failed ? "조회 실패" : withdrawals.total === undefined ? "…" : `${withdrawals.total.toLocaleString("ko-KR")}건`}</span></button>
               </div>
-            {withdrawals.open ? <Suspense fallback={<p role="status" className="p-6">출금내역을 준비하는 중…</p>}>
+            {withdrawals.open ? <>
+              <div className="flex flex-wrap items-center gap-3 px-4 pt-3 text-sm font-semibold" inert={savingWithdrawals}>
+                <Link className="inline-flex items-center gap-1 rounded-md border bg-white px-3 py-1.5" href="/finance/bank-transactions/upload"><Upload aria-hidden="true" className="size-4" />은행 거래 업로드</Link>
+                {canPrepareBankDraftSubmissions(viewer) ? <Link className="underline" href="/finance/expense-authorizations#bank-draft-preparation-title">상신 준비</Link> : null}
+                <Link className="underline" href="/finance/expense-resolutions/bank-draft-manifest">통장거래 작성 예정표</Link>
+              </div>
+              <Suspense fallback={<p role="status" className="p-6">출금내역을 준비하는 중…</p>}>
               <ExpenseWithdrawals pending={withdrawals} busy={isFormOptionsLoading || isListNavigationPending}
               draftOptions={formOptions} loadDraftOptions={loadFormOptions ? loadWithdrawalDraftOptions : undefined}
               onDraft={openCreateModal} onStart={() => { startFinanceTask("drafts"); setSavingWithdrawals(true); }}
               onSave={saveSelectedWithdrawal} onFinish={finishWithdrawalDrafts} />
-            </Suspense> : <>
+              </Suspense>
+            </> : <>
             <div className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto p-4">
               <div role="group" aria-label="확인할 결의서" className="flex flex-wrap gap-2">
+                <Button aria-pressed={mineScope} disabled={isListNavigationPending} onClick={() => changeListScope(mineScope ? "all" : "mine")} size="sm" type="button" variant={mineScope ? "default" : "outline"}>내 작성문서</Button>
                 {expenseResolutionAttentionOptions.map(({ value, label }) => (
                   <Button key={value} aria-pressed={attention === value} disabled={isListNavigationPending}
                     onClick={() => toggleAttention(value)} size="sm" type="button" variant={attention === value ? "default" : "outline"}>
@@ -2244,7 +2253,7 @@ export function ExpenseResolutionPage({
                   <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-bold [&::-webkit-details-marker]:hidden"><SlidersHorizontal aria-hidden="true" className="size-3.5" /> 상세필터{activeFilterCount ? ` ${activeFilterCount}` : ""}</summary>
                   <ResolutionFilters filters={filters} onChange={setFilters} legacySmallExpenseCount={legacySmallExpenseCount} />
                   <label className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
-                    처리 상태
+                    추가 보기
                     <select aria-label="처리 상태 탭" className="rounded-lg border bg-white px-2 py-1.5" onChange={(event) => {
                       const tab = event.target.value as ResolutionTabKey;
                       if (tab === "all" || tab === "mine" || tab === "actionable" || tab === "processed") changeListScope(tab);
@@ -2258,13 +2267,13 @@ export function ExpenseResolutionPage({
                 {monthFilter ? <button className="text-xs font-semibold text-[var(--color-deep-cobalt)] underline" onClick={() => changeResolutionMonth("")} type="button">전체 기간</button> : null}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-stone)]">
-                <p aria-live="polite">{formatFinanceMonth(monthFilter)} · {activeTabItem.label} 기준 {visibleResolutions.length}건{initialListPage ? ` · 전체 ${initialListPage.total}건 · ${initialListPage.page}/${initialListPage.totalPages} 페이지` : ""}</p>
+                <p aria-live="polite">{formatFinanceMonth(monthFilter)} · {activeTabItem.label} {initialListPage?.total ?? visibleResolutions.length}건{initialListPage ? ` · ${initialListPage.page}/${initialListPage.totalPages} 페이지` : ""}</p>
                 <button className="inline-flex items-center gap-1 font-semibold hover:underline" onClick={exportVisibleExpenseResolutions} type="button"><FileSpreadsheet aria-hidden="true" className="size-3.5" /> {initialListPage ? "현재 페이지 엑셀" : "엑셀"}</button>
                 {initialListPage && ((activeTab !== listScope) || activeFilterCount > 0) ? <p className="w-full">상태와 상세필터는 현재 페이지에 적용돼.</p> : null}
                 {monthFilter ? <p className="w-full">실제 지출일이 없는 결의서는 월 검색에서 제외돼.</p> : null}
               </div>
             </div>
-            <div aria-busy={isListNavigationPending} className="max-h-[calc(100dvh-21rem)] min-h-36 flex-1 overflow-auto xl:max-h-none xl:min-h-0">
+            <div ref={listViewport} onScroll={event => { listScrollTop.current = event.currentTarget.scrollTop; }} aria-busy={isListNavigationPending} className="max-h-[calc(100dvh-21rem)] min-h-36 flex-1 overflow-auto xl:max-h-none xl:min-h-0">
               <table aria-label="지출결의서 목록" className="w-full table-fixed border-collapse text-left text-sm">
                 <thead className="sticky top-0 z-[1] bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
                   <tr>
@@ -2272,14 +2281,14 @@ export function ExpenseResolutionPage({
                       <button aria-label={sortOrder === "expense_date_asc" ? "실제 지출일 최신순으로 정렬" : "실제 지출일 오래된순으로 정렬"} className="inline-flex items-center gap-1 hover:underline" disabled={isListNavigationPending} onClick={toggleExpenseDateSort} type="button">지출일 <ArrowDownUp aria-hidden="true" className="size-3" /></button>
                     </th>
                     <th className="px-2 py-2.5 sm:px-3" scope="col">건명 / 거래처</th>
-                    <th className="w-[24%] px-2 py-2.5 text-right sm:px-3" scope="col">지급금액</th>
+                    <th className="w-[24%] px-2 py-2.5 text-right sm:px-3" scope="col">금액</th>
                     <th className="w-[20%] px-2 py-2.5 text-center sm:px-3" scope="col">{processedScope ? "현재 문서 상태" : "상태"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-soft-border)]">
-                  {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{processedScope ? "조건에 맞는 내 승인·반려 이력이 없어." : mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
+                  {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{listScope === "actionable" ? "현재 조건에 해당하는 처리할 일이 없습니다." : processedScope ? "조건에 맞는 내 승인·반려 이력이 없어." : mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
                   <ResolutionRows visibleResolutions={visibleResolutions} selectedDetailId={selectedDetailId}
-                    processedScope={processedScope} decisions={initialListPage?.myDecisions} openDetailModal={openDetailModal} />
+                    actionableScope={listScope === "actionable"} viewer={viewer} processedScope={processedScope} decisions={initialListPage?.myDecisions} openDetailModal={openListDetail} />
                 </tbody>
               </table>
             </div>
@@ -2313,24 +2322,17 @@ export function ExpenseResolutionPage({
           onNext={nextResolution ? () => { void openDetailModal(nextResolution.id); } : undefined}
           onOpenEvidence={createEvidenceDownloadUrl ? openDetailEvidence : undefined}
           canRequestApproval={!viewer || (viewer.active && selectedDetail.authorization?.author_user_id === viewer.user_id)}
-          actionError={saveError || (selectedBudgetLinkProblem && selectedPreparationHref
-            ? "상신 준비에서 공식 예산과 귀속월을 확인해. 예산이 부족하면 같은 화면에서 조정안을 만들 수 있어."
-            : selectedBudgetLinkProblem && transitionApproval && selectedDetail.approvalStatus === "작성중" && !selectedDetail.budgetId
-            ? "승인요청 시 결의서 내용에서 공식 예산 연결을 확인해. 직접 연결하거나 예산 외 집행 사유를 입력할 수도 있어."
-            : selectedBudgetLinkProblem) || undefined}
+          actionError={saveError || undefined}
+          accountingHref={canManageAccounting(viewer?.permissions) ? selectedDetail.expenseKind === "BANK_POST_APPROVAL"
+            ? `/finance/vat-review?q=${encodeURIComponent(selectedDetail.resolutionNo)}`
+            : selectedDetail.workflowTransactionId ? "/finance" : undefined : undefined}
           actionSuccess={actionSuccess?.id === selectedDetail.id ? actionSuccess : undefined}
           accountLinkAction={autoLinkAccounts && !getExpenseAuthorizationReadiness(selectedDetail).ready && canAutoLinkExpenseAccounts(selectedDetail, viewer) ? (
             <Button className="rounded-full" disabled={Boolean(linkingAccountId)} onClick={() => { void linkExpenseAccounts(selectedDetail); }} type="button">
               {linkingAccountId === selectedDetail.id ? "계정 연결 중…" : "계정 자동 연결"}
             </Button>
           ) : undefined}
-          budgetLinkAction={selectedBudgetLinkProblem && canEditResolution(selectedDetail) ? <div className="mt-2 flex flex-wrap items-center gap-2">
-            {selectedPreparationHref ? <Link
-              className="rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-sm font-semibold text-slate-900"
-              href={selectedPreparationHref}
-            >상신 준비에서 확인</Link> : null}
-            <Button onClick={() => { void openEditWorkspace(selectedDetail, true); }} size="sm" type="button" variant="outline">예산 연결·사유 입력</Button>
-          </div> : undefined}
+          onReviewBudget={reviewBudget ? () => void openEditWorkspace(selectedDetail, true) : undefined}
           budgetDataError={selectedDetail.id === detailBudget?.id ? detailBudget.budgetError : budgetDataError}
           canApprove={isCurrentUserApprover(selectedDetail, viewer)}
           loadCorrectionOptions={canAmendSelectedReview ? loadAccountingReviewOptions : canManageAccounting(viewer?.permissions) ? loadCorrectionOptions : undefined}

@@ -225,7 +225,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
   }
   return <>
     <div className="flex flex-wrap items-center gap-2 p-4">
-      <input aria-label="미결의 출금 검색" className="min-w-40 flex-1 rounded-lg border bg-white px-3 py-2 text-sm" placeholder="계좌, 거래처, 적요, 출금액 검색" type="search" maxLength={150} value={query} onChange={e => { setFilter({ query: e.target.value, month, page: 1 }); }} />
+      <input aria-label="미연결 출금 검색" className="min-w-40 flex-1 rounded-lg border bg-white px-3 py-2 text-sm" placeholder="계좌, 거래처, 적요, 출금액 검색" type="search" maxLength={150} value={query} onChange={e => { setFilter({ query: e.target.value, month, page: 1 }); }} />
       <input aria-label="출금월" className="rounded-lg border bg-white px-3 py-2 text-sm" type="month" value={month} onChange={e => { setFilter({ query, month: e.target.value, page: 1 }); }} />
       {(query || month) && <button type="button" className={button} onClick={() => { setFilter({ query: "", month: "", page: 1 }); }}>초기화</button>}
       <button type="button" className={button} disabled={pending.loading || busy} onClick={pending.refresh}>새로고침</button>
@@ -247,10 +247,10 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
     )}
     {pending.loading ? <p role="status" className="p-6 text-center">미결의 출금을 불러오는 중…</p>
       : pending.failed ? <p role="alert" className="p-6 text-center">{pending.error || "출금내역을 불러오지 못했습니다. 새로고침해 주세요."}</p>
-      : !filtered.length ? <p className="p-6 text-center">{pending.total ? "검색 조건에 맞는 출금이 없습니다." : "미결의 출금내역이 없습니다."}</p>
+      : !filtered.length ? <p className="p-6 text-center">{pending.total ? "검색 조건에 맞는 출금이 없습니다." : "결의서가 연결되지 않은 출금이 없습니다."}</p>
       : <>
         <div className="min-h-0 overflow-auto">
-          <table aria-label="미결의 출금내역" className="w-full min-w-[36rem] text-left text-sm">
+          <table aria-label="결의서 미연결 출금" className="w-full min-w-[36rem] text-left text-sm">
             <thead className="sticky top-0 bg-[var(--color-cloud-veil)] text-[var(--color-stone)]">
               <tr><th className="w-10 pl-4"><input aria-label="현재 페이지 전체 선택" type="checkbox" className="size-4" checked={checkedOnPage === visible.length}
                 ref={el => { if (el) el.indeterminate = checkedOnPage > 0 && checkedOnPage < visible.length; }}
@@ -268,7 +268,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
                   {row.counterparty && row.description !== row.counterparty && <p className="text-xs font-normal text-[var(--color-stone)]">{row.description}</p>}
                 </td>
                 <td className="whitespace-nowrap text-right font-bold tabular-nums">{row.withdrawalAmount.toLocaleString("ko-KR")}원</td>
-                <td className="w-32 py-2 text-center"><button className={button + " text-[var(--color-deep-cobalt)]"} type="button" disabled={busy} onClick={() => onDraft(row.id)}>초안 작성</button></td>
+                <td className="w-32 py-2 text-center"><button className={button + " text-[var(--color-deep-cobalt)]"} type="button" disabled={busy} onClick={() => onDraft(row.id)}>이 거래로 작성</button></td>
               </tr>
             ))}</tbody>
           </table>

@@ -28,7 +28,7 @@ describe("personalized top favorites", () => {
   });
   it("shows recommended destinations immediately and preserves favorites when remounted", async () => {
     const mounted = render(<ErpQuickMenu />);
-    expect(screen.getByRole("link", { name: "즐겨찾기 지출결의서" })).toHaveAttribute("href", "/finance/expense-resolutions");
+    expect(screen.getByRole("link", { name: "즐겨찾기 지출결의서" })).toHaveAttribute("href", "/finance/expense-resolutions?scope=actionable");
     expect(screen.getByRole("link", { name: "즐겨찾기 전표" })).toHaveAttribute("href", "/finance");
     await openEditor();
     fireEvent.click(screen.getByRole("button", { name: "지출 등록·신청 제거" }));
@@ -79,7 +79,7 @@ describe("personalized top favorites", () => {
     add("resolution-list");
     await save();
     expect(actions.save).toHaveBeenCalledWith(["vouchers", "expenses", "resolution-list"], 4, expect.any(String));
-    expect(within(screen.getByRole("navigation", { name: "즐겨찾기 바로가기" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["전표", "전체 지출", "지출결의서"]);
+    expect(within(screen.getByRole("navigation", { name: "즐겨찾기 바로가기" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["전표", "지출 원본", "지출결의서"]);
   });
   it("does not report an account save as failed when browser storage is blocked", async () => {
     actions.load.mockResolvedValue({ authenticated: true, menuIds: ["vouchers"], revision: 1 });

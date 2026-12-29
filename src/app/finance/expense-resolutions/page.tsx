@@ -25,7 +25,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   const initialWithdrawalsOpen = params.view === "withdrawals" && !Object.values(entry).some(Boolean);
   const listRequest = parseExpenseResolutionListRequest(params);
   let viewer;
-  try { viewer = await requireExpenseActor(); } catch (error) { return <FinanceAccessPanel title="지출결의서 관리" workspace="전표·증빙" error={error} />; }
+  try { viewer = await requireExpenseActor(); } catch (error) { return <FinanceAccessPanel title="지출결의서 관리" workspace="지출결의" error={error} />; }
   let dataLoadError: string | undefined;
   let initialQuickExpense: QuickExpenseConversionDraft | undefined;
   let initialResolutionId = entry.resolutionId;
@@ -58,7 +58,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   ] as const);
 
   if (resolutionResult.status === "rejected" || !resolutionResult.value) {
-    return <FinanceAccessPanel title="지출결의서 관리" workspace="전표·증빙" userLabel={viewer.display_name}
+    return <FinanceAccessPanel title="지출결의서 관리" workspace="지출결의" userLabel={viewer.display_name}
       error={resolutionResult.status === "rejected" ? resolutionResult.reason : null} />;
   }
   initialResolutions = resolutionResult.value.items;

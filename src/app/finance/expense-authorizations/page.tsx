@@ -79,7 +79,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
   return (
     <ErpShell
       activeLabel="회계·자금"
-      activeWorkspaceLabel="전표·증빙"
+      activeWorkspaceLabel="지출결의"
       activeDetailLabel="지출결의서 관리"
       userLabel={actor.display_name}
     >

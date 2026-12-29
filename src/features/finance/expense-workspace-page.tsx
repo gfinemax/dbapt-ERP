@@ -2119,7 +2119,7 @@ export function ExpenseWorkspacePage({
   return (
     <div className="space-y-5">
       <header className={card}>
-        <h1 className="text-3xl font-bold">지출관리</h1>
+        <h1 className="text-3xl font-bold">지출 원본</h1>
         <p className="mt-2 text-slate-600">
           원본 지출과 승인·신탁·지급·회계 연결을 한곳에서 확인해.
         </p>
@@ -2175,7 +2175,7 @@ export function ExpenseWorkspacePage({
       </header>
       <ExpenseStart staff={workspace.viewer.staff} />
       <section aria-label="지출 검색 및 필터" className={card}>
-        <h2 className="text-xl font-bold">전체 지출</h2>
+        <h2 className="text-xl font-bold">원본 내역</h2>
         <p className="mt-2 text-sm text-slate-600">
           원본과 연결된 결의·정산을 함께 확인해. 같은 사용의 관련 문서가 포함될
           수 있어 금액을 단순 합산하지 않아.

@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import type { AccountAllocation, BatchExpenseItem, BudgetProfile, BudgetSnapshot, ResolutionFormState, SingleExpenseItem } from "./expense-resolution-types";
@@ -196,14 +196,21 @@ const fieldWrapperClassName = "grid gap-1.5 text-sm font-semibold";
 const fieldControlClassName =
   "h-12 rounded-lg border border-[var(--color-soft-border)] px-4 text-base font-bold text-[var(--color-midnight-ink)] placeholder:text-[var(--color-fog)] focus:border-[var(--color-sky-blue)] focus:outline-none focus:ring-2 focus:ring-[var(--color-morning-tint)]";
 
-export function ExpenseBudgetLinkPanel({ budgetSnapshot, form, details, profiles, onLink, onReasonChange }: {
+export function ExpenseBudgetLinkPanel({ budgetSnapshot, focusOnOpen, form, details, profiles, onLink, onReasonChange }: {
   budgetSnapshot: BudgetSnapshot;
+  focusOnOpen?: boolean;
   form: ResolutionFormState;
   details: OperatingExpenseDetail[];
   profiles: Record<string, BudgetProfile>;
   onLink: (detail: OperatingExpenseDetail) => void;
   onReasonChange: (reason: string) => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focusOnOpen) return;
+    const frame = requestAnimationFrame(() => panel.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [focusOnOpen]);
   const { budgetPeriod, resolutionType, accountAllocations, expenseDetailId } = form;
   const choices = useMemo(() => getExpenseBudgetLinkChoices(
     { budgetPeriod, resolutionType, accountAllocations, expenseDetailId }, details, profiles,
@@ -214,7 +221,7 @@ export function ExpenseBudgetLinkPanel({ budgetSnapshot, form, details, profiles
   const overBudget = Boolean(selected && (budgetSnapshot.annualRemainingAmount ?? budgetSnapshot.remainingBudgetAmount) < 0);
 
   return (
-    <section aria-labelledby="expense-budget-link-heading" className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 [&>label]:col-span-full">
+    <section aria-labelledby="expense-budget-link-heading" className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 [&>label]:col-span-full" ref={panel} tabIndex={-1}>
       <div>
         <h3 className="text-sm font-black" id="expense-budget-link-heading">공식 예산 연결</h3>
         <p className="mt-1 text-sm">귀속월 {form.budgetPeriod ? formatFinanceMonth(form.budgetPeriod) : "확인 필요"} · 계정과목 {form.accountAllocations[0]?.accountTitle || "미지정"}</p>

@@ -31,7 +31,7 @@ export default async function BankDraftManifestPage({ searchParams }: { searchPa
   try {
     rows = invalid ? [] : await loadBankExpenseDraftManifest({ from, through });
   } catch (error) {
-    return <ErpShell activeDetailLabel="지출결의서 관리" activeLabel="회계·자금" activeWorkspaceLabel="전표·증빙"><main className="mx-auto max-w-5xl p-6"><p role="alert" className="rounded-xl border border-orange-300 bg-orange-50 p-4">{error instanceof Error ? error.message : "작성 예정표를 불러오지 못했어."}</p></main></ErpShell>;
+    return <ErpShell activeDetailLabel="지출결의서 관리" activeLabel="회계·자금" activeWorkspaceLabel="지출결의"><main className="mx-auto max-w-5xl p-6"><p role="alert" className="rounded-xl border border-orange-300 bg-orange-50 p-4">{error instanceof Error ? error.message : "작성 예정표를 불러오지 못했어."}</p></main></ErpShell>;
   }
   const summary = summarizeBankExpenseDraftManifest(rows);
   const groups = groupBankExpenseDraftManifest(rows);
@@ -39,7 +39,7 @@ export default async function BankDraftManifestPage({ searchParams }: { searchPa
   const page = Math.max(1, Math.min(pages, Math.trunc(Number(params.page)) || 1));
   const pageHref = (n: number) => `${manifestPath}?from=${from ?? ""}&through=${through ?? ""}&page=${n}#transactions`;
   return (
-    <ErpShell activeDetailLabel="지출결의서 관리" activeLabel="회계·자금" activeWorkspaceLabel="전표·증빙">
+    <ErpShell activeDetailLabel="지출결의서 관리" activeLabel="회계·자금" activeWorkspaceLabel="지출결의">
       <main className="mx-auto flex max-w-[1600px] flex-col gap-6 p-5 lg:p-8">
         <section className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-6">
           <p className="text-sm font-semibold text-[var(--color-deep-cobalt)]">읽기 전용 · 운영 데이터 변경 없음</p>

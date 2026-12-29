@@ -92,7 +92,7 @@ describe("ErpShell", () => {
     await renderShell(<ErpShell activeLabel="회계·자금"><p>본문</p></ErpShell>);
     const workspaceNavigation = screen.getByRole("navigation", { name: "회계·자금 업무 영역" });
     expect(within(workspaceNavigation).getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "업무 홈", "수납·지급", "거래·대사", "전표·증빙", "예산·결산", "보고서·공시",
+      "업무 홈", "수납·지급", "거래·대사", "지출결의", "전표·증빙", "예산·결산", "보고서·공시",
       "채권·채무", "인사·급여", "세무 자료", "기준정보", "연동·설정",
     ]);
     ["오늘 할 일", "핵심 회계 업무", "전문 업무", "관리"].forEach((label) => {
@@ -111,6 +111,7 @@ describe("ErpShell", () => {
       "업무 홈": "/finance/workspace",
       "수납·지급": "/finance?workspace=cash",
       "거래·대사": "/finance/bank-transactions",
+      "지출결의": "/finance/expense-resolutions?scope=actionable",
       "전표·증빙": "/finance",
       "예산·결산": "/finance?workspace=budget",
       "보고서·공시": "/finance/reports",
@@ -129,6 +130,7 @@ describe("ErpShell", () => {
   it.each([
     ["수납·지급", "분담금 수납관리", "/finance/collections"],
     ["거래·대사", "미매칭 거래 검토", "/finance/bank-unmatched"],
+    ["지출결의", "지출결의서 관리", "/finance/expense-resolutions?scope=actionable"],
     ["전표·증빙", "수입·지출 전표관리", "/finance"],
     ["예산·결산", "월 마감", "/finance/month-close"],
     ["보고서·공시", "보고서 현황", "/finance/reports"],
@@ -163,11 +165,11 @@ describe("ErpShell", () => {
   });
 
   it("shows actionable queue badges on both workspace and detail links", async () => {
-    navigation.badges.mockResolvedValue({ "전체 지출": 3, "지출 등록·신청": 2, "증빙자료 관리": 1 });
-    await renderShell(<ErpShell activeLabel="회계·자금" activeWorkspaceLabel="전표·증빙" activeDetailLabel="전체 지출"><p>본문</p></ErpShell>);
-    expect(await screen.findByLabelText("전표·증빙 대기 6건")).toHaveTextContent("6");
+    navigation.badges.mockResolvedValue({ "지출 원본": 3, "지출 등록·신청": 2, "증빙자료 관리": 1 });
+    await renderShell(<ErpShell activeLabel="회계·자금" activeWorkspaceLabel="지출결의" activeDetailLabel="지출 원본"><p>본문</p></ErpShell>);
+    expect(await screen.findByLabelText("지출결의 대기 5건")).toHaveTextContent("5");
     const detailMenu = screen.getByRole("navigation", { name: "회계·자금 상세 메뉴" });
-    expect(within(detailMenu).getByLabelText("전체 지출 대기 3건")).toHaveTextContent("3");
+    expect(within(detailMenu).getByLabelText("지출 원본 대기 3건")).toHaveTextContent("3");
     await waitFor(() => expect(navigation.badges).toHaveBeenCalledTimes(1));
   });
 

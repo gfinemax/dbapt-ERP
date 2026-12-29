@@ -6,7 +6,7 @@ import { canApproveExpense } from "./expense-access-model";
 
 export const tabItems = [
   { key: "all", label: "전체" },
-  { key: "actionable", label: "내가 처리할 건" },
+  { key: "actionable", label: "처리할 일" },
   { key: "mine", label: "내 작성문서" },
   { key: "processed", label: "내가 처리한 건" },
   { key: "approvalInbox", label: "결재함" },

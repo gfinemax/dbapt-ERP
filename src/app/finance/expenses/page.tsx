@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ k
   let expenseDetails: OperatingExpenseDetail[] = [];
   try { member = await reimbursementIdentity(); if (member) [workspace, expenseDetails] = await Promise.all([loadExpenseWorkspacePage(query), expenseChoices(member.organization_id)]); } catch (error) { message = error instanceof Error ? error.message : "지출 원본을 불러오지 못했어."; }
   const content = workspace ? <ExpenseWorkspacePage key={JSON.stringify(query)} workspace={workspace} expenseDetails={expenseDetails} bankDraftPreparationAllowed={canPrepareBankDraftSubmissions(member)} initialKind={query.kind} initialConnection={query.connection} initialPage={query.page} initialSearch={query.q} initialSort={query.sort} initialStatus={query.status} initialSourceKind={query.source_kind} initialSourceId={query.source_id} />
-    : member ? <section className="rounded-2xl border bg-white p-5"><h1 className="text-2xl font-bold">지출관리</h1><p className="mt-3" role="alert">{message}</p></section>
-      : <ReimbursementLogin error={message} title="지출관리" description="원본 조회와 연결 권한을 확인하기 위해 본인 계정으로 로그인해줘." />;
-  return <ErpShell userLabel={member?.display_name ?? "로그인 필요"} logoutAction={reimbursementLogout} activeLabel="회계·자금" activeWorkspaceLabel="전표·증빙" activeDetailLabel="전체 지출"><div className="mx-auto max-w-7xl">{content}</div></ErpShell>;
+    : member ? <section className="rounded-2xl border bg-white p-5"><h1 className="text-2xl font-bold">지출 원본</h1><p className="mt-3" role="alert">{message}</p></section>
+      : <ReimbursementLogin error={message} title="지출 원본" description="원본 조회와 연결 권한을 확인하기 위해 본인 계정으로 로그인해줘." />;
+  return <ErpShell userLabel={member?.display_name ?? "로그인 필요"} logoutAction={reimbursementLogout} activeLabel="회계·자금" activeWorkspaceLabel="지출결의" activeDetailLabel="지출 원본"><div className="mx-auto max-w-7xl">{content}</div></ErpShell>;
 }

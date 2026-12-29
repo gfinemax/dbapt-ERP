@@ -4,19 +4,30 @@ import { isExpenseResolutionDocument, type ExpenseResolutionAttention, type Expe
 import { getResolutionSubject } from "./expense-resolution-display";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import { canApproveExpense } from "./expense-access-model";
-import { hasAccountingPermission, type ReimbursementMember } from "./reimbursement-domain";
+import { canManageAccounting, hasAccountingPermission, type ReimbursementMember } from "./reimbursement-domain";
 
-export function isActionableExpenseResolution(
+export function expenseResolutionWorkLabel(
   resolution: Parameters<typeof canApproveExpense>[0] & Pick<ExpenseResolutionListItem,
-    "expenseKind" | "creationSource" | "approvalSkipReason" | "workflowTransactionId"
-  >,
+    "expenseKind" | "creationSource" | "approvalSkipReason" | "workflowTransactionId" | "voucherStatus"
+  > & Partial<Pick<ManagedExpenseResolution, "budgetSnapshot" | "budgetId" | "budgetOverReason">>,
   viewer?: ReimbursementMember,
+  budgetCheckStatus: string | undefined = resolution.budgetSnapshot?.budgetCheckStatus,
 ) {
-  if (!viewer?.active || isLegacySmallExpenseResolution(resolution)) return false;
-  if (canApproveExpense(resolution, viewer)) return true;
-  if (resolution.authorization?.author_user_id === viewer.user_id && ["작성중", "반려"].includes(resolution.approvalStatus)) return true;
-  if (resolution.workflowTransactionId || !canProcessPayment(resolution)) return false;
-  return hasAccountingPermission(viewer, "PAY");
+  if (!viewer?.active || isLegacySmallExpenseResolution(resolution)) return;
+  if (canApproveExpense(resolution, viewer)) return "결재 차례";
+  const managesAccounting = canManageAccounting(viewer.permissions);
+  const ownDocument = resolution.authorization?.author_user_id === viewer.user_id;
+  if (resolution.approvalStatus === "반려" && (ownDocument || managesAccounting)) return "반려 후 수정";
+  if (resolution.approvalStatus === "작성중") {
+    if ((ownDocument || managesAccounting) && needsBudgetAttention(resolution, budgetCheckStatus)) return "예산 귀속 확인";
+    if (ownDocument) return "초안 확인·상신";
+  }
+  if (!resolution.workflowTransactionId && canProcessPayment(resolution) && hasAccountingPermission(viewer, "PAY")) return "지급 처리";
+  if (managesAccounting && needsAccountingAttention(resolution)) return "회계 확인";
+}
+
+export function isActionableExpenseResolution(...args: Parameters<typeof expenseResolutionWorkLabel>) {
+  return Boolean(expenseResolutionWorkLabel(...args));
 }
 
 export type ExpenseResolutionFilters = {
@@ -44,12 +55,21 @@ export type ExpenseResolutionAlert = {
 };
 
 export function matchesExpenseResolutionAttention(resolution: ExpenseResolutionListItem, attention: ExpenseResolutionAttention) {
-  if (attention === "accounting") return resolution.approvalStatus === "승인완료" && resolution.voucherStatus !== "전표확정";
+  if (attention === "accounting") return needsAccountingAttention(resolution);
   if (!isExpenseResolutionDocument(resolution)) return false;
   if (attention === "evidence") return !resolution.evidenceAttached;
-  return ["예산항목 선택 필요", "예산초과"].includes(resolution.budgetSnapshot.budgetCheckStatus)
+  return needsBudgetAttention(resolution, resolution.budgetSnapshot.budgetCheckStatus);
+}
+
+function needsAccountingAttention(resolution: Pick<ExpenseResolutionListItem, "approvalStatus" | "paymentStatus" | "voucherStatus">) {
+  return resolution.approvalStatus === "승인완료" && resolution.paymentStatus === "지급완료" && resolution.voucherStatus !== "전표확정";
+}
+
+function needsBudgetAttention(resolution: Pick<ExpenseResolutionListItem, "expenseKind" | "approvalStatus"> & Partial<Pick<ManagedExpenseResolution, "budgetId" | "budgetOverReason">>, status?: string) {
+  if (resolution.budgetOverReason?.trim()) return false;
+  return status === "예산항목 선택 필요" || status === "예산초과"
     || (resolution.expenseKind === "BANK_POST_APPROVAL" && ["작성중", "반려"].includes(resolution.approvalStatus)
-      && !resolution.budgetId && !resolution.budgetOverReason?.trim());
+      && !resolution.budgetId);
 }
 
 export function filterExpenseResolutions<T extends ExpenseResolutionListItem>(resolutions: T[], filters: ExpenseResolutionFilters) {

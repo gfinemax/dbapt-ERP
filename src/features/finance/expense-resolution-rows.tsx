@@ -1,5 +1,7 @@
 import { memo } from "react";
-import type { ExpenseResolutionListItem, ExpenseResolutionListPage } from "./expense-resolution-list";
+import { isExpenseResolutionDocument, type ExpenseResolutionListItem, type ExpenseResolutionListPage } from "./expense-resolution-list";
+import { expenseResolutionWorkLabel } from "./expense-resolution-insights";
+import type { ReimbursementMember } from "./reimbursement-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { getResolutionSubject } from "./expense-resolution-display";
 
@@ -36,10 +38,12 @@ export function Badge({ value }: { value: string }) {
 }
 
 export const ResolutionRows = memo(function ResolutionRows({
-  visibleResolutions, selectedDetailId, processedScope, decisions, openDetailModal,
+  visibleResolutions, selectedDetailId, actionableScope, viewer, processedScope, decisions, openDetailModal,
 }: {
   visibleResolutions: ExpenseResolutionListItem[];
   selectedDetailId: string | null;
+  actionableScope: boolean;
+  viewer?: ReimbursementMember;
   processedScope: boolean;
   decisions?: ExpenseResolutionListPage["myDecisions"];
   openDetailModal: (id: string) => Promise<void>;
@@ -49,6 +53,7 @@ export const ResolutionRows = memo(function ResolutionRows({
     const subject = getResolutionSubject(resolution);
     const vendor = resolution.representativeVendorName || resolution.vendorName || "거래처 미입력";
     const decision = processedScope ? decisions?.[resolution.id] : undefined;
+    const work = actionableScope && (isExpenseResolutionDocument(resolution) ? expenseResolutionWorkLabel(resolution, viewer) : resolution.workLabel);
     return (
       <tr className={`relative ${selected ? "bg-[var(--color-morning-tint)]/80" : "hover:bg-[var(--color-cloud-veil)]"}`} key={resolution.id}>
         <td className={`border-l-2 px-2 py-2.5 sm:px-3 ${selected ? "border-l-[var(--color-deep-cobalt)]" : "border-l-transparent"}`}>
@@ -58,6 +63,7 @@ export const ResolutionRows = memo(function ResolutionRows({
         <td className="px-2 py-2.5 sm:px-3">
           <button aria-current={selected || undefined} aria-label={`${resolution.resolutionNo} ${subject} 상세보기`} className="block w-full cursor-pointer truncate rounded text-left font-bold after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" id={`expense-row-${resolution.id}`} onClick={() => { void openDetailModal(resolution.id); }} title={subject} type="button">{subject}</button>
           <p className="mt-0.5 truncate text-xs text-[var(--color-stone)]" title={vendor}>{resolution.operatingAccount && <strong>{resolution.operatingAccount} · </strong>}{vendor}</p>
+          {work ? <p className="mt-0.5 text-xs font-semibold text-blue-900">{work}</p> : null}
           {decision ? <p className="mt-1 flex flex-wrap gap-x-1 text-xs text-[var(--color-stone)]">
             <strong className="text-[var(--color-midnight-ink)]">{decision.label}</strong>
             <time dateTime={decision.actedAt}>{new Date(decision.actedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short", hourCycle: "h23" })}</time>
