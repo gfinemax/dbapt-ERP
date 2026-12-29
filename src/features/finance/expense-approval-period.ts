@@ -24,7 +24,12 @@ export function assertExpenseApprovalPeriod(resolution: Parameters<typeof expens
   const issues = expenseApprovalPeriodIssues(resolution, requireCurrentDay, today);
   if (issues.length) throw new ApprovalWorkflowError(issues.join(" "));
 }
-export function approvalRepairBlockReason(record: ManagedExpenseResolution) {
+type ApprovalRepairRecord = Pick<ManagedExpenseResolution,
+  "approvalStatus" | "paymentStatus" | "voucherNo" | "voucherGenerated" | "voucherStatus" |
+  "approvedAt" | "actualPaidAmount" | "paidAt" | "disbursedAt" | "approvalLine" | "history"
+>;
+
+export function approvalRepairBlockReason(record: ApprovalRepairRecord) {
   if (!["작성중", "반려", "승인대기"].includes(record.approvalStatus)) return "승인 완료 문서는 원본을 보존하고 별도 정정 문서로 처리해주세요.";
   if ((record.paymentStatus && record.paymentStatus !== "지급전") || record.voucherNo || record.voucherGenerated || record.voucherStatus || record.approvedAt || (record.actualPaidAmount ?? 0) > 0 || record.paidAt || record.disbursedAt) return "지급·전표 이력이 있는 문서는 자동 변경하지 않습니다.";
   if (record.approvalLine.some(step => step.status === "승인완료") || record.history?.some(item => (item.actionType === "APPROVED" || ["승인", "결재승인", "최종승인"].includes(item.actionLabel)))) return "이미 처리된 승인 이력을 보존해야 합니다. 별도 정정 절차를 진행해주세요.";
@@ -33,7 +38,10 @@ export function approvalRepairBlockReason(record: ManagedExpenseResolution) {
 
 export const pendingExpenseApprovalRefreshMessage = "회계검토가 빠진 결재선입니다. 수정 후 재요청으로 초안을 저장하고 결재자 계정을 확인해 주세요.";
 
-export function getLegacyPendingExpenseApprovalRoute(record: ManagedExpenseResolution, today = seoulToday()) {
+export function getLegacyPendingExpenseApprovalRoute(
+  record: ApprovalRepairRecord & Pick<ManagedExpenseResolution, "approvalPolicy" | "approvalRoute" | "approvalParticipants">,
+  today = seoulToday(),
+) {
   if (record.approvalStatus !== "승인대기" || record.approvalPolicy || record.approvalRoute !== "SECRETARY_CHAIR") return;
   if (record.approvalLine.length !== 1 || record.approvalLine[0].role !== "최종결재") return;
   if (!record.approvalParticipants?.some(person => isDirector(person.name) && person.action === "규정상 생략")) return;

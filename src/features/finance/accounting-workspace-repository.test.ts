@@ -82,12 +82,12 @@ describe("accounting draft service boundary", () => {
     await expect(confirmAccountingDrafts(confirmation, "confirm-key")).resolves.toEqual({ confirmed_count: 1, confirmed_ids: ["voucher"] });
     expect(mocks.rpc).toHaveBeenCalledWith("accounting_batch_confirm", { p_org: "verified-org", p_actor: "verified-user", p_data: confirmation, p_key: "confirm-key" });
   });
-  it("creates a bank-backed account subject only with verified admin identity", async () => {
-    mocks.identity.mockResolvedValueOnce({ ...member, permissions: ["ADMIN"] });
+  it.each(["ADMIN", "ACCOUNTING"] as const)("allows %s to create a bank-backed account subject", async permission => {
+    mocks.identity.mockResolvedValueOnce({ ...member, permissions: [permission] });
     mocks.rpc.mockResolvedValueOnce({ data: { bank_account_id: "bank", account_subject_id: "subject", account_subject_name: "신협 보통예금(0467)" }, error: null });
     await expect(createAccountingBankAccountSubject("bank", " 신협 보통예금(0467) ", "bank-key")).resolves.toEqual({ bank_account_id: "bank", account_subject_id: "subject", account_subject_name: "신협 보통예금(0467)" });
     expect(mocks.rpc).toHaveBeenCalledWith("accounting_create_bank_account_subject", { p_org: "verified-org", p_actor: "verified-user", p_bank_account_id: "bank", p_name: "신협 보통예금(0467)", p_key: "bank-key" });
-    await expect(createAccountingBankAccountSubject("bank", "신협 보통예금", "bank-key-2")).rejects.toThrow("관리자");
+    await expect(createAccountingBankAccountSubject("bank", "신협 보통예금", "bank-key-2")).rejects.toThrow("회계 관리 권한");
   });
   it("corrects confirmed voucher accounts with verified IDs and an audit reason", async () => {
     mocks.rpc.mockResolvedValueOnce({ data: { corrected_count: 2, corrected_ids: ["v1", "v2"] }, error: null });

@@ -76,4 +76,12 @@ describe("expense resolution list navigation", () => {
     expect(expenseResolutionListHref(1, "옛골식당", "2026-01", "expense_date_desc"))
       .toBe("/finance/expense-resolutions?q=%EC%98%9B%EA%B3%A8%EC%8B%9D%EB%8B%B9&month=2026-01&sort=expense_date_desc");
   });
+
+  it("keeps a validated attention filter in the URL across search and paging", () => {
+    const request = parseExpenseResolutionListRequest({ attention: "budget", q: "쿠팡", page: "2" });
+    expect(request.attention).toBe("budget");
+    expect(expenseResolutionListHref(request.page, request.query, request.month, request.sort, request.scope, request.submittedOnly, request.attention))
+      .toContain("page=2&q=%EC%BF%A0%ED%8C%A1&attention=budget");
+    expect(parseExpenseResolutionListRequest({ attention: "other" })).not.toHaveProperty("attention");
+  });
 });

@@ -25,8 +25,11 @@ export type ExpenseResolutionFormOptions = {
   directExpenseSettings: ExpenseComplianceSettings;
   expenseDetails: OperatingExpenseDetail[];
   primaryAccounts?: string[];
+  recentWithdrawalClassifications?: { vendor: string; detailId: string; accountTitle?: string }[];
   nextResolutionNo?: string;
 };
+
+export type WithdrawalDraftEdits = { subject: string; accountTitle?: string; detailId?: string };
 
 export function linkedBankIds(form?: { bankTransactionId?: string; bankTransactions?: Array<{ id: string }> }) {
   return [...new Set([form?.bankTransactionId, ...(form?.bankTransactions ?? []).map(row => row.id)]

@@ -1,11 +1,11 @@
 import { requireReimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { reimbursementDb } from "@/features/finance/reimbursement-repository";
-import { budgetUsed, budgetRemaining, type ReimbursementReport } from "@/features/finance/reimbursement-domain";
+import { budgetUsed, budgetRemaining, hasReimbursementStaffAccess, type ReimbursementReport } from "@/features/finance/reimbursement-domain";
 import { notFound } from "next/navigation";
 export const dynamic="force-dynamic";
 export default async function ReportPage({searchParams}:{searchParams:Promise<{month?:string;revision?:string}>}) {
   const member=await requireReimbursementIdentity();
-  if(!member.permissions.length) notFound();
+  if(!hasReimbursementStaffAccess(member)) notFound();
   const params=await searchParams;
   if(!/^\d{4}-(0[1-9]|1[0-2])-01$/.test(params.month??"")||!/^\d+$/.test(params.revision??"")) notFound();
   const {data,error}=await reimbursementDb().schema("finance").from("reimbursement_reports").select("month,revision,created_at,reason,snapshot").eq("organization_id",member.organization_id).eq("month",params.month!).eq("revision",Number(params.revision)).single();

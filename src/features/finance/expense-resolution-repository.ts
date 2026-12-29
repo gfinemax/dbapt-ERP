@@ -8,9 +8,10 @@ import type { ExpenseAuthorization } from "./expense-authorization";
 import type { AccountAllocation, BatchExpenseItem, ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-types";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import { normalizeExpenseTiming, normalizeInputMethod, normalizeResolutionMode } from "./expense-resolution-domain";
-import { getExpenseResolutionSearchPattern, nextFinanceMonth, type ExpenseResolutionListPage, type ExpenseResolutionListRequest } from "./expense-resolution-list";
-import type { ReimbursementMember } from "./reimbursement-domain";
+import { expenseResolutionListFields, getExpenseResolutionSearchPattern, nextFinanceMonth, type ExpenseResolutionListItem, type ExpenseResolutionListPage, type ExpenseResolutionListRequest } from "./expense-resolution-list";
+import { hasAccountingPermission, type ReimbursementMember } from "./reimbursement-domain";
 import { isActionableExpenseResolution } from "./expense-resolution-insights";
+import { canProcessPayment } from "./expense-payment-status";
 
 export const expenseResolutionRepositorySchema = "finance";
 
@@ -32,6 +33,14 @@ type ExpenseResolutionRow = {
   resolution_data: ManagedExpenseResolution;
   my_decisions?: { created_at: string; outcome: string; step: string | null }[];
 };
+
+const actionableListFields = [
+  "approvalLine", "approvalPolicy", "approvalParticipants", "approvalRoute",
+  "voucherGenerated", "approvedAt", "disbursedAt", "history",
+] as const satisfies readonly (keyof ManagedExpenseResolution)[];
+
+type ExpenseResolutionListRow = ExpenseResolutionListItem & Omit<ExpenseResolutionRow, "resolution_data"> &
+  Partial<Pick<ManagedExpenseResolution, typeof actionableListFields[number]>>;
 
 type ExpenseResolutionItemRow = {
   item_data: BatchExpenseItem | SingleExpenseItem;
@@ -324,7 +333,7 @@ export async function loadExpenseInboxPage(actor: ReimbursementMember, query: In
 export async function listExpenseResolutionPageFromSupabase(
   request: ExpenseResolutionListRequest & { includeId?: string },
   verifiedActor?: ReimbursementMember,
-): Promise<{ items: ManagedExpenseResolution[]; pagination: ExpenseResolutionListPage } | null> {
+): Promise<{ items: ExpenseResolutionListItem[]; detail?: ManagedExpenseResolution; pagination: ExpenseResolutionListPage } | null> {
   const actor = verifiedActor ?? await requireExpenseActor();
   const supabase = getSupabaseServerClient();
   if (!supabase) return null;
@@ -332,17 +341,23 @@ export async function listExpenseResolutionPageFromSupabase(
   const offset = (request.page - 1) * request.pageSize;
   const mine = request.scope === "mine";
   const processed = request.scope === "processed";
+  const actionable = request.scope === "actionable";
+  const canPay = hasAccountingPermission(actor, "PAY");
   const submittedOnly = mine && request.submittedOnly === true;
-  const listSelection = `${expenseResolutionSelect},operating_account_2026,binding:expense_authorization_bindings${mine ? "!inner" : ""}(author_user_id,steps,version)`;
+  const fields = actionable ? [...expenseResolutionListFields, ...actionableListFields] : expenseResolutionListFields;
+  const documentColumns = fields.map((field) => `${field}:resolution_data->${field}`).join(",");
+  const listSelection = `${documentColumns},operating_account_2026,binding:expense_authorization_bindings${mine ? "!inner" : ""}(author_user_id,steps,version)`;
   const selection = submittedOnly
     ? `${listSelection},submission:expense_workflow_audit_logs()`
     : processed
       ? `${listSelection},my_decisions:expense_workflow_audit_logs!inner(created_at,outcome:after_data->>approvalStatus,step:before_data->>currentApprover)`
-      : listSelection;
+      : actionable
+        ? `${listSelection},own:expense_authorization_bindings(),assigned:expense_authorization_bindings()`
+        : listSelection;
   let query = supabase
     .schema(expenseResolutionRepositorySchema)
     .from("expense_resolutions")
-    .select(selection, { count: "exact" })
+    .select(selection, actionable ? undefined : { count: "exact" })
     .eq("binding.organization_id", actor.organization_id)
     .eq("organization_id", actor.organization_id)
     .is("deleted_at", null);
@@ -387,10 +402,30 @@ export async function listExpenseResolutionPageFromSupabase(
       .gte("actual_expense_date", `${request.month}-01`)
       .lt("actual_expense_date", `${nextFinanceMonth(request.month)}-01`);
   }
-  if (request.scope === "actionable") {
-    query = actor.permissions.some(permission => permission === "PAY" || permission === "ADMIN")
-      ? query.or("approval_status.in.(작성중,반려,승인대기),and(approval_status.eq.승인완료,payment_status.in.(지급대기,부분지급))")
-      : query.in("approval_status", ["작성중", "반려", "승인대기"]);
+  if (request.attention === "evidence") {
+    query = query.or("resolution_data->>evidenceAttached.is.null,resolution_data->>evidenceAttached.eq.false");
+  }
+  if (request.attention === "budget") {
+    query = query.or([
+      "resolution_data->budgetSnapshot->>budgetCheckStatus.in.(예산항목 선택 필요,예산초과)",
+      'and(expense_kind.eq.BANK_POST_APPROVAL,approval_status.in.(작성중,반려),budget_id.is.null,or(resolution_data->>budgetOverReason.is.null,resolution_data->>budgetOverReason.eq.""))',
+    ].join(","));
+  }
+  if (request.attention === "accounting") {
+    query = query.eq("approval_status", "승인완료").or("voucher_status.is.null,voucher_status.neq.전표확정");
+  }
+  if (actionable) {
+    // Binding checks narrow the result in SQL. The existing policy handles current steps
+    // and historical approval exceptions before pagination.
+    query = query.eq("own.organization_id", actor.organization_id)
+      .eq("own.author_user_id", actor.user_id)
+      .eq("assigned.organization_id", actor.organization_id)
+      .contains("assigned.steps", JSON.stringify([{ approver_user_id: actor.user_id }]))
+      .or([
+        "and(approval_status.in.(작성중,반려),own.not.is.null)",
+        "and(approval_status.eq.승인대기,assigned.not.is.null)",
+        ...(canPay ? ["and(approval_status.eq.승인완료,payment_status.in.(지급대기,부분지급))"] : []),
+      ].join(","));
   }
   const orderedQuery = request.sort === "expense_date_asc"
     ? query
@@ -407,39 +442,48 @@ export async function listExpenseResolutionPageFromSupabase(
         .order("id", { ascending: false });
   async function readRange(from: number, size: number) {
     const { data, error, count } = await orderedQuery.range(from, from + size - 1)
-      .overrideTypes<ExpenseResolutionRow[], { merge: false }>();
+      .overrideTypes<ExpenseResolutionListRow[], { merge: false }>();
     if (error) throw new Error(`Failed to list expense resolutions: ${error.message}`);
     const rows = data ?? [];
     return {
       count: count ?? rows.length,
-      candidates: rows.length ? await hydrateExpenseResolutionListRows(supabase!, actor, rows) : [],
       rows,
     };
   }
-  let items: ManagedExpenseResolution[];
+  let items: ExpenseResolutionListItem[];
   let total: number;
   let myDecisions: ExpenseResolutionListPage["myDecisions"];
-  // A direct edit can load its children while the list and its workflow links load.
+  // A linked detail can load its children while the list loads.
   // The page already provides guidance when the detail is missing or inaccessible.
   const detailRequest = request.includeId
     ? getExpenseResolutionDetailFromSupabase(request.includeId, actor).catch(() => undefined)
     : undefined;
-  if (request.scope === "actionable") {
+  if (actionable) {
     items = [];
     total = 0;
     const batchSize = 150;
     for (let from = 0; ; from += batchSize) {
-      const { candidates, count } = await readRange(from, batchSize);
-      for (const resolution of candidates) {
+      const { rows } = await readRange(from, batchSize);
+      const workflows = await getPayableResolutionWorkflows(supabase, actor, rows);
+      for (const row of rows) {
+        const resolution = {
+          ...row,
+          approvalLine: row.approvalLine ?? [],
+          history: row.history ?? [],
+          authorization: row.binding,
+          workflowTransactionId: workflows.get(row.id),
+        };
         if (!isActionableExpenseResolution(resolution, actor)) continue;
-        if (total >= offset && items.length < request.pageSize) items.push(resolution);
+        if (total >= offset && items.length < request.pageSize) {
+          items.push(toExpenseResolutionListItem(row, row.operating_account_2026, row.binding));
+        }
         total++;
       }
-      if (candidates.length < batchSize || from + batchSize >= count) break;
+      if (rows.length < batchSize) break;
     }
   } else {
-    const { candidates, count, rows } = await readRange(offset, request.pageSize);
-    items = candidates;
+    const { count, rows } = await readRange(offset, request.pageSize);
+    items = rows.map(row => toExpenseResolutionListItem(row, row.operating_account_2026, row.binding));
     total = count;
     if (processed) {
       myDecisions = {};
@@ -448,7 +492,7 @@ export async function listExpenseResolutionPageFromSupabase(
         if (!decision) continue;
         const label = decision.outcome === "반려" ? "반려" : decision.outcome === "승인완료" ? "최종 승인"
           : decision.step?.endsWith(" 회계검토") ? "회계검토 승인" : "승인";
-        myDecisions[row.resolution_data.id] = { label, actedAt: decision.created_at };
+        myDecisions[row.id] = { label, actedAt: decision.created_at };
       }
     }
   }
@@ -464,6 +508,7 @@ export async function listExpenseResolutionPageFromSupabase(
   }
   return {
     items,
+    detail,
     pagination: {
       page: request.page,
       pageSize: request.pageSize,
@@ -472,12 +517,27 @@ export async function listExpenseResolutionPageFromSupabase(
       sort: request.sort,
       ...(request.scope ? { scope: request.scope } : {}),
       ...(submittedOnly ? { submittedOnly } : {}),
+      ...(request.attention ? { attention: request.attention } : {}),
       ...(detailOutsidePageId ? { detailOutsidePageId } : {}),
       ...(myDecisions ? { myDecisions } : {}),
       total,
       totalPages: Math.max(1, Math.ceil(total / request.pageSize)),
     },
   };
+}
+
+function toExpenseResolutionListItem(
+  row: ExpenseResolutionListItem,
+  operatingAccount: string | null | undefined,
+  authorization: ExpenseAuthorization | null | undefined,
+): ExpenseResolutionListItem {
+  const fields = Object.fromEntries(expenseResolutionListFields.map(field => [field, row[field] ?? undefined]));
+  return {
+    ...fields,
+    expenseItems: row.expenseItems ?? [],
+    operatingAccount: operatingAccount ?? undefined,
+    authorization: authorization ?? null,
+  } as ExpenseResolutionListItem;
 }
 
 async function getNextExpenseResolutionNo(
@@ -571,25 +631,21 @@ async function hydrateExpenseResolutionRows(
   );
 }
 
-async function hydrateExpenseResolutionListRows(
+async function getPayableResolutionWorkflows(
   supabase: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
   actor: ReimbursementMember,
-  sourceRows: ExpenseResolutionRow[],
+  sourceRows: ExpenseResolutionListRow[],
 ) {
-  const resolutionIds = sourceRows.map((row) => row.resolution_data.id);
-  const { data: workflowData, error: workflowError } = await supabase.schema("finance").from("workflow_transactions")
-    .select("id,source_id")
-    .eq("organization_id", actor.organization_id)
-    .eq("source_kind", "RESOLUTION")
-    .in("source_id", resolutionIds);
+  const payableIds = sourceRows.filter(canProcessPayment).map(row => row.id);
+  const { data: workflowData, error: workflowError } = payableIds.length
+    ? await supabase.schema("finance").from("workflow_transactions")
+      .select("id,source_id")
+      .eq("organization_id", actor.organization_id)
+      .eq("source_kind", "RESOLUTION")
+      .in("source_id", payableIds)
+    : { data: [], error: null };
   if (workflowError) throw new Error(`Failed to list integrated expense links: ${workflowError.message}`);
-  const workflowMap = new Map(((workflowData ?? []) as { id: string; source_id: string }[]).map(item => [item.source_id, item.id]));
-  return sourceRows.map((row) => ({
-    ...row.resolution_data,
-    operatingAccount: row.operating_account_2026 ?? undefined,
-    authorization: row.binding ?? null,
-    workflowTransactionId: workflowMap.get(row.resolution_data.id),
-  }));
+  return new Map(((workflowData ?? []) as { id: string; source_id: string }[]).map(item => [item.source_id, item.id]));
 }
 
 export async function getExpenseResolutionDetailFromSupabase(id: string, verifiedActor?: ReimbursementMember) {

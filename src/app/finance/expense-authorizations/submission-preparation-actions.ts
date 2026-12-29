@@ -14,7 +14,7 @@ export async function prepareBankDraftSubmissionsAction(
   excludedDraftIds?: string[],
   deferRefresh = false,
 ): Promise<BankDraftPreparation> {
-  const actor = await requireExpenseActor("ADMIN");
+  const actor = await requireExpenseActor("MANAGE");
   if (!isIsoDay(range.from) || !isIsoDay(range.through) || range.from > range.through) {
     throw new Error("실제 지출일의 시작일과 종료일을 확인해줘.");
   }

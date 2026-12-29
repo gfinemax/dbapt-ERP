@@ -6,14 +6,14 @@ import { stripExpenseAuthorization } from "@/features/finance/expense-resolution
 import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-types";
 
 export async function previewExpenseApprovalPeriodRepairAction(id: string, referenceDate: string, reason: string) {
-  const actor = await requireExpenseActor("ADMIN");
+  const actor = await requireExpenseActor("MANAGE");
   const { resolution, binding } = await requireExpenseRecord(id, false, actor);
   return previewExpenseApprovalRepair({ ...resolution, authorization: binding }, referenceDate, reason);
 }
 export async function applyExpenseApprovalPeriodRepairAction(input: {
   id: string; expected: ManagedExpenseResolution; expectedVersion: number; referenceDate: string; reason: string; key: string;
 }) {
-  const actor = await requireExpenseActor("ADMIN");
+  const actor = await requireExpenseActor("MANAGE");
   if (input.expected.id !== input.id || !input.key.trim() || !input.reason.trim()) throw new Error("미리보기한 원본과 확인 근거가 필요합니다.");
   await requireExpenseRecord(input.id, false, actor);
   const preview = previewExpenseApprovalRepair(input.expected, input.referenceDate, input.reason);

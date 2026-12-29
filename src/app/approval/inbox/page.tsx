@@ -40,6 +40,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
   try { viewer = await requireReimbursementIdentity(); }
   catch (error) { return <ReimbursementLogin title="통합 결재함" description="본인 계정으로 로그인해줘." error={error instanceof Error ? error.message : "로그인이 필요해."} />; }
   const canReadDocuments = viewer.permissions.some(p => ["ADMIN", "APPROVE", "PAY"].includes(p));
+  const canReadExpenses = canReadDocuments || viewer.permissions.includes("ACCOUNTING");
   const preference = "erp-inbox-" + viewer.organization_id + "-" + viewer.user_id;
   const saved = (await cookies()).get(preference)?.value ?? "";
   const [last, options] = saved.split("|");
@@ -59,10 +60,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
   const expense = prefs.size ? "&" + prefs : "";
   const results = await Promise.allSettled([
     canReadDocuments && ["all", "general"].includes(type) ? listInboxDocuments() : Promise.resolve([]),
-    canReadDocuments && type === "all" ? listExpenseApprovalInboxCandidatesFromSupabase(viewer).then((rows) => {
+    canReadExpenses && type === "all" ? listExpenseApprovalInboxCandidatesFromSupabase(viewer).then((rows) => {
       if (!rows) throw new Error("지출결의 저장소 연결이 필요해.");
       return { resolutions: rows };
-    }) : canReadDocuments && type === "expense" ? measureServerRead("expense-inbox", () => loadExpenseInboxPage(viewer, query)).then(({ rows, pagination }) => ({
+    }) : canReadExpenses && type === "expense" ? measureServerRead("expense-inbox", () => loadExpenseInboxPage(viewer, query)).then(({ rows, pagination }) => ({
       pagination, resolutions: rows, budgets: inboxBudgets(rows, viewer.organization_id),
     })) : Promise.resolve({ resolutions: [] }),
     type === "all" || type === "small" ? loadSmallExpenseInbox(viewer) : Promise.resolve([]),
@@ -86,7 +87,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
   async function otherCounts() {
     const [general, expense, small] = await Promise.all([
       canReadDocuments && type !== "general" ? listInboxDocuments().then(rows => documentInboxTasks(viewer, rows, []).length).catch(() => null) : counts.general,
-      canReadDocuments && type !== "expense" ? listExpenseApprovalInboxCandidatesFromSupabase(viewer).then(rows => rows ? documentInboxTasks(viewer, [], rows).length : null).catch(() => null) : counts.expense,
+      canReadExpenses && type !== "expense" ? listExpenseApprovalInboxCandidatesFromSupabase(viewer).then(rows => rows ? documentInboxTasks(viewer, [], rows).length : null).catch(() => null) : counts.expense,
       type !== "small" ? loadSmallExpenseInbox(viewer).then(rows => rows.length).catch(() => null) : counts.small,
     ]);
     return inboxTotals({ general, expense, small });
@@ -102,10 +103,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
       <InboxTabs type={type} counts={badges} preference={preference} expense={expense} />
     </header>
     {errors.map(error => <p key={error} role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900">{error}</p>)}
-    {!canReadDocuments && ["general", "expense"].includes(type) ? <p className={box}>기안·지출결의 조회 권한이 필요해. 소액지출은 지정된 담당자 권한으로 확인할 수 있어.</p> : null}
+    {((type === "general" && !canReadDocuments) || (type === "expense" && !canReadExpenses)) ? <p className={box}>기안·지출결의 조회 권한이 필요해. 소액지출은 지정된 담당자 권한으로 확인할 수 있어.</p> : null}
     {(type === "all" || (type === "general" && canReadDocuments) || (type === "small" && !query.month)) && <TaskList key={type} tasks={tasks} partial={errors.length > 0}
       monthLink={type === "small" ? "/approval/inbox?type=small&month=" + month : undefined} />}
-    {type === "expense" && canReadDocuments && results[1].status === "fulfilled" && <ExpenseApprovalInboxPage pagination={pagination} key={JSON.stringify([viewer.user_id, query.id, query.filter, query.sort, query.view, query.period, query.page])} amendAccountingReview={amendExpenseAccountingReviewAction} budgets={"budgets" in expenseView ? expenseView.budgets : undefined} createEvidenceDownloadUrl={createExpenseEvidenceDownloadUrlAction} embedded viewer={viewer} initialResolutions={resolutions} initialDetailId={query.id} loadAccountingReviewOptions={loadExpenseAccountingReviewOptionsAction} transitionApproval={transitionExpenseApprovalResultAction} transitionBatchApproval={transitionExpenseApprovalBatchResultAction} transitionDisbursement={transitionExpenseDisbursementResultAction} />}
+    {type === "expense" && canReadExpenses && results[1].status === "fulfilled" && <ExpenseApprovalInboxPage pagination={pagination} key={JSON.stringify([viewer.user_id, query.id, query.filter, query.sort, query.view, query.period, query.page])} amendAccountingReview={amendExpenseAccountingReviewAction} budgets={"budgets" in expenseView ? expenseView.budgets : undefined} createEvidenceDownloadUrl={createExpenseEvidenceDownloadUrlAction} embedded viewer={viewer} initialResolutions={resolutions} initialDetailId={query.id} loadAccountingReviewOptions={loadExpenseAccountingReviewOptionsAction} transitionApproval={transitionExpenseApprovalResultAction} transitionBatchApproval={transitionExpenseApprovalBatchResultAction} transitionDisbursement={transitionExpenseDisbursementResultAction} />}
     {type === "small" && smallWorkspace && <SmallExpensePage key={`${month}:${smallWorkspace.rows.map(r => `${r.id}:${r.revision}`).join(",")}`} workspace={smallWorkspace} mode="review" />}
   </div></ErpShell>;
 }

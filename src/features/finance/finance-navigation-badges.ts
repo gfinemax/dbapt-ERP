@@ -18,7 +18,7 @@ export async function loadExpenseApprovalCount(): Promise<{ accountKey: string; 
 }
 
 export async function loadInboxSummary(viewer: ReimbursementMember) {
-  const read = viewer.active && viewer.permissions.some(permission => ["ADMIN", "APPROVE", "PAY"].includes(permission));
+  const read = viewer.active && viewer.permissions.some(permission => ["ADMIN", "ACCOUNTING", "APPROVE", "PAY"].includes(permission));
   const [general, expense, small] = await Promise.all([
     read ? listInboxDocuments().then(rows => documentInboxTasks(viewer, rows, [])).catch(() => null) : [],
     read ? listExpenseApprovalInboxCandidatesFromSupabase(viewer)

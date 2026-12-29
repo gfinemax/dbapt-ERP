@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { reimbursementCookie, requireReimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { reimbursementCommand, reimbursementDb } from "@/features/finance/reimbursement-repository";
 import { getSupabaseServerConfig } from "@/lib/supabase/config";
-import { hasReimbursementPermission } from "@/features/finance/reimbursement-domain";
+import { hasReimbursementPermission, hasReimbursementStaffAccess } from "@/features/finance/reimbursement-domain";
 import { normalizeEvidenceVendorFields, type EvidenceOcrData } from "@/features/finance/expense-evidence";
 import { extractExpenseEvidenceFile } from "@/features/finance/expense-evidence-ocr.server";
 import { extractExpenseEvidenceWithOpenAI } from "@/features/finance/expense-evidence-openai.server";
@@ -213,7 +213,7 @@ export async function reimbursementEvidence(id: string) {
   const member=await requireReimbursementIdentity();
   const {data,error}=await reimbursementDb().schema("finance").from("personal_reimbursements").select("evidence_path,applicant_id").eq("id",id).eq("organization_id",member.organization_id).single();
   if (error || !data) throw new Error("증빙을 찾지 못했습니다.");
-  if (data.applicant_id!==member.user_id && member.permissions.length===0) throw new Error("본인 신청의 증빙만 열람할 수 있습니다.");
+  if (data.applicant_id!==member.user_id && !hasReimbursementStaffAccess(member)) throw new Error("본인 신청의 증빙만 열람할 수 있습니다.");
   const result=await reimbursementDb().storage.from("personal-reimbursements").createSignedUrl(data.evidence_path,60);
   if(result.error) throw new Error("증빙 열람 링크를 만들지 못했습니다.");
   return result.data.signedUrl;

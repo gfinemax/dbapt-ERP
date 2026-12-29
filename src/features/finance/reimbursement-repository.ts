@@ -1,4 +1,5 @@
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { hasReimbursementStaffAccess } from "./reimbursement-domain";
 import type { BudgetAllocationSource, BudgetEntry, Reimbursement, ReimbursementAudit, ReimbursementBank, ReimbursementBudget, ReimbursementMember, ReimbursementPeriod, ReimbursementPolicy, ReimbursementReport, ReimbursementSource } from "./reimbursement-domain";
 export type ReimbursementWorkspace = {
   member: ReimbursementMember; members: ReimbursementMember[]; policy: ReimbursementPolicy | null;
@@ -20,7 +21,7 @@ export async function reimbursementCommand(member: ReimbursementMember, command:
 }
 export async function loadReimbursementWorkspace(member: ReimbursementMember, month: string): Promise<ReimbursementWorkspace> {
   const db = reimbursementDb(); const finance = db.schema("finance"); const org = member.organization_id;
-  const staff=member.permissions.length>0;
+  const staff=hasReimbursementStaffAccess(member);
   const requestColumns="id,applicant_id,budget_id,used_on,budget_month,amount,merchant,purpose,delay_reason,source_quick_id,status,needs_exception,needs_senior,exception_approved_at,senior_approved_at,over_budget_approved_at,submitted_at,approved_at,paid_at,bank_transaction_id,payment_method,evidence_kind,missing_receipt_reason,evidence_review_status,evidence_reviewed_at,evidence_review_note,updated_at";
   let monthRequests=finance.from("personal_reimbursements").select(requestColumns).eq("organization_id",org).eq("budget_month",month);
   let activeRequests=finance.from("personal_reimbursements").select(requestColumns).eq("organization_id",org).in("status",["SUBMITTED","APPROVED"]);

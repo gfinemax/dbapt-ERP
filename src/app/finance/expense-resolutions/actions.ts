@@ -8,6 +8,7 @@ import { expenseApprovalRouteRefreshMessage, hasExpenseApprovalRouteDrift } from
 import { inferTransactionKind } from "@/features/finance/bank-transaction-import";
 
 import { assertExpenseRelatedRow, expenseBinding, requireExpenseActor, requireExpenseRecord, requireExpenseFile, requireExpenseOcrJob, requireExpenseFact } from "@/features/finance/expense-authorization";
+import { canManageAccounting } from "@/features/finance/reimbursement-domain";
 import { canAmendExpenseAccountingReview } from "@/features/finance/expense-access-model";
 import type { ExpenseAccountLinkResult } from "@/features/finance/expense-account-auto-link";
 import { autoLinkExpenseAccounts } from "@/features/finance/expense-account-auto-link.server";
@@ -40,12 +41,15 @@ import { isBankVerifiedCorporateCard } from "@/features/finance/corporate-card-t
 import { getExpenseVoucherSyncTargets } from "@/features/finance/expense-voucher-sync";
 import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options.server";
 import { createExpenseResolutionInternalId } from "@/features/finance/expense-resolution-form-options";
-import { getNextExpenseResolutionNoFromSupabase } from "@/features/finance/expense-resolution-repository";
+import { getExpenseResolutionDetailFromSupabase, getNextExpenseResolutionNoFromSupabase } from "@/features/finance/expense-resolution-repository";
+import { listExpenseBudgetProfiles } from "@/features/finance/budget-profile-repository";
+import { expenseResolutionListPageSize, normalizeFinanceMonth } from "@/features/finance/expense-resolution-list";
+import { buildExpenseResolutionExportCsv } from "@/features/finance/expense-resolution-export";
 import { assertNoOtherBankResolution, readPendingWithdrawals } from "@/features/finance/expense-pending-withdrawals";
 import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
 import { storeReviewReceipt } from "@/features/finance/expense-review-receipt.server";
 
-import { createExpenseBudgetDecisionSnapshot, getExpenseResolutionBudgetLinkError, loadExpenseResolutionBudgetView, prepareAutomaticExpenseBudgetLink } from "@/features/finance/expense-resolution-budget-view";
+import { createExpenseBudgetDecisionSnapshot, expenseBudgetReadError, getExpenseResolutionBudgetLinkError, loadExpenseResolutionBudgetView, prepareAutomaticExpenseBudgetLink } from "@/features/finance/expense-resolution-budget-view";
 import { bankDraftPreparationSelection, bankDraftSubmissionChunkSize, canPrepareBankDraftSubmissions, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "@/features/finance/bank-draft-submission";
 import { prepareBankDraftSubmissionsAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 
@@ -73,7 +77,7 @@ export async function loadExpenseAccountSubjectsAction() {
 
 export async function autoLinkExpenseAccountsAction(id: string): Promise<ExpenseAccountLinkResult> {
   try {
-    const actor = await requireExpenseActor("ADMIN");
+    const actor = await requireExpenseActor("MANAGE");
     const { resolution, binding } = await requireExpenseRecord(id, false, actor);
     const authorization = await autoLinkExpenseAccounts({ ...resolution, authorization: binding }, actor);
     if (!authorization) return { ok: false, error: "자동 연결 조건을 확인하지 못했어. 작성자·결재선 계정 연결에서 대상 계정을 확인해줘." };
@@ -92,19 +96,47 @@ export async function loadExpenseResolutionDetailAction(id: string) {
 }
 
 async function readResolutionDetail(id: string) {
-  const { actor, binding, resolution: snapshot, operatingAccount } = await requireExpenseRecord(id, false, undefined, true);
-  const resolution = { ...snapshot, authorization: binding, operatingAccount };
-  if (!resolution.budgetSnapshot?.budgetPeriod) return resolution;
+  const actor = await requireExpenseActor();
+  const resolution = await getExpenseResolutionDetailFromSupabase(id, actor);
   try {
-    return (await loadExpenseResolutionBudgetView([resolution], actor.organization_id)).resolutions[0];
+    const budget = await loadExpenseResolutionBudgetView([resolution], actor.organization_id);
+    return { resolution: budget.resolutions[0], budgetLookupStatus: budget.lookupStatuses[id] };
   } catch (error) {
     console.warn("[expense-resolution-detail] Live budget refresh failed", error);
-    return resolution;
+    return { resolution, budgetError: expenseBudgetReadError };
   }
 }
 
+export async function loadExpenseResolutionBudgetProfilesAction(period: string) {
+  const actor = await requireExpenseActor();
+  const month = normalizeFinanceMonth(period);
+  return listExpenseBudgetProfiles(actor.organization_id, month ? [month] : []);
+}
+
+export async function exportExpenseResolutionListAction(ids: string[]) {
+  const actor = await requireExpenseActor();
+  if (!Array.isArray(ids) || ids.length > expenseResolutionListPageSize ||
+    ids.some(id => typeof id !== "string" || !/^[\p{L}\p{N}_-]{1,200}$/u.test(id))) {
+    throw new Error("내보낼 결의서 목록을 확인해주세요.");
+  }
+  if (!ids.length) return buildExpenseResolutionExportCsv([]);
+  const db = getSupabaseServerClient();
+  if (!db) throw new Error("지출 저장소가 설정되지 않았습니다.");
+  const { data, error } = await db.schema("finance").from("expense_resolutions")
+    .select("id,resolution_data").eq("organization_id", actor.organization_id).is("deleted_at", null).in("id", ids);
+  if (error) throw new Error("지출결의서를 불러오지 못했습니다.");
+  const byId = new Map((data ?? []).map(row => [row.id, row.resolution_data as ManagedExpenseResolution]));
+  const resolutions = ids.map(id => {
+    const resolution = byId.get(id);
+    if (!resolution) throw new Error("결의서 목록을 새로고침한 뒤 다시 내려받아 주세요.");
+    return resolution;
+  });
+  const budget = await loadExpenseResolutionBudgetView(resolutions, actor.organization_id).catch(() => undefined);
+  return buildExpenseResolutionExportCsv(budget?.resolutions ?? resolutions);
+}
+
 export async function loadApprovedExpenseCorrectionOptionsAction(id: string): Promise<ExpenseCorrectionOptions> {
-  const actor = await requireExpenseActor("ADMIN");
+  const actor = await requireExpenseActor("MANAGE");
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("지출 저장소가 설정되지 않았어.");
   const { data, error } = await supabase.schema("finance").rpc("approved_expense_correction_options", {
@@ -619,7 +651,7 @@ async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWith
       budgetSnapshot: liveBudgetResolution.budgetSnapshot,
     };
   }
-  resolution = prepareExpenseApprovalDraft(resolution, existingResolution ?? null, actor.permissions.includes("ADMIN"));
+  resolution = prepareExpenseApprovalDraft(resolution, existingResolution ?? null, canManageAccounting(actor.permissions));
   if (resolution.expenseKind === "BANK_POST_APPROVAL") {
     resolution = { ...resolution, expenseTiming: "REIMBURSEMENT", expenseBurdenType: "ORGANIZATION_PAID", paymentFlowType: "사후정산", executionMethod: "AUTHORIZATION_ONLY", isPostApproval: true };
   }
@@ -677,7 +709,7 @@ export async function convertQuickExpenseResolutionAction(sourceId: string, reso
 export async function deleteExpenseResolutionAction(resolutionId: string, _actorLabel: string) {
   void _actorLabel;
   const { actor, resolution, binding } = await requireExpenseRecord(resolutionId);
-  if (!actor.permissions.includes("ADMIN") && binding?.author_user_id !== actor.user_id) {
+  if (!canManageAccounting(actor.permissions) && binding?.author_user_id !== actor.user_id) {
     throw new Error("연결된 작성자 또는 관리자만 지출결의서를 삭제할 수 있습니다.");
   }
   await commitExpenseCommand("DELETE", resolutionId, resolution, { reason: "작성자 요청 삭제", expected_binding_version: binding?.version ?? 0 }, randomUUID());
@@ -751,7 +783,7 @@ export async function linkBankTransactionAction(input: { bankTransactionId: stri
 }
 
 export async function saveExpenseComplianceSettingsAction(organizationId: string, settings: ExpenseComplianceSettings) {
-  const actor = await requireExpenseActor("ADMIN");
+  const actor = await requireExpenseActor("MANAGE");
   if (organizationId !== actor.organization_id) throw new Error("다른 조합의 설정은 변경할 수 없습니다.");
   await saveExpenseComplianceSettings(actor.organization_id, settings);
   revalidatePath("/finance/expense-resolutions");
@@ -843,7 +875,7 @@ async function transitionExpenseApprovalForRecord(
     throw new ApprovalWorkflowError("통장 선출금 사후결의의 작성자 계정은 실제 결재 단계에 연결할 수 없습니다.");
   }
   if (["APPROVE", "REJECT"].includes(input.command) && assigned?.approver_user_id !== actor.user_id) throw new ApprovalWorkflowError("현재 순서에 연결된 결재자만 처리할 수 있습니다.");
-  if (input.command === "CANCEL" && !actor.permissions.includes("ADMIN")) throw new ApprovalWorkflowError("승인취소는 관리자만 처리할 수 있습니다.");
+  if (input.command === "CANCEL" && !canManageAccounting(actor.permissions)) throw new ApprovalWorkflowError("승인취소에는 지출결의 관리 권한이 필요합니다.");
   if (input.command === "APPROVE" && getLegacyPendingExpenseApprovalRoute(current)) throw new ApprovalWorkflowError(pendingExpenseApprovalRefreshMessage);
   if (input.command === "REQUEST" || input.command === "APPROVE" || input.command === "REJECT") {
     assertExpenseApprovalPeriod(current, input.command === "REQUEST");
@@ -946,7 +978,7 @@ export async function requestPreparedBankDraftApprovalsAction(
   expected: BankDraftPreparationSelection[],
   excludedDraftIds?: string[],
 ): Promise<BankDraftSubmissionOutcome[]> {
-  const actor = await requireExpenseActor("ADMIN");
+  const actor = await requireExpenseActor("MANAGE");
   if (actor.display_name.trim() !== "오학동") throw new Error("연결된 작성자 오학동 계정에서 승인요청해줘.");
   if (!Array.isArray(expected) || expected.length === 0 || expected.length > bankDraftSubmissionChunkSize
     || new Set(expected.map(item => item.id)).size !== expected.length) {

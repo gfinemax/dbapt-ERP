@@ -1,6 +1,5 @@
 import { memo } from "react";
-import type { ManagedExpenseResolution } from "./expense-resolution-types";
-import type { ExpenseResolutionListPage } from "./expense-resolution-list";
+import type { ExpenseResolutionListItem, ExpenseResolutionListPage } from "./expense-resolution-list";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { getResolutionSubject } from "./expense-resolution-display";
 
@@ -39,7 +38,7 @@ export function Badge({ value }: { value: string }) {
 export const ResolutionRows = memo(function ResolutionRows({
   visibleResolutions, selectedDetailId, processedScope, decisions, openDetailModal,
 }: {
-  visibleResolutions: ManagedExpenseResolution[];
+  visibleResolutions: ExpenseResolutionListItem[];
   selectedDetailId: string | null;
   processedScope: boolean;
   decisions?: ExpenseResolutionListPage["myDecisions"];

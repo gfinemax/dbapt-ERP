@@ -22,6 +22,21 @@ describe("legacy expense identity boundaries", () => {
     mocks.identity.mockResolvedValue({ permissions: [], active: true });
     await expect(requireExpenseActor()).rejects.toThrow("권한");
   });
+  it.each(["ADMIN", "ACCOUNTING"] as const)("grants %s the same expense and payment capabilities", async (permission) => {
+    const actor = { user_id: "manager", organization_id: "org-a", display_name: "담당자", permissions: [permission], active: true };
+    mocks.identity.mockResolvedValue(actor);
+    await expect(requireExpenseActor()).resolves.toEqual(actor);
+    await expect(requireExpenseActor("MANAGE")).resolves.toEqual(actor);
+    await expect(requireExpenseActor("PAY")).resolves.toEqual(actor);
+    mocks.rows.push({ resolution_data: { id: "draft" } }, { author_user_id: "other", steps: [], version: 1 });
+    await expect(requireExpenseRecord("draft", true)).resolves.toMatchObject({ binding: { author_user_id: "other" } });
+  });
+  it("keeps account administration separate from accounting and denies inactive accountants", async () => {
+    const accountant = { user_id: "manager", organization_id: "org-a", display_name: "회계 담당자", permissions: ["ACCOUNTING"], active: true };
+    mocks.identity.mockResolvedValueOnce(accountant).mockResolvedValueOnce({ ...accountant, active: false });
+    await expect(requireExpenseActor("ADMIN")).rejects.toThrow("권한");
+    await expect(requireExpenseActor("MANAGE")).rejects.toThrow("권한");
+  });
   it("uses the verified organization in both original and binding reads", async () => {
     mocks.rows.push({ resolution_data: { id: "r" } }, { author_user_id: "uuid-a", steps: [], version: 1 });
     await requireExpenseRecord("r", true);

@@ -55,6 +55,20 @@ describe("reimbursement workspace",()=>{
   render(<ReimbursementPage workspace={w}/>);fireEvent.click(screen.getByRole("button",{name:"운영 기준·권한"}));
   expect(screen.getByRole("spinbutton",{name:"다음 달 제출 마감일"})).toHaveValue(null);
  });
+ it("lets an administrator add accounting access while keeping an existing member's permissions",async()=>{
+  mocks.member.mockResolvedValue(undefined);
+  render(<ReimbursementPage initialTab="settings" workspace={{...w,members:[
+    {user_id:"accountant",organization_id:"o",display_name:"회계 직원",permissions:["APPROVE"],active:true},
+  ]}}/>);
+  fireEvent.click(screen.getByRole("button",{name:"회계 직원 권한 수정"}));
+  expect(screen.getByRole("checkbox",{name:"정산·지연 승인"})).toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox",{name:"회계 담당자"}));
+  fireEvent.click(screen.getByRole("button",{name:"담당자 저장"}));
+  await waitFor(()=>expect(mocks.member).toHaveBeenCalledOnce());
+  const form=mocks.member.mock.calls[0][0] as FormData;
+  expect(form.get("user_id")).toBe("accountant");
+  expect(form.getAll("permissions")).toEqual(["ACCOUNTING","APPROVE"]);
+ });
  it("allows the first request to auto-open its usage month when policy exists",()=>{
   render(<ReimbursementPage workspace={{...w,periods:[],policy:{submission_day:5,completion_day:10,long_delay_days:60}}}/>);
   expect(screen.getByText(/접수월은 신청과 함께 자동 개설돼/)).toBeInTheDocument();

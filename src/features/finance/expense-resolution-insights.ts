@@ -1,16 +1,22 @@
 import { canProcessPayment } from "./expense-payment-status";
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
+import { isExpenseResolutionDocument, type ExpenseResolutionAttention, type ExpenseResolutionListItem } from "./expense-resolution-list";
 import { getResolutionSubject } from "./expense-resolution-display";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import { canApproveExpense } from "./expense-access-model";
-import type { ReimbursementMember } from "./reimbursement-domain";
+import { hasAccountingPermission, type ReimbursementMember } from "./reimbursement-domain";
 
-export function isActionableExpenseResolution(resolution: ManagedExpenseResolution, viewer?: ReimbursementMember) {
+export function isActionableExpenseResolution(
+  resolution: Parameters<typeof canApproveExpense>[0] & Pick<ExpenseResolutionListItem,
+    "expenseKind" | "creationSource" | "approvalSkipReason" | "workflowTransactionId"
+  >,
+  viewer?: ReimbursementMember,
+) {
   if (!viewer?.active || isLegacySmallExpenseResolution(resolution)) return false;
   if (canApproveExpense(resolution, viewer)) return true;
   if (resolution.authorization?.author_user_id === viewer.user_id && ["작성중", "반려"].includes(resolution.approvalStatus)) return true;
   if (resolution.workflowTransactionId || !canProcessPayment(resolution)) return false;
-  return viewer.permissions.some((permission) => permission === "ADMIN" || permission === "PAY");
+  return hasAccountingPermission(viewer, "PAY");
 }
 
 export type ExpenseResolutionFilters = {
@@ -37,7 +43,16 @@ export type ExpenseResolutionAlert = {
   severity: "warning" | "danger";
 };
 
-export function filterExpenseResolutions(resolutions: ManagedExpenseResolution[], filters: ExpenseResolutionFilters) {
+export function matchesExpenseResolutionAttention(resolution: ExpenseResolutionListItem, attention: ExpenseResolutionAttention) {
+  if (attention === "accounting") return resolution.approvalStatus === "승인완료" && resolution.voucherStatus !== "전표확정";
+  if (!isExpenseResolutionDocument(resolution)) return false;
+  if (attention === "evidence") return !resolution.evidenceAttached;
+  return ["예산항목 선택 필요", "예산초과"].includes(resolution.budgetSnapshot.budgetCheckStatus)
+    || (resolution.expenseKind === "BANK_POST_APPROVAL" && ["작성중", "반려"].includes(resolution.approvalStatus)
+      && !resolution.budgetId && !resolution.budgetOverReason?.trim());
+}
+
+export function filterExpenseResolutions<T extends ExpenseResolutionListItem>(resolutions: T[], filters: ExpenseResolutionFilters) {
   const query = filters.query?.trim().toLocaleLowerCase("ko-KR") ?? "";
   return resolutions.filter((resolution) => {
     const searchable = query && [
@@ -103,6 +118,6 @@ export function getExpenseResolutionDashboard(resolutions: ManagedExpenseResolut
   };
 }
 
-function isSettlementOverdue(resolution: ManagedExpenseResolution, today = new Date().toISOString().slice(0, 10)) {
+function isSettlementOverdue(resolution: Pick<ExpenseResolutionListItem, "settlementDueDate" | "settlementStatus">, today = new Date().toISOString().slice(0, 10)) {
   return Boolean(resolution.settlementDueDate && resolution.settlementDueDate < today && !["정산완료", "정산없음"].includes(resolution.settlementStatus));
 }

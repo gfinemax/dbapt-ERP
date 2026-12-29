@@ -4,7 +4,7 @@ import { getExpenseComplianceSettings, listUnresolvedWithdrawalTransactions } fr
 import { listUnresolvedCorporateCardTransactions } from "./corporate-card-transaction-repository";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
 import { accountChoices, expenseChoices } from "@/features/basic-info/reference-cache";
-import { requireExpenseActor } from "./expense-authorization";
+import { expenseDb, requireExpenseActor } from "./expense-authorization";
 import { getNextExpenseResolutionNoFromSupabase } from "./expense-resolution-repository";
 import { readPendingWithdrawals } from "./expense-pending-withdrawals";
 
@@ -16,11 +16,19 @@ export async function loadExpenseResolutionFormOptions(
   const actor = verifiedActor ?? await requireExpenseActor();
   const organizationId = actor.organization_id;
   if (linkedIds === "bulk") {
-    const [settings, expenseDetails] = await Promise.all([
-      getExpenseComplianceSettings(organizationId), expenseChoices(organizationId),
+    const [settings, expenseDetails, subjects, recent] = await Promise.all([
+      getExpenseComplianceSettings(organizationId), expenseChoices(organizationId), accountChoices(organizationId),
+      expenseDb().schema("finance").from("expense_resolutions")
+        .select("detail_id:expense_detail_id,vendor:resolution_data->>vendorName,account_title:resolution_data->>representativeAccountTitle")
+        .eq("organization_id", organizationId).is("deleted_at", null).eq("approval_status", "승인완료")
+        .not("expense_detail_id", "is", null).order("approved_at", { ascending: false, nullsFirst: false })
+        .order("updated_at", { ascending: false }).limit(100),
     ]);
     return {
       approvalDocuments: [], bankTransactions: [], cardTransactions: [], expenseDetails,
+      primaryAccounts: subjects?.filter(subject => subject.isActive && subject.isPrimary && subject.subjectType === "지출" && subject.normalBalance === "차변").map(subject => subject.name),
+      recentWithdrawalClassifications: (recent.data ?? []).flatMap(row =>
+        typeof row.vendor === "string" && row.detail_id ? [{ vendor: row.vendor, detailId: row.detail_id, accountTitle: row.account_title ?? undefined }] : []),
       directExpenseSettings: settings ?? defaultExpenseComplianceSettings,
     };
   }

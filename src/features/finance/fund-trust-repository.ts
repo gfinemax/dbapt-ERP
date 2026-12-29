@@ -57,7 +57,7 @@ const commandPermissions: Record<TrustCommand, readonly ReimbursementPermission[
   REQUEST_SAVE: ["APPROVE"], REQUEST_SUBMIT: ["APPROVE"], REVIEW_START: ["APPROVE"], REPLY_RECORD: ["APPROVE"],
   WITHDRAW_REQUEST: ["APPROVE"], WITHDRAW_CONFIRM: ["APPROVE"], FILE_REGISTER: ["ADMIN", "APPROVE", "PAY"],
 };
-const staffPermissions: readonly ReimbursementPermission[] = ["ADMIN", "APPROVE", "PAY", "CLOSE", "SENIOR"];
+const staffPermissions: readonly ReimbursementPermission[] = ["ADMIN", "ACCOUNTING", "APPROVE", "PAY", "CLOSE", "SENIOR"];
 const serverContextFields = new Set([
   "organization_id", "organizationId", "org_id", "orgId", "p_org", "actor_id", "actorId", "actorLabel", "p_actor",
   "user_id", "userId", "permissions", "viewer", "created_by", "uploaded_by", "submitted_by", "verified_by",
@@ -101,7 +101,8 @@ export async function runFundTrust(command: TrustCommand, input: Record<string, 
   const member = await requireReimbursementIdentity();
   if (!member.active) throw new Error("활성 조직 권한이 필요합니다.");
   if (!trustCommands.includes(command)) throw new Error("지원하지 않는 신탁 업무입니다.");
-  if (!commandPermissions[command].some((permission) => hasReimbursementPermission(member, permission))) throw new Error("이 신탁 업무를 처리할 권한이 없습니다.");
+  if (!commandPermissions[command].some((permission) => hasReimbursementPermission(member, permission))
+    && !(command === "FILE_REGISTER" && member.permissions.includes("ACCOUNTING") && input?.purpose === "PAYMENT")) throw new Error("이 신탁 업무를 처리할 권한이 없습니다.");
   if (!record(input)) throw new Error("신탁 업무 입력은 객체여야 합니다.");
   if (Object.keys(input).some((key) => serverContextFields.has(key))) throw new Error("조직·처리자·권한은 서버에서 확인합니다. 입력에서 지정할 수 없습니다.");
   if (typeof operationKey !== "string" || !operationKey.trim() || operationKey.length > 200) throw new Error("처리키를 확인해주세요.");

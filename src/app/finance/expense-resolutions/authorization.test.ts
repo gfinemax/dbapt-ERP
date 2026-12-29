@@ -203,7 +203,7 @@ it("requests only the selected, unchanged bank drafts that are ready and bound t
     { id: "ready", submitted: true }, { id: "second-ready", submitted: true }, { id: "edited", submitted: false },
     { id: "other-writer", submitted: false }, { id: "missing-budget", submitted: false },
   ]);
-  expect(mocks.actor).toHaveBeenCalledWith("ADMIN");
+  expect(mocks.actor).toHaveBeenCalledWith("MANAGE");
   expect(mocks.access).toHaveBeenCalledTimes(4);
   expect(mocks.settings).toHaveBeenCalledExactlyOnceWith("org");
   expect(mocks.budgets.mock.calls).toEqual([["org", ["2026-07"]], ["org", ["2026-07"]]]);

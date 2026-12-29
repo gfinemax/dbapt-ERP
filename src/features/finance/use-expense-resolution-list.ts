@@ -1,7 +1,6 @@
 import { useMemo } from "react";
-import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import type { ReimbursementMember } from "./reimbursement-domain";
-import { defaultExpenseResolutionSort, normalizeFinanceMonth, type ExpenseResolutionListPage, type ExpenseResolutionSort } from "./expense-resolution-list";
+import { defaultExpenseResolutionSort, isExpenseResolutionDocument, normalizeFinanceMonth, type ExpenseResolutionListItem, type ExpenseResolutionListPage, type ExpenseResolutionSort } from "./expense-resolution-list";
 import { filterExpenseResolutions, isActionableExpenseResolution, type ExpenseResolutionFilters } from "./expense-resolution-insights";
 import { canApproveExpense } from "./expense-access-model";
 
@@ -21,7 +20,7 @@ export const tabItems = [
 
 export type ResolutionTabKey = typeof tabItems[number]["key"];
 
-export function sortExpenseResolutionsByExpenseDate(resolutions: ManagedExpenseResolution[], sort: ExpenseResolutionSort) {
+export function sortExpenseResolutionsByExpenseDate<T extends ExpenseResolutionListItem>(resolutions: T[], sort: ExpenseResolutionSort) {
   if (sort === defaultExpenseResolutionSort) return resolutions;
   const direction = sort === "expense_date_asc" ? 1 : -1;
   return [...resolutions].sort((left, right) => {
@@ -40,11 +39,11 @@ export function useExpenseResolutionList({
   resolutions, activeTab, viewer, initialListPage, initialResolutions, offPageResolutionId,
   monthFilter, mineScope, submittedOnly, sortOrder, filters, query, fallbackApprover,
 }: {
-  resolutions: ManagedExpenseResolution[];
+  resolutions: ExpenseResolutionListItem[];
   activeTab: ResolutionTabKey;
   viewer?: ReimbursementMember;
   initialListPage?: ExpenseResolutionListPage;
-  initialResolutions?: ManagedExpenseResolution[];
+  initialResolutions?: ExpenseResolutionListItem[];
   offPageResolutionId?: string;
   monthFilter: string;
   mineScope: boolean;
@@ -57,11 +56,13 @@ export function useExpenseResolutionList({
   const scoped = useMemo(() => {
     switch (activeTab) {
       case "all": return resolutions;
-      case "actionable": return resolutions.filter(row => isActionableExpenseResolution(row, viewer));
+      case "actionable": return resolutions.filter(row => isExpenseResolutionDocument(row)
+        ? isActionableExpenseResolution(row, viewer)
+        : initialListPage?.scope === "actionable");
       case "mine": return viewer ? resolutions.filter(row => row.authorization?.author_user_id === viewer.user_id) : [];
       case "processed": return resolutions.filter(row => initialListPage?.myDecisions?.[row.id]);
       case "approvalInbox": return resolutions.filter(row => row.approvalStatus === "승인대기" &&
-        (viewer ? canApproveExpense(row, viewer) : row.currentApprover === fallbackApprover));
+        (viewer ? isExpenseResolutionDocument(row) && canApproveExpense(row, viewer) : row.currentApprover === fallbackApprover));
       case "rejected": return resolutions.filter(row => row.approvalStatus === "반려");
       case "paymentWaiting": return resolutions.filter(row => row.approvalStatus === "승인완료" && row.paymentStatus === "지급대기");
       case "partialPaid": return resolutions.filter(row => row.paymentStatus === "부분지급");
@@ -80,7 +81,8 @@ export function useExpenseResolutionList({
         if (monthFilter && normalizeFinanceMonth(resolution.actualExpenseDate?.slice(0, 7)) !== monthFilter) return false;
         if (mineScope && (!viewer || resolution.authorization?.author_user_id !== viewer.user_id)) return false;
         if (!submittedOnly || serverSubmissionIds.has(resolution.id)) return true;
-        return resolution.approvalStatus !== "작성중" && resolution.history?.some(item => item.actionType === "REQUESTED_APPROVAL");
+        return isExpenseResolutionDocument(resolution) && resolution.approvalStatus !== "작성중"
+          && resolution.history?.some(item => item.actionType === "REQUESTED_APPROVAL");
       }),
       sortOrder,
     );

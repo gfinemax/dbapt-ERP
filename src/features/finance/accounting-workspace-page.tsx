@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmAccountingDraftBatch, correctAccountingAccounts, createAccountingBankSubject, saveAccountingDraft } from "@/app/finance/accounting-actions";
+import { canManageAccounting } from "./reimbursement-domain";
 import type { AccountingWorkspace } from "./accounting-workspace-repository";
 
 const card = "rounded-2xl border border-slate-200 bg-white p-5";
@@ -236,8 +237,8 @@ export function AccountingWorkspacePage({
   const confirmationKeys = useRef(new Map<string, string>());
   const confirmationBusy = useRef(false);
   const voucherListRef = useRef<HTMLElement>(null);
-  const canDraft = workspace.viewer.permissions.some(p => p === "ADMIN" || p === "APPROVE");
-  const canManageAccounts = workspace.viewer.permissions.includes("ADMIN");
+  const canManageAccounts = canManageAccounting(workspace.viewer.permissions);
+  const canDraft = canManageAccounts || workspace.viewer.permissions.includes("APPROVE");
   const canConfirm = canDraft && workspace.policy.confirmation_enabled;
   const selected = workspace.vouchers.find(v => v.id === selectedId);
   const normalizedSearch = search.trim().toLocaleLowerCase();

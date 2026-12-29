@@ -9,11 +9,12 @@ const mocks = vi.hoisted(() => ({
   expenseDetails: vi.fn(),
   settings: vi.fn(),
   actor: vi.fn(),
+  expenseDb: vi.fn(),
   nextResolutionNo: vi.fn(),
 }));
 
 vi.mock("@/features/approval/approval-repository", () => ({ listApprovedApprovalDocumentCandidates: mocks.approvalDocuments }));
-vi.mock("./expense-authorization", () => ({ requireExpenseActor: mocks.actor }));
+vi.mock("./expense-authorization", () => ({ requireExpenseActor: mocks.actor, expenseDb: mocks.expenseDb }));
 vi.mock("./expense-pending-withdrawals", () => ({ readPendingWithdrawals: mocks.pending }));
 vi.mock("./expense-compliance-repository", () => ({
   getExpenseComplianceSettings: mocks.settings,
@@ -52,9 +53,20 @@ describe("expense resolution form options", () => {
     expect(mocks.nextResolutionNo).not.toHaveBeenCalled();
   });
 
-  it("loads only settings and classifications for batch drafts", async () => {
+  it("loads batch classification references and approved vendor history within the authenticated organization", async () => {
+    const select = vi.fn().mockReturnThis();
+    const eq = vi.fn().mockReturnThis();
+    mocks.expenseDb.mockReturnValue({ schema: () => ({
+      from: () => ({
+        select, eq, is: vi.fn().mockReturnThis(), not: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+        limit: async () => ({ data: [{ vendor: "문구점", detail_id: "detail-one", account_title: "사무용품비" }] }),
+      }),
+    }) });
     const options = await loadExpenseResolutionFormOptions(undefined, "bulk");
     expect(options.expenseDetails).toEqual([{ id: "detail-one" }]);
+    expect(options.recentWithdrawalClassifications).toEqual([{ vendor: "문구점", detailId: "detail-one", accountTitle: "사무용품비" }]);
+    expect(eq).toHaveBeenCalledWith("organization_id", "org-one");
+    expect(eq).toHaveBeenCalledWith("approval_status", "승인완료");
     expect(mocks.settings).toHaveBeenCalledWith("org-one");
     for (const query of [mocks.approvalDocuments, mocks.bankTransactions, mocks.cardTransactions, mocks.nextResolutionNo]) {
       expect(query).not.toHaveBeenCalled();

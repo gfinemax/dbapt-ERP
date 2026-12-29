@@ -592,11 +592,11 @@ export function getRelatedVoucherNo(resolution: ManagedExpenseResolution) {
   return itemVoucherNos.length > 0 ? itemVoucherNos.join(", ") : "-";
 }
 
-export function getResolutionVoucherNos(resolution: ManagedExpenseResolution) {
+export function getResolutionVoucherNos(resolution: Pick<ManagedExpenseResolution, "voucherNo" | "expenseItems">) {
   return [resolution.voucherNo, ...resolution.expenseItems.map((item) => item.voucherNo)].filter(Boolean) as string[];
 }
 
-export function getNextExpenseVoucherNo(resolutions: ManagedExpenseResolution[], currentDate = getCurrentDateIso()) {
+export function getNextExpenseVoucherNo(resolutions: Pick<ManagedExpenseResolution, "voucherNo" | "expenseItems">[], currentDate = getCurrentDateIso()) {
   return getNextDocumentNo("EXPENSE_VOUCHER", resolutions.flatMap(getResolutionVoucherNos), Number(currentDate.slice(0, 4)));
 }
 

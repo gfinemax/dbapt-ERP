@@ -1,4 +1,30 @@
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
+
+export const expenseResolutionListFields = [
+  "id", "resolutionNo", "subject", "actualExpenseDate", "createdAt", "projectName", "author",
+  "vendorName", "representativeVendorName", "representativeAccountTitle", "operationExpenseDetail",
+  "resolutionType", "expenseKind", "expenseType", "reason", "isPostApproval", "accountAllocations",
+  "expenseItems", "totalPaymentAmount", "approvalStatus", "paymentStatus", "currentApprover",
+  "evidenceStatus", "bankTransactionId", "advancePayer", "creationSource", "approvalSkipReason",
+  "settlementDueDate", "settlementStatus", "expenseTiming", "paymentFlowType", "executionMethod",
+  "actualPaidAmount", "paidAt", "voucherNo", "voucherStatus",
+] as const satisfies readonly (keyof ManagedExpenseResolution)[];
+
+export type ExpenseResolutionListItem = Pick<ManagedExpenseResolution,
+  typeof expenseResolutionListFields[number] | "operatingAccount" | "authorization" | "workflowTransactionId"
+>;
+
+export function isExpenseResolutionDocument(resolution: ExpenseResolutionListItem | undefined): resolution is ManagedExpenseResolution {
+  return Boolean(resolution && "budgetSnapshot" in resolution);
+}
+
 export const expenseResolutionListPageSize = 25;
+export const expenseResolutionAttentionOptions = [
+  { value: "evidence", label: "증빙 미첨부" },
+  { value: "budget", label: "예산 확인 필요" },
+  { value: "accounting", label: "장부 반영 대기" },
+] as const;
+export type ExpenseResolutionAttention = typeof expenseResolutionAttentionOptions[number]["value"];
 const financeMonthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 export type ExpenseResolutionSort = "updated_desc" | "expense_date_asc" | "expense_date_desc";
 export const defaultExpenseResolutionSort: ExpenseResolutionSort = "updated_desc";
@@ -32,6 +58,7 @@ export type ExpenseResolutionListRequest = {
   sort: ExpenseResolutionSort;
   scope?: "actionable" | "mine" | "processed";
   submittedOnly?: boolean;
+  attention?: ExpenseResolutionAttention;
 };
 
 export type ExpenseResolutionListPage = ExpenseResolutionListRequest & {
@@ -58,7 +85,8 @@ export function parseExpenseResolutionListRequest(params: Record<string, string 
   const requestedScope = firstString(params.scope);
   const scope = requestedScope === "actionable" || requestedScope === "mine" || requestedScope === "processed" ? requestedScope : undefined;
   const submittedOnly = scope === "mine" && params.submitted === "1";
-  return { month, page, pageSize: expenseResolutionListPageSize, query, sort, ...(scope ? { scope } : {}), ...(submittedOnly ? { submittedOnly } : {}) };
+  const attention = expenseResolutionAttentionOptions.find(option => option.value === params.attention)?.value;
+  return { month, page, pageSize: expenseResolutionListPageSize, query, sort, ...(scope ? { scope } : {}), ...(submittedOnly ? { submittedOnly } : {}), ...(attention ? { attention } : {}) };
 }
 
 export function getExpenseResolutionSearchPattern(query: string) {
@@ -66,7 +94,7 @@ export function getExpenseResolutionSearchPattern(query: string) {
   return tokens.join("%");
 }
 
-export function expenseResolutionListHref(page: number, query: string, month = "", sort: ExpenseResolutionSort = defaultExpenseResolutionSort, scope?: ExpenseResolutionListRequest["scope"], submittedOnly = false) {
+export function expenseResolutionListHref(page: number, query: string, month = "", sort: ExpenseResolutionSort = defaultExpenseResolutionSort, scope?: ExpenseResolutionListRequest["scope"], submittedOnly = false, attention?: ExpenseResolutionAttention) {
   const params = new URLSearchParams();
   if (page > 1) params.set("page", String(page));
   if (query.trim()) params.set("q", query.trim().slice(0, 100));
@@ -74,6 +102,7 @@ export function expenseResolutionListHref(page: number, query: string, month = "
   if (sort !== defaultExpenseResolutionSort) params.set("sort", sort);
   if (scope) params.set("scope", scope);
   if (scope === "mine" && submittedOnly) params.set("submitted", "1");
+  if (attention) params.set("attention", attention);
   const serialized = params.toString();
   return `/finance/expense-resolutions${serialized ? `?${serialized}` : ""}`;
 }

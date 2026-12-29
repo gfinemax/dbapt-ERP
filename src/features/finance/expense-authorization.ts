@@ -1,7 +1,7 @@
 import { FinanceAccessError } from "./finance-access-error";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { requireReimbursementIdentity } from "./reimbursement-auth";
-import type { ReimbursementMember } from "./reimbursement-domain";
+import { canManageAccounting, hasAccountingPermission, hasReimbursementPermission, type ReimbursementMember } from "./reimbursement-domain";
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
 
 export type ExpenseAuthorization = {
@@ -14,10 +14,13 @@ export function isMissingExpenseBinding(error: { code?: string } | null) {
   return error?.code === "42P01" || error?.code === "PGRST205";
 }
 
-export async function requireExpenseActor(permission: "READ" | "ADMIN" | "PAY" = "READ") {
+export async function requireExpenseActor(permission: "READ" | "ADMIN" | "MANAGE" | "PAY" = "READ") {
   const actor = await requireReimbursementIdentity();
-  const allowed = permission === "READ" ? actor.permissions.some(p => ["ADMIN", "APPROVE", "PAY", "EXPENSE_EDIT"].includes(p))
-    : actor.permissions.includes("ADMIN") || actor.permissions.includes(permission);
+  const allowed = permission === "READ"
+    ? actor.active && (canManageAccounting(actor.permissions) || actor.permissions.some(p => ["APPROVE", "PAY", "EXPENSE_EDIT"].includes(p)))
+    : permission === "MANAGE" ? actor.active && canManageAccounting(actor.permissions)
+      : permission === "PAY" ? hasAccountingPermission(actor, permission)
+      : hasReimbursementPermission(actor, permission);
   if (!allowed) throw new FinanceAccessError("FORBIDDEN", "지출결의 업무 권한이 없습니다.");
   return actor;
 }
@@ -45,7 +48,7 @@ export async function requireExpenseRecord(id: string, write = false, actor?: Re
     .maybeSingle<{ resolution_data: ManagedExpenseResolution; updated_at: string; operating_account_2026?: string | null }>();
   if (error || !data) throw new Error("조회 권한이 있는 지출결의서를 찾을 수 없습니다.");
   const binding = await expenseBinding(id, actor);
-  if (write && !actor.permissions.some(permission => ["ADMIN", "EXPENSE_EDIT"].includes(permission)) && binding?.author_user_id !== actor.user_id)
+  if (write && !hasAccountingPermission(actor, "EXPENSE_EDIT") && binding?.author_user_id !== actor.user_id)
     throw new Error("연결된 작성자, 지출결의 수정 담당자 또는 관리자만 수정할 수 있습니다. 계정 연결과 권한을 확인해주세요.");
   return { actor, binding, resolution: data.resolution_data, updatedAt: data.updated_at, operatingAccount: data.operating_account_2026 ?? undefined };
 }

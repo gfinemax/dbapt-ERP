@@ -279,7 +279,7 @@ export function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function getNextResolutionNo(resolutions: ManagedExpenseResolution[], currentDate = getCurrentDateIso(), prefix = resolutionNoPrefix) {
+export function getNextResolutionNo(resolutions: Pick<ManagedExpenseResolution, "resolutionNo">[], currentDate = getCurrentDateIso(), prefix = resolutionNoPrefix) {
   const year = currentDate.slice(0, 4);
   const resolutionNoPattern = new RegExp(`^${escapeRegExp(prefix)}-${year}-(\\d+)$`);
   const maxSequence = resolutions.reduce((max, resolution) => {
@@ -290,7 +290,7 @@ export function getNextResolutionNo(resolutions: ManagedExpenseResolution[], cur
   return `${prefix}-${year}-${String(maxSequence + 1).padStart(4, "0")}`;
 }
 
-export function getNextResolutionNoForLoadedPage(resolutions: ManagedExpenseResolution[], serverSuggestion?: string) {
+export function getNextResolutionNoForLoadedPage(resolutions: Pick<ManagedExpenseResolution, "resolutionNo">[], serverSuggestion?: string) {
   const localSuggestion = getNextResolutionNo(resolutions);
   return serverSuggestion && serverSuggestion > localSuggestion ? serverSuggestion : localSuggestion;
 }

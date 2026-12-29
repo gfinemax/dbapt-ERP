@@ -26,7 +26,7 @@ beforeEach(() => {
 describe("administrator period repair actions", () => {
   it("previews the authoritative source without making any writes", async () => {
     const result = await previewExpenseApprovalPeriodRepairAction("r", "2026-06-30", "원문 서명일");
-    expect(mocks.actor).toHaveBeenCalledWith("ADMIN");
+    expect(mocks.actor).toHaveBeenCalledWith("MANAGE");
     expect(result.before.authorization?.version).toBe(4);
     expect(result.after.approvalLine.map(step => step.approver)).toEqual(["오학동", "안동연"]);
     expect(mocks.rpc).not.toHaveBeenCalled();

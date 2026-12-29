@@ -1,6 +1,7 @@
 "use server";
 
 import { expenseDb, requireExpenseRecord } from "@/features/finance/expense-authorization";
+import { canManageAccounting } from "@/features/finance/reimbursement-domain";
 import { canApproveExpense } from "@/features/finance/expense-access-model";
 import { saveBankTransactionReview } from "@/features/finance/bank-transaction-repository";
 import { revalidatePath } from "next/cache";
@@ -44,7 +45,7 @@ function transactionIds({ resolution }: Access) {
 }
 
 function canLinkDebit({ actor, binding, resolution }: Access) {
-  return actor.permissions.includes("ADMIN") && resolution.expenseKind === "BANK_POST_APPROVAL"
+  return canManageAccounting(actor.permissions) && resolution.expenseKind === "BANK_POST_APPROVAL"
     && !resolution.voucherNo && !resolution.voucherStatus && !!binding
     && canApproveExpense({ ...resolution, authorization: binding }, actor);
 }
@@ -126,7 +127,7 @@ export async function linkExpenseDebit(input: DebitLinkInput): Promise<{ ok: tru
 export async function loadBankVoucherReview(id: string): Promise<BankVoucherReview> {
   const access = await requireExpenseRecord(id);
   const { actor, resolution } = access;
-  if (!actor.active || !actor.permissions.some(p => ["ADMIN", "PAY", "APPROVE"].includes(p))
+  if (!actor.active || !actor.permissions.some(p => ["ADMIN", "ACCOUNTING", "PAY", "APPROVE"].includes(p))
     || resolution.expenseKind !== "BANK_POST_APPROVAL") return { state: "unavailable" };
   const db = expenseDb().schema("finance");
   const org = actor.organization_id;

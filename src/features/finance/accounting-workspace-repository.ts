@@ -1,6 +1,6 @@
 import { requireReimbursementIdentity } from "./reimbursement-auth";
 import { reimbursementDb } from "./reimbursement-repository";
-import { hasReimbursementPermission, type ReimbursementPermission } from "./reimbursement-domain";
+import { hasAccountingPermission, type ReimbursementPermission } from "./reimbursement-domain";
 
 export type AccountingSourceKind = "RECOGNITION" | "PAYMENT" | "TRANSFER";
 export type AccountingLineInput = { account_subject_id: string | null; description: string; debit_amount: number; credit_amount: number };
@@ -34,14 +34,14 @@ export type AccountingAccountCorrectionResult = { corrected_count: number; corre
 
 export async function assertLegacyVoucherEditable(resolutionId: string): Promise<void> {
   const member = await requireReimbursementIdentity();
-  if (!hasReimbursementPermission(member, "APPROVE")) throw new Error("전표 처리 권한이 필요합니다.");
+  if (!hasAccountingPermission(member, "APPROVE")) throw new Error("전표 처리 권한이 필요합니다.");
   const { error } = await reimbursementDb().schema("finance").rpc("accounting_legacy_check", { p_org: member.organization_id, p_actor: member.user_id, p_resolution_id: resolutionId });
   if (error) throw new Error(error.message);
 }
 
 export async function loadAccountingWorkspace(): Promise<AccountingWorkspace> {
   const member = await requireReimbursementIdentity();
-  if (!member.active || !member.permissions.some(p => ["ADMIN", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p))) throw new Error("회계 자료 조회 권한이 필요합니다.");
+  if (!member.active || !member.permissions.some(p => ["ADMIN", "ACCOUNTING", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p))) throw new Error("회계 자료 조회 권한이 필요합니다.");
   const { data, error } = await reimbursementDb().schema("finance").rpc("accounting_workspace_v2", { p_org: member.organization_id, p_actor: member.user_id });
   if (error) throw new Error(`회계 자료 조회 실패: ${error.message}`);
   if (!data || !["vouchers", "accounts", "bank_accounts", "sources"].every(key => Array.isArray(data[key]))) throw new Error("회계 자료 조회 결과를 확인해주세요.");
@@ -50,7 +50,7 @@ export async function loadAccountingWorkspace(): Promise<AccountingWorkspace> {
 
 export async function createAccountingBankAccountSubject(bankAccountId: string, name: string, operationKey: string): Promise<AccountingBankSubjectResult> {
   const member = await requireReimbursementIdentity();
-  if (!member.active || !hasReimbursementPermission(member, "ADMIN")) throw new Error("계좌 계정과목 등록은 관리자 권한이 필요해.");
+  if (!member.active || !hasAccountingPermission(member, "ADMIN")) throw new Error("계좌 계정과목 등록은 회계 관리 권한이 필요해.");
   if (!bankAccountId) throw new Error("연결할 계좌를 확인해줘.");
   if (name.trim().length < 2 || name.length > 80) throw new Error("예금 계정과목 이름을 2자 이상 80자 이하로 입력해줘.");
   if (!operationKey.trim() || operationKey.length > 200) throw new Error("처리키를 확인해줘.");
@@ -68,7 +68,7 @@ export async function createAccountingBankAccountSubject(bankAccountId: string, 
 
 export async function correctAccountingVoucherAccounts(input: AccountingAccountCorrectionInput, operationKey: string): Promise<AccountingAccountCorrectionResult> {
   const member = await requireReimbursementIdentity();
-  if (!member.active || !hasReimbursementPermission(member, "APPROVE")) throw new Error("확정 전표 계정 정정 권한이 필요해.");
+  if (!member.active || !hasAccountingPermission(member, "APPROVE")) throw new Error("확정 전표 계정 정정 권한이 필요해.");
   if (!operationKey.trim() || operationKey.length > 200) throw new Error("처리키를 확인해줘.");
   if (!input || !Array.isArray(input.voucher_ids) || input.voucher_ids.length < 1 || input.voucher_ids.length > 100 || new Set(input.voucher_ids).size !== input.voucher_ids.length) throw new Error("정정할 전표를 1건 이상 100건 이하로 다시 선택해줘.");
   if (!input.bank_account_id || !input.debit_account_subject_id || !input.credit_account_subject_id) throw new Error("차변·대변 계정과 실제 출금계좌를 모두 확인해줘.");
@@ -87,7 +87,7 @@ export async function correctAccountingVoucherAccounts(input: AccountingAccountC
 
 export async function findAccountingVoucherIdByResolutionId(resolutionId: string): Promise<string | null> {
   const member = await requireReimbursementIdentity();
-  if (!member.active || !member.permissions.some(p => ["ADMIN", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p))) throw new Error("회계 자료 조회 권한이 필요합니다.");
+  if (!member.active || !member.permissions.some(p => ["ADMIN", "ACCOUNTING", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p))) throw new Error("회계 자료 조회 권한이 필요합니다.");
   const { data, error } = await reimbursementDb().schema("finance").from("vouchers")
     .select("id")
     .eq("organization_id", member.organization_id)
@@ -102,7 +102,7 @@ export async function findAccountingVoucherIdByResolutionId(resolutionId: string
 
 export async function confirmAccountingDrafts(input: AccountingBatchConfirmationInput, operationKey: string): Promise<AccountingBatchConfirmationResult> {
   const member = await requireReimbursementIdentity();
-  if (!member.active || !hasReimbursementPermission(member, "APPROVE")) throw new Error("전표 일괄 확정 권한이 필요합니다.");
+  if (!member.active || !hasAccountingPermission(member, "APPROVE")) throw new Error("전표 일괄 확정 권한이 필요합니다.");
   if (!operationKey.trim() || operationKey.length > 200) throw new Error("처리키를 확인해주세요.");
   if (!input || !Array.isArray(input.items) || input.items.length < 1 || input.items.length > 100) throw new Error("확정할 전표를 1건 이상 100건 이하로 선택해주세요.");
   if (typeof input.reason !== "string" || input.reason.trim().length < 2 || input.reason.length > 500) throw new Error("일괄 확인 근거를 2자 이상 500자 이하로 입력해주세요.");
@@ -124,7 +124,7 @@ export async function confirmAccountingDrafts(input: AccountingBatchConfirmation
 
 export async function runAccountingCommand(command: AccountingCommand, input: Record<string, unknown>, operationKey: string): Promise<AccountingCommandResult> {
   const member = await requireReimbursementIdentity();
-  if (!hasReimbursementPermission(member, "APPROVE")) throw new Error("회계 초안 저장 권한이 필요합니다.");
+  if (!hasAccountingPermission(member, "APPROVE")) throw new Error("회계 초안 저장 권한이 필요합니다.");
   if (!["DRAFT_CREATE", "DRAFT_SAVE"].includes(command)) throw new Error("회계 확정·정정 정책 확인 전에는 초안만 저장할 수 있습니다.");
   if (!operationKey.trim() || operationKey.length > 200) throw new Error("처리키를 확인해주세요.");
   if (!input || ["organization_id", "actor_id", "p_org", "p_actor"].some(key => Object.hasOwn(input, key))) throw new Error("회계 입력 형식을 확인해주세요.");

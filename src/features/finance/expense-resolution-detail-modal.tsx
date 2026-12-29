@@ -43,6 +43,10 @@ import {
 import { type ApprovalStep, type BatchExpenseItem, type ExpenseResolutionHistoryItem, type ManagedExpenseResolution } from "./expense-resolution-types";
 
 const ReviewWorkspace = lazy(() => import("./expense-review-workspace").then(mod => ({ default: mod.ExpenseReviewWorkspace })));
+const DocumentViewer = dynamic(
+  () => import("./expense-resolution-document-viewer").then(module => module.ExpenseResolutionDocumentViewer),
+  { ssr: false, loading: () => <p role="status">결의서를 불러오는 중…</p> },
+);
 
 const ExpenseBudgetInspector = dynamic(
   () => import("./expense-budget-inspector").then((module) => module.ExpenseBudgetInspector),
@@ -158,7 +162,9 @@ function ExpenseApprovalTimeline({ approvalLine, resolution }: { approvalLine: A
   );
 }
 
-function ExpenseApprovalFlowStrip({ approvalLine, resolution }: { approvalLine: ApprovalStep[]; resolution: ManagedExpenseResolution }) {
+function ExpenseApprovalFlowStrip({ approvalLine, resolution, includeSettlement = true }: {
+  approvalLine: ApprovalStep[]; resolution: ManagedExpenseResolution; includeSettlement?: boolean;
+}) {
   const previewRoute = getExpenseApprovalPreviewRoute(resolution);
   const approvalComplete = resolution.approvalStatus === "승인완료";
   const paymentComplete = resolution.paymentStatus === "지급완료";
@@ -180,8 +186,10 @@ function ExpenseApprovalFlowStrip({ approvalLine, resolution }: { approvalLine: 
       current: step.status === "결재대기",
       label: `${step.approver} ${previewRoute || step.role === "회계검토" || step.role === "최종결재" ? step.role : step.status}`,
     })),
-    { complete: paymentComplete, current: approvalComplete && !paymentComplete, label: paymentStepLabel },
-    { complete: voucherComplete, current: paymentComplete && !voucherComplete, label: "전표" },
+    ...(includeSettlement ? [
+      { complete: paymentComplete, current: approvalComplete && !paymentComplete, label: paymentStepLabel },
+      { complete: voucherComplete, current: paymentComplete && !voucherComplete, label: "전표" },
+    ] : []),
   ];
 
   return (
@@ -350,7 +358,7 @@ export function ExpenseResolutionDetailWorkspace({
             </div>
             <section aria-label="결의 진행 요약" className={`mt-3 ${detailSurface} px-4 py-3`}>
               <h3 className="text-sm font-bold">결재 진행</h3>
-              <ExpenseApprovalFlowStrip approvalLine={approvalLine} resolution={resolution} />
+              <ExpenseApprovalFlowStrip approvalLine={approvalLine} resolution={resolution} includeSettlement={false} />
             </section>
             {canRequestApproval && resolution.approvalStatus === "작성중" && (!authorization.routeCurrent || !authorization.ready || approvalLineNeedsReview) ? (
               <p className="mt-3 text-xs font-semibold text-amber-900">{!authorization.routeCurrent ? expenseApprovalRouteRefreshMessage : approvalLineNeedsReview ? "원문 결재일과 결재선을 확인해줘." : "승인요청 전 작성자와 결재자의 계정 연결을 확인해줘."}</p>
@@ -661,12 +669,20 @@ export function ExpenseResolutionDetailModal({
   const [isApprovalActionPending, setIsApprovalActionPending] = useState(false);
   const [isManageMenuOpen, setIsManageMenuOpen] = useState(false);
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
+  const [isDocumentOpen, setIsDocumentOpen] = useState(false);
   const [correction, setCorrection] = useState<ReturnType<typeof openReviewWindow>>();
   const isCorrectionOpen = Boolean(correction);
   const timelineItems = [...resolution.history].sort((first, second) =>
     historySort === "asc" ? first.actionAt.localeCompare(second.actionAt) : second.actionAt.localeCompare(first.actionAt),
   );
   const transferReceiptAttached = resolution.paymentStatus === "지급완료" || resolution.transferReceiptStatus ? "첨부" : "미첨부";
+  const linkedVoucherHref = resolution.voucherNo || resolution.voucherStatus === "전표초안" || resolution.voucherStatus === "전표확정"
+    ? voucherHref
+    : undefined;
+  const canDeleteDraft = Boolean(onDelete && resolution.approvalStatus === "작성중");
+  const canCreateVoucher = Boolean(onCreateVoucher && resolution.approvalStatus === "승인완료" && resolution.paymentStatus === "지급완료" && !resolution.voucherNo);
+  const canConfirmVoucher = Boolean(onConfirmVoucher && resolution.paymentStatus === "지급완료" && resolution.voucherStatus === "전표초안");
+  const canCancelVoucher = Boolean(onCancelVoucher && resolution.voucherStatus === "전표확정");
 
   async function handleApprove() {
     if (isApprovalActionPending) return;
@@ -719,6 +735,7 @@ export function ExpenseResolutionDetailModal({
               <nav aria-label="결의서 이동" className="flex flex-wrap gap-1">
                 <Button aria-label="이전 결의서" disabled={!onPrevious || isApprovalActionPending || isCorrectionOpen} onClick={onPrevious} size="sm" type="button" variant="outline">이전</Button>
                 <Button aria-label="다음 결의서" disabled={!onNext || isApprovalActionPending || isCorrectionOpen} onClick={onNext} size="sm" type="button" variant="outline">다음</Button>
+                <Button aria-haspopup="dialog" disabled={isCorrectionOpen} onClick={() => setIsDocumentOpen(true)} size="sm" type="button" variant="outline">결의서 보기</Button>
                 <Button aria-label="상세 닫기" onClick={onClose} size="sm" type="button" variant="ghost"><X aria-hidden="true" className="size-4" /></Button>
               </nav>
             </div>
@@ -726,11 +743,19 @@ export function ExpenseResolutionDetailModal({
               <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-stone)]">
                 <span>{resolution.resolutionNo}</span><Badge value={resolution.approvalStatus} />
                 {getExpenseDisplayTiming(resolution) === "REIMBURSEMENT" ? <Badge value="사후결의" /> : null}
-                {resolution.paymentStatus !== "지급전" ? <Badge value={resolution.paymentStatus} /> : null}
                 {resolution.correctionRevision ? <span className="font-bold">정정본 v{resolution.correctionRevision + 1}</span> : null}
               </div>
               <p className="text-2xl font-black tabular-nums">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</p>
             </div>
+            <dl aria-label="지급 및 회계 상태" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-2 text-xs text-[var(--color-stone)]">
+              <div className="flex gap-2"><dt>지급</dt><dd className="font-semibold">
+                {bankPost ? (resolution.bankTransactions?.length || resolution.bankTransactionId ? "통장 출금 연결" : "출금 확인 필요") : resolution.paymentStatus}
+              </dd></div>
+              <div className="flex gap-2"><dt>회계</dt><dd className="font-semibold">
+                {resolution.voucherStatus ?? (resolution.approvalStatus === "승인완료" ? "장부 반영 대기" : "결재 후 검토")}
+              </dd></div>
+              <div className="flex gap-2"><dt>증빙</dt><dd className="font-semibold">{evidenceRows.length ? `${evidenceRows.length}건 첨부` : "미첨부"}</dd></div>
+            </dl>
           </header>
         ) : <>
         <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-b border-[var(--color-soft-border)] px-5 py-3">
@@ -1132,14 +1157,18 @@ export function ExpenseResolutionDetailModal({
               </div>
             ) : null}
           </div>
-          {onDelete && resolution.approvalStatus === "작성중" ? (
+          {canDeleteDraft || (workspace && (linkedVoucherHref || canCreateVoucher || canConfirmVoucher || canCancelVoucher)) ? (
             <div className="relative">
               <Button aria-expanded={isManageMenuOpen} aria-haspopup="menu" aria-label="추가 작업" className="rounded-full px-3" onClick={() => setIsManageMenuOpen((current) => !current)} variant="outline">
                 <MoreHorizontal className="size-4" />
               </Button>
               {isManageMenuOpen ? (
-                <div className="absolute right-0 bottom-full z-10 mb-2 w-32 overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-white py-1 text-sm shadow-[0_16px_40px_rgba(16,20,24,0.16)]" role="menu">
-                  <button className="block w-full px-4 py-2.5 text-left font-bold text-red-700 hover:bg-red-50" onClick={() => { setIsManageMenuOpen(false); onDelete(); }} role="menuitem" type="button">삭제</button>
+                <div className="absolute right-0 bottom-full z-10 mb-2 w-44 overflow-hidden rounded-xl border border-[var(--color-soft-border)] bg-white py-1 text-sm shadow-[0_16px_40px_rgba(16,20,24,0.16)]" role="menu">
+                  {workspace && linkedVoucherHref && <Link className="block px-4 py-2.5 font-semibold hover:bg-[var(--color-cloud-veil)]" href={linkedVoucherHref} role="menuitem">연결 전표 보기</Link>}
+                  {workspace && canCreateVoucher && <button className="block w-full px-4 py-2.5 text-left font-semibold hover:bg-[var(--color-cloud-veil)]" onClick={() => { setIsManageMenuOpen(false); onCreateVoucher?.(); }} role="menuitem" type="button">전표초안 생성</button>}
+                  {workspace && canConfirmVoucher && <button className="block w-full px-4 py-2.5 text-left font-semibold hover:bg-[var(--color-cloud-veil)]" onClick={() => { setIsManageMenuOpen(false); onConfirmVoucher?.(); }} role="menuitem" type="button">전표확정</button>}
+                  {workspace && canCancelVoucher && <button className="block w-full px-4 py-2.5 text-left font-bold text-red-700 hover:bg-red-50" onClick={() => { setIsManageMenuOpen(false); onCancelVoucher?.(); }} role="menuitem" type="button">전표취소</button>}
+                  {canDeleteDraft && <button className="block w-full px-4 py-2.5 text-left font-bold text-red-700 hover:bg-red-50" onClick={() => { setIsManageMenuOpen(false); onDelete?.(); }} role="menuitem" type="button">삭제</button>}
                 </div>
               ) : null}
             </div>
@@ -1166,19 +1195,19 @@ export function ExpenseResolutionDetailModal({
             </div>
           ) : null}
           {onProcessPayment && canProcessPayment(resolution) ? (
-            <><Button className="rounded-full" onClick={onCancelApproval} variant="outline">승인취소</Button><Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={handlePayment}>지급처리</Button></>
+            <>{onCancelApproval && <Button className="rounded-full" onClick={onCancelApproval} variant="outline">승인취소</Button>}<Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={handlePayment}>지급처리</Button></>
           ) : null}
-          {onCreateVoucher && resolution.paymentStatus === "지급완료" && !resolution.voucherNo ? (
+          {!workspace && canCreateVoucher ? (
             <Button className="rounded-full" onClick={onCreateVoucher} variant="outline">
               전표초안 생성
             </Button>
           ) : null}
-          {onConfirmVoucher && resolution.paymentStatus === "지급완료" && resolution.voucherStatus === "전표초안" ? (
+          {!workspace && canConfirmVoucher ? (
             <Button className="rounded-full" onClick={onConfirmVoucher} variant="outline">
               전표확정
             </Button>
           ) : null}
-          {resolution.voucherStatus === "전표확정" ? (
+          {!workspace && resolution.voucherStatus === "전표확정" ? (
             <>{voucherHref ? <a className="inline-flex h-10 items-center justify-center rounded-full border border-[var(--color-soft-border)] bg-white px-4 text-sm font-semibold" href={voucherHref}>전표보기</a> : null}{onCancelVoucher ? <Button className="rounded-full text-red-700" onClick={onCancelVoucher} variant="outline">전표취소</Button> : null}</>
           ) : null}
           {resolution.approvalStatus === "반려" && (editHref || onEdit) ? (
@@ -1189,6 +1218,11 @@ export function ExpenseResolutionDetailModal({
           </Button> : null}
         </div> : null}
       </section>
+      {isDocumentOpen && <DocumentViewer resolution={resolution} onClose={() => setIsDocumentOpen(false)}
+        action={canRequestApproval && resolution.approvalStatus === "작성중" && authorization.routeCurrent && authorization.ready && !approvalLineNeedsReview
+          ? <Button disabled={isApprovalActionPending} onClick={() => { setIsDocumentOpen(false); void handleRequestApproval(); }} type="button">승인요청</Button>
+          : onEdit ? <Button variant="outline" onClick={() => { setIsDocumentOpen(false); onEdit(); }} type="button">수정</Button> : undefined}
+      />}
     </div>
   );
 }

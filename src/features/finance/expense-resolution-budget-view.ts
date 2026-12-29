@@ -10,6 +10,7 @@ import type { BudgetProfile, ManagedExpenseResolution } from "./expense-resoluti
 
 export { getExpenseResolutionBudgetLinkError } from "./expense-resolution-budget-link";
 export type { ExpenseBudgetLookupStatus } from "./expense-resolution-budget-link";
+export const expenseBudgetReadError = "공식 예산을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.";
 
 export type ExpenseBudgetDecisionSnapshot = {
   annualBudgetAmount?: number;

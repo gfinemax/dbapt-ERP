@@ -1,7 +1,7 @@
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
 import { getResolutionAccountTitle, getResolutionSubject, receiptCount } from "./expense-resolution-display";
-import type { ReimbursementMember } from "./reimbursement-domain";
+import { canManageAccounting, type ReimbursementMember } from "./reimbursement-domain";
 import { accountDisplay } from "./expense-account-display";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 
@@ -239,5 +239,5 @@ export function preserveReviewedAccountId(existing: ManagedExpenseResolution | u
 export function canCorrectExpense(resolution: ManagedExpenseResolution, viewer?: ReimbursementMember) {
   return Boolean(viewer?.active && resolution.approvalStatus === "승인완료"
     && !isLegacySmallExpenseResolution(resolution)
-    && (viewer.permissions.includes("ADMIN") || resolution.authorization?.author_user_id === viewer.user_id));
+    && (canManageAccounting(viewer.permissions) || resolution.authorization?.author_user_id === viewer.user_id));
 }

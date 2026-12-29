@@ -1,7 +1,7 @@
 import { resolveBudgetProfile } from "./budget-profile-lookup";
 import { evaluateDirectExpensePolicy } from "./direct-expense-policy";
 import { canAutoLinkExpenseAccounts } from "./expense-account-auto-link";
-import { validateEmployeeAdvanceSelection } from "./expense-advance-source";
+import { validateEmployeeAdvanceSelection, type ExpenseAdvanceSource } from "./expense-advance-source";
 import { resolveBankPostApprovalRoute, buildExpenseApprovalRoute } from "./expense-approval-routing";
 import { calculateBatchEvidenceSettlement } from "./expense-batch-settlement";
 import { validateExpenseCompliance } from "./expense-compliance";
@@ -20,7 +20,7 @@ type SaveContext = {
   viewer?: ReimbursementMember;
   initialBudgetProfiles: Record<string, BudgetProfile>;
   formBankTransactionCandidates: BankTransactionResolutionCandidate[];
-  resolutions: ManagedExpenseResolution[];
+  resolutions: (ExpenseAdvanceSource & { id: string })[];
   setSaveError: (message: string) => void;
 };
 

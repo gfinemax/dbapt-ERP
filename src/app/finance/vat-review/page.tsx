@@ -1,4 +1,5 @@
 import { ErpShell } from "@/components/erp-shell";
+import { canManageAccounting } from "@/features/finance/reimbursement-domain";
 import { reimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
 import { expenseDb } from "@/features/finance/expense-authorization";
@@ -30,7 +31,7 @@ async function loadQueue(org: string) {
 export default async function Page({searchParams}: {searchParams: Promise<{ q?: string }>}) {
   const query = await searchParams;
   const member = await reimbursementIdentity();
-  const admin = member?.active && member.permissions.includes("ADMIN");
+  const admin = member?.active && canManageAccounting(member.permissions);
   const queue = member && admin ? await loadQueue(member.organization_id).catch(() => null) : null;
   return <ErpShell userLabel={member?.display_name ?? "로그인 필요"} logoutAction={reimbursementLogout}
     activeLabel="회계·자금" activeWorkspaceLabel="전표·증빙" activeDetailLabel="부가세 검토·보완">

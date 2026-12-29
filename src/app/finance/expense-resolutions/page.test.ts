@@ -3,16 +3,22 @@ const list = vi.hoisted(() => vi.fn());
 vi.mock("@/features/finance/expense-resolution-repository", () => ({ listExpenseResolutionPageFromSupabase: list }));
 const conversion = vi.hoisted(() => ({ load: vi.fn() }));
 const formOptions = vi.hoisted(() => ({ load: vi.fn() }));
+const loadBudget = vi.hoisted(() => vi.fn());
 vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseActor: async () => ({ user_id: "user", organization_id: "org", display_name: "담당자", active: true, permissions: ["ADMIN"] }) }));
 vi.mock("@/features/finance/quick-expense-conversion-repository", () => ({ loadQuickExpenseConversionDraft: conversion.load }));
 vi.mock("@/features/finance/expense-resolution-form-options.server", () => ({ loadExpenseResolutionFormOptions: formOptions.load }));
-import ExpenseResolutionsRoute, { selectExpenseResolutionBudgetItems } from "./page";
+vi.mock("@/features/finance/expense-resolution-budget-view", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/features/finance/expense-resolution-budget-view")>(),
+  loadExpenseResolutionBudgetView: loadBudget,
+}));
+import ExpenseResolutionsRoute from "./page";
 
 describe("expense resolutions route", () => {
   beforeEach(() => {
     list.mockReset().mockResolvedValue({ items: [], pagination: { page: 1 } });
     conversion.load.mockReset();
     formOptions.load.mockReset().mockResolvedValue({ bankTransactions: [] });
+    loadBudget.mockReset();
   });
   it("never presents a failed or unconfigured repository as zero resolutions", async () => {
     list.mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(null);
@@ -22,16 +28,19 @@ describe("expense resolutions route", () => {
       expect(page.props.initialResolutions).toBeUndefined();
     }
   });
-  it("renders the expense resolution page component", async () => {
-    expect(await ExpenseResolutionsRoute()).toMatchObject({
-      type: expect.any(Function),
-    });
+  it("renders a populated list without loading live budgets", async () => {
+    const items = [{ id: "one" }, { id: "two" }];
+    list.mockResolvedValue({ items, pagination: { page: 1 } });
+    const page = await ExpenseResolutionsRoute();
+    expect(page.props.initialResolutions).toBe(items);
+    expect(loadBudget).not.toHaveBeenCalled();
   });
   it("opens the pending tab from the bank upload receipt without starting a draft", async () => {
     const page = await ExpenseResolutionsRoute({ searchParams: Promise.resolve({ view: "withdrawals" }) });
     expect(page.props.initialWithdrawalsOpen).toBe(true);
     expect(page.props.loadPendingWithdrawals).toBe("api");
     expect(formOptions.load).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
     const detail = await ExpenseResolutionsRoute({ searchParams: Promise.resolve({ view: "withdrawals", resolutionId: "existing" }) });
     expect(detail.props.initialWithdrawalsOpen).toBe(false);
   });
@@ -70,13 +79,14 @@ describe("expense resolutions route", () => {
     expect(page.props.initialQuickExpense).toBeUndefined();
     expect(page.props.initialResolutionId).toBe("resolution-one");
   });
-  it("refreshes the budget for the edit target when opening a direct edit link", () => {
+  it.each([undefined, "edit"])("refreshes only the opened document for a direct link (mode %s)", async (mode) => {
     const target = { id: "target" };
-    expect(selectExpenseResolutionBudgetItems([
-      { id: "other-1" },
-      target,
-      { id: "other-2" },
-    ] as never, "target")).toEqual([target]);
-    expect(selectExpenseResolutionBudgetItems([target] as never)).toEqual([target]);
+    const other = { id: "other" };
+    const refreshedTarget = { ...target, budgetSnapshot: { remainingBudgetAmount: 100 } };
+    list.mockResolvedValue({ items: [other, target], detail: target, pagination: { page: 1 } });
+    loadBudget.mockResolvedValue({ resolutions: [refreshedTarget], budgetProfiles: {} });
+    const page = await ExpenseResolutionsRoute({ searchParams: Promise.resolve({ resolutionId: target.id, mode }) });
+    expect(loadBudget).toHaveBeenCalledExactlyOnceWith([target], "org");
+    expect(page.props.initialResolutions).toEqual([other, refreshedTarget]);
   });
 });

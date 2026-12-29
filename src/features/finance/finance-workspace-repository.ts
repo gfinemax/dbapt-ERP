@@ -10,7 +10,7 @@ import { financeTasks, type FinanceTaskKind, type FinanceTaskWorkspace, type Fin
 export async function loadFinanceTaskWorkspace(): Promise<FinanceTaskWorkspace> {
   const member = await requireReimbursementIdentity();
   if (!member.active) throw new Error("활성 조직 권한이 필요합니다.");
-  const staff = member.permissions.some(p => ["ADMIN", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p));
+  const staff = member.permissions.some(p => ["ADMIN", "ACCOUNTING", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p));
   try {
     return { tasks: await loadFinanceDashboardTasks(), unavailable: [], staff };
   } catch {

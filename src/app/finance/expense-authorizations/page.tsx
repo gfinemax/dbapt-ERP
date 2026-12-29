@@ -17,7 +17,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
   const query = await searchParams;
   let actor;
   try {
-    actor = await requireExpenseActor("ADMIN");
+    actor = await requireExpenseActor("MANAGE");
   } catch (error) {
     return (
       <ReimbursementLogin

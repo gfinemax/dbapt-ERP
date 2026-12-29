@@ -9,7 +9,7 @@ export async function bindExpenseAuthorization(input: {
   id: string; expected: ManagedExpenseResolution; version: number; author: string;
   steps: { order: number; approver_user_id: string }[]; reason: string; key: string;
 }) {
-  const actor = await requireExpenseActor("ADMIN");
+  const actor = await requireExpenseActor("MANAGE");
   const { resolution } = await requireExpenseRecord(input.id, false, actor);
   if (input.expected.id !== input.id || !input.reason.trim() || !input.key.trim()) throw new Error("연결할 원본과 확인 사유가 필요합니다.");
   const approverIds = input.steps.map((step) => step.approver_user_id);

@@ -130,7 +130,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /상세보기$/ }));
     const flow = await screen.findByRole("list", { name: "결의 진행 단계" });
     expect(within(flow).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "작성 완료", "장현제 회계검토", "안동연 최종결재", "지급", "전표",
+      "작성 완료", "장현제 회계검토", "안동연 최종결재",
     ]);
     expect(within(flow).getByText("작성 완료")).toHaveAttribute("aria-current", "step");
     expect(within(flow).getByText("장현제 회계검토")).not.toHaveAttribute("aria-current");
@@ -312,9 +312,10 @@ describe("ExpenseResolutionPage", () => {
 
   it("loads authoritative child data only when a resolution detail is opened", async () => {
     vi.useRealTimers();
-    const summary = expenseResolutionFixture({ id: "lazy-detail", vendorName: "목록 거래처" });
+    const { budgetSnapshot: summaryBudget, ...summary } = expenseResolutionFixture({ id: "lazy-detail", vendorName: "목록 거래처" });
+    expect(summaryBudget).toBeDefined();
     const detail = expenseResolutionFixture({ id: "lazy-detail", resolutionNo: "DETAIL-0042", vendorName: "상세 거래처" });
-    const loadResolutionDetail = vi.fn(async () => detail);
+    const loadResolutionDetail = vi.fn(async () => ({ resolution: detail }));
     render(<ExpenseResolutionPage initialResolutions={[summary]} loadResolutionDetail={loadResolutionDetail} />);
     await act(async () => { await new Promise((resolve) => window.setTimeout(resolve, 0)); });
 
@@ -323,6 +324,80 @@ describe("ExpenseResolutionPage", () => {
     await waitFor(() => expect(loadResolutionDetail).toHaveBeenCalledWith("lazy-detail"));
     const dialog = await screen.findByRole("region", { name: "지출결의서 상세" });
     expect(within(dialog).getByText("DETAIL-0042")).toBeInTheDocument();
+  });
+
+  it("shows the shared document and returns to the same selection, search and scroll position", async () => {
+    vi.useRealTimers();
+    const resolution = expenseResolutionFixture({ id: "document-view", subject: "복사용지 구입", vendorName: "문구점" });
+    render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
+    const search = screen.getByRole("textbox", { name: "지출결의서 검색" });
+    fireEvent.change(search, { target: { value: "문구점" } });
+    const table = screen.getByRole("table", { name: "지출결의서 목록" });
+    const listViewport = table.parentElement!;
+    listViewport.scrollTop = 180;
+    const row = within(table).getByRole("button", { name: /복사용지 구입 상세보기$/ });
+    fireEvent.click(row);
+    const viewerTrigger = await screen.findByRole("button", { name: "결의서 보기" });
+    viewerTrigger.focus();
+    fireEvent.click(viewerTrigger);
+    const viewer = await screen.findByRole("dialog", { name: "복사용지 구입" });
+    expect(within(viewer).getByRole("heading", { name: "지출결의서" })).toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole("button", { name: "결의서 보기 닫기" }));
+    expect(viewer).not.toBeInTheDocument();
+    expect(viewerTrigger).toHaveFocus();
+    expect(row).toHaveAttribute("aria-current", "true");
+    expect(search).toHaveValue("문구점");
+    expect(listViewport.scrollTop).toBe(180);
+  });
+
+  it("requests attention results from the first server page while preserving the search", () => {
+    render(<ExpenseResolutionPage initialResolutions={[]} initialListPage={{ page: 4, pageSize: 25,
+      month: "2026-12", query: "쿠팡", sort: "updated_desc", total: 99, totalPages: 4,
+    }} />);
+    fireEvent.click(screen.getByRole("button", { name: "예산 확인 필요" }));
+    expect(navigation.push).toHaveBeenCalledWith("/finance/expense-resolutions?q=%EC%BF%A0%ED%8C%A1&month=2026-12&attention=budget");
+  });
+
+  it("shows a linked voucher in the additional actions and keeps payment and accounting status separate", async () => {
+    vi.useRealTimers();
+    const resolution = expenseResolutionFixture({
+      id: "with-voucher", approvalStatus: "승인완료", paymentStatus: "지급완료",
+      voucherNo: "지출-2026-0001", voucherStatus: "전표확정",
+    });
+    render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
+    fireEvent.click(screen.getByRole("button", { name: /상세보기$/ }));
+    const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
+    const statuses = within(detail.getByLabelText("지급 및 회계 상태"));
+    expect(statuses.getByText("지급완료")).toBeInTheDocument();
+    expect(statuses.getByText("전표확정")).toBeInTheDocument();
+    expect(detail.queryByRole("link", { name: "연결 전표 보기" })).not.toBeInTheDocument();
+    fireEvent.click(detail.getByRole("button", { name: "추가 작업" }));
+    expect(detail.getByRole("menuitem", { name: "연결 전표 보기" })).toHaveAttribute("href", "/finance?resolutionId=with-voucher");
+  });
+
+  it("loads budget profiles when the form opens and waits before enabling draft save", async () => {
+    vi.useRealTimers();
+    let completeBudget!: () => void;
+    const loadBudgetProfiles = vi.fn(() => new Promise<Record<string, never>>((resolve) => {
+      completeBudget = () => resolve({});
+    }));
+    render(<ExpenseResolutionPage initialResolutions={[]} loadBudgetProfiles={loadBudgetProfiles} />);
+    expect(loadBudgetProfiles).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "지출결의 작성" }));
+    const editor = within(await getExpenseResolutionForm("지출결의서 작성"));
+    expect(loadBudgetProfiles).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}$/));
+    expect(editor.getByRole("button", { name: "임시저장" })).toBeDisabled();
+    await act(async () => { completeBudget(); });
+    expect(editor.getByRole("button", { name: "임시저장" })).toBeEnabled();
+  });
+
+  it("loads the resolution list when leaving a directly opened withdrawals tab", () => {
+    render(<ExpenseResolutionPage initialWithdrawalsOpen initialResolutions={[]} initialListPage={{
+      page: 1, pageSize: 25, month: "", query: "", sort: "updated_desc", total: 0, totalPages: 1,
+    }} />);
+    fireEvent.click(screen.getByRole("button", { name: "전체 결의서" }));
+    expect(navigation.push).toHaveBeenCalledWith("/finance/expense-resolutions");
   });
 
   it("moves through the filtered list without changing the search or reopening the record as a modal", () => {
@@ -1212,7 +1287,7 @@ describe("ExpenseResolutionPage", () => {
     const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
     expect(detail.getByText("사후결의", { exact: true })).toBeInTheDocument();
     const flow = within(detail.getByRole("list", { name: "결의 진행 단계" }));
-    expect(flow.getByText("기존 출금 확인")).toBeInTheDocument();
+    expect(detail.getByText("출금 확인 필요")).toBeInTheDocument();
     expect(flow.queryByText("지급", { exact: true })).not.toBeInTheDocument();
     expect(detail.getByRole("heading", { name: /2026-10-31 축하화환 사후결의/ })).toBeInTheDocument();
     fireEvent.click(detail.getByRole("button", { name: "인쇄하기" }));
@@ -1861,9 +1936,10 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(screen.getByText("선택 초안 자동작성"));
     expect(screen.getByLabelText("초안 건명 1")).toHaveValue("2026-12-25 거래처0 사후결의");
     fireEvent.change(screen.getByLabelText("초안 건명 2"), { target: { value: "  " } });
-    expect(screen.getByText("2건 일괄 임시저장")).toBeDisabled();
+    expect(screen.getByText("1건 일괄 임시저장")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("초안 건명 2"), { target: { value: "수정한 건명" } });
     expect(save).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText("2건 일괄 임시저장")).toBeEnabled());
     fireEvent.click(screen.getByText("2건 일괄 임시저장"));
     expect(await screen.findByText("저장 충돌")).toBeInTheDocument();
     expect(options).toHaveBeenCalledExactlyOnceWith(undefined, "bulk");
@@ -1882,6 +1958,48 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(screen.getByText("다음 출금 선택"));
     expect(screen.queryByLabelText("적요0 1,000원 출금 선택")).toBeNull();
     expect(screen.getByText("선택 0건 · 0원")).toBeInTheDocument();
+  });
+
+  it("saves withdrawal classifications from the review table and leaves missing budgets ready for follow-up", async () => {
+    vi.useRealTimers();
+    const rows = Array.from({ length: 10 }, (_, index) => ({
+      id: `withdrawal-${index}`, transactedAt: "2026-12-20T00:00:00Z",
+      description: `거래 ${index + 1}`, counterparty: index === 9 ? "미분류 업체" : "문구점",
+      resolutionStatus: "UNRESOLVED", withdrawalAmount: 10_000 + index,
+    }));
+    const office = {
+      id: "office", name: "사무용품", code: "GENERAL-SUPPLIES", budgetItem: "사무용품비", budgetId: "office-budget",
+      groupName: "일반운영비", accountTitle: "사무용품비", status: "CONFIRMED" as const, quickExpenseEligible: true,
+    };
+    const supplies = { ...office, id: "supplies", name: "소모품", budgetItem: "소모품비", budgetId: "supplies-budget", accountTitle: "소모품비" };
+    const budget = { ...expenseResolutionFixture().budgetSnapshot, budgetPeriod: "2026-12", monthlyBudgetAmount: 1_000_000 };
+    const loadBudgetProfiles = vi.fn(async () => ({
+      [budgetProfilePeriodKey(office.budgetItem, "2026-12")]: { ...budget, budgetId: office.budgetId },
+      [budgetProfilePeriodKey(supplies.budgetItem, "2026-12")]: { ...budget, budgetId: supplies.budgetId },
+    }));
+    const loadFormOptions = vi.fn(async () => ({
+      approvalDocuments: [], bankTransactions: [], cardTransactions: [], directExpenseSettings: defaultExpenseComplianceSettings,
+      expenseDetails: [office, supplies], recentWithdrawalClassifications: [{ vendor: "문구점", detailId: office.id }],
+    }));
+    const save = vi.fn(async (draft: ReturnType<typeof expenseResolutionFixture>) => ({ ok: true as const, draft }));
+    render(<ExpenseResolutionPage initialResolutions={[]} initialBankTransactions={rows} initialWithdrawalsOpen
+      loadFormOptions={loadFormOptions} loadBudgetProfiles={loadBudgetProfiles} createWithdrawalDraft={save} />);
+
+    fireEvent.click(await screen.findByLabelText("현재 페이지 전체 선택"));
+    fireEvent.click(screen.getByText("선택 초안 자동작성"));
+    await waitFor(() => expect(screen.getByLabelText("초안 계정과목 1")).toHaveValue("사무용품비"));
+    fireEvent.change(screen.getByLabelText("초안 계정과목 1"), { target: { value: "소모품비" } });
+    fireEvent.change(screen.getByLabelText("초안 예산 세부항목 1"), { target: { value: "supplies" } });
+    fireEvent.click(screen.getByText("10건 일괄 임시저장"));
+    expect(await screen.findByText("첫 결의서 검토")).toBeInTheDocument();
+    expect(loadBudgetProfiles).toHaveBeenCalledExactlyOnceWith("2026-12");
+    expect(save.mock.calls.map(([draft]) => draft.bankTransactionId)).toEqual(rows.map(row => row.id));
+    expect(save.mock.calls[0][0]).toMatchObject({
+      actualExpenseDate: "2026-12-20", totalPaymentAmount: 10_000, vendorName: "문구점",
+      budgetId: supplies.budgetId, expenseDetailId: supplies.id, representativeAccountTitle: "소모품비",
+    });
+    expect(save.mock.calls[9][0].budgetId).toBeUndefined();
+    expect(screen.getAllByText("예산 확인 필요").filter(node => node.closest("table"))).toHaveLength(1);
   });
 
   it("stops after the current withdrawal and continues without resaving it", async () => {

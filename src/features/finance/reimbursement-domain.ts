@@ -1,6 +1,18 @@
-export const reimbursementPermissions = ["ADMIN", "APPROVE", "SENIOR", "CLOSE", "PAY", "EXPENSE_EDIT"] as const;
+export const reimbursementPermissions = ["ADMIN", "ACCOUNTING", "APPROVE", "SENIOR", "CLOSE", "PAY", "EXPENSE_EDIT"] as const;
 export type ReimbursementPermission = typeof reimbursementPermissions[number];
 export type ReimbursementMember = { user_id: string; organization_id: string; display_name: string; permissions: ReimbursementPermission[]; active: boolean };
+export function canManageAccounting(permissions?: readonly ReimbursementPermission[]) {
+  return permissions?.some(permission => permission === "ADMIN" || permission === "ACCOUNTING") ?? false;
+}
+
+export function hasAccountingPermission(member: ReimbursementMember, permission: "ADMIN" | "APPROVE" | "PAY" | "EXPENSE_EDIT") {
+  return member.active && (canManageAccounting(member.permissions) || member.permissions.includes(permission));
+}
+
+export function hasReimbursementStaffAccess(member: ReimbursementMember) {
+  return member.active && member.permissions.some(permission => permission !== "ACCOUNTING");
+}
+
 export type ReimbursementPolicy = { submission_day: number; completion_day: number; long_delay_days: number };
 export type ReimbursementPeriod = { month: string; status: "OPEN" | "SUPPLEMENT" | "CLOSED"; submission_deadline: string; completion_deadline: string; long_delay_days: number; revision: number };
 export type Reimbursement = {

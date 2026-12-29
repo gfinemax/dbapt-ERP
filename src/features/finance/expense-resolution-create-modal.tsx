@@ -1,6 +1,7 @@
 "use client";
 
 import { finishFinanceTask } from "./finance-timing";
+import type { ExpenseResolutionListItem } from "./expense-resolution-list";
 import { cardMethods } from "./expense-tax";
 
 import { ChevronDown, FileSpreadsheet, X } from "lucide-react";
@@ -131,6 +132,8 @@ export function ExpenseResolutionCreateModal({
   onUploadEvidenceFiles,
   saveError,
   isSaving,
+  isBudgetLoading,
+  budgetError,
   settlementDifference,
   totalAmount,
   accountAllocationTotal,
@@ -154,7 +157,7 @@ export function ExpenseResolutionCreateModal({
   budgetLinkPanel?: ReactNode;
   debitPreview?: ReactNode;
   formState: ResolutionFormState;
-  settlementCandidates: ManagedExpenseResolution[];
+  settlementCandidates: ExpenseResolutionListItem[];
   canRestoreHistorical?: boolean;
   editingApprovalStatus?: ManagedExpenseResolution["approvalStatus"];
   isEditing: boolean;
@@ -184,6 +187,8 @@ export function ExpenseResolutionCreateModal({
   onUploadEvidenceFiles: (files: File[]) => number | Promise<number>;
   saveError: string;
   isSaving: boolean;
+  isBudgetLoading?: boolean;
+  budgetError?: string;
   settlementDifference: number;
   totalAmount: number;
   accountAllocationTotal: number;
@@ -1498,6 +1503,8 @@ export function ExpenseResolutionCreateModal({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--color-soft-border)] bg-white px-4 py-3 sm:px-6 sm:py-4">
+          {isBudgetLoading ? <p role="status">공식 예산을 불러오는 중…</p> : null}
+          {budgetError ? <p role="alert">{budgetError}</p> : null}
           {saveError ? (
             <div className="w-full rounded-lg bg-[var(--color-sunset-soft)] px-4 py-2 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">
               <div className="flex flex-wrap gap-x-1 gap-y-1">
@@ -1531,11 +1538,11 @@ export function ExpenseResolutionCreateModal({
                 {currentStep === 3 ? "검토 닫기" : "승인요청 검토"}
               </Button>
             ) : null}
-            <Button disabled={isSaving} className="rounded-full" onClick={() => void handleSaveDraft()} variant={isEditing && currentStep !== 3 ? "default" : "outline"}>{isSaving ? "저장 중…" : isEditing ? "수정사항 저장" : hasUnlinkedCorporateCard ? "카드 사용 임시등록" : "임시저장"}</Button>
+            <Button disabled={isSaving || isBudgetLoading} className="rounded-full" onClick={() => void handleSaveDraft()} variant={isEditing && currentStep !== 3 ? "default" : "outline"}>{isSaving ? "저장 중…" : isEditing ? "수정사항 저장" : hasUnlinkedCorporateCard ? "카드 사용 임시등록" : "임시저장"}</Button>
             {!isEditing && creationStep < 3 ? (
               <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" onClick={() => setCurrentStep(creationStep === 1 ? 2 : 3)}>다음 단계</Button>
             ) : currentStep === 3 ? (
-              <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={isSaving || hasUnlinkedCorporateCard} onClick={onRequestApproval}>{hasUnlinkedCorporateCard ? (formState.cardSettlementMode === "BANK_DIRECT" ? "통장거래 연결 후 승인" : "카드내역 연결 후 승인") : isEditing ? "수정 후 승인요청" : "승인요청"}</Button>
+              <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={isSaving || isBudgetLoading || hasUnlinkedCorporateCard} onClick={onRequestApproval}>{hasUnlinkedCorporateCard ? (formState.cardSettlementMode === "BANK_DIRECT" ? "통장거래 연결 후 승인" : "카드내역 연결 후 승인") : isEditing ? "수정 후 승인요청" : "승인요청"}</Button>
             ) : null}
           </div>
         </div>

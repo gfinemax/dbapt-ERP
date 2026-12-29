@@ -5,7 +5,7 @@ import { expenseDb, requireExpenseActor } from "@/features/finance/expense-autho
 import type { VatRequest } from "@/features/finance/vat-review-model";
 
 export async function applyVatChanges(rows: VatRequest[], reason: string) {
-  const actor = await requireExpenseActor("ADMIN");
+  const actor = await requireExpenseActor("MANAGE");
   if (!rows.length || rows.length > 100 || new Set(rows.map(row => row.id)).size !== rows.length || !reason.trim()) {
     return { error: "검토 대상과 정정 사유를 확인해 주세요." };
   }
@@ -20,7 +20,7 @@ export async function applyVatChanges(rows: VatRequest[], reason: string) {
 }
 
 export async function configureVat(month: string | null) {
-  const actor = await requireExpenseActor("ADMIN");
+  const actor = await requireExpenseActor("MANAGE");
   if (month !== null && !/^\d{4}-(0[1-9]|1[012])$/.test(month)) return false;
   const { error } = await expenseDb().schema("finance").rpc("configure_expense_vat", {
     p_org: actor.organization_id, p_actor: actor.user_id, p_month: month ? month + "-01" : null,

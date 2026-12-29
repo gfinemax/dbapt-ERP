@@ -28,7 +28,7 @@ function uniqueMemberId(members: Member[], displayName: string) {
 
 function BindingForm({ record, members }: { record: ManagedExpenseResolution; members: Member[] }) {
   const router = useRouter();
-  const eligible = members.filter(m => m.permissions.some(p => ["ADMIN", "APPROVE", "PAY"].includes(p)));
+  const eligible = members.filter(m => m.permissions.some(p => ["ADMIN", "ACCOUNTING", "APPROVE", "PAY"].includes(p)));
   const suggestedAuthor = uniqueMemberId(eligible, record.author);
   const suggestedSteps = record.approvalLine.map(step => uniqueMemberId(eligible, step.approver));
   const initialAuthor = record.authorization?.author_user_id ?? suggestedAuthor;

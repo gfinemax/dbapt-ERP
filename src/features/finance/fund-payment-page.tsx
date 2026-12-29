@@ -106,7 +106,7 @@ function AllocationHistory({ workspace, canPay }: { workspace: PaymentWorkspace;
 export function FundPaymentPage({ workspace, trust, initialTab = "ALL", initialSearch = "", legacyRecords, legacyError }: { workspace: PaymentWorkspace; trust: TrustReadResult; initialTab?: string; initialSearch?: string; legacyRecords?: ExpenseWorkspaceRecord[]; legacyError?: string }) {
   const [tab, setTab] = useState<PaymentTab>(Object.hasOwn(paymentTabs, initialTab) ? initialTab as PaymentTab : "ALL");
   const [search, setSearch] = useState(initialSearch);
-  const canPay = workspace.viewer.permissions.some(p => p === "ADMIN" || p === "PAY");
+  const canPay = workspace.viewer.permissions.some(p => p === "ADMIN" || p === "ACCOUNTING" || p === "PAY");
   const rows = paymentRows(workspace, tab, search);
   const legacyRows = unconnectedPaymentRows(legacyRecords ?? [], tab, search);
   const [downloadError, setDownloadError] = useState("");

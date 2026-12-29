@@ -1,6 +1,6 @@
 import { requireReimbursementIdentity } from "./reimbursement-auth";
 import { reimbursementDb } from "./reimbursement-repository";
-import { hasReimbursementPermission, type ReimbursementPermission } from "./reimbursement-domain";
+import { hasAccountingPermission } from "./reimbursement-domain";
 
 export const workflowCommands = ["ENROLL", "REFRESH", "PAYMENT_RECORD", "PAYMENT_ALLOCATE", "ALLOCATION_REVERSE", "TRANSFER"] as const;
 export type WorkflowCommand = typeof workflowCommands[number];
@@ -24,7 +24,7 @@ export type WorkflowReadResult = {
   allocations: { id: string; payment_id: string; transaction_id: string; trust_item_id: string | null; purpose: "DISBURSEMENT" | "RETURN"; amount: number; reversed: boolean }[];
 };
 
-const commandPermissions: Partial<Record<WorkflowCommand, ReimbursementPermission>> = {
+const commandPermissions: Partial<Record<WorkflowCommand, "APPROVE" | "PAY">> = {
   REFRESH: "APPROVE", PAYMENT_RECORD: "PAY", PAYMENT_ALLOCATE: "PAY", ALLOCATION_REVERSE: "PAY", TRANSFER: "PAY",
 };
 export async function loadFundWorkflow(): Promise<WorkflowReadResult> {
@@ -42,7 +42,7 @@ export async function runFundWorkflow(command: WorkflowCommand, input: Record<st
   if (!member.active) throw new Error("활성 조직 권한이 필요합니다.");
   if (!workflowCommands.includes(command)) throw new Error("지원하지 않는 업무입니다.");
   const permission = commandPermissions[command];
-  if (permission && !hasReimbursementPermission(member, permission)) throw new Error("이 업무를 처리할 권한이 없습니다.");
+  if (permission && !hasAccountingPermission(member, permission)) throw new Error("이 업무를 처리할 권한이 없습니다.");
   if (!operationKey.trim() || operationKey.length > 200) throw new Error("처리키를 확인해주세요.");
   const result = await reimbursementDb().schema("finance").rpc("workflow_command", {
     p_org: member.organization_id, p_actor: member.user_id, p_command: command, p_data: input, p_key: operationKey,

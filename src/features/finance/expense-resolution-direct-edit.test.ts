@@ -17,9 +17,15 @@ it.each(["same", "outside"])("starts target and page reads together and merges t
       const url = new URL(String(input));
       if (!url.pathname.endsWith("/expense_resolutions")) return Response.json([]);
       const detail = url.searchParams.get("id") === "eq." + target;
+      if (!detail) {
+        expect(url.searchParams.get("select")).toContain("subject:resolution_data->subject");
+        expect(url.searchParams.get("select")).not.toContain("resolution_data->history");
+        expect(url.searchParams.get("select")).not.toContain("resolution_data->evidenceFiles");
+      }
       reads.push(detail ? "detail" : "list");
       await blocked;
-      const row = { resolution_data: expenseResolutionFixture({ id: detail ? target : "same", subject: detail ? "상세" : "목록" }) };
+      const data = expenseResolutionFixture({ id: detail ? target : "same", subject: detail ? "상세" : "목록" });
+      const row = detail ? { resolution_data: data } : { id: data.id, subject: data.subject };
       return Response.json([row], { headers: { "content-range": "0-0/1" } });
     } },
   });
@@ -35,5 +41,63 @@ it.each(["same", "outside"])("starts target and page reads together and merges t
   const page = await result;
   expect(page?.items.map(row => row.id)).toEqual(target === "same" ? ["same"] : ["outside", "same"]);
   expect(page?.items[0].subject).toBe("상세");
+  expect(page?.detail?.id).toBe(target);
+  if (target === "outside") expect(page?.items[1]).not.toHaveProperty("budgetSnapshot");
   expect(page?.pagination.total).toBe(1);
+});
+
+it("narrows actionable candidates by identity and checks the actual approval step before returning them", async () => {
+  const viewer = { user_id: "viewer", organization_id: "org", active: true, display_name: "담당자", permissions: ["APPROVE" as const] };
+  const binding = { author_user_id: "author", steps: [{ order: 2, approver_user_id: viewer.user_id }], version: 1 };
+  const rows = [
+    {
+      ...expenseResolutionFixture({ id: "own-draft", approvalStatus: "작성중" }),
+      binding: { ...binding, author_user_id: viewer.user_id },
+    },
+    {
+      ...expenseResolutionFixture({ id: "future-step", approvalStatus: "승인대기", approvalLine: [
+        { order: 1, approver: "담당자 A", role: "검토", status: "결재대기" },
+        { order: 2, approver: "담당자", role: "최종결재", status: "대기" },
+      ] }),
+      binding,
+    },
+  ];
+  const fetchPage = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    expect(url.searchParams.get("own.author_user_id")).toBe("eq.viewer");
+    expect(url.searchParams.get("assigned.steps")).toBe('cs.[{"approver_user_id":"viewer"}]');
+    expect(url.searchParams.get("or")).toContain("assigned.not.is.null");
+    return Response.json(rows);
+  });
+  db.mockReturnValue(createClient("https://local.invalid", "test", {
+    auth: { persistSession: false, autoRefreshToken: false, storageKey: "actionable-test" },
+    global: { fetch: fetchPage },
+  }));
+  const page = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({ scope: "actionable" }), viewer);
+  expect(page?.items.map(row => row.id)).toEqual(["own-draft"]);
+  expect(page?.pagination.total).toBe(1);
+  expect(fetchPage).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["evidence", "resolution_data->>evidenceAttached.is.null"],
+  ["budget", "budget_id.is.null"],
+  ["accounting", "voucher_status.neq.전표확정"],
+])("filters %s before fetching the requested range", async (attention, criterion) => {
+  const fetchPage = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    expect(url.searchParams.get("offset")).toBe("25");
+    expect(url.searchParams.get("limit")).toBe("25");
+    expect(url.searchParams.get("organization_id")).toBe("eq.org");
+    expect(url.searchParams.get("or")).toContain(criterion);
+    return Response.json([], { headers: { "content-range": "*/27" } });
+  });
+  db.mockReturnValue(createClient("https://local.invalid", "test", {
+    auth: { persistSession: false, autoRefreshToken: false, storageKey: `attention-${attention}` },
+    global: { fetch: fetchPage },
+  }));
+  const result = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({ attention, page: "2" }), {
+    user_id: "user", organization_id: "org", active: true, display_name: "담당자", permissions: ["ADMIN"],
+  });
+  expect(result?.pagination).toMatchObject({ attention, total: 27, totalPages: 2 });
 });

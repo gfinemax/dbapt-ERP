@@ -12,7 +12,7 @@ export type PaymentWorkspace = WorkflowReadResult & {
 };
 export async function loadPaymentWorkspace(): Promise<PaymentWorkspace> {
   const member = await requireReimbursementIdentity();
-  if (!member.active || !member.permissions.some(p => ["ADMIN", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p))) throw new Error("지급 업무 조회 권한이 필요합니다.");
+  if (!member.active || !member.permissions.some(p => ["ADMIN", "ACCOUNTING", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(p))) throw new Error("지급 업무 조회 권한이 필요합니다.");
   const { data, error } = await reimbursementDb().schema("finance").rpc("payment_workspace", { p_org: member.organization_id, p_actor: member.user_id });
   if (error) throw new Error(`지급 자료 조회 실패: ${error.message}`);
   if (!data || ["transactions", "payments", "allocations", "eligibility", "banks", "transfers", "reversals"].some(key => !Array.isArray(data[key]))) throw new Error("지급 자료 조회 결과를 확인해주세요.");

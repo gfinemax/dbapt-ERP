@@ -2,13 +2,13 @@ import { approvalRepairBlockReason, expenseApprovalPeriodIssues } from "./expens
 import { hasExpenseApprovalRouteDrift } from "./expense-approval-routing";
 import type { ExpenseAuthorization } from "./expense-authorization";
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
-import type { ReimbursementMember } from "./reimbursement-domain";
+import { canManageAccounting, type ReimbursementMember } from "./reimbursement-domain";
 
 export type ExpenseAccountLinkResult = { ok: true; authorization: ExpenseAuthorization } | { ok: false; error: string };
 
 export function canAutoLinkExpenseAccounts(resolution: ManagedExpenseResolution, actor?: ReimbursementMember) {
   const linkedAuthor = resolution.authorization?.author_user_id;
-  return Boolean(actor?.active && actor.permissions.includes("ADMIN") && actor.display_name === resolution.author
+  return Boolean(actor?.active && canManageAccounting(actor.permissions) && actor.display_name === resolution.author
     && (!linkedAuthor || linkedAuthor === actor.user_id)
     && resolution.expenseKind === "BANK_POST_APPROVAL" && resolution.approvalStatus === "작성중"
     && resolution.approvalRoute && resolution.approvalPolicy?.kind === "CURRENT" && resolution.approvalLine.length
@@ -29,7 +29,7 @@ export function getAutomaticExpenseAccountLinks(resolution: ManagedExpenseResolu
   const steps: ExpenseAuthorization["steps"] = [];
   for (const step of resolution.approvalLine) {
     const member = findUnique(step.approver);
-    if (!member || approverIds.has(member.user_id) || !member.permissions.some((permission) => permission === "ADMIN" || permission === "APPROVE")) return null;
+    if (!member || approverIds.has(member.user_id) || !member.permissions.some((permission) => permission === "ADMIN" || permission === "ACCOUNTING" || permission === "APPROVE")) return null;
     approverIds.add(member.user_id);
     steps.push({ order: step.order, approver_user_id: member.user_id, legacy_step: { order: step.order, approver: step.approver, role: step.role } });
   }

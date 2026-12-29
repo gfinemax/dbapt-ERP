@@ -20,8 +20,10 @@ function fileType(bytes: Buffer) {
 /** Caller retains upload_id and operation_key for retries; objects are never overwritten or removed here. */
 export async function uploadTrustFile(form: FormData) {
   const member = await requireReimbursementIdentity();
-  if (!member.active || !["ADMIN", "APPROVE", "PAY"].some(permission => member.permissions.includes(permission as "ADMIN" | "APPROVE" | "PAY"))) throw new Error("증빙 등록 권한이 필요합니다.");
   const purpose = String(form.get("purpose") ?? "") as TrustFilePurpose;
+  const mayUpload = member.permissions.some(permission => permission === "ADMIN" || permission === "APPROVE" || permission === "PAY"
+    || (permission === "ACCOUNTING" && purpose === "PAYMENT"));
+  if (!member.active || !mayUpload) throw new Error("증빙 등록 권한이 필요합니다.");
   const uploadId = String(form.get("upload_id") ?? "");
   const operationKey = String(form.get("operation_key") ?? "");
   const file = form.get("file");
@@ -67,7 +69,7 @@ export async function uploadTrustFile(form: FormData) {
 
 export async function trustFileDownload(id: string) {
   const member = await requireReimbursementIdentity();
-  if (!member.active || !member.permissions.some(permission => ["ADMIN", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(permission))) throw new Error("증빙 조회 권한이 필요합니다.");
+  if (!member.active || !member.permissions.some(permission => ["ADMIN", "ACCOUNTING", "APPROVE", "PAY", "CLOSE", "SENIOR"].includes(permission))) throw new Error("증빙 조회 권한이 필요합니다.");
   if (!uuid.test(id)) throw new Error("증빙 번호를 확인해주세요.");
   const db = reimbursementDb();
   const result = await db.schema("finance").from("workflow_files").select("bucket,path,file_name").eq("organization_id", member.organization_id).eq("id", id).maybeSingle();

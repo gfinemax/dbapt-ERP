@@ -5,27 +5,19 @@ import { createWithdrawalDraftAction, refreshWithdrawalDraftsAction } from "./ac
 import { previewDraftDebit } from "./debit-preview";
 import { amendExpenseAccountingReviewAction, autoLinkExpenseAccountsAction, correctApprovedExpenseResolutionAction, loadApprovedExpenseCorrectionOptionsAction, loadExpenseAccountingReviewOptionsAction, loadExpenseAccountSubjectsAction } from "./actions";
 import { parseExpenseEntry } from "@/features/finance/expense-entry";
-import type { ManagedExpenseResolution } from "@/features/finance/expense-resolution-types";
+import type { ExpenseResolutionListItem } from "@/features/finance/expense-resolution-list";
 import { listExpenseResolutionPageFromSupabase } from "@/features/finance/expense-resolution-repository";
 import { parseExpenseResolutionListRequest } from "@/features/finance/expense-resolution-list";
 import { requireExpenseActor } from "@/features/finance/expense-authorization";
 import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
-import { loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
+import { expenseBudgetReadError, loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
+import { exportExpenseResolutionListAction, loadExpenseResolutionBudgetProfilesAction } from "./actions";
 import { loadQuickExpenseConversionDraft, type QuickExpenseConversionDraft } from "@/features/finance/quick-expense-conversion-repository";
 import { getEditBankTransactionCandidates, linkedBankIds, type ExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options";
 import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options.server";
 import { convertQuickExpenseResolutionAction, createExpenseEvidenceDownloadUrlAction, deleteExpenseEvidenceAction, deleteExpenseFactConfirmationAction, deleteExpenseResolutionAction, ensureBusinessPartnerFromOcrAction, getExpenseEvidenceOcrJobAction, listExpenseFactConfirmationsAction, loadExpenseResolutionDetailAction, loadExpenseResolutionFormOptionsAction, retryExpenseEvidenceOcrJobAction, saveExpenseFactConfirmationAction, saveExpenseResolutionAction, transitionExpenseApprovalResultAction, transitionExpenseDisbursementResultAction, uploadExpenseFactSupportingFileAction } from "./actions";
 
 export const dynamic = "force-dynamic";
-
-export function selectExpenseResolutionBudgetItems(
-  resolutions: ManagedExpenseResolution[],
-  editResolutionId?: string,
-) {
-  if (!editResolutionId) return resolutions;
-  const editResolution = resolutions.find((resolution) => resolution.id === editResolutionId);
-  return editResolution ? [editResolution] : [];
-}
 
 export default async function ExpenseResolutionsRoute({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   const params = await searchParams ?? {};
@@ -37,23 +29,24 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   let dataLoadError: string | undefined;
   let initialQuickExpense: QuickExpenseConversionDraft | undefined;
   let initialResolutionId = entry.resolutionId;
-  let initialResolutions: ManagedExpenseResolution[] = [];
+  let initialResolutions: ExpenseResolutionListItem[] = [];
   let initialFormOptions: ExpenseResolutionFormOptions | undefined;
   let initialBudgetProfiles = {};
   let budgetDataError: string | undefined;
   const organizationId = viewer.organization_id;
   const quickPromise = entry.quickExpenseId ? loadQuickExpenseConversionDraft(entry.quickExpenseId) : Promise.resolve(undefined);
-  const resolutionPromise = measureServerRead("expense-list", () => entry.quickExpenseId
-    ? quickPromise.catch(() => undefined).then((draft) =>
-      listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: draft?.linkedResolutionId }, viewer))
-    : listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: entry.resolutionId }, viewer));
-  const budgetPromise = resolutionPromise.then((result) => loadExpenseResolutionBudgetView(
-    selectExpenseResolutionBudgetItems(result?.items ?? [], entry.editResolutionId),
-    organizationId,
-  ));
+  const resolutionPromise: ReturnType<typeof listExpenseResolutionPageFromSupabase> = initialWithdrawalsOpen
+    ? Promise.resolve({ items: [], pagination: { ...listRequest, total: 0, totalPages: 1 } })
+    : measureServerRead("expense-list", () => entry.quickExpenseId
+      ? quickPromise.catch(() => undefined).then((draft) =>
+        listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: draft?.linkedResolutionId }, viewer))
+      : listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: entry.resolutionId }, viewer));
+  const budgetPromise = resolutionPromise.then((result) => result?.detail
+    ? loadExpenseResolutionBudgetView([result.detail], organizationId)
+    : undefined);
   const formOptionsPromise = entry.editResolutionId
     ? loadExpenseResolutionFormOptions(undefined, resolutionPromise.then(result =>
-      linkedBankIds(result?.items.find(item => item.id === entry.editResolutionId))), viewer)
+      linkedBankIds(result?.detail)), viewer)
     : entry.start || entry.quickExpenseId || entry.bankTransactionId
       ? loadExpenseResolutionFormOptions(entry.bankTransactionId, undefined, viewer)
       : Promise.resolve(undefined);
@@ -80,22 +73,18 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
     dataLoadError = quickResult.reason instanceof Error ? quickResult.reason.message : "간편지출 전환 원본을 불러오지 못했습니다.";
   }
 
-  if (budgetResult.status === "fulfilled") {
+  if (budgetResult.status === "fulfilled" && budgetResult.value) {
     initialBudgetProfiles = budgetResult.value.budgetProfiles;
-    const refreshed = budgetResult.value.resolutions;
-    initialResolutions = entry.editResolutionId
-      ? initialResolutions.map((resolution) => refreshed[0]?.id === resolution.id ? refreshed[0] : resolution)
-      : refreshed;
+    const [refreshed] = budgetResult.value.resolutions;
+    initialResolutions = initialResolutions.map((resolution) => refreshed?.id === resolution.id ? refreshed : resolution);
   }
-  else {
+  else if (budgetResult.status === "rejected") {
     console.warn(`[expense-resolutions] Budget data unavailable: ${budgetResult.reason instanceof Error ? budgetResult.reason.message : String(budgetResult.reason)}`);
-    budgetDataError = "공식 예산을 불러오지 못했습니다. 예산 미편성으로 판단하지 말고 잠시 후 새로고침해주세요.";
+    budgetDataError = expenseBudgetReadError;
   }
   if (formOptionsResult.status === "fulfilled") {
     const loadedFormOptions = formOptionsResult.value;
-    const editResolution = entry.editResolutionId
-      ? initialResolutions.find((resolution) => resolution.id === entry.editResolutionId)
-      : undefined;
+    const editResolution = entry.editResolutionId ? resolutionResult.value.detail : undefined;
     initialFormOptions = loadedFormOptions && editResolution ? {
       ...loadedFormOptions,
       bankTransactions: getEditBankTransactionCandidates(loadedFormOptions.bankTransactions, editResolution.id, editResolution),
@@ -110,7 +99,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   }
   return (
     <ExpenseResolutionPage
-      key={`${viewer.organization_id}:${viewer.user_id}:${JSON.stringify(entry)}:${initialWithdrawalsOpen}:${initialListPage?.page ?? "local"}:${initialListPage?.query ?? ""}:${initialListPage?.month ?? ""}:${initialListPage?.sort ?? ""}:${initialListPage?.scope ?? ""}:${initialListPage?.submittedOnly ?? false}`}
+      key={`${viewer.organization_id}:${viewer.user_id}:${JSON.stringify(entry)}:${initialWithdrawalsOpen}:${initialListPage?.page ?? "local"}:${initialListPage?.query ?? ""}:${initialListPage?.month ?? ""}:${initialListPage?.sort ?? ""}:${initialListPage?.scope ?? ""}:${initialListPage?.submittedOnly ?? false}:${initialListPage?.attention ?? ""}`}
       initialWithdrawalsOpen={initialWithdrawalsOpen}
       viewer={viewer}
       initialBankTransactionId={entry.bankTransactionId}
@@ -140,6 +129,8 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       createWithdrawalDraft={createWithdrawalDraftAction}
       refreshWithdrawalDrafts={refreshWithdrawalDraftsAction}
       loadResolutionDetail={loadExpenseResolutionDetailAction}
+      loadBudgetProfiles={loadExpenseResolutionBudgetProfilesAction}
+      exportResolutionList={exportExpenseResolutionListAction}
       initialBudgetProfiles={initialBudgetProfiles}
       loadOperatingPrint={readOperatingPrint}
       budgetDataError={budgetDataError}
