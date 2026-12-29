@@ -394,6 +394,7 @@ export async function listExpenseResolutionPageFromSupabase(
     query = query.or([
       `resolution_no.ilike.${pattern}`,
       `subject.ilike.${pattern}`,
+      `resolution_data->>accountAllocations.ilike.${pattern}`,
       `project_name.ilike.${pattern}`,
       `author_label.ilike.${pattern}`,
       `current_approver_label.ilike.${pattern}`,

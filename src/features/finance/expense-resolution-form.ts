@@ -1,5 +1,6 @@
 import type { BankTransactionResolutionCandidate } from "./expense-compliance-repository";
 import { withdrawalDraftSubject } from "./expense-resolution-form-options";
+import { cleanExpenseSubject, getResolutionSubject } from "./expense-resolution-display";
 import { getCurrentDateIso } from "./expense-resolution-calculations";
 import { resolveExpenseApprovalRoute } from "./expense-approval-routing";
 import type { EvidenceKind, EvidenceStatus, ExpenseKind } from "./expense-compliance";
@@ -112,7 +113,7 @@ export function createEditFormState(resolution: ManagedExpenseResolution): Resol
     relatedMeeting: resolution.relatedMeeting ?? "",
     resolutionNo: resolution.resolutionNo,
     resolutionMode: normalizeResolutionMode(resolution),
-    subject: resolution.subject ?? "",
+    subject: resolution.subject?.trim() ? getResolutionSubject(resolution) : "",
     resolutionType: resolution.resolutionType,
     projectName: resolution.projectName,
     voucherCreationMode: resolution.voucherCreationMode,
@@ -255,7 +256,7 @@ export function createQuickExpenseConversionFormState(source: QuickExpenseConver
     budgetItem: source.budgetItem,
     expenseDetailId: source.expenseDetailId ?? "",
     operationExpenseDetail: source.usageDescription,
-    subject: source.usageDescription,
+    subject: cleanExpenseSubject(source.usageDescription),
     vendorName: source.counterparty,
     reason: source.usageDescription,
     quickEntryMode: "BUDGET_DIRECT",

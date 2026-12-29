@@ -66,9 +66,15 @@ export const ResolutionRows = memo(function ResolutionRows({
         </td>
         <td className="px-2 py-2.5 sm:px-3">
           <button aria-current={selected || undefined} aria-label={`${resolution.resolutionNo} ${subject} 상세보기`} className="block w-full cursor-pointer truncate rounded text-left font-bold after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" id={`expense-row-${resolution.id}`} onClick={() => { void openDetailModal(resolution.id); }} title={subject} type="button">
-            {resolution.actualExpenseDate && subject.startsWith(resolution.actualExpenseDate + " ") ? subject.slice(resolution.actualExpenseDate.length + 1) : subject}
+            {subject}
           </button>
-          <p className="mt-0.5 truncate text-xs text-[var(--color-stone)]" title={vendor}>{resolution.operatingAccount && <strong>{resolution.operatingAccount} · </strong>}{vendor}</p>
+          {vendor !== subject || resolution.operatingAccount ? (
+            <p className="mt-0.5 truncate text-xs text-[var(--color-stone)]" title={vendor}>
+              {resolution.operatingAccount && <strong>{resolution.operatingAccount}</strong>}
+              {resolution.operatingAccount && vendor !== subject && " · "}
+              {vendor !== subject && vendor}
+            </p>
+          ) : null}
           {work ? <p className="mt-0.5 text-xs font-semibold text-[var(--color-deep-cobalt)]">{work}</p> : null}
           {decision ? <p className="mt-1 flex flex-wrap gap-x-1 text-xs text-[var(--color-stone)]">
             <strong className="text-[var(--color-midnight-ink)]">{decision.label}</strong>

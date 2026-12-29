@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ExpenseCorrectionChanges } from "./expense-correction-changes";
+import { getResolutionSubject } from "./expense-resolution-display";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
 import { additionalFields, buildCorrectionPreview, correctionItems, groupCorrectionChoices, purposeField } from "./expense-resolution-correction";
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
@@ -155,7 +156,7 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
               <label className="grid gap-1 text-sm font-bold" key={name}>
                 {label}
                 {name === "subject"
-                  ? <input className={fieldClass} defaultValue={resolution[name] ?? ""} maxLength={maxLength} name={name} />
+                  ? <input className={fieldClass} defaultValue={resolution.subject?.trim() ? getResolutionSubject(resolution) : ""} maxLength={maxLength} name={name} />
                   : <textarea className={fieldClass} defaultValue={resolution[name] ?? ""} maxLength={maxLength} name={name} rows={3} />}
               </label>
             ))}

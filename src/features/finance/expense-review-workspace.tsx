@@ -494,7 +494,7 @@ function ReviewEditor({ resolution, loadOptions, onSave, onDirty, onCancel, pend
               <span className={styles.flag} title="저장된 건명은 자동 생성되었습니다. 실제 지출 내용을 확인해 건명을 수정해 주세요.">
                 확인 필요
               </span>}</div>
-            <input id="review-subject" name="subject" ref={subject} maxLength={60} defaultValue={needsDetail ? title : resolution.subject ?? ""} />
+            <input id="review-subject" name="subject" ref={subject} maxLength={60} defaultValue={resolution.subject?.trim() ? title : ""} />
           </div>
           {items.length > 1 ? <details className={styles.more}><summary>지출 항목 보완 · {items.length}건<ChevronDown /></summary>{itemFields}</details> : itemFields}
           <div className={styles.line}>

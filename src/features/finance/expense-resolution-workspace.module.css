@@ -32,6 +32,42 @@
 .workspace [data-slot=button] { border-radius: 8px; font-weight: 600; }
 .workspace button:focus-visible { outline: 2px solid #3269ac; outline-offset: -2px; }
 
+@media (min-width: 80rem) {
+  .workspace {
+    grid-template-columns: var(--resolution-list-width, clamp(29rem, 41%, 42rem)) 12px minmax(0, 1fr);
+  }
+  .workspace > section { container: resolution-list / inline-size; }
+}
+
+.splitter {
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  color: #566579;
+  border-inline: 1px solid #dde3eb;
+  background: #f5f8fc;
+}
+.splitter svg { height: 46px; }
+.splitter:is(:hover, :focus-visible, :active) {
+  color: #23466e;
+  background: #deebfa;
+  border-color: #91afce;
+  outline: none;
+}
+.splitter:active { color: white; background: #23466e; }
+.workspace:has(> .splitter:active) { user-select: none; }
+
+@container resolution-list (max-width: 510px) {
+  .workspace form input::placeholder { font-size: 12px; }
+  .list :is(th, td) { padding-inline: 6px; }
+  .list th:first-child { width: 102px; }
+  .list th:nth-child(3) { width: 26%; }
+  .list td:nth-child(3) { font-size: 12px; }
+  .list th:last-child { width: 68px; }
+}
+
 .tabs {
   display: flex;
   align-items: center;

@@ -35,7 +35,6 @@ import {
   getFormAmounts,
   summarizeBatchItems,
   applyPaymentTarget,
-  currentDateLabel,
   createAccountAllocation,
   createSingleExpenseItem,
   getExpenseDetailForBudgetSelection,
@@ -59,7 +58,7 @@ import {
   RejectionReasonModal,
   PrintValidationWarningModal,
 } from "./expense-resolution-dialogs";
-import { getResolutionAccountTitle } from "./expense-resolution-display";
+import { getAllocationSubject, getResolutionAccountTitle, subjectAfterAllocationEdit } from "./expense-resolution-display";
 import {
   getExpenseAuthorizationReadiness,
   getApprovalTransitionErrorMessage,
@@ -95,6 +94,7 @@ import {
 } from "./expense-resolution-list";
 import { currentUserName, currentUser, transactionEvidenceTypeOptions, evidenceTypeOptions } from "./expense-resolution-options";
 import { ResolutionRows } from "./expense-resolution-rows";
+import { ExpenseResolutionSplitter } from "./expense-resolution-splitter";
 import styles from "./expense-resolution-workspace.module.css";
 import { prepareResolutionForSave } from "./expense-resolution-save";
 import type {
@@ -852,7 +852,7 @@ export function ExpenseResolutionPage({
 
       if (key === "quickEntryMode" && value === "BUDGET_DIRECT") {
         const category = current.quickExpenseCategory || "택시";
-        const subject = current.subject.trim() || `${currentDateLabel(current.actualExpenseDate)} 업무용 ${category}비`;
+        const subject = current.subject.trim() || getAllocationSubject(current.accountAllocations) || `업무용 ${category}비`;
         return {
           ...nextState,
           accountAllocations: current.accountAllocations.map((allocation, index) => index === 0 ? { ...allocation, accountTitle: category === "택시" || category === "주차" || category === "통행료" ? "여비교통비" : allocation.accountTitle, budgetItem: category === "택시" || category === "주차" || category === "통행료" ? "운영비 > 여비교통비" : allocation.budgetItem } : allocation),
@@ -949,9 +949,10 @@ export function ExpenseResolutionPage({
         const category = isTaxiCardTransaction(transaction) ? "택시" : current.quickExpenseCategory;
         const isTransport = category === "택시" || category === "주차" || category === "통행료";
         const amount = String(transaction.amount);
+        const description = `${transaction.merchantName} 법인카드 사용`;
         return {
           ...nextState,
-          accountAllocations: [createAccountAllocation({ accountTitle: isTransport ? "여비교통비" : "운영비", amount, budgetItem: isTransport ? "운영비 > 여비교통비" : "", description: `${transaction.merchantName} 법인카드 사용` })],
+          accountAllocations: [createAccountAllocation({ accountTitle: isTransport ? "여비교통비" : "운영비", amount, budgetItem: isTransport ? "운영비 > 여비교통비" : "", description })],
           accountingDate: expenseDate,
           actualExpenseDate: expenseDate,
           actualUsedAmount: amount,
@@ -972,7 +973,7 @@ export function ExpenseResolutionPage({
           quickExpenseCategory: category,
           reason: current.reason.trim() || `업무 목적 ${category} 비용 · ${transaction.cardName} 승인내역`,
           singleItems: [createSingleExpenseItem({ itemName: `${transaction.merchantName} ${category}비`, vatMode: "UNKNOWN", taxCategory: "PENDING", unitPrice: amount })],
-          subject: `${currentDateLabel(expenseDate)} 업무용 ${category}비`,
+          subject: description,
           vendorName: transaction.merchantName || "법인카드 사용처 미확인",
         };
       }
@@ -984,7 +985,7 @@ export function ExpenseResolutionPage({
           accountAllocations: current.accountAllocations.map((allocation, index) => index === 0 && isTransport ? { ...allocation, accountTitle: "여비교통비", budgetItem: "운영비 > 여비교통비" } : allocation),
           operationExpenseDetail: isTransport ? "여비교통비" : current.operationExpenseDetail,
           reason: `업무 목적 ${value} 비용 · 공용 법인카드 결제`,
-          subject: `${currentDateLabel(current.actualExpenseDate)} 업무용 ${value}비`,
+          subject: getAllocationSubject(current.accountAllocations) || `업무용 ${value}비`,
         };
       }
 
@@ -1137,6 +1138,7 @@ export function ExpenseResolutionPage({
       const budgetItem = targetIndex === 0 && (key === "budgetItem" || key === "accountTitle") ? primaryAllocation.budgetItem : current.budgetItem;
       return {
         ...current,
+        subject: key === "description" ? subjectAfterAllocationEdit(current, accountAllocations) : current.subject,
         ...(budgetItem !== current.budgetItem ? getExpenseDetailForBudgetSelection(budgetItem, current.expenseDetailId, formOptions.expenseDetails) : {}),
         accountAllocations,
         budgetItem,
@@ -1156,10 +1158,12 @@ export function ExpenseResolutionPage({
     setFormState((current) => {
       if (current.accountAllocations.length <= 1) return current;
       const accountAllocations = current.accountAllocations.filter((allocation) => allocation.id !== id);
-      if (current.accountAllocations[0]?.id !== id) return { ...current, accountAllocations };
+      const subject = subjectAfterAllocationEdit(current, accountAllocations);
+      if (current.accountAllocations[0]?.id !== id) return { ...current, accountAllocations, subject };
       const budgetItem = accountAllocations[0].budgetItem;
       return {
         ...current,
+        subject,
         ...getExpenseDetailForBudgetSelection(budgetItem, current.expenseDetailId, formOptions.expenseDetails),
         accountAllocations,
         budgetItem,
@@ -2204,8 +2208,8 @@ export function ExpenseResolutionPage({
         </header>
         </div>
 
-        <div ref={workspaceRef} className={`${styles.workspace} grid min-w-0 xl:h-[max(26rem,calc(100dvh_-_var(--expense-resolution-workspace-top,13rem)_-_1.5rem))] xl:grid-cols-[clamp(29rem,41%,42rem)_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]`}>
-          <section aria-label="지출결의서 검색 및 목록" className={`min-h-0 min-w-0 flex-col overflow-hidden bg-white ${withdrawals.open ? "flex xl:col-span-2" : selectedDetail ? "hidden xl:flex" : "flex"}`}>
+        <div ref={workspaceRef} className={`${styles.workspace} grid min-w-0 xl:h-[max(26rem,calc(100dvh_-_var(--expense-resolution-workspace-top,13rem)_-_1.5rem))] xl:grid-rows-[minmax(0,1fr)]`}>
+          <section id="expense-resolution-list" aria-label="지출결의서 검색 및 목록" className={`min-h-0 min-w-0 flex-col overflow-hidden bg-white ${withdrawals.open ? "flex col-span-full" : selectedDetail ? "hidden xl:flex" : "flex"}`}>
             <fieldset className="flex min-h-0 min-w-0 flex-1 flex-col" disabled={isEditingInWorkspace}>
               <div aria-label="결의서 보기 범위" className={styles.tabs} role="group" inert={savingWithdrawals}>
                 <button aria-pressed={listScope === "actionable"} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">처리할 일</button>
@@ -2247,7 +2251,7 @@ export function ExpenseResolutionPage({
               <form className="flex flex-wrap items-center gap-2 max-sm:[&>label]:basis-full" onSubmit={submitListSearch}>
                 <label className="flex min-w-44 flex-1 items-center gap-2 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2 text-[var(--color-stone)]">
                   <Search aria-hidden="true" className="size-4 shrink-0" />
-                  <input aria-label="지출결의서 검색" className="w-full min-w-0 flex-1 bg-transparent text-sm text-[var(--color-midnight-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" onChange={(event) => setSearchQuery(event.target.value)} placeholder="결의서번호, 건명, 거래처 검색" value={searchQuery} />
+                  <input aria-label="지출결의서 검색" className="w-full min-w-0 flex-1 bg-transparent text-sm text-[var(--color-midnight-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" onChange={(event) => setSearchQuery(event.target.value)} placeholder="결의서번호, 건명, 거래처" value={searchQuery} />
                 </label>
                 <input aria-label="지출결의 실제 지출월" className="max-w-36 rounded-lg border border-[var(--color-soft-border)] bg-white px-2 py-2 text-sm" onChange={(event) => changeResolutionMonth(event.target.value)} type="month" value={monthFilter} />
                 <button className="rounded-lg bg-[var(--color-pressed-charcoal)] px-3 py-2 text-sm font-bold text-white disabled:opacity-60" disabled={isListNavigationPending} type="submit">검색</button>
@@ -2306,7 +2310,8 @@ export function ExpenseResolutionPage({
             </>}
             </fieldset>
           </section>
-          {!withdrawals.open && <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0 xl:border-l xl:border-[var(--color-soft-border)]">
+          {!withdrawals.open && <ExpenseResolutionSplitter />}
+          {!withdrawals.open && <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0">
       {selectedDetail ? (
         <ExpenseAccountSubjectGuide
           correctedId={selectedDetail.operatingAccount ? undefined : selectedDetail.correctedAccountSubjectId}

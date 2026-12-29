@@ -2,6 +2,7 @@ import type { ApprovalDocumentCandidate } from "@/features/approval/approval-dom
 import type { CorporateCardTransactionCandidate } from "./corporate-card-transaction";
 import type { ExpenseComplianceSettings } from "./expense-compliance";
 import type { BankTransactionResolutionCandidate } from "./expense-compliance-repository";
+import { cleanExpenseSubject } from "./expense-resolution-display";
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
 
 export function createExpenseResolutionInternalId(resolutionNo: string) {
@@ -14,8 +15,7 @@ export function createExpenseResolutionInternalId(resolutionNo: string) {
 }
 
 export function withdrawalDraftSubject(row: BankTransactionResolutionCandidate) {
-  const date = row.sourceTransactionDate ?? row.transactedAt.slice(0, 10);
-  return `${date} ${row.counterparty || row.description || "통장 출금"} 사후결의`;
+  return (cleanExpenseSubject(row.description) || cleanExpenseSubject(row.counterparty) || "통장 출금").slice(0, 60);
 }
 
 export type ExpenseResolutionFormOptions = {

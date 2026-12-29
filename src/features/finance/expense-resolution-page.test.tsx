@@ -236,6 +236,37 @@ describe("ExpenseResolutionPage", () => {
     vi.useRealTimers();
   });
 
+  it("resizes the list with the divider, restores its ratio and resets it without losing the search", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(12);
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1212);
+    const page = render(<ExpenseResolutionPage initialResolutions={[]} />);
+    const divider = () => screen.getByRole("separator", { name: "지출결의서 목록 너비" });
+    const bar = divider();
+    expect(bar).toHaveAttribute("aria-valuenow", "492");
+    const search = screen.getByRole("textbox", { name: "지출결의서 검색" });
+    fireEvent.change(search, { target: { value: "등기우편" } });
+    bar.setPointerCapture = vi.fn();
+    const pointer = { button: 0, isPrimary: true, pointerId: 3, clientX: 650 };
+    fireEvent.pointerDown(bar, pointer);
+    fireEvent.pointerMove(bar, { ...pointer, clientX: 758 });
+    fireEvent.lostPointerCapture(bar, pointer);
+    expect(bar).toHaveAttribute("aria-valuenow", "600");
+    expect(search).toHaveValue("등기우편");
+    page.unmount();
+
+    width.mockReturnValue(1412);
+    render(<ExpenseResolutionPage initialResolutions={[]} />);
+    expect(divider()).toHaveAttribute("aria-valuenow", "700");
+    fireEvent.keyDown(divider(), { key: "ArrowRight" });
+    expect(divider()).toHaveAttribute("aria-valuenow", "724");
+    fireEvent.keyDown(divider(), { key: "Home" });
+    expect(divider()).toHaveAttribute("aria-valuenow", "400");
+    fireEvent.keyDown(divider(), { key: "End" });
+    expect(divider()).toHaveAttribute("aria-valuenow", "940");
+    fireEvent.doubleClick(divider());
+    expect(divider()).toHaveAttribute("aria-valuenow", "574");
+  });
+
   it("renders an empty list and does not show the obsolete static creation guide", () => {
     render(<ExpenseResolutionPage />);
 
@@ -1366,7 +1397,7 @@ describe("ExpenseResolutionPage", () => {
     expect(detail.getByText("승인대기")).toBeInTheDocument();
   });
 
-  it("shares the saved subject across list, detail and print while keeping the purpose separate", async () => {
+  it("shows the date-free allocation memo in the list, detail and print without changing the purpose", async () => {
     vi.useRealTimers();
     const resolution = expenseResolutionFixture({
       actualExpenseDate: "2026-10-31",
@@ -1376,24 +1407,26 @@ describe("ExpenseResolutionPage", () => {
       postApprovalReason: "기존 계좌 출금 건의 결의서를 작성함",
       reason: "유관기관 행사 축하 화환 구입",
       subject: "2026-10-31 축하화환 사후결의",
+      accountAllocations: [{ id: "flowers", amount: "50000", accountTitle: "업무추진비", budgetItem: "", description: "2026-10-31 창립 행사 화환" }],
       vendorName: "축하화환",
     });
 
     render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
 
-    const row = screen.getByRole("button", { name: "TEST-0001 2026-10-31 축하화환 사후결의 상세보기" });
+    const row = screen.getByRole("button", { name: "TEST-0001 창립 행사 화환 상세보기" });
     fireEvent.click(row);
     const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
     expect(detail.getByText("사후결의", { exact: true })).toBeInTheDocument();
     const flow = within(detail.getByRole("list", { name: "결의 진행 단계" }));
     expect(within(detail.getByLabelText("지급 및 회계 상태")).getByText("출금 확인 필요")).toBeInTheDocument();
     expect(flow.queryByText("지급", { exact: true })).not.toBeInTheDocument();
-    expect(detail.getByRole("heading", { name: /2026-10-31 축하화환 사후결의/ })).toBeInTheDocument();
+    expect(detail.getByRole("heading", { name: /창립 행사 화환/ })).toBeInTheDocument();
     fireEvent.click(detail.getByRole("button", { name: "인쇄하기" }));
     fireEvent.click(detail.getByRole("menuitem", { name: "A4 출력 미리보기" }));
     const printDialog = within(await screen.findByRole("dialog", { name: "지출결의서 출력 미리보기" }));
     expect(printDialog.getByText("사후 지출결의")).toBeInTheDocument();
-    expect(printDialog.getByText("건명").nextElementSibling).toHaveTextContent(resolution.subject);
+    expect(printDialog.getByText("건명").nextElementSibling).toHaveTextContent(/^창립 행사 화환$/);
+    expect(printDialog.getByText("지출일", { selector: "span" }).nextElementSibling).toHaveTextContent("2026-10-31");
     expect(printDialog.getByText("업무목적").nextElementSibling).toHaveTextContent(resolution.reason);
     expect(printDialog.getByText("사후결의 사유").nextElementSibling).toHaveTextContent(resolution.postApprovalReason!);
   });
@@ -1670,6 +1703,7 @@ describe("ExpenseResolutionPage", () => {
     expect(editor.getByRole("textbox", { name: "적요" })).toHaveValue("기존 적요");
     fireEvent.change(editor.getByRole("textbox", { name: "품목명" }), { target: { value: "복사지" } });
     fireEvent.change(editor.getByRole("textbox", { name: "적요" }), { target: { value: "사무국 복사지 구입" } });
+    expect(editor.getByRole("textbox", { name: "건명 (필수)" })).toHaveValue("사무국 복사지 구입");
     fireEvent.click(editor.getByRole("button", { name: "건명으로 적용" }));
     expect(editor.getByRole("textbox", { name: "건명 (필수)" })).toHaveValue("복사지 구입");
     fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
@@ -1950,7 +1984,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.change(within(dialog).getByLabelText("법인카드 승인내역"), { target: { value: "card-tx-1" } });
 
     expect(within(dialog).getByLabelText("실제 지출일")).toHaveValue("2026-07-02");
-    expect(within(dialog).getByLabelText("건명 (필수)")).toHaveValue("7월 2일 업무용 택시비");
+    expect(within(dialog).getByLabelText("건명 (필수)")).toHaveValue("카카오T 법인카드 사용");
     expect(within(dialog).getByText(/택시 자동분류/)).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "다음 단계" }));
@@ -1999,6 +2033,7 @@ describe("ExpenseResolutionPage", () => {
     ]} />);
     const main = within(screen.getByRole("main"));
     fireEvent.click(main.getByRole("button", { name: /결의서 미연결 출금 1건/ }));
+    expect(main.queryByRole("separator", { name: "지출결의서 목록 너비" })).not.toBeInTheDocument();
     expect(main.getByRole("link", { name: "은행 거래 업로드" })).toHaveAttribute("href", "/finance/bank-transactions/upload");
     fireEvent.change(await main.findByLabelText("출금월"), { target: { value: "2026-10" } });
     expect(main.queryByRole("button", { name: "이 거래로 작성" })).toBeNull();
@@ -2006,6 +2041,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(main.getByRole("button", { name: "이 거래로 작성" }));
     const dialog = within(await getExpenseResolutionForm("지출결의서 작성"));
     expect(dialog.getByLabelText("실제 출금일")).toHaveValue("2026-12-25");
+    expect(dialog.getByLabelText("건명 (필수)")).toHaveValue("12월 인터넷 요금");
     expect(dialog.getByLabelText("거래처명")).toHaveValue("KT");
     const preview = within(dialog.getByRole("region", { name: "결의서 원본 보기" }));
     expect(await preview.findByText("₩55,000")).toBeInTheDocument();
@@ -2076,7 +2112,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(screen.getByLabelText("현재 페이지 전체 선택"));
     expect(screen.getByText("선택 2건 · 2,025원")).toBeInTheDocument();
     fireEvent.click(screen.getByText("선택 초안 자동작성"));
-    expect(screen.getByLabelText("초안 건명 1")).toHaveValue("2026-12-25 거래처0 사후결의");
+    expect(screen.getByLabelText("초안 건명 1")).toHaveValue("적요0");
     fireEvent.change(screen.getByLabelText("초안 건명 2"), { target: { value: "  " } });
     expect(screen.getByText("1건 일괄 임시저장")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("초안 건명 2"), { target: { value: "수정한 건명" } });
@@ -2087,7 +2123,7 @@ describe("ExpenseResolutionPage", () => {
     expect(options).toHaveBeenCalledExactlyOnceWith(undefined, "bulk");
     expect(refresh).toHaveBeenCalledOnce();
     expect(save.mock.calls[0][0]).toMatchObject({
-      bankTransactionId: "bank-0", approvalStatus: "작성중", paymentStatus: "지급전",
+      bankTransactionId: "bank-0", approvalStatus: "작성중", paymentStatus: "지급전", subject: "적요0",
       expenseKind: "BANK_POST_APPROVAL", totalPaymentAmount: 1000, actualExpenseDate: "2026-12-25", vendorName: "거래처0",
     });
     expect(save.mock.calls[1][0]).toMatchObject({ bankTransactionId: "bank-25", totalPaymentAmount: 1025, subject: "수정한 건명", vendorName: "거래처25" });

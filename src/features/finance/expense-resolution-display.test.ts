@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadExpenseReviewTitles } from "./expense-subject-index";
 
 import {
+  cleanExpenseSubject,
   getBudgetOverageAmount,
   getExpensePurposeDraft,
   getExpenseSubjectPresentation,
@@ -52,7 +53,7 @@ describe("expense resolution purpose draft", () => {
     expect(reason).toBe("카누 미니 원두커피믹스 150개 구입\n이미 집행된 지출에 대한 사후결의임.");
     expect(getExpenseSubjectPresentation(expenseResolutionFixture({
       ...importedDraft, reason, subject: "2026-10-27 쿠팡 사후결의",
-    }))).toEqual({ title: "2026-10-27 쿠팡 사후결의", suggestion: "카누 미니 원두커피믹스 150개 구입" });
+    }))).toEqual({ title: "쿠팡", suggestion: "카누 미니 원두커피믹스 150개 구입" });
   });
 });
 
@@ -112,7 +113,7 @@ describe("expense resolution list display", () => {
     })).toBe(true);
   });
 
-  it("preserves an existing title when the original expense date is missing", () => {
+  it("removes the date even when the original expense date is missing", () => {
     expect(getResolutionSubject({
       expenseKind: "BANK_POST_APPROVAL",
       isPostApproval: undefined,
@@ -122,7 +123,7 @@ describe("expense resolution list display", () => {
       resolutionType: "SINGLE",
       subject: "2026-10-31 축하화환 사후결의",
       vendorName: "축하화환",
-    })).toBe("2026-10-31 축하화환 사후결의");
+    })).toBe("축하화환");
   });
 
   const importedBankExpense = {
@@ -149,10 +150,10 @@ describe("expense resolution list display", () => {
     expect([...result]).toEqual([[row.id, "쿠팡"]]);
   });
 
-  it("keeps the stored subject until the writer applies a suggested purpose", () => {
+  it("suggests the purpose separately when no allocation memo is available", () => {
     const row = expenseResolutionFixture({ ...importedBankExpense, reason: "복사지 구입" });
-    expect(getResolutionSubject(row)).toBe(importedBankExpense.subject);
-    expect(getExpenseSubjectPresentation(row)).toEqual({ title: importedBankExpense.subject, suggestion: "복사지 구입" });
+    expect(getResolutionSubject(row)).toBe("쿠팡");
+    expect(getExpenseSubjectPresentation(row)).toEqual({ title: "쿠팡", suggestion: "복사지 구입" });
   });
 
   it("uses a specific allocation memo when the purpose starts with imported boilerplate", () => {
@@ -163,13 +164,13 @@ describe("expense resolution list display", () => {
         id: "allocation", accountTitle: "업무추진비", amount: "57270", budgetItem: "업무추진비",
         description: "롤화장지 구입 (지반조사 협조 지주 감사물품 구입)",
       }],
-    }))).toEqual({ title: importedBankExpense.subject, suggestion: "롤화장지 구입 (지반조사 협조 지주 감사물품 구입)" });
+    }))).toEqual({ title: "롤화장지 구입 (지반조사 협조 지주 감사물품 구입)", suggestion: "롤화장지 지반조사 협조 지주 감사물품 구입" });
   });
 
   it("extracts the purpose added to an imported description", () => {
     expect(getExpenseSubjectPresentation(expenseResolutionFixture({
       ...importedBankExpense, reason: `${importedPurpose} (지주 감사물품 구입)`,
-    }))).toEqual({ title: importedBankExpense.subject, suggestion: "지주 감사물품 구입" });
+    }))).toEqual({ title: "쿠팡", suggestion: "지주 감사물품 구입" });
   });
 
   it("marks an imported title with no specific expense description for review", () => {
@@ -186,13 +187,13 @@ describe("expense resolution list display", () => {
       accountAllocations: [{ id: "a", accountTitle: "사무용품비", budgetItem: "", amount: "9000", description: reason }],
     });
     expect(getResolutionSubject(row)).toBe("문구점 (본점)");
-    expect(getResolutionSubject({ ...row, approvalStatus: "승인완료" })).toBe(row.subject);
-    expect(getResolutionSubject({ ...row, reason: "회의용 필기구 구입" })).toBe(row.subject);
+    expect(getResolutionSubject({ ...row, approvalStatus: "승인완료" })).toBe("문구점 (본점)");
+    expect(getResolutionSubject({ ...row, reason: "회의용 필기구 구입" })).toBe("문구점 (본점) 소모품비 사후결의");
     expect(getResolutionSubject({ ...row, subject: "2025-03-02 문구점 (본점) 필기구 구입 사후결의" }))
-      .toBe("2025-03-02 문구점 (본점) 필기구 구입 사후결의");
+      .toBe("문구점 (본점) 필기구 구입 사후결의");
     expect(getResolutionSubject({ ...row, accountAllocations: [...row.accountAllocations!, {
       id: "b", accountTitle: "소모품비", budgetItem: "", amount: "1000", description: "회의용 필기구",
-    }] })).toBe(row.subject);
+    }] })).toBe("회의용 필기구");
   });
 
   it("uses the merchant for grouped withdrawals only when they share a generic title and vendor", () => {
@@ -208,13 +209,34 @@ describe("expense resolution list display", () => {
     }))).toBe("사무국 복사지 구입");
     expect(getResolutionSubject(expenseResolutionFixture({
       ...importedBankExpense, resolutionType: "BATCH", reason: "회의 자료 인쇄",
-    }))).toBe("2026-10-28 쿠팡 사후결의");
+    }))).toBe("쿠팡");
   });
 
-  it("keeps the saved heading on a completed approval", () => {
-    expect(getResolutionSubject(expenseResolutionFixture({
+  it("renders distinct allocation memos without mutating the approved source", () => {
+    const row = expenseResolutionFixture({
       ...importedBankExpense, approvalStatus: "승인완료", reason: importedPurpose,
-    }))).toBe(importedBankExpense.subject);
+      accountAllocations: ["2026-10-28 복사용지", "복사용지", "회의용 필기구"].map((description, index) => ({
+        id: String(index), accountTitle: "사무용품비", budgetItem: "", amount: "3000", description,
+      })),
+    });
+    expect(getResolutionSubject(row)).toBe("복사용지 · 회의용 필기구");
+    expect(row.subject).toBe(importedBankExpense.subject);
+    expect(row.accountAllocations?.[0].description).toBe("2026-10-28 복사용지");
+  });
+
+  it("cleans dates throughout the heading and preserves monthly labels and numbers", () => {
+    expect(cleanExpenseSubject("[2026-11-03] 정기회의 (2026. 11. 4.) 자료 11월 5일")).toBe("정기회의 자료");
+    expect(cleanExpenseSubject("20261103 10월 챗GPT 123456789")).toBe("10월 챗GPT 123456789");
+    expect(cleanExpenseSubject("2026/11/03 메가엠지씨커피 동작")).toBe("메가엠지씨커피 동작");
+  });
+
+  it("uses the memo on dated bank drafts without a vendor, preserving manually written headings", () => {
+    const row = expenseResolutionFixture({
+      ...importedBankExpense, vendorName: "",
+      accountAllocations: [{ id: "a", accountTitle: "복리후생비", amount: "6100", budgetItem: "", description: "회의 음료" }],
+    });
+    expect(getResolutionSubject(row)).toBe("회의 음료");
+    expect(getResolutionSubject({ ...row, subject: "정기 이사회 2026-10-28 다과비" })).toBe("정기 이사회 다과비");
   });
 
   it("preserves a regular resolution title that happens to contain the same wording", () => {

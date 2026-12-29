@@ -7,7 +7,7 @@ import { calculateBatchEvidenceSettlement } from "./expense-batch-settlement";
 import { validateExpenseCompliance } from "./expense-compliance";
 import type { BankTransactionResolutionCandidate } from "./expense-compliance-repository";
 import { getFormAmounts, summarizeBatchItems, toNumber, getApproverLabel, createBudgetSnapshot, getCurrentDateTime } from "./expense-resolution-calculations";
-import { getBudgetOverageAmount } from "./expense-resolution-display";
+import { cleanExpenseSubject, getAllocationSubject, getBudgetOverageAmount } from "./expense-resolution-display";
 import { createHistoryItem } from "./expense-resolution-document";
 import { validateExpenseResolutionWorkflow } from "./expense-resolution-domain";
 import { type ExpenseResolutionFormOptions, createExpenseResolutionInternalId } from "./expense-resolution-form-options";
@@ -31,6 +31,9 @@ export function prepareResolutionForSave(
 ) {
   const editingResolution = source ? undefined : formEditingResolution;
   const isPreview = mode === "preview";
+  const subject = cleanExpenseSubject(formState.subject)
+    || (formState.subject.trim() ? getAllocationSubject(formState.accountAllocations) : "");
+  if (subject !== formState.subject) formState = { ...formState, subject };
   const { formSingleSummary, formTotalAmount, accountTitle, formBudgetSnapshot, accountAllocationTotal, settlementDifference } =
     getFormAmounts(formState, initialBudgetProfiles, editingResolution);
   if (viewer && editingResolution && mode === "approval-request") {
@@ -151,7 +154,7 @@ export function prepareResolutionForSave(
     complianceWarnings: compliance.warnings,
     id: createExpenseResolutionInternalId(formState.resolutionNo),
     resolutionNo: formState.resolutionNo,
-    subject: formState.subject.trim(),
+    subject,
     resolutionMode: formState.resolutionMode,
     resolutionType: formState.resolutionType,
     projectName: formState.projectName,

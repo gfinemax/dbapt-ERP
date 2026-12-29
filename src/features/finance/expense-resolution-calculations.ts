@@ -45,11 +45,6 @@ export function getDefaultEvidenceStatus(kind: EvidenceKind): EvidenceStatus {
   return "GENERAL";
 }
 
-export function currentDateLabel(value: string) {
-  const [, month, day] = value.split("-");
-  return month && day ? `${Number(month)}월 ${Number(day)}일` : "당일";
-}
-
 export function buildApprovalLine(): ApprovalStep[] {
   return getOrganizationExpenseApprovalLine();
 }

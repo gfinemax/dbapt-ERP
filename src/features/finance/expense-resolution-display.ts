@@ -36,41 +36,71 @@ function getPurposeDetail(value: string | undefined, importedPurpose: string) {
     : purpose;
 }
 
+// Remove calendar dates, but keep billing periods ("11월"), amounts and reference numbers.
+export function cleanExpenseSubject(value?: string) {
+  const original = value?.trim() ?? "";
+  const text = original
+    .replace(/(?<!\d)(?:19|20)\d{2}[-./]\s*(?:0?[1-9]|1[0-2])[-./]\s*(?:0?[1-9]|[12]\d|3[01])\.?(?!\d)/gu, " ")
+    .replace(/(?<!\d)(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)/gu, " ")
+    .replace(/(?<!\d)(?:(?:19|20)\d{2}년\s*)?(?:0?[1-9]|1[0-2])월\s*(?:0?[1-9]|[12]\d|3[01])일/gu, " ");
+  if (text === original) return original;
+  return text
+    .replace(/\(\s*\)|\[\s*\]/gu, " ")
+    .replace(/^[\s·~:–-]+|[\s·~:–-]+$/gu, "")
+    .replace(/\s+/gu, " ");
+}
+
+export function getAllocationSubject(allocations: ExpenseSubjectFields["accountAllocations"], importedPurpose = "") {
+  const notes = (allocations ?? []).map(item => cleanExpenseSubject(getPurposeDetail(item.description, importedPurpose)));
+  return [...new Set(notes.filter(Boolean))].join(" · ").slice(0, 60).trim();
+}
+
+export function subjectAfterAllocationEdit(form: ResolutionFormState, allocations: ResolutionFormState["accountAllocations"]) {
+  const followsMemo = (form.expenseKind === "BANK_POST_APPROVAL" || form.cardTransactionId)
+    && form.subject === getAllocationSubject(form.accountAllocations);
+  return followsMemo ? getAllocationSubject(allocations) : form.subject;
+}
+
 // The document, list and exports must agree with the editable subject.
 export function getResolutionSubject(resolution: ExpenseSubjectFields) {
   return getExpenseSubjectPresentation(resolution).title;
 }
 
 export function getExpenseSubjectPresentation(resolution: ExpenseSubjectFields): { title: string; suggestion?: string; needsDetail?: boolean } {
-  const subject = resolution.subject?.trim()
-    || (resolution.resolutionType === "BATCH" ? resolution.projectName : resolution.operationExpenseDetail)
-    || "건명 미입력";
-  const vendor = resolution.vendorName?.trim();
+  const subject = cleanExpenseSubject(resolution.subject);
+  const vendor = resolution.vendorName?.trim() ?? "";
   const date = resolution.actualExpenseDate;
-  if (resolution.approvalStatus === "승인완료" || !isPostApprovalResolution(resolution)
-    || !date || !vendor || vendor === "다수 거래처" || !resolution.subject?.trim()) {
-    return { title: subject };
+  const imported = getImportedExpensePurpose(date, vendor);
+  if (!subject) {
+    const fallback = resolution.resolutionType === "BATCH" ? resolution.projectName : resolution.operationExpenseDetail;
+    return { title: getAllocationSubject(resolution.accountAllocations, imported) || cleanExpenseSubject(fallback) || cleanExpenseSubject(vendor) || "건명 미입력" };
+  }
+  if (!isPostApprovalResolution(resolution) || vendor === "다수 거래처") return { title: subject };
+
+  if (!vendor) {
+    const datedDraft = subject !== resolution.subject?.trim() && subject.endsWith(" 사후결의");
+    return { title: (datedDraft && getAllocationSubject(resolution.accountAllocations)) || subject };
   }
 
-  const prefix = `${date} ${vendor} `;
+  const merchant = cleanExpenseSubject(vendor);
+  const prefix = `${merchant} `;
   const suffix = " 사후결의";
-  if (!subject.startsWith(prefix) || !subject.endsWith(suffix)) return { title: subject };
-  const category = subject.slice(prefix.length, -suffix.length);
+  const template = subject !== resolution.subject?.trim() && subject.startsWith(prefix) && subject.endsWith(suffix);
+  const category = template ? subject.slice(prefix.length, -suffix.length) : "";
   // Older imports put the original account in both the subject and purpose.
   // Require both templates to match so a writer's own title stays intact.
   const importedPurpose = category
     ? `${date} 조합 운영계좌에서 지급된 ${category} 거래를 사후결의함.`
-    : getImportedExpensePurpose(date, vendor);
+    : imported;
   const reason = getPurposeDetail(resolution.reason, "");
   if (category && reason !== importedPurpose) return { title: subject };
-  const description = resolution.accountAllocations?.find(item => {
-    const text = item.description?.trim();
-    return text && text !== importedPurpose;
-  })?.description;
-  const suggestion = (reason && !reason.startsWith(importedPurpose) ? reason : "")
-    || getPurposeDetail(description, importedPurpose)
-    || getPurposeDetail(reason, importedPurpose);
-  return suggestion ? { title: subject, suggestion } : { title: vendor, needsDetail: true };
+  const memo = getAllocationSubject(resolution.accountAllocations, importedPurpose);
+  if (!template && subject !== memo && (memo || subject !== merchant)) return { title: subject };
+  const suggestion = cleanExpenseSubject(getPurposeDetail(reason, importedPurpose));
+  const title = memo || merchant || subject;
+  if (resolution.approvalStatus === "승인완료") return { title };
+  if (suggestion && suggestion !== title) return { title, suggestion };
+  return memo ? { title } : { title, needsDetail: true };
 }
 
 export function getExpenseDisplayTiming(resolution: Pick<ManagedExpenseResolution, "expenseTiming" | "expenseKind" | "isPostApproval" | "paymentFlowType">): ExpenseTiming {
