@@ -1588,6 +1588,16 @@ function BatchExpenseItemsSection({
 }) {
   const budgetProfiles = useContext(BudgetProfilesContext);
   const batchBudgetItemOptions = Object.keys(budgetProfiles).filter((key) => !isBudgetProfilePeriodKey(key));
+
+  function batchField<K extends keyof BatchExpenseItem>(item: BatchExpenseItem, key: K, label: string) {
+    return {
+      label,
+      ariaLabel: `${item.itemNo}행 ${label}`,
+      value: item[key],
+      onChange: (value: string) => onBatchItemChange(item.itemNo, key, value),
+    };
+  }
+
   return (
     <section className="rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1635,22 +1645,22 @@ function BatchExpenseItemsSection({
             </div>
 
             <div className="mt-4 grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
-              <BatchInput ariaLabel={`${item.itemNo}행 지출예정일`} label="지출예정일" type="date" value={item.expenseDate} onChange={(value) => onBatchItemChange(item.itemNo, "expenseDate", value)} />
-              <BatchInput ariaLabel={`${item.itemNo}행 거래처`} label="거래처" value={item.vendorName} onChange={(value) => onBatchItemChange(item.itemNo, "vendorName", value)} />
-              <BatchInput ariaLabel={`${item.itemNo}행 실제 지출자`} label="실제 지출자" value={item.actualSpender} onChange={(value) => onBatchItemChange(item.itemNo, "actualSpender", value)} />
-              <BatchSelect ariaLabel={`${item.itemNo}행 계정항목`} label="계정항목" options={accounts} value={item.accountTitle} onChange={(value) => onBatchItemChange(item.itemNo, "accountTitle", value)} />
-              <BatchSelect ariaLabel={`${item.itemNo}행 지급상태`} label="지급상태" options={["지급전", "지급대기", "지급완료", "보류"]} value={item.paymentStatus} onChange={(value) => onBatchItemChange(item.itemNo, "paymentStatus", value)} />
-              <BatchSelect ariaLabel={`${item.itemNo}행 지출구분`} label="지출구분" options={expenseResolutionTypeOptions} value={item.expenseType} onChange={(value) => onBatchItemChange(item.itemNo, "expenseType", value)} />
-              <BatchSelect ariaLabel={`${item.itemNo}행 예산항목`} label="예산항목" options={batchBudgetItemOptions} value={item.budgetItem} onChange={(value) => onBatchItemChange(item.itemNo, "budgetItem", value)} />
-              <BatchInput ariaLabel={`${item.itemNo}행 지출항목명`} label="지출항목명" value={item.itemTitle} onChange={(value) => onBatchItemChange(item.itemNo, "itemTitle", value)} />
-              <BatchSelect ariaLabel={`${item.itemNo}행 지급방법`} label="지급방법" options={["계좌이체", "카드결제", "현금", "기타"]} value={item.paymentMethod} onChange={(value) => onBatchItemChange(item.itemNo, "paymentMethod", value)} />
-              <BatchInput ariaLabel={`${item.itemNo}행 내역 및 산출근거`} className="@5xl:col-span-2" label="내역 및 산출근거" value={item.description} onChange={(value) => onBatchItemChange(item.itemNo, "description", value)} />
-              {showBusinessPurpose ? <BatchInput ariaLabel={`${item.itemNo}행 업무목적`} className="@5xl:col-span-2" label="업무목적" value={item.businessPurpose} onChange={(value) => onBatchItemChange(item.itemNo, "businessPurpose", value)} /> : null}
-              <BatchInput ariaLabel={`${item.itemNo}행 공급가액`} label="공급가액" type="number" value={item.supplyAmount} onChange={(value) => onBatchItemChange(item.itemNo, "supplyAmount", value)} />
-              <BatchInput ariaLabel={`${item.itemNo}행 부가세`} label="부가세" type="number" value={item.vatAmount} onChange={(value) => onBatchItemChange(item.itemNo, "vatAmount", value)} />
-              <BatchSelect ariaLabel={`${item.itemNo}행 증빙유형`} label="증빙유형" options={batchEvidenceTypeOptions} value={item.evidenceType} onChange={(value) => onBatchItemChange(item.itemNo, "evidenceType", value)} />
-              <BatchSelect ariaLabel={`${item.itemNo}행 증빙상태`} label="증빙상태" options={["QUALIFIED", "GENERAL", "ALTERNATIVE", "DEFICIENT", "NONE"]} value={item.evidenceStatus} onChange={(value) => onBatchItemChange(item.itemNo, "evidenceStatus", value)} />
-              <BatchInput ariaLabel={`${item.itemNo}행 증빙파일명`} className="@5xl:col-span-2" label="증빙파일명" value={item.evidenceFileName} onChange={(value) => onBatchItemChange(item.itemNo, "evidenceFileName", value)} />
+              <BatchInput {...batchField(item, "expenseDate", "지출예정일")} type="date" />
+              <BatchInput {...batchField(item, "vendorName", "거래처")} />
+              <BatchInput {...batchField(item, "actualSpender", "실제 지출자")} />
+              <BatchSelect {...batchField(item, "accountTitle", "계정항목")} options={accounts} />
+              <BatchSelect {...batchField(item, "paymentStatus", "지급상태")} options={["지급전", "지급대기", "지급완료", "보류"]} />
+              <BatchSelect {...batchField(item, "expenseType", "지출구분")} options={expenseResolutionTypeOptions} />
+              <BatchSelect {...batchField(item, "budgetItem", "예산항목")} options={batchBudgetItemOptions} />
+              <BatchInput {...batchField(item, "itemTitle", "지출항목명")} />
+              <BatchSelect {...batchField(item, "paymentMethod", "지급방법")} options={["계좌이체", "카드결제", "현금", "기타"]} />
+              <BatchInput {...batchField(item, "description", "내역 및 산출근거")} className="@5xl:col-span-2" />
+              {showBusinessPurpose ? <BatchInput {...batchField(item, "businessPurpose", "업무목적")} className="@5xl:col-span-2" /> : null}
+              <BatchInput {...batchField(item, "supplyAmount", "공급가액")} type="number" />
+              <BatchInput {...batchField(item, "vatAmount", "부가세")} type="number" />
+              <BatchSelect {...batchField(item, "evidenceType", "증빙유형")} options={batchEvidenceTypeOptions} />
+              <BatchSelect {...batchField(item, "evidenceStatus", "증빙상태")} options={["QUALIFIED", "GENERAL", "ALTERNATIVE", "DEFICIENT", "NONE"]} />
+              <BatchInput {...batchField(item, "evidenceFileName", "증빙파일명")} className="@5xl:col-span-2" />
               <div className="rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] px-4 py-3">
                 <p className={expenseHintClass}>합계</p>
                 <p className="mt-2 text-lg font-bold">{formatExpenseResolutionAmount(item.totalAmount)}</p>
