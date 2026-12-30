@@ -586,6 +586,10 @@ async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWith
     }
     resolution = { ...resolution, resolutionNo, id: createExpenseResolutionInternalId(resolutionNo) };
   }
+  if (resolution.usageDetails !== undefined) {
+    const { validateUsage } = await import("@/features/finance/resolution-usage.server");
+    await validateUsage(resolution, actor.organization_id);
+  }
   // Only the authenticated VAT review command may attest to a receipt check.
   resolution = { ...resolution };
   delete resolution.vatReviewedAt;

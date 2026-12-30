@@ -174,6 +174,7 @@ export type PrintRecordItem = {
 };
 
 export type ManagedExpenseResolution = {
+  usageDetails?: import("./resolution-budget").UsageDetail[];
   vatReviewedAt?: string;
   vatReviewedBy?: string;
   authorization?: import("./expense-authorization").ExpenseAuthorization | null;
@@ -310,6 +311,7 @@ export type ManagedExpenseResolution = {
 export type EvidenceType = "세금계산서" | "계산서" | "영수증" | "현금영수증" | "이체확인증" | "계약서" | "견적서" | "의결서" | "기타";
 
 export type ResolutionFormState = {
+  usageDetails?: import("./resolution-budget").UsageDetail[];
   approvalRecordKind?: ApprovalRecordKind;
   originalApprovalDate?: string;
   originalApprovalReference?: string;

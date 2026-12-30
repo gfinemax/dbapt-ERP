@@ -115,6 +115,10 @@ export async function loadQuickExpenseConversionDraft(sourceId: string) {
 
 export async function convertQuickExpenseToResolution(sourceId: string, resolution: ManagedExpenseResolution) {
   const { actor, snapshot } = await loadSnapshot(sourceId);
+  if (resolution.usageDetails !== undefined) {
+    const { validateUsage } = await import("./resolution-usage.server");
+    await validateUsage(resolution, actor.organization_id);
+  }
   if (snapshot.source.record_status !== "NEEDS_RESOLUTION" || snapshot.source.linked_resolution_id)
     throw new Error("정식결의가 필요한 미전환 간편지출만 전환할 수 있습니다.");
   resolution = prepareExpenseApprovalDraft({ ...resolution, author: actor.display_name }, null, actor.permissions.includes("ADMIN"));

@@ -209,6 +209,7 @@ export function prepareResolutionForSave(
     reason: formState.reason,
     relatedContract: formState.relatedContract,
     relatedMeeting: formState.relatedMeeting,
+    usageDetails: formState.usageDetails,
     evidenceFiles: formState.evidenceFiles,
     evidenceMaterials: formState.evidenceFiles.map((file) => file.fileName),
     evidenceAttached: formState.evidenceFiles.length > 0,

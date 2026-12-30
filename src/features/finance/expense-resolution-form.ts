@@ -111,6 +111,7 @@ export function createEditFormState(resolution: ManagedExpenseResolution): Resol
     reason: resolution.reason ?? "",
     relatedContract: resolution.relatedContract ?? "",
     relatedMeeting: resolution.relatedMeeting ?? "",
+    usageDetails: resolution.usageDetails,
     resolutionNo: resolution.resolutionNo,
     resolutionMode: normalizeResolutionMode(resolution),
     subject: resolution.subject?.trim() ? getResolutionSubject(resolution) : "",

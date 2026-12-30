@@ -63,7 +63,7 @@ export type BudgetPlanItem = {
   sort_order: number;
 };
 export type BudgetAdjustment = {
-  incidental_context?: { external: number; documents: { id: string; number: string; amount: number }[] } | null;
+  incidental_context?: { source?: "RESOLUTION"; external: number; documents: { id: string; number: string; amount: number }[] } | null;
   adjustment_no: string;
   adjustment_type: "TRANSFER" | "RESERVE_USE" | "SUPPLEMENT" | "REDUCTION";
   amount: number;

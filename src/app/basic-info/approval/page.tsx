@@ -220,12 +220,12 @@ export default async function Page() {
             <button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 py-2 text-sm font-bold text-white">예산변경 초안 저장</button>
           </form>
           <div className="rounded-2xl border border-[var(--color-soft-border)] bg-white p-5">
-            <h2 className="text-lg font-bold">예산변경 이력</h2>
+            <h2 id="budget-adjustments" className="scroll-mt-32 text-lg font-bold">예산변경 이력</h2>
             {!governance.adjustments.length?<p className="mt-3 text-sm">등록된 예산변경이 없습니다.</p>:<ul className="mt-3 space-y-3">{governance.adjustments.map(change=><li className="rounded-xl border border-[var(--color-soft-border)] p-4 text-sm" key={change.id}>
               <div className="flex flex-wrap items-center justify-between gap-2"><p><b>{change.adjustment_no}</b> · {change.incidental_context ? "부대비용 사용" : adjustmentTypeLabels[change.adjustment_type]} · {change.amount.toLocaleString("ko-KR")}원</p><span className="rounded-full bg-[var(--color-cloud-veil)] px-3 py-1 text-xs font-bold">{adjustmentStatusLabels[change.status]}</span></div>
               <p className="mt-2">{change.incidental_context ? "사업비 › 부대비용" : budgetNames.get(change.source_budget_id??"")??"차감 없음"} → {budgetNames.get(change.target_budget_id??"")??"증액 없음"} · {change.effective_month.slice(0,7)} 귀속</p><p className="mt-1 text-[var(--color-stone)]">{change.reason} · 근거: {change.authority_reference}</p>
               {change.incidental_context && <details className="mt-2 rounded-lg bg-blue-50 p-3">
-                <summary className="cursor-pointer font-semibold">선출금 초안 {change.incidental_context.documents.length}건 · 신청 당시 기존 배정·사용액 {change.incidental_context.external.toLocaleString("ko-KR")}원</summary>
+                <summary className="cursor-pointer font-semibold">{change.incidental_context.source === "RESOLUTION" ? "개별 결의서" : "선출금 초안"} {change.incidental_context.documents.length}건 · 신청 당시 기존 배정·사용액 {change.incidental_context.external.toLocaleString("ko-KR")}원</summary>
                 <p className="my-2">2026. 4. 18. 정기총회 부대비용 10억 원 중 사용 근거와 잔액을 확인해 주세요. <a className="underline" href="/finance/reports/business-budget" target="_blank" rel="noopener noreferrer">배정 현황 보기</a></p>
                 <ul className="max-h-40 overflow-auto">{change.incidental_context.documents.map(doc => <li key={doc.id}>{doc.number} · {doc.amount.toLocaleString("ko-KR")}원</li>)}</ul>
               </details>}

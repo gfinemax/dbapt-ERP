@@ -13,7 +13,6 @@ import { isEmployeeAdvanceSettlementSource, getEmployeeAdvanceSourceFacts } from
 import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import { expenseApprovalRouteRefreshMessage } from "./expense-approval-routing";
 import type { ApprovalTransitionRequest, ApprovalTransitionResult, ApprovalWorkflowCommand } from "./expense-approval-workflow";
-import { authorDebitPreview } from "./expense-author-debit";
 import { calculateBatchEvidenceSettlement } from "./expense-batch-settlement";
 import { recommendOperatingExpenseDetail, recommendExpenseBudget } from "./expense-budget-recommendation";
 import { defaultExpenseComplianceSettings, type ExpenseComplianceSettings } from "./expense-compliance";
@@ -220,6 +219,11 @@ const loadDialogs = () => import("./expense-resolution-dialogs");
 const PaymentProcessModal = lazy(() => loadDialogs().then(module => ({ default: module.PaymentProcessModal })));
 const RejectionReasonModal = lazy(() => loadDialogs().then(module => ({ default: module.RejectionReasonModal })));
 const PrintValidationWarningModal = lazy(() => loadDialogs().then(module => ({ default: module.PrintValidationWarningModal })));
+
+const DebitPreview = lazy(() => import("./expense-author-debit"));
+function authorDebitPreview(...args: Parameters<typeof import("./expense-author-debit").authorDebitPreview>) {
+  return args[0] && args[1]?.active ? <Suspense fallback={null}><DebitPreview args={args}/></Suspense> : null;
+}
 
 const ExpenseResolutionCreateModal = dynamic(
   () => import("./expense-resolution-create-modal").then((module) => module.ExpenseResolutionCreateModal),
@@ -1760,7 +1764,7 @@ export function ExpenseResolutionPage({
     }
   }
 
-  async function saveResolution(mode: "draft" | "approval-request") {
+  async function saveResolution(mode: "draft" | "approval-request", keepOpen = false) {
     if (savingResolution.current || isFormBudgetLoading) return;
     const formToSave = mode === "approval-request" ? approvalForm : formState;
     const resolutionToSave = buildResolutionForSave(mode, formToSave, formOptions);
@@ -1780,6 +1784,12 @@ export function ExpenseResolutionPage({
         refreshBankSources();
       }
       if (quickConversionSourceId) setQuickConversionSourceId(null);
+      if (keepOpen && mode === "draft") {
+        setResolutions(current => [savedDraft, ...current.filter(r => r.id !== savedDraft.id)]);
+        setEditingResolutionId(savedDraft.id);
+        setFormState(createEditFormState(savedDraft));
+        return true;
+      }
       if (viewer && mode === "approval-request") {
         setResolutions(current => [savedDraft, ...current.filter(r => r.id !== savedDraft.id)]);
         setEditingResolutionId(savedDraft.id);
@@ -2242,6 +2252,11 @@ export function ExpenseResolutionPage({
       onAccountAllocationChange={updateAccountAllocation}
       buildDocumentPreview={(form) => buildResolutionForSave("preview", form, formOptions) || undefined}
       onRequestApproval={async () => { await saveResolution("approval-request"); }}
+      refreshProfiles={async () => {
+        if (loadBudgetProfiles) setFormBudget({period: formBudgetPeriod, profiles: await loadBudgetProfiles(formBudgetPeriod)});
+      }}
+      editingId={editingResolutionId ?? undefined}
+      onSaveForFunding={() => saveResolution("draft", true)}
       onSaveDraft={() => saveResolution("draft")}
       onUploadEvidenceFiles={uploadEvidenceFiles}
       settlementDifference={settlementDifference}

@@ -1690,7 +1690,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.change(paper.getByRole("textbox", { name: "내역 및 산출근거" }), { target: { value: "참석자 2명 식대" } });
     fireEvent.click(paper.getByRole("button", { name: "적용" }));
     fireEvent.click(paper.getByRole("button", { name: "1행 공급가액 입력 위치로 이동" }));
-    const supply = dialog.getByRole("spinbutton", { name: "1행 공급가액" });
+    const supply = await dialog.findByRole("spinbutton", { name: "1행 공급가액" });
     await waitFor(() => expect(supply).toHaveFocus());
     fireEvent.change(supply, { target: { value: "14000" } });
     expect(await paper.findByText("₩14,000")).toBeInTheDocument();

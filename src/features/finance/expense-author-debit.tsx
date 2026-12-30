@@ -8,6 +8,10 @@ import type { ReimbursementMember } from "./reimbursement-domain";
 type Loader = typeof previewDraftDebit;
 type Result = Awaited<ReturnType<Loader>>;
 
+export default function DebitPreview({args}: {args: Parameters<typeof authorDebitPreview>}) {
+  return authorDebitPreview(...args);
+}
+
 export function authorDebitPreview(
   load: Loader | undefined, viewer: ReimbursementMember | undefined,
   draft: ManagedExpenseResolution | undefined, form: DraftDebitInput | null = null,

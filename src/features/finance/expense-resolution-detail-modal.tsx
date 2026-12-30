@@ -54,6 +54,8 @@ const DocumentViewer = dynamic(
   { ssr: false, loading: () => <p role="status">결의서를 불러오는 중…</p> },
 );
 
+const SavedLedger = lazy(() => import("./resolution-ledger-dialog").then(m=>({default:m.SavedLedger})));
+
 const ExpenseBudgetInspector = dynamic(
   () => import("./expense-budget-inspector").then((module) => module.ExpenseBudgetInspector),
   { ssr: false },
@@ -523,6 +525,16 @@ export function ExpenseResolutionDetailWorkspace({
           </>
         ) : null}
 
+        {activeView === "overview" && resolution.budgetId && <Suspense fallback={null}>
+          <SavedLedger key={resolution.id} budget={resolution.budgetId} vendor={resolution.vendorName}/>
+        </Suspense>}
+        {!!resolution.usageDetails?.length && (activeView === "overview" || activeView === "expenses") &&
+          <section className="rounded-xl border bg-white p-3 text-sm">
+            <h3 className="font-bold">사용 내역·참여자</h3>
+            {resolution.usageDetails.map((d,i)=><p className="mt-2 border-t pt-2" key={i}>
+              {d.date} · {d.label} {d.quantity}건 · {d.amount.toLocaleString("ko-KR")}원 · {d.people.join(", ") || "참여자 미기록"} {d.note}
+            </p>)}
+          </section>}
         {resolution.operatingAccount && (activeView === "overview" || activeView === "expenses") && (
           <p className="text-xs text-[var(--color-stone)]">2026년 운영비 계정 · {resolution.operatingAccount}　/　원본 계정 · {resolution.accountAllocations?.[0]?.accountTitle || resolution.representativeAccountTitle}</p>
         )}

@@ -17,7 +17,7 @@ import type { BankTransactionResolutionCandidate } from "./expense-compliance-re
 import { findCorporateCardMatchCandidates, isTaxiCardTransaction, type CorporateCardTransactionCandidate } from "./corporate-card-transaction";
 import { evaluateDirectExpensePolicy } from "./direct-expense-policy";
 import { calculateBatchEvidenceSettlement, findDuplicateEvidenceIds } from "./expense-batch-settlement";
-import { isBudgetProfilePeriodKey } from "./budget-profile-lookup";
+import { isBudgetProfilePeriodKey, resolveBudgetProfile } from "./budget-profile-lookup";
 import { getEmployeeAdvanceSourceFacts } from "./expense-advance-source";
 import { ExpenseApprovalPolicyFields } from "./expense-approval-policy-fields";
 import { directorAppointment, isIsoDay, seoulToday } from "@/features/approval/approval-effective-policy";
@@ -38,14 +38,11 @@ import {
   FormSection,
   QuestionChoiceGroup,
   SingleExpenseItemsEditor,
-  SummaryTile,
   TextareaInput,
   TextInput,
 } from "./expense-resolution-fields";
-import { Badge } from "./expense-resolution-rows";
 import {
   approvalSkipReasons,
-  batchEvidenceTypeOptions,
   legacyOperatingExpenseDetailOptions,
   paymentTargets,
   projectNameOptions,
@@ -54,7 +51,6 @@ import {
 import {
   createAccountAllocation,
   createSingleExpenseItem,
-  getBudgetOverLabel,
   getExpenseBurdenLabel,
   getExpenseDateLabel,
   getExpenseInfoSummary,
@@ -88,7 +84,13 @@ const expenseHintClass = "text-xs font-bold text-[var(--color-stone)]";
 const DraftDocument = lazy(() => import("./expense-resolution-paper-fields").then(module => ({ default: module.ExpenseResolutionDraftPaper })));
 const BudgetInspector = lazy(() => import("./expense-budget-inspector").then(module => ({ default: module.ExpenseBudgetInspector })));
 
+const BudgetPanel = lazy(() => import("./resolution-budget-panel"));
+const BatchExpenseItemsSection = lazy(() => import("./expense-batch-item-editor"));
+
 export function ExpenseResolutionCreateModal({
+  editingId,
+  refreshProfiles,
+  onSaveForFunding,
   ProjectSelect,
   bankTransactionCandidates,
   cardTransactionCandidates,
@@ -150,6 +152,9 @@ export function ExpenseResolutionCreateModal({
   onSingleItemChange,
   onAccountAllocationChange,
 }: {
+  editingId?: string;
+  refreshProfiles?: () => Promise<void>;
+  onSaveForFunding?: () => Promise<boolean | undefined>;
   bankTransactionCandidates: BankTransactionResolutionCandidate[];
   cardTransactionCandidates: CorporateCardTransactionCandidate[];
   approvalDocuments: ApprovalDocumentCandidate[];
@@ -215,7 +220,8 @@ export function ExpenseResolutionCreateModal({
   const reviewBudget = automaticBudget?.snapshot ?? budgetSnapshot;
   const sourceReview = sourceApprovalError !== undefined;
   const automaticBudgetShortage = Boolean(automaticBudget && (reviewBudget.annualRemainingAmount ?? reviewBudget.remainingBudgetAmount) < 0);
-  const budgetShortage = automaticBudgetShortage || (sourceReview && hasOfficialBudget && !formState.approvalDocumentId && (reviewBudget.annualRemainingAmount ?? 0) < 0);
+  const budgetShortage = automaticBudgetShortage || (formState.resolutionType === "SINGLE" && hasOfficialBudget &&
+    !formState.approvalDocumentId && (reviewBudget.annualRemainingAmount ?? 0) < 0);
   const needsBudgetLink = Boolean(budgetLinkPanel && !hasOfficialBudget && !formState.budgetOverReason.trim() && !automaticBudget);
   const approvalBlockReason = !canRequestApproval
     ? "연결된 작성자가 승인요청할 수 있습니다. 수정사항은 저장할 수 있습니다."
@@ -338,6 +344,15 @@ export function ExpenseResolutionCreateModal({
   const [currentStep, setCurrentStep] = useState<ExpenseResolutionEditSection>(initialEditSection ?? (sourceReview ? 3 : isEditing ? "overview" : 1));
   const isApprovalReview = currentStep === 3;
   const [showMobilePaper, setShowMobilePaper] = useState(false);
+  const [preferPaper, setPreferPaper] = useState(false);
+  const [mobileBudget, setMobileBudget] = useState(false);
+  const [batchFocus, setBatchFocus] = useState<() => void>();
+  const batchBudgetIds = isBatch ? batchSummary.items.map(item =>
+    resolveBudgetProfile(item.budgetItem, formState.budgetPeriod, budgetProfiles)?.budgetId) : [];
+  const ledgerId = isBudgetLoading || budgetError ? undefined : isBatch
+    ? batchBudgetIds.every(id => id === batchBudgetIds[0]) ? batchBudgetIds[0] : undefined
+    : reviewBudget.budgetId;
+  const showLedger = Boolean(ledgerId && !preferPaper && !showMobilePaper);
   const [paperZoom, setPaperZoom] = useState(1);
   const previewForm = useDeferredValue(isApprovalReview && automaticBudget && !automaticBudgetShortage ? automaticBudget.form : formState);
   const documentPreview = buildDocumentPreview(previewForm);
@@ -355,14 +370,21 @@ export function ExpenseResolutionCreateModal({
   const evidenceFileInputRef = useRef<HTMLInputElement>(null);
   const moveToField = (step: typeof currentStep, fieldId: string, fallbackId = "expense-edit-details") => {
     setShowMobilePaper(false);
+    setMobileBudget(false);
     setCurrentStep(step);
-    window.setTimeout(() => {
+    const focusField = () => {
       const field = document.getElementById(fieldId) ?? document.getElementById(fallbackId);
       const details = field?.closest("details");
       if (details) details.open = true;
       field?.scrollIntoView?.({ behavior: "smooth", block: "center" });
       field?.focus({ preventScroll: true });
-    }, 0);
+    };
+    if (step === 2 && isBatch && fieldId.startsWith("expense-batch-")) {
+      setBatchFocus(() => focusField);
+    } else {
+      setBatchFocus(undefined);
+      window.setTimeout(focusField, 0);
+    }
   };
   const openBudgetFields = () => {
     if (!budgetLinkPanel) setIsExpenseDetailOpen(true);
@@ -641,7 +663,11 @@ export function ExpenseResolutionCreateModal({
           ) : (
             <Button disabled={isSaving} onClick={() => moveToField(3, "expense-approval-review-title")} size="sm" type="button" variant="outline">승인요청 검토</Button>
           )}
-          <Button className="lg:hidden" onClick={() => setShowMobilePaper(!showMobilePaper)} size="sm" type="button" variant="outline">
+          {ledgerId && <Button className="hidden lg:inline-flex" type="button" size="sm" variant="outline"
+            onClick={()=>setPreferPaper(!preferPaper)}>{preferPaper ? "예산·참여자" : "원본 펼치기"}</Button>}
+          {ledgerId && <Button className="lg:hidden" type="button" size="sm" variant="outline"
+            onClick={()=>{setMobileBudget(!mobileBudget);setPreferPaper(false);setShowMobilePaper(false);}}>{mobileBudget ? "입력 계속" : "예산·참여자"}</Button>}
+          <Button className="lg:hidden" onClick={() => {setMobileBudget(false);setShowMobilePaper(!showMobilePaper);}} size="sm" type="button" variant="outline">
             {showMobilePaper ? "입력으로 돌아가기" : "원본 보기"}
           </Button>
           <button aria-label={isEditing ? "수정 닫기" : "닫기"} className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)] disabled:opacity-50" disabled={isSaving} onClick={onCancel} type="button">
@@ -670,7 +696,13 @@ export function ExpenseResolutionCreateModal({
         </header>
 
         <div className={`grid min-h-0 flex-1 ${sourceReview ? "lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]" : "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}>
-          <section aria-label="입력 중인 결의서 원본" className={`min-h-0 min-w-0 flex-col bg-[var(--color-cloud-veil)] lg:flex ${showMobilePaper ? "flex" : "hidden"}`}>
+          {ledgerId && <aside aria-label="예산·사용 내역" className={`order-last min-h-0 overflow-y-auto border-l bg-white p-3 ${showLedger ? mobileBudget ? "block" : "hidden lg:block" : "hidden"}`}>
+            <Suspense fallback={<p role="status">예산을 불러오는 중…</p>}>
+              <BudgetPanel key={ledgerId} id={editingId} budget={ledgerId} amount={totalAmount} form={formState} refreshProfiles={refreshProfiles}
+                save={onSaveForFunding} busy={isSaving || isEvidenceUploading} change={items=>onChange("usageDetails",items)}/>
+            </Suspense>
+          </aside>}
+          <section aria-label="입력 중인 결의서 원본" className={`min-h-0 min-w-0 flex-col bg-[var(--color-cloud-veil)] ${showLedger ? "hidden" : showMobilePaper ? "flex" : "hidden lg:flex"}`}>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-white px-3 py-2">
               <div className="flex flex-wrap items-center gap-x-2">
                 <h3 className="text-sm font-bold">결의서 원본</h3>
@@ -700,7 +732,7 @@ export function ExpenseResolutionCreateModal({
               </Suspense>
             </ExpenseResolutionPaperViewport>
           </section>
-          <section aria-label="지출결의 입력" className={`@container min-h-0 min-w-0 flex-col lg:flex lg:border-l ${showMobilePaper ? "hidden" : "flex"}`}>
+          <section aria-label="지출결의 입력" className={`@container min-h-0 min-w-0 flex-col lg:flex lg:border-l ${showMobilePaper || (showLedger && mobileBudget) ? "hidden" : "flex"}`}>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {isEditing ? (
           <>
@@ -1248,7 +1280,9 @@ export function ExpenseResolutionCreateModal({
             ) : null}
 
             {currentStep === 2 && isBatch ? (
+              <Suspense fallback={<p role="status">세부 내역 조회 중…</p>}>
               <BatchExpenseItemsSection
+                onReady={batchFocus}
                 accounts={allAccounts}
                 batchSummary={batchSummary}
                 items={batchSummary.items}
@@ -1260,6 +1294,7 @@ export function ExpenseResolutionCreateModal({
                 onReviewBatchBudget={onReviewBatchBudget}
                 showBusinessPurpose={!isEditing}
               />
+              </Suspense>
             ) : null}
 
             {currentStep === 2 && formState.expenseTiming === "ADVANCE" && formState.executionMethod === "EMPLOYEE_ADVANCE" ? (
@@ -1587,179 +1622,5 @@ export function ExpenseResolutionCreateModal({
           </section>
         </div>
       </dialog>
-  );
-}
-
-function BatchExpenseItemsSection({
-  accounts,
-  batchSummary,
-  items,
-  onAddBatchItem,
-  onAttachBatchEvidence,
-  onBatchItemChange,
-  onCopyBatchItem,
-  onDeleteBatchItem,
-  onReviewBatchBudget,
-  showBusinessPurpose,
-}: {
-  batchSummary: ReturnType<typeof summarizeBatchItems>;
-  accounts: string[];
-  items: BatchExpenseItem[];
-  onAddBatchItem: () => void;
-  onAttachBatchEvidence: (itemNo: number, file: File) => void | Promise<void>;
-  onBatchItemChange: (itemNo: number, key: keyof BatchExpenseItem, value: string) => void;
-  onCopyBatchItem: (itemNo: number) => void;
-  onDeleteBatchItem: (itemNo: number) => void;
-  onReviewBatchBudget: (itemNo: number) => void;
-  showBusinessPurpose: boolean;
-}) {
-  const budgetProfiles = useContext(BudgetProfilesContext);
-  const batchBudgetItemOptions = Object.keys(budgetProfiles).filter((key) => !isBudgetProfilePeriodKey(key));
-
-  function batchField<K extends keyof BatchExpenseItem>(item: BatchExpenseItem, key: K, label: string) {
-    return {
-      label,
-      ariaLabel: `${item.itemNo}행 ${label}`,
-      id: `expense-batch-${item.id}-${key}`,
-      value: item[key],
-      onChange: (value: string) => onBatchItemChange(item.itemNo, key, value),
-    };
-  }
-
-  return (
-    <section className="rounded-xl border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-base font-bold">세부 지출내역</h3>
-          <p className="mt-1 text-sm text-[var(--color-stone)]">세부 항목별 거래처, 계정항목, 예산항목, 증빙, 지급상태를 분리 관리합니다.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {batchSummary.overBudgetItemCount > 0 ? <span className="rounded-full bg-[var(--color-sunset-soft)] px-3 py-1.5 text-xs font-bold text-[var(--color-tangerine)]">예산초과 항목 포함</span> : null}
-          <Button className="rounded-full" onClick={onAddBatchItem} size="sm" type="button" variant="outline">
-            행 추가
-          </Button>
-        </div>
-      </div>
-
-      <div className="mt-4 grid gap-3 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 @3xl:grid-cols-5">
-        <SummaryTile label="전체 항목 수" value={`${batchSummary.itemCount}건`} />
-        <SummaryTile label="정상 항목 수" value={`${batchSummary.itemCount - batchSummary.overBudgetItemCount}건`} />
-        <SummaryTile label="예산초과 항목 수" value={getBudgetOverLabel(batchSummary.overBudgetItemCount)} />
-        <SummaryTile label="총 결의금액" value={formatExpenseResolutionAmount(batchSummary.totalAmount)} />
-        <SummaryTile label="총 예산초과금액" value={formatExpenseResolutionAmount(batchSummary.totalOverBudgetAmount)} />
-      </div>
-
-      <div className="mt-4 grid gap-3">
-        {items.map((item) => (
-          <section
-            aria-label={`${item.itemNo}행 세부 지출항목`}
-            className={`rounded-xl border border-[var(--color-soft-border)] bg-white p-4 ${item.budgetStatus === "OVER_BUDGET" ? "shadow-[inset_4px_0_0_var(--color-tangerine)]" : ""}`}
-            key={item.id}
-            role="group"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-base font-bold">{item.itemNo}번 항목</p>
-                  <Badge value={item.budgetStatus === "OVER_BUDGET" ? "예산초과" : "정상"} />
-                </div>
-                <p className="mt-1 text-sm font-semibold text-[var(--color-stone)]">
-                  {item.vendorName || "거래처 미입력"} · {item.accountTitle || "계정항목 미입력"} · 합계 {formatExpenseResolutionAmount(item.totalAmount)}
-                </p>
-              </div>
-              <div className="text-right text-sm font-semibold text-[var(--color-stone)]">
-                <p>잔여 {formatExpenseResolutionAmount(item.remainingBudget)}</p>
-              </div>
-            </div>
-
-            <div className="mt-4 grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
-              <BatchInput {...batchField(item, "expenseDate", "지출예정일")} type="date" />
-              <BatchInput {...batchField(item, "vendorName", "거래처")} />
-              <BatchInput {...batchField(item, "actualSpender", "실제 지출자")} />
-              <BatchSelect {...batchField(item, "accountTitle", "계정항목")} options={accounts} />
-              <BatchSelect {...batchField(item, "paymentStatus", "지급상태")} options={["지급전", "지급대기", "지급완료", "보류"]} />
-              <BatchSelect {...batchField(item, "expenseType", "지출구분")} options={expenseResolutionTypeOptions} />
-              <BatchSelect {...batchField(item, "budgetItem", "예산항목")} options={batchBudgetItemOptions} />
-              <BatchInput {...batchField(item, "itemTitle", "지출항목명")} />
-              <BatchSelect {...batchField(item, "paymentMethod", "지급방법")} options={["계좌이체", "카드결제", "현금", "기타"]} />
-              <BatchInput {...batchField(item, "description", "내역 및 산출근거")} className="@5xl:col-span-2" />
-              {showBusinessPurpose ? <BatchInput {...batchField(item, "businessPurpose", "업무목적")} className="@5xl:col-span-2" /> : null}
-              <BatchInput {...batchField(item, "supplyAmount", "공급가액")} type="number" />
-              <BatchInput {...batchField(item, "vatAmount", "부가세")} type="number" />
-              <BatchSelect {...batchField(item, "evidenceType", "증빙유형")} options={batchEvidenceTypeOptions} />
-              <BatchSelect {...batchField(item, "evidenceStatus", "증빙상태")} options={["QUALIFIED", "GENERAL", "ALTERNATIVE", "DEFICIENT", "NONE"]} />
-              <BatchInput {...batchField(item, "evidenceFileName", "증빙파일명")} className="@5xl:col-span-2" />
-              <div className="rounded-lg border border-[var(--color-soft-border)] bg-[var(--color-cloud-veil)] px-4 py-3">
-                <p className={expenseHintClass}>합계</p>
-                <p className="mt-2 text-lg font-bold">{formatExpenseResolutionAmount(item.totalAmount)}</p>
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--color-soft-border)] pt-3">
-              <button className="rounded-full border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-stone)]" onClick={() => onCopyBatchItem(item.itemNo)} type="button">
-                {item.itemNo}행 행 복사
-              </button>
-              <button className="rounded-full border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-tangerine)]" onClick={() => onDeleteBatchItem(item.itemNo)} type="button">
-                {item.itemNo}행 행 삭제
-              </button>
-              <label className="cursor-pointer rounded-full border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-deep-cobalt)]">
-                {item.itemNo}행 실제 증빙첨부
-                <input accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void onAttachBatchEvidence(item.itemNo, file); event.target.value = ""; }} type="file" />
-              </label>
-              <button className="rounded-full border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-green-ink)]" onClick={() => onReviewBatchBudget(item.itemNo)} type="button">
-                {item.itemNo}행 예산검토
-              </button>
-            </div>
-          </section>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function BatchInput({
-  ariaLabel,
-  className = "",
-  id,
-  label,
-  onChange,
-  type = "text",
-  value,
-}: {
-  ariaLabel: string;
-  className?: string;
-  id: string;
-  label: string;
-  onChange: (value: string) => void;
-  type?: "date" | "number" | "text";
-  value: string;
-}) {
-  return (
-    <label className={`grid min-w-0 gap-1 text-sm font-semibold ${className}`}>
-      <span className={expenseHintClass}>{label}</span>
-      <input
-        aria-label={ariaLabel}
-        id={id}
-        className="h-10 w-full min-w-0 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold text-[var(--color-midnight-ink)]"
-        onChange={(event) => onChange(event.target.value)}
-        type={type}
-        value={value}
-      />
-    </label>
-  );
-}
-
-function BatchSelect({ ariaLabel, id, label, onChange, options, value }: { ariaLabel: string; id: string; label: string; onChange: (value: string) => void; options: readonly string[]; value: string }) {
-  return (
-    <label className="grid min-w-0 gap-1 text-sm font-semibold">
-      <span className={expenseHintClass}>{label}</span>
-      <select aria-label={ariaLabel} id={id} className="h-10 w-full min-w-0 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold text-[var(--color-midnight-ink)]" onChange={(event) => onChange(event.target.value)} value={value}>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }

@@ -82,7 +82,7 @@ export default async function BusinessBudgetPage() {
           </div>
         </section>
         <section aria-label="부대비용 배정 현황" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
-          <h2 className="text-lg font-bold">부대비용 · 기지급 부족분 배정 현황</h2>
+          <h2 className="text-lg font-bold">부대비용 · 지출결의 부족분 배정 현황</h2>
           {funding ? <dl className="mt-3 grid gap-3 text-sm tabular-nums sm:grid-cols-2 lg:grid-cols-4">
             <div><dt>기존 배정·사용 확인액</dt><dd>{funding.external === null ? "미확인" : `${format(funding.external)}원`}</dd></div>
             <div><dt>ERP 승인액</dt><dd>{format(funding.approved)}원</dd></div>
