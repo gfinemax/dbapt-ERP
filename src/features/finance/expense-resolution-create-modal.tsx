@@ -605,7 +605,10 @@ export function ExpenseResolutionCreateModal({
         <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <section aria-label="입력 중인 결의서 원본" className={`min-h-0 min-w-0 flex-col bg-[var(--color-cloud-veil)] lg:flex ${showMobilePaper ? "flex" : "hidden"}`}>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-white px-3 py-2">
-              <h3 className="text-sm font-bold">결의서 원본</h3>
+              <div className="flex flex-wrap items-center gap-x-2">
+                <h3 className="text-sm font-bold">결의서 원본</h3>
+                <span className="text-xs font-medium text-[var(--color-stone)]">칸을 눌러 수정</span>
+              </div>
               <div className="flex items-center gap-1">
                 <Button aria-label="원본 축소" disabled={paperZoom <= 0.75} onClick={() => setPaperZoom(paperZoom - 0.25)} size="sm" type="button" variant="outline">−</Button>
                 <Button onClick={() => setPaperZoom(1)} size="sm" type="button" variant="outline">너비 맞춤</Button>

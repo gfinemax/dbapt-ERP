@@ -647,6 +647,7 @@ export function ExpenseResolutionDetailModal({
   canRequestApproval = true,
   editHref,
   initiallyShowHistory = false,
+  isEditLoading = false,
   linkedApproval,
   loadCorrectionOptions,
   onApprove,
@@ -684,6 +685,7 @@ export function ExpenseResolutionDetailModal({
   canRequestApproval?: boolean;
   editHref?: string;
   initiallyShowHistory?: boolean;
+  isEditLoading?: boolean;
   linkedApproval?: ApprovalDocumentCandidate;
   loadCorrectionOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   onApprove: () => boolean | void | Promise<boolean | void>;
@@ -772,7 +774,7 @@ export function ExpenseResolutionDetailModal({
 
   function renderEditAction(label: string) {
     if (editHref) return <a className="inline-flex h-10 items-center justify-center rounded-full border border-[var(--color-soft-border)] bg-white px-4 text-sm font-semibold" href={editHref}>{label}</a>;
-    return onEdit ? <Button className="rounded-full" id={workspace ? "expense-resolution-edit-action" : undefined} onClick={() => onEdit()} size={workspace ? "sm" : undefined} variant="outline">{label}</Button> : null;
+    return onEdit ? <Button aria-busy={isEditLoading || undefined} className="rounded-full" disabled={isEditLoading} id={workspace ? "expense-resolution-edit-action" : undefined} onClick={() => onEdit()} size={workspace ? "sm" : undefined} variant="outline">{isEditLoading ? "수정 준비 중…" : label}</Button> : null;
   }
 
   const canRequest = canRequestApproval && authorization.routeCurrent && authorization.ready && !approvalLineNeedsReview;

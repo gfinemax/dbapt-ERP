@@ -18,7 +18,7 @@ import { recommendOperatingExpenseDetail, recommendExpenseBudget } from "./expen
 import { defaultExpenseComplianceSettings, type ExpenseComplianceSettings } from "./expense-compliance";
 import type { BankTransactionResolutionCandidate, ExpenseFactConfirmationInput, ExpenseFactConfirmation } from "./expense-compliance-repository";
 import type { DisbursementTransitionRequest, DisbursementTransitionResult } from "./expense-disbursement-workflow";
-import { type ExpenseEntryStart, expenseResolutionHref } from "./expense-entry";
+import { type ExpenseEntryStart, expenseResolutionHref, recoverExpenseEditAfterUpdate } from "./expense-entry";
 import {
   type EvidenceOcrJobProgress,
   type ExpenseEvidenceAttachment,
@@ -294,6 +294,7 @@ export function ExpenseResolutionPage({
   directExpenseSettings = defaultExpenseComplianceSettings,
   initialBankTransactionId,
   initialEditResolutionId,
+  initialEditSection,
   initialEntryStart,
   initialQuickExpense,
   initialResolutionId,
@@ -344,6 +345,7 @@ export function ExpenseResolutionPage({
   directExpenseSettings?: ExpenseComplianceSettings;
   initialBankTransactionId?: string;
   initialEditResolutionId?: string;
+  initialEditSection?: ExpenseResolutionEditSection | "budget";
   initialEntryStart?: ExpenseEntryStart;
   initialQuickExpense?: QuickExpenseConversionDraft;
   initialResolutionId?: string;
@@ -419,8 +421,8 @@ export function ExpenseResolutionPage({
   const attention = initialListPage ? initialListPage.attention : localAttention;
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(!initialEditResolution && !initialResolutionId && Boolean(initialBankDraft || initialEntryStart || initialQuickExpense));
   const [editingResolutionId, setEditingResolutionId] = useState<string | null>(initialEditResolution?.id ?? null);
-  const [editingBudgetLink, setEditingBudgetLink] = useState(false);
-  const [editingSection, setEditingSection] = useState<ExpenseResolutionEditSection>();
+  const [editingBudgetLink, setEditingBudgetLink] = useState(initialEditSection === "budget");
+  const [editingSection, setEditingSection] = useState(initialEditSection === "budget" ? undefined : initialEditSection);
   const isEditingInWorkspace = Boolean(editingResolutionId && !isCreateModalOpen);
   const isFormOpen = isCreateModalOpen || isEditingInWorkspace;
   const [offPageResolutionId, setOffPageResolutionId] = useState<string>();
@@ -533,11 +535,12 @@ export function ExpenseResolutionPage({
     .map((file) => file.ocrJobId)
     .join(",");
 
-  async function ensureFormOptions(bankTransactionId?: string, linkedIds?: string[]) {
+  async function ensureFormOptions(bankTransactionId?: string, linkedIds?: string[], recover?: (error: unknown) => boolean) {
     if (!loadFormOptions) return formOptions;
     if (formOptionsLoaded && !bankTransactionId && !linkedIds?.some(id => !formOptions.bankTransactions.some(row => row.id === id))) return formOptions;
     setIsFormOptionsLoading(true);
     setSaveError("");
+    let reloading = false;
     try {
       const options = linkedIds?.length
         ? await loadFormOptions(undefined, linkedIds)
@@ -549,10 +552,11 @@ export function ExpenseResolutionPage({
       return options;
     } catch (error) {
       formOptionsRequest.current = null;
-      setSaveError(error instanceof Error ? error.message : "작성용 기준정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
+      reloading = recover?.(error) ?? false;
+      if (!reloading) setSaveError(error instanceof Error ? error.message : "작성용 기준정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
       return null;
     } finally {
-      setIsFormOptionsLoading(false);
+      if (!reloading) setIsFormOptionsLoading(false);
     }
   }
 
@@ -718,6 +722,7 @@ export function ExpenseResolutionPage({
       const url = new URL(window.location.href);
       if (url.searchParams.get("mode") === "edit" && url.searchParams.get("resolutionId") === editingResolutionId) {
         url.searchParams.delete("mode");
+        url.searchParams.delete("editSection");
         window.history.replaceState(null, "", url);
       }
       requestAnimationFrame(() => {
@@ -733,6 +738,7 @@ export function ExpenseResolutionPage({
   }
 
   async function openEditWorkspace(resolution: ManagedExpenseResolution, budgetLink = false, section?: ExpenseResolutionEditSection) {
+    if (isFormOptionsLoading) return;
     if (!canEditResolution(resolution)) {
       setSaveError("작성중·승인대기·반려 문서는 연결된 작성자, 지출결의 수정 담당자 또는 관리자만 수정할 수 있습니다.");
       setSelectedDetailId(resolution.id);
@@ -742,7 +748,9 @@ export function ExpenseResolutionPage({
     setSaveError("");
     setPrintWarning(null);
     startFinanceTask("edit");
-    if (!(await ensureFormOptions(undefined, linkedBankIds(resolution))) || request !== currentRequest()) {
+    const options = await ensureFormOptions(undefined, linkedBankIds(resolution), error =>
+      request === currentRequest() && recoverExpenseEditAfterUpdate(error, resolution.id, budgetLink ? "budget" : section));
+    if (!options || request !== currentRequest()) {
       if (request === currentRequest()) finishFinanceTask("edit", true);
       return;
     }
@@ -2324,6 +2332,7 @@ export function ExpenseResolutionPage({
           debitPreview={authorDebitPreview(previewDebit, viewer, selectedDetail)}
           accountingReview={canAmendSelectedReview}
           initiallyShowHistory={processedScope}
+          isEditLoading={isFormOptionsLoading}
           workspace
           onPrevious={previousResolution ? () => { void openDetailModal(previousResolution.id); } : undefined}
           onNext={nextResolution ? () => { void openDetailModal(nextResolution.id); } : undefined}

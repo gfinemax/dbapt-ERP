@@ -104,6 +104,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       viewer={viewer}
       initialBankTransactionId={entry.bankTransactionId}
       initialEditResolutionId={entry.editResolutionId}
+      initialEditSection={entry.editSection}
       initialEntryStart={entry.start}
       initialResolutionId={entry.editResolutionId ? undefined : initialResolutionId}
       initialQuickExpense={initialQuickExpense}

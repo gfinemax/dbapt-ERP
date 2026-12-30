@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { expenseResolutionHref, parseExpenseEntry } from "./expense-entry";
+import { expenseResolutionHref, parseExpenseEntry, recoverExpenseEditAfterUpdate } from "./expense-entry";
 import { ExpenseResolutionPage, type ManagedExpenseResolution } from "./expense-resolution-page";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -23,6 +23,22 @@ describe("expense entry and server-authoritative saves", () => {
     expect(parseExpenseEntry({ start: "approve" }).start).toBeUndefined();
     expect(parseExpenseEntry({ start: "advance", resolutionId: "text/id & 1" })).toEqual({ start: undefined, resolutionId: "text/id & 1" });
     expect(expenseResolutionHref({ resolutionId: "text/id & 1" })).toBe("/finance/expense-resolutions?resolutionId=text%2Fid+%26+1");
+  });
+
+  it("reloads the same editor and list filters after a deployment invalidates its form action", () => {
+    const location = {
+      href: "https://erp.example/finance/expense-resolutions?scope=actionable&page=2&q=test",
+      replace: vi.fn(),
+    };
+    const error = new Error('Server Action "old-action" was not found on the server.');
+    expect(recoverExpenseEditAfterUpdate(error, "draft/42", 3, location)).toBe(true);
+    expect(location.replace).toHaveBeenCalledExactlyOnceWith(
+      "https://erp.example/finance/expense-resolutions?scope=actionable&page=2&q=test&resolutionId=draft%2F42&mode=edit&editSection=3",
+    );
+    expect(parseExpenseEntry({ resolutionId: "draft/42", mode: "edit", editSection: "3" })).toMatchObject({ editResolutionId: "draft/42", editSection: 3 });
+    expect(parseExpenseEntry({ resolutionId: "draft/42", mode: "edit", editSection: "unsupported" }).editSection).toBeUndefined();
+    expect(recoverExpenseEditAfterUpdate(new Error("기준정보 조회 실패"), "draft/42", "budget", location)).toBe(false);
+    expect(location.replace).toHaveBeenCalledOnce();
   });
 
   it.each(["advance", "reimbursement"] as const)("opens %s without inventing actual dates or creating a row", async start => {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExpenseApprovalPolicy } from "@/features/approval/approval-effective-policy";
 import { buildExpenseApprovalRoute } from "./expense-approval-routing";
 import { ExpenseAccountSubjectGuide } from "./expense-account-subject-guide";
+import * as expenseEntry from "./expense-entry";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import { defaultExpenseComplianceSettings } from "./expense-compliance";
 import { expenseResolutionFixture, legacyPendingSecretaryExpenseFixture } from "./expense-resolution-test-fixture";
@@ -1782,9 +1783,9 @@ describe("ExpenseResolutionPage", () => {
     vi.useRealTimers();
     const resolution = expenseResolutionFixture({ author: "오학동 사무국장", id: "direct-edit-cancel" });
     const originalUrl = window.location.href;
-    window.history.replaceState(null, "", `/finance/expense-resolutions?page=2&resolutionId=${resolution.id}&mode=edit`);
+    window.history.replaceState(null, "", `/finance/expense-resolutions?page=2&resolutionId=${resolution.id}&mode=edit&editSection=overview`);
     try {
-      render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]} />);
+      render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialEditSection="overview" initialResolutions={[resolution]} />);
       const editor = within(await screen.findByRole("dialog", { name: "지출결의서 수정" }));
       fireEvent.click(editor.getByRole("button", { name: "취소" }));
       expect(await screen.findByRole("region", { name: "지출결의서 상세" })).toBeInTheDocument();
@@ -1807,8 +1808,35 @@ describe("ExpenseResolutionPage", () => {
 
     const detail = await screen.findByRole("region", { name: "지출결의서 상세" });
     fireEvent.click(within(detail).getByRole("button", { name: "수정" }));
+    expect(within(detail).getByRole("button", { name: "수정 준비 중…" })).toBeDisabled();
     await waitFor(() => expect(within(detail).getByText("작성용 기준정보 조회 실패")).toBeInTheDocument());
     expect(screen.queryByRole("dialog", { name: "지출결의서 수정" })).not.toBeInTheDocument();
+  });
+
+  it("reopens the selected editor when a long-lived tab sends an obsolete form action", async () => {
+    vi.useRealTimers();
+    const resolution = expenseResolutionFixture({ id: "stale-edit", author: "오학동 사무국장" });
+    const persistResolution = vi.fn();
+    const location = {
+      href: "https://erp.example/finance/expense-resolutions?scope=actionable&page=2",
+      replace: vi.fn(),
+    };
+    const recover = expenseEntry.recoverExpenseEditAfterUpdate;
+    const recovery = vi.spyOn(expenseEntry, "recoverExpenseEditAfterUpdate")
+      .mockImplementation((error, id, section) => recover(error, id, section, location));
+    try {
+      render(<ExpenseResolutionPage initialResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution}
+        loadFormOptions={vi.fn().mockRejectedValue(new Error('Server Action "old-action" was not found on the server.'))} />);
+      const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
+      fireEvent.click(detail.getByRole("button", { name: "수정" }));
+      await waitFor(() => expect(location.replace).toHaveBeenCalledExactlyOnceWith(
+        "https://erp.example/finance/expense-resolutions?scope=actionable&page=2&resolutionId=stale-edit&mode=edit",
+      ));
+      expect(detail.queryByText(/Server Action/)).not.toBeInTheDocument();
+      expect(persistResolution).not.toHaveBeenCalled();
+    } finally {
+      recovery.mockRestore();
+    }
   });
 
   it("keeps only linked bank sources in an existing bank-backed edit form", () => {
