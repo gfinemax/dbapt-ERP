@@ -164,3 +164,32 @@ it.each([
   });
   expect(result?.pagination).toMatchObject({ attention, total: 27, totalPages: 2 });
 });
+
+it.each(["actionable", "mine"] as const)("sorts all matching %s rows before taking the page and restores order after hydration", async scope => {
+  const viewer = { user_id: "writer", organization_id: "org", active: true, display_name: "작성자", permissions: ["APPROVE" as const] };
+  const rows = [10, 3, 2, 1].map(n => ({
+    ...expenseResolutionFixture({ id: "r" + n, approvalStatus: "작성중", subject: "2026-12-01 회의 " + n,
+      vendorName: "상점 " + n, resolutionNo: "지결-" + n }),
+    binding: { author_user_id: viewer.user_id, steps: [], version: 1 },
+  }));
+  db.mockReturnValue(createClient("https://local.invalid", "test", {
+    auth: { persistSession: false, autoRefreshToken: false, storageKey: "sort-" + scope },
+    global: { fetch: async input => {
+      const params = new URL(String(input)).searchParams;
+      expect(params.get("organization_id")).toBe("eq.org");
+      if (scope === "mine") expect(params.get("binding.author_user_id")).toBe("eq.writer");
+      if (!params.has("id")) {
+        expect(params.get("select")).not.toContain("expenseItems");
+        expect(params.get("offset")).toBe("0");
+        return Response.json(rows);
+      }
+      expect(params.get("id")).toBe("in.(r3,r10)");
+      expect(params.get("select")).toContain("expenseItems");
+      return Response.json(rows.slice(0, 2));
+    } },
+  }));
+  const request = parseExpenseResolutionListRequest({ scope, sort: scope === "mine" ? "vendor_asc" : "subject_asc", page: "2" });
+  const page = await listExpenseResolutionPageFromSupabase({ ...request, pageSize: 2 }, viewer);
+  expect(page?.items.map(row => row.id)).toEqual(["r3", "r10"]);
+  expect(page?.pagination).toMatchObject({ total: 4, totalPages: 2, page: 2, sort: request.sort });
+});

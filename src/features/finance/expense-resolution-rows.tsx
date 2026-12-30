@@ -4,6 +4,7 @@ import { isExpenseResolutionDocument, type ExpenseResolutionListItem, type Expen
 import { expenseResolutionWorkLabel } from "./expense-resolution-insights";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
+import { expenseVendorName } from "./expense-resolution-name-sort";
 import { getResolutionSubject } from "./expense-resolution-display";
 
 const statusClasses: Record<string, string> = {
@@ -53,7 +54,7 @@ export const ResolutionRows = memo(function ResolutionRows({
   return visibleResolutions.map((resolution) => {
     const selected = resolution.id === selectedDetailId;
     const subject = getResolutionSubject(resolution);
-    const vendor = resolution.representativeVendorName || resolution.vendorName || "거래처 미입력";
+    const vendor = expenseVendorName(resolution) || "거래처 미입력";
     const decision = processedScope ? decisions?.[resolution.id] : undefined;
     const work = actionableScope && (isExpenseResolutionDocument(resolution) ? expenseResolutionWorkLabel(resolution, viewer) : resolution.workLabel);
     const status = !processedScope && resolution.approvalStatus === "승인완료"

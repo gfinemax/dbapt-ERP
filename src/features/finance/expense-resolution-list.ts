@@ -35,9 +35,13 @@ export const expenseResolutionAttentionOptions = [
 ] as const;
 export type ExpenseResolutionAttention = typeof expenseResolutionAttentionOptions[number]["value"];
 const financeMonthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
-export type ExpenseResolutionSort = "updated_desc" | "expense_date_asc" | "expense_date_desc";
+export type ExpenseNameSort = `${"subject" | "vendor"}_${"asc" | "desc"}`;
+export type ExpenseResolutionSort = "updated_desc" | "expense_date_asc" | "expense_date_desc" | ExpenseNameSort;
 export const defaultExpenseResolutionSort: ExpenseResolutionSort = "updated_desc";
-const expenseResolutionSorts = new Set<ExpenseResolutionSort>([defaultExpenseResolutionSort, "expense_date_asc", "expense_date_desc"]);
+const expenseResolutionSorts = new Set<ExpenseResolutionSort>([
+  defaultExpenseResolutionSort, "expense_date_asc", "expense_date_desc",
+  "subject_asc", "subject_desc", "vendor_asc", "vendor_desc",
+]);
 
 export function normalizeFinanceMonth(value: string | undefined) {
   const normalized = value?.trim() ?? "";

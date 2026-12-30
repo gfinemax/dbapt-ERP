@@ -2154,10 +2154,20 @@ export function ExpenseResolutionPage({
     if (initialListPage) navigateList(1, searchQuery, month, sortOrder);
   }
 
-  function toggleExpenseDateSort() {
-    const nextSort = sortOrder === "expense_date_asc" ? "expense_date_desc" : "expense_date_asc";
+  function toggleSort(field: "expense_date" | "subject" | "vendor") {
+    const nextSort: ExpenseResolutionSort = sortOrder === `${field}_asc` ? `${field}_desc` : `${field}_asc`;
     setSortOrder(nextSort);
     if (initialListPage) navigateList(1, searchQuery, monthFilter, nextSort);
+  }
+
+  function nameSortButton(field: "subject" | "vendor", label: string) {
+    const active = sortOrder.startsWith(field);
+    const ascending = sortOrder === `${field}_asc`;
+    return <button type="button" disabled={isListNavigationPending} onClick={() => toggleSort(field)}
+      className={`inline-flex items-center gap-0.5 whitespace-nowrap hover:underline ${active ? "text-blue-800" : ""}`}
+      aria-label={`${label} ${ascending ? "내림차순" : "오름차순"}으로 정렬`}>
+      {label}{active ? <span aria-hidden="true">{ascending ? "↑" : "↓"}</span> : <ArrowDownUp aria-hidden="true" className="size-3" />}
+    </button>;
   }
 
   const editor = isFormOpen ? (
@@ -2412,9 +2422,14 @@ export function ExpenseResolutionPage({
                 <thead className="sticky top-0 z-[1] bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
                   <tr>
                     <th aria-sort={sortOrder === "expense_date_asc" ? "ascending" : sortOrder === "expense_date_desc" ? "descending" : "none"} className={`${showDraftActions ? styles.draftDate : "w-[23%]"} px-2 py-2.5 sm:px-3`} scope="col">
-                      <button aria-label={sortOrder === "expense_date_asc" ? "실제 지출일 최신순으로 정렬" : "실제 지출일 오래된순으로 정렬"} className="inline-flex items-center gap-1 hover:underline" disabled={isListNavigationPending} onClick={toggleExpenseDateSort} type="button">지출일 <ArrowDownUp aria-hidden="true" className="size-3" /></button>
+                      <button aria-label={sortOrder === "expense_date_asc" ? "실제 지출일 최신순으로 정렬" : "실제 지출일 오래된순으로 정렬"} className="inline-flex items-center gap-1 hover:underline" disabled={isListNavigationPending} onClick={() => toggleSort("expense_date")} type="button">지출일 <ArrowDownUp aria-hidden="true" className="size-3" /></button>
                     </th>
-                    <th className="px-2 py-2.5 sm:px-3" scope="col">건명 / 거래처</th>
+                    <th className="px-2 py-2.5 sm:px-3" scope="col"
+                      aria-sort={sortOrder.startsWith("subject_") || sortOrder.startsWith("vendor_") ? (sortOrder.endsWith("_asc") ? "ascending" : "descending") : "none"}>
+                      <div className="flex flex-wrap items-center gap-x-1">
+                        {nameSortButton("subject", "건명")}<span aria-hidden="true">/</span>{nameSortButton("vendor", "거래처")}
+                      </div>
+                    </th>
                     <th className="w-[24%] px-2 py-2.5 text-right sm:px-3" scope="col">금액</th>
                     <th className="w-[20%] px-2 py-2.5 text-center sm:px-3" scope="col">{processedScope ? "현재 문서 상태" : "상태"}</th>
                   </tr>

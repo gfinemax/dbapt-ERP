@@ -1,3 +1,4 @@
+import { isExpenseNameSort, sortExpenseNames, type ExpenseNameRow } from "./expense-resolution-name-sort";
 import { inboxPage, type InboxIndexRow, type InboxQuery } from "./expense-inbox-list";
 import { getResolutionSubject, type ExpenseSubjectFields } from "./expense-resolution-display";
 import { expenseSubjectColumns } from "./expense-subject-index";
@@ -352,93 +353,105 @@ export async function listExpenseResolutionPageFromSupabase(
   const submittedOnly = mine && request.submittedOnly === true;
   const documentColumns = expenseResolutionListFields.map((field) => `${field}:resolution_data->${field}`).join(",");
   const listSelection = `${documentColumns},operating_account_2026,binding:expense_authorization_bindings${mine ? "!inner" : ""}(author_user_id,steps,version)`;
-  const selection = submittedOnly
-    ? `${listSelection},submission:expense_workflow_audit_logs()`
+  const nameSort = isExpenseNameSort(request.sort) ? request.sort : undefined;
+  const indexFields = nameSort?.startsWith("subject_")
+    ? ["id", "resolutionNo", "subject", "approvalStatus", "actualExpenseDate", "resolutionType", "expenseKind",
+      "isPostApproval", "accountAllocations", "reason", "projectName", "operationExpenseDetail", "vendorName", "representativeVendorName"]
+    : ["id", "resolutionNo", "vendorName", "representativeVendorName"];
+  const workFields = nameSort ? [...new Set([...actionableListFields, ...indexFields])] : actionableListFields;
+  const indexColumns = indexFields.map(field => `${field}:resolution_data->${field}`).join(",");
+  const indexSelection = `${indexColumns},binding:expense_authorization_bindings${mine ? "!inner" : ""}()`;
+  const selection = (list: string) => submittedOnly
+    ? `${list},submission:expense_workflow_audit_logs()`
     : processed
-      ? `${listSelection},my_decisions:expense_workflow_audit_logs!inner(created_at,outcome:after_data->>approvalStatus,step:before_data->>currentApprover)`
+      ? `${list},my_decisions:expense_workflow_audit_logs!inner(created_at,outcome:after_data->>approvalStatus,step:before_data->>currentApprover)`
       : actionable
-        ? `${actionableListFields.map(field => `${field}:resolution_data->${field}`).join(",")},binding:expense_authorization_bindings(author_user_id,steps,version),budgetCheckStatus:resolution_data->budgetSnapshot->>budgetCheckStatus,own:expense_authorization_bindings(),assigned:expense_authorization_bindings()`
-        : listSelection;
-  let query = supabase
-    .schema(expenseResolutionRepositorySchema)
-    .from("expense_resolutions")
-    .select(selection, actionable ? undefined : { count: "exact" })
-    .eq("binding.organization_id", actor.organization_id)
-    .eq("organization_id", actor.organization_id)
-    .is("deleted_at", null);
-  if (mine) {
-    query = query.eq("binding.author_user_id", actor.user_id);
-  }
-  if (submittedOnly) {
-    // Older documents may have a saved request before UUID-based approval audits existed.
-    // For a draft, require an audit of an actual transition; its history alone can contain a failed request.
-    const legacyRequestHistory = JSON.stringify(JSON.stringify({ history: [{ actionType: "REQUESTED_APPROVAL" }] }));
-    query = query.eq("submission.actor_id", actor.user_id)
-      .eq("submission.action", "AUTH:APPROVAL")
-      .in("submission.before_data->>approvalStatus", ["작성중", "반려"])
-      .eq("submission.after_data->>approvalStatus", "승인대기")
-      .or(`submission.not.is.null,and(approval_status.in.(승인대기,승인완료,반려),resolution_data.cs.${legacyRequestHistory})`);
-  }
-  if (processed) {
-    // Both intermediate and final approvals start in 승인대기. This also excludes requests and cancellations.
-    query = query.eq("my_decisions.actor_id", actor.user_id)
-      .eq("my_decisions.action", "AUTH:APPROVAL")
-      .eq("my_decisions.before_data->>approvalStatus", "승인대기")
-      .in("my_decisions.after_data->>approvalStatus", ["승인대기", "승인완료", "반려"])
-      .order("created_at", { ascending: false, referencedTable: "my_decisions" })
-      .order("id", { ascending: false, referencedTable: "my_decisions" })
-      .limit(1, { referencedTable: "my_decisions" });
-  }
-  const searchPattern = getExpenseResolutionSearchPattern(request.query);
-  if (searchPattern) {
-    const pattern = `%${searchPattern}%`;
-    query = query.or([
-      `resolution_no.ilike.${pattern}`,
-      `subject.ilike.${pattern}`,
-      `resolution_data->>accountAllocations.ilike.${pattern}`,
-      `project_name.ilike.${pattern}`,
-      `author_label.ilike.${pattern}`,
-      `current_approver_label.ilike.${pattern}`,
-      `resolution_data->>vendorName.ilike.${pattern}`,
-      `resolution_data->>representativeVendorName.ilike.${pattern}`,
-    ].join(","));
-  }
-  if (request.month) {
-    query = query
-      .gte("actual_expense_date", `${request.month}-01`)
-      .lt("actual_expense_date", `${nextFinanceMonth(request.month)}-01`);
-  }
-  if (request.attention === "evidence") {
-    query = query.or("resolution_data->>evidenceAttached.is.null,resolution_data->>evidenceAttached.eq.false");
-  }
-  const missingBudgetReason = 'or(resolution_data->>budgetOverReason.is.null,resolution_data->>budgetOverReason.eq."")';
-  const budgetConditions = [
-    `and(resolution_data->budgetSnapshot->>budgetCheckStatus.eq."예산항목 선택 필요",${missingBudgetReason})`,
-    `and(resolution_data->budgetSnapshot->>budgetCheckStatus.eq.예산초과,${missingBudgetReason})`,
-    `and(expense_kind.eq.BANK_POST_APPROVAL,approval_status.in.(작성중,반려),budget_id.is.null,${missingBudgetReason})`,
-  ].join(",");
-  if (request.attention === "budget") query = query.or(budgetConditions);
-  if (request.attention === "accounting") {
-    query = query.eq("approval_status", "승인완료").eq("payment_status", "지급완료").or("voucher_status.is.null,voucher_status.neq.전표확정");
-  }
-  if (actionable) {
-    // Binding checks narrow the result in SQL. The existing policy handles current steps
-    // and historical approval exceptions before pagination.
-    query = query.eq("own.organization_id", actor.organization_id)
-      .eq("own.author_user_id", actor.user_id)
-      .eq("assigned.organization_id", actor.organization_id)
-      .contains("assigned.steps", JSON.stringify([{ approver_user_id: actor.user_id }]))
-      .or([
-        "and(approval_status.in.(작성중,반려),own.not.is.null)",
-        "and(approval_status.eq.승인대기,assigned.not.is.null)",
-        ...(canPay ? ["and(approval_status.eq.승인완료,payment_status.in.(지급대기,부분지급))"] : []),
-        ...(managesAccounting ? [
-          "approval_status.eq.반려",
-          `and(approval_status.eq.작성중,or(${budgetConditions}))`,
-          "and(approval_status.eq.승인완료,payment_status.eq.지급완료,or(voucher_status.is.null,voucher_status.neq.전표확정))",
-        ] : []),
+        ? `${workFields.map(field => `${field}:resolution_data->${field}`).join(",")},binding:expense_authorization_bindings(author_user_id,steps,version),budgetCheckStatus:resolution_data->budgetSnapshot->>budgetCheckStatus,own:expense_authorization_bindings(),assigned:expense_authorization_bindings()`
+        : list;
+  const filteredQuery = (columns: string) => {
+    let query = supabase
+      .schema(expenseResolutionRepositorySchema)
+      .from("expense_resolutions")
+      .select(columns, actionable || nameSort ? undefined : { count: "exact" })
+      .eq("binding.organization_id", actor.organization_id)
+      .eq("organization_id", actor.organization_id)
+      .is("deleted_at", null);
+    if (mine) {
+      query = query.eq("binding.author_user_id", actor.user_id);
+    }
+    if (submittedOnly) {
+      // Older documents may have a saved request before UUID-based approval audits existed.
+      // For a draft, require an audit of an actual transition; its history alone can contain a failed request.
+      const legacyRequestHistory = JSON.stringify(JSON.stringify({ history: [{ actionType: "REQUESTED_APPROVAL" }] }));
+      query = query.eq("submission.actor_id", actor.user_id)
+        .eq("submission.action", "AUTH:APPROVAL")
+        .in("submission.before_data->>approvalStatus", ["작성중", "반려"])
+        .eq("submission.after_data->>approvalStatus", "승인대기")
+        .or(`submission.not.is.null,and(approval_status.in.(승인대기,승인완료,반려),resolution_data.cs.${legacyRequestHistory})`);
+    }
+    if (processed) {
+      // Both intermediate and final approvals start in 승인대기. This also excludes requests and cancellations.
+      query = query.eq("my_decisions.actor_id", actor.user_id)
+        .eq("my_decisions.action", "AUTH:APPROVAL")
+        .eq("my_decisions.before_data->>approvalStatus", "승인대기")
+        .in("my_decisions.after_data->>approvalStatus", ["승인대기", "승인완료", "반려"])
+        .order("created_at", { ascending: false, referencedTable: "my_decisions" })
+        .order("id", { ascending: false, referencedTable: "my_decisions" })
+        .limit(1, { referencedTable: "my_decisions" });
+    }
+    const searchPattern = getExpenseResolutionSearchPattern(request.query);
+    if (searchPattern) {
+      const pattern = `%${searchPattern}%`;
+      query = query.or([
+        `resolution_no.ilike.${pattern}`,
+        `subject.ilike.${pattern}`,
+        `resolution_data->>accountAllocations.ilike.${pattern}`,
+        `project_name.ilike.${pattern}`,
+        `author_label.ilike.${pattern}`,
+        `current_approver_label.ilike.${pattern}`,
+        `resolution_data->>vendorName.ilike.${pattern}`,
+        `resolution_data->>representativeVendorName.ilike.${pattern}`,
       ].join(","));
-  }
+    }
+    if (request.month) {
+      query = query
+        .gte("actual_expense_date", `${request.month}-01`)
+        .lt("actual_expense_date", `${nextFinanceMonth(request.month)}-01`);
+    }
+    if (request.attention === "evidence") {
+      query = query.or("resolution_data->>evidenceAttached.is.null,resolution_data->>evidenceAttached.eq.false");
+    }
+    const missingBudgetReason = 'or(resolution_data->>budgetOverReason.is.null,resolution_data->>budgetOverReason.eq."")';
+    const budgetConditions = [
+      `and(resolution_data->budgetSnapshot->>budgetCheckStatus.eq."예산항목 선택 필요",${missingBudgetReason})`,
+      `and(resolution_data->budgetSnapshot->>budgetCheckStatus.eq.예산초과,${missingBudgetReason})`,
+      `and(expense_kind.eq.BANK_POST_APPROVAL,approval_status.in.(작성중,반려),budget_id.is.null,${missingBudgetReason})`,
+    ].join(",");
+    if (request.attention === "budget") query = query.or(budgetConditions);
+    if (request.attention === "accounting") {
+      query = query.eq("approval_status", "승인완료").eq("payment_status", "지급완료").or("voucher_status.is.null,voucher_status.neq.전표확정");
+    }
+    if (actionable) {
+      // Binding checks narrow the result in SQL. The existing policy handles current steps
+      // and historical approval exceptions before pagination.
+      query = query.eq("own.organization_id", actor.organization_id)
+        .eq("own.author_user_id", actor.user_id)
+        .eq("assigned.organization_id", actor.organization_id)
+        .contains("assigned.steps", JSON.stringify([{ approver_user_id: actor.user_id }]))
+        .or([
+          "and(approval_status.in.(작성중,반려),own.not.is.null)",
+          "and(approval_status.eq.승인대기,assigned.not.is.null)",
+          ...(canPay ? ["and(approval_status.eq.승인완료,payment_status.in.(지급대기,부분지급))"] : []),
+          ...(managesAccounting ? [
+            "approval_status.eq.반려",
+            `and(approval_status.eq.작성중,or(${budgetConditions}))`,
+            "and(approval_status.eq.승인완료,payment_status.eq.지급완료,or(voucher_status.is.null,voucher_status.neq.전표확정))",
+          ] : []),
+        ].join(","));
+    }
+    return query;
+  };
+  const query = filteredQuery(selection(nameSort ? indexSelection : listSelection));
   const orderedQuery = request.sort === "expense_date_asc"
     ? query
       .order("actual_expense_date", { ascending: true, nullsFirst: false })
@@ -472,10 +485,11 @@ export async function listExpenseResolutionPageFromSupabase(
     : undefined;
   if (actionable) {
     const pageLabels = new Map<string, string>();
+    const candidates: (ExpenseNameRow & { workLabel: string })[] = [];
     total = 0;
     const batchSize = 150;
     for (let from = 0; ; from += batchSize) {
-      const { rows } = await readRange<ExpenseResolutionWorkRow>(from, batchSize);
+      const { rows } = await readRange<ExpenseResolutionWorkRow & ExpenseNameRow>(from, batchSize);
       const [workflows, approvalHistories] = await Promise.all([
         getPayableResolutionWorkflows(supabase, actor, rows),
         getLegacyWorkApprovalHistories(supabase, actor, rows),
@@ -490,10 +504,16 @@ export async function listExpenseResolutionPageFromSupabase(
         };
         const workLabel = expenseResolutionWorkLabel(resolution, actor, row.budgetCheckStatus);
         if (!workLabel) continue;
-        if (request.allActionable || (total >= offset && pageLabels.size < request.pageSize)) pageLabels.set(row.id, workLabel);
+        if (nameSort) candidates.push({ ...row, workLabel });
+        else if (request.allActionable || (total >= offset && pageLabels.size < request.pageSize)) pageLabels.set(row.id, workLabel);
         total++;
       }
       if (rows.length < batchSize) break;
+    }
+    if (nameSort) {
+      const sorted = sortExpenseNames(candidates, nameSort);
+      const page = request.allActionable ? sorted : sorted.slice(offset, offset + request.pageSize);
+      for (const row of page) pageLabels.set(row.id, row.workLabel);
     }
     // Keep the PostgREST ID filter bounded even for an all-pages submission preview.
     const ids = [...pageLabels.keys()];
@@ -516,9 +536,32 @@ export async function listExpenseResolutionPageFromSupabase(
         } : {}) }] : [];
     });
   } else {
-    const { count, rows } = await readRange<ExpenseResolutionListRow>(offset, request.pageSize);
+    let rows: ExpenseResolutionListRow[];
+    if (nameSort) {
+      // Derive titles before pagination, then load just the page with the same filters.
+      const index: ExpenseNameRow[] = [];
+      const size = 500;
+      for (let from = 0; ; from += size) {
+        const batch = await readRange<ExpenseNameRow>(from, size);
+        index.push(...batch.rows);
+        if (batch.rows.length < size) break;
+      }
+      total = index.length;
+      const ids = sortExpenseNames(index, nameSort).slice(offset, offset + request.pageSize).map(row => row.id);
+      rows = [];
+      if (ids.length) {
+        const { data, error } = await filteredQuery(selection(listSelection)).in("id", ids)
+          .overrideTypes<ExpenseResolutionListRow[], { merge: false }>();
+        if (error) throw new Error(`Failed to read sorted expense resolutions: ${error.message}`);
+        const byId = new Map(data.map(row => [row.id, row]));
+        rows = ids.flatMap(id => byId.get(id) ?? []);
+      }
+    } else {
+      const page = await readRange<ExpenseResolutionListRow>(offset, request.pageSize);
+      rows = page.rows;
+      total = page.count;
+    }
     items = rows.map(row => toExpenseResolutionListItem(row, row.operating_account_2026, row.binding));
-    total = count;
     if (processed) {
       myDecisions = {};
       for (const row of rows) {

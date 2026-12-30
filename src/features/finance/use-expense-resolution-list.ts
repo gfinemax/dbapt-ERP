@@ -1,3 +1,4 @@
+import { isExpenseNameSort, sortExpenseNames } from "./expense-resolution-name-sort";
 import { useMemo } from "react";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { defaultExpenseResolutionSort, isExpenseResolutionDocument, normalizeFinanceMonth, type ExpenseResolutionListItem, type ExpenseResolutionListPage, type ExpenseResolutionSort } from "./expense-resolution-list";
@@ -22,6 +23,7 @@ export type ResolutionTabKey = typeof tabItems[number]["key"];
 
 export function sortExpenseResolutionsByExpenseDate<T extends ExpenseResolutionListItem>(resolutions: T[], sort: ExpenseResolutionSort) {
   if (sort === defaultExpenseResolutionSort) return resolutions;
+  if (isExpenseNameSort(sort)) return sortExpenseNames(resolutions, sort);
   const direction = sort === "expense_date_asc" ? 1 : -1;
   return [...resolutions].sort((left, right) => {
     const leftDate = left.actualExpenseDate ?? "";

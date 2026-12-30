@@ -311,6 +311,35 @@ describe("ExpenseResolutionPage", () => {
     expect(screen.queryByText("통장 미연결")).not.toBeInTheDocument();
   });
 
+  it("sorts displayed subjects and representative vendors independently, keeping blank vendors last", () => {
+    render(<ExpenseResolutionPage initialResolutions={[
+      expenseResolutionFixture({ id: "a", resolutionNo: "A", subject: "2026-03-10 가구 구입", vendorName: "한빛" }),
+      expenseResolutionFixture({ id: "b", resolutionNo: "B", subject: "2026-02-01 비품 구입", vendorName: "하나", representativeVendorName: "가람" }),
+      expenseResolutionFixture({ id: "c", resolutionNo: "C", subject: "난방비", vendorName: "" }),
+    ]} />);
+    const list = within(screen.getByRole("table", { name: "지출결의서 목록" }));
+    const order = () => list.getAllByRole("button", { name: /상세보기$/ }).map(button => button.getAttribute("aria-label")![0]);
+    const click = (name: string) => fireEvent.click(list.getByRole("button", { name }));
+    click("건명 오름차순으로 정렬");
+    expect(order()).toEqual(["A", "C", "B"]);
+    click("건명 내림차순으로 정렬");
+    expect(order()).toEqual(["B", "C", "A"]);
+    click("거래처 오름차순으로 정렬");
+    expect(order()).toEqual(["B", "A", "C"]);
+    click("거래처 내림차순으로 정렬");
+    expect(order()).toEqual(["A", "B", "C"]);
+    expect(list.getByRole("columnheader", { name: /거래처/ })).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("restarts at page one on name sort and keeps the existing search and scope", () => {
+    render(<ExpenseResolutionPage initialListPage={{ month: "2026-12", page: 2, pageSize: 25, query: "SMS",
+      scope: "actionable", attention: "budget", sort: "subject_asc", total: 70, totalPages: 3 }} initialResolutions={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "건명 내림차순으로 정렬" }));
+    expect(navigation.push).toHaveBeenLastCalledWith("/finance/expense-resolutions?q=SMS&month=2026-12&sort=subject_desc&scope=actionable&attention=budget");
+    fireEvent.click(screen.getByRole("button", { name: "거래처 오름차순으로 정렬" }));
+    expect(navigation.push).toHaveBeenLastCalledWith("/finance/expense-resolutions?q=SMS&month=2026-12&sort=vendor_asc&scope=actionable&attention=budget");
+  });
+
   it("sorts the resolution content column by actual expense date and keeps missing dates last", () => {
     render(<ExpenseResolutionPage initialResolutions={[
       expenseResolutionFixture({ actualExpenseDate: "2026-01-12", id: "later", resolutionNo: "TEST-2026-0012" }),
