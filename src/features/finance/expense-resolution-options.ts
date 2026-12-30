@@ -53,6 +53,13 @@ export function normalizeExpenseProjectName(input: string) {
   return name.length <= 100 && !/\p{Cc}/u.test(name) ? name : "";
 }
 
+export const approvalSkipReasons = [
+  "승인 예산 내 일상 지출",
+  "2026년 정기총회 의결 사업비 예산 집행",
+  "정기·반복 지출",
+  "기존 계약에 따른 지급",
+];
+
 export const projectNameOptions = [
   "사무국 비품 구입",
   "사무국 운영관리",

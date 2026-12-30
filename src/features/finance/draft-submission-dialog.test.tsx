@@ -226,3 +226,28 @@ it("reserves only the annual shortage against verified incidental funds with no 
   }), ["other"]);
   expect(submit).not.toHaveBeenCalled();
 });
+
+it("edits a saved project for selected drafts and records the assembly budget reason", async () => {
+  const group = { range, date, repairs: [], shortages: [], outside: [], rows: [],
+    supplements: [another, except].map(row => ({ ...row, referenceDate: date })) };
+  preview.mockResolvedValueOnce({ completed: [], scopeIds: [another.id, except.id], skipped: [], groups: [group] });
+  supplement.mockResolvedValueOnce(1);
+  openList();
+  fireEvent.click(screen.getByRole("button", { name: "전체 상신" }));
+  const select = await screen.findByLabelText("프로젝트/사업과제");
+  await within(select).findByRole("option", { name: "주민 설명회" });
+  fireEvent.change(select, { target: { value: "주민 설명회" } });
+  fireEvent.click(screen.getByRole("button", { name: "프로젝트명 수정" }));
+  expect(screen.getByLabelText("수정할 프로젝트명")).toHaveValue("주민 설명회");
+  fireEvent.change(screen.getByLabelText("수정할 프로젝트명"), { target: { value: " 2026년  임시총회 " } });
+  fireEvent.click(screen.getByLabelText("지결-3 보완 선택"));
+  fireEvent.change(screen.getByLabelText("기안 생략 사유"), { target: { value: "2026년 정기총회 의결 사업비 예산 집행" } });
+  fireEvent.change(screen.getByLabelText("사후결의 사유"), { target: { value: "우편 발송 후 정산" } });
+  fireEvent.change(screen.getByLabelText("증빙 미첨부 사유"), { target: { value: "거래내역 대조" } });
+  fireEvent.click(screen.getByRole("button", { name: "보완 저장 및 재검증" }));
+  await waitFor(() => expect(supplement).toHaveBeenCalledExactlyOnceWith(range,
+    [{ id: another.id, version: 1, updatedAt: "v1", referenceDate: date }], [], expect.objectContaining({
+      projectName: "2026년 임시총회", approvalSkipReason: "2026년 정기총회 의결 사업비 예산 집행",
+    })));
+  expect(submit).not.toHaveBeenCalled();
+});

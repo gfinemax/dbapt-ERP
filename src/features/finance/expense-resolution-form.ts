@@ -14,7 +14,7 @@ import {
   applyPaymentTarget,
 } from "./expense-resolution-calculations";
 import { normalizeExpenseTiming, normalizeInputMethod, normalizeResolutionMode, type ExpenseBurdenType } from "./expense-resolution-domain";
-import { currentUserName, resolutionNoPrefix } from "./expense-resolution-options";
+import { approvalSkipReasons, currentUserName, resolutionNoPrefix } from "./expense-resolution-options";
 import type { ManagedExpenseResolution, ResolutionFormState, PaymentMethod, EvidenceType } from "./expense-resolution-types";
 import type { QuickExpenseConversionDraft } from "./quick-expense-conversion-repository";
 import { isDirector } from "@/features/approval/approval-effective-policy";
@@ -26,7 +26,7 @@ export function createEditFormState(resolution: ManagedExpenseResolution): Resol
     approvalDocumentId: resolution.approvalDocumentId ?? "",
     approvalDocumentNo: resolution.approvalDocumentNo ?? "",
     approvalSkipReason: resolution.approvalSkipReason ?? "",
-    approvalSkipReasonDetail: resolution.approvalSkipReason && !["승인 예산 내 일상 지출", "정기·반복 지출", "기존 계약에 따른 지급", "소액경비 일괄결의"].includes(resolution.approvalSkipReason) ? resolution.approvalSkipReason : "",
+    approvalSkipReasonDetail: resolution.approvalSkipReason && !approvalSkipReasons.includes(resolution.approvalSkipReason) && resolution.approvalSkipReason !== "소액경비 일괄결의" ? resolution.approvalSkipReason : "",
     approvalRoute: resolveExpenseApprovalRoute(resolution),
     approvalRecordKind: resolution.approvalPolicy?.kind ?? "CURRENT",
     originalApprovalDate: resolution.approvalPolicy?.kind === "HISTORICAL" ? resolution.approvalPolicy.referenceDate : "",

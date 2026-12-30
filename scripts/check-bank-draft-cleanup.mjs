@@ -116,12 +116,14 @@ try {
     $$;
   `);
   await db.exec(migration("20261230131426_bank_draft_supplement"));
+  await db.exec(migration("20261230144544_bank_draft_business_budget_reason"));
   const selections = (await db.query(`select jsonb_build_object('id',id,'version',2,'updatedAt',updated_at,
     'referenceDate','${date}') as row from finance.expense_resolutions where id in ('old','route') order by id`)).rows.map(r=>r.row);
-  const fields = { projectName:"사무국 운영관리",approvalSkipReason:"정기·반복 지출",postApprovalReason:"자동이체 후 확인",missingEvidenceReason:"영수증 분실" };
+  const fields = { projectName:"2026년 임시총회",approvalSkipReason:"2026년 정기총회 의결 사업비 예산 집행",postApprovalReason:"자동이체 후 확인",missingEvidenceReason:"영수증 분실" };
   const save = (rows, user=writer, outside=[], input=fields) => db.query(
     "select finance.supplement_bank_drafts($1,$2,$3,$3,$4,$5,$6) as saved",
     [org,user,date,outside,JSON.stringify(rows),JSON.stringify(input)]);
+  await assert.rejects(save(selections,writer,[],{...fields,approvalSkipReason:"임의 근거"}),/필수/);
   await assert.rejects(save(selections,chair),/변경/);
   await assert.rejects(save(selections,writer,["route"]),/변경/);
   await assert.rejects(save(selections,writer,[],{...fields,missingEvidenceReason:" "}),/필수/);
@@ -136,6 +138,7 @@ try {
   assert.equal(updated.approval_status,"작성중");
   assert.equal(updated.evidence_status,"ALTERNATIVE");
   assert.equal(updated.project_name,fields.projectName);
+  assert.equal(updated.approval_skip_reason,fields.approvalSkipReason);
   for (const [k,v] of Object.entries(fields)) assert.equal(updated.resolution_data[k],v);
   assert.equal(updated.resolution_data.history.length,2);
   assert.deepEqual(updated.resolution_data.approvalLine,docs.find(r=>r.id==="old").doc.approvalLine);

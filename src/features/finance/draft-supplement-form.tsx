@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { DraftGroup } from "@/app/finance/expense-resolutions/draft-preview";
-import { parseBankDraftSupplement, skipReasons, type BankDraftSupplement } from "./bank-draft-supplement";
+import { parseBankDraftSupplement, type BankDraftSupplement } from "./bank-draft-supplement";
 import type { BankDraftPreparationSelection } from "./bank-draft-submission";
 import { expenseResolutionHref } from "./expense-entry";
 import { formatExpenseResolutionAmount as money } from "./expense-resolution-data";
+import { approvalSkipReasons } from "./expense-resolution-options";
 import { ExpenseProjectSelect } from "./expense-project-select";
 
 export type SupplementRequest = {
@@ -49,7 +50,7 @@ export function DraftSupplementForm({ group, onSave }: {
       <label>기안 생략 사유
         <select className={control} value={fields.approvalSkipReason} onChange={e => setFields({ ...fields, approvalSkipReason: e.target.value })}>
           <option value="">근거 선택</option>
-          {skipReasons.map(reason => <option key={reason}>{reason}</option>)}
+          {approvalSkipReasons.map(reason => <option key={reason}>{reason}</option>)}
         </select>
       </label>
       <label>사후결의 사유

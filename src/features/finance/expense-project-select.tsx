@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { listExpenseProjectNames } from "@/app/finance/expense-resolutions/project-names";
 import { normalizeExpenseProjectName, projectNameOptions } from "./expense-resolution-options";
 
@@ -13,6 +13,9 @@ export function ExpenseProjectSelect({ id, className, placeholder, value, onChan
 }) {
   const [saved, setSaved] = useState<string[] | null>([]);
   const [adding, setAdding] = useState(false);
+  const [original, setOriginal] = useState<string | null>(null);
+  const fieldId = useId();
+  const editing = original !== null;
   useEffect(() => {
     listExpenseProjectNames().then(setSaved, () => setSaved(null));
   }, []);
@@ -22,8 +25,17 @@ export function ExpenseProjectSelect({ id, className, placeholder, value, onChan
   // A blank space cannot be a normalized project name.
   const create = " ";
   return <div className="min-w-0">
-    <label>프로젝트/사업과제
-      <select id={id} className={className} value={adding ? create : value} onChange={event => {
+    <div className="flex flex-wrap items-center justify-between gap-x-2">
+      <label htmlFor={id ?? fieldId}>프로젝트/사업과제</label>
+      {!adding && (editing || value) && <button type="button" className="text-xs font-semibold text-blue-800 underline"
+        onClick={() => {
+          if (editing) {
+            onChange(original);
+            setOriginal(null);
+          } else setOriginal(value);
+        }}>{editing ? "수정 취소" : "프로젝트명 수정"}</button>}
+    </div>
+    {!editing && <select id={id ?? fieldId} className={className} value={adding ? create : value} onChange={event => {
         const name = event.target.value;
         setAdding(name === create);
         onChange(name === create ? "" : name);
@@ -31,11 +43,12 @@ export function ExpenseProjectSelect({ id, className, placeholder, value, onChan
         <option value="">{saved ? placeholder : "목록 조회 실패 · 직접 입력 가능"}</option>
         <option value={create}>＋ 새 프로젝트 추가</option>
         {[...options].map(name => <option key={name}>{name}</option>)}
-      </select>
-    </label>
-    {adding && <input autoFocus className={className} aria-label="새 프로젝트명" maxLength={100}
-      placeholder="새 프로젝트명 입력 · 저장 후 목록에 추가"
+      </select>}
+    {(adding || editing) && <input autoFocus id={editing ? id ?? fieldId : undefined} className={className}
+      aria-label={editing ? "수정할 프로젝트명" : "새 프로젝트명"} maxLength={100}
+      placeholder={editing ? "프로젝트명 입력" : "새 프로젝트명 입력 · 저장 후 목록에 추가"}
       value={value} onChange={event => onChange(event.target.value)}
       onBlur={() => onChange(normalizeExpenseProjectName(value))} />}
+    {editing && <p className="mt-1 text-xs font-normal text-slate-600">저장하는 결의서에만 적용됩니다.</p>}
   </div>;
 }

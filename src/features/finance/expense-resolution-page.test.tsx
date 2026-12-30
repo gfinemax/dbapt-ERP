@@ -2601,6 +2601,11 @@ describe("ExpenseResolutionPage", () => {
     expect(within(createDialog).getByRole("option", { name: "2026 임시총회" })).toBeInTheDocument();
     fireEvent.change(within(createDialog).getByLabelText("프로젝트/사업과제"), { target: { value: "사무국 비품 구입" } });
     expect(within(createDialog).getByLabelText("건명 (필수)")).toHaveValue("사무국 비품 구입");
+    fireEvent.click(within(createDialog).getByRole("button", { name: "프로젝트명 수정" }));
+    fireEvent.change(within(createDialog).getByLabelText("수정할 프로젝트명"), { target: { value: "사무국 장비 구입" } });
+    expect(within(createDialog).getByLabelText("건명 (필수)")).toHaveValue("사무국 장비 구입");
+    fireEvent.click(within(createDialog).getByRole("button", { name: "수정 취소" }));
+    expect(within(createDialog).getByLabelText("프로젝트/사업과제")).toHaveValue("사무국 비품 구입");
     fireEvent.click(within(createDialog).getByRole("button", { name: "임시저장" }));
 
     fireEvent.click(screen.getByRole("button", { name: /상세보기$/ }));
@@ -2956,7 +2961,9 @@ describe("ExpenseResolutionPage", () => {
     render(<ExpenseResolutionPage initialResolutions={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "지출결의 작성" }));
     const dialog = await getExpenseResolutionForm("지출결의서 작성");
-    fireEvent.change(within(dialog).getByLabelText("기안 생략 사유"), { target: { value: "승인 예산 내 일상 지출" } });
+    const basis = within(dialog).getByLabelText("기안 생략 사유");
+    expect(within(basis).getByRole("option", { name: "2026년 정기총회 의결 사업비 예산 집행" })).toBeInTheDocument();
+    fireEvent.change(basis, { target: { value: "승인 예산 내 일상 지출" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "다음 단계" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "다음 단계" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "승인요청" }));
