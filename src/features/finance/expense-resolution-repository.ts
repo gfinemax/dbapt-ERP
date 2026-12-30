@@ -28,6 +28,7 @@ export type ExpenseBankDraftReviewContract = {
 };
 
 type ExpenseResolutionRow = {
+  updated_at?: string;
   operating_account_2026?: string | null;
   binding?: ExpenseAuthorization | null;
   resolution_data: ManagedExpenseResolution;
@@ -335,7 +336,7 @@ export async function loadExpenseInboxPage(actor: ReimbursementMember, query: In
 }
 
 export async function listExpenseResolutionPageFromSupabase(
-  request: ExpenseResolutionListRequest & { includeId?: string },
+  request: ExpenseResolutionListRequest & { includeId?: string; allActionable?: boolean },
   verifiedActor?: ReimbursementMember,
 ): Promise<{ items: ExpenseResolutionListItem[]; detail?: ManagedExpenseResolution; pagination: ExpenseResolutionListPage } | null> {
   const actor = verifiedActor ?? await requireExpenseActor();
@@ -489,21 +490,26 @@ export async function listExpenseResolutionPageFromSupabase(
         };
         const workLabel = expenseResolutionWorkLabel(resolution, actor, row.budgetCheckStatus);
         if (!workLabel) continue;
-        if (total >= offset && pageLabels.size < request.pageSize) pageLabels.set(row.id, workLabel);
+        if (request.allActionable || (total >= offset && pageLabels.size < request.pageSize)) pageLabels.set(row.id, workLabel);
         total++;
       }
       if (rows.length < batchSize) break;
     }
-    const { data: visibleRows, error } = pageLabels.size
-      ? await supabase.schema(expenseResolutionRepositorySchema).from("expense_resolutions")
-        .select(listSelection).eq("organization_id", actor.organization_id).eq("binding.organization_id", actor.organization_id)
-        .is("deleted_at", null).in("id", [...pageLabels.keys()]).overrideTypes<ExpenseResolutionListRow[], { merge: false }>()
-      : { data: [], error: null };
-    if (error) throw new Error(`Failed to read expense resolution work page: ${error.message}`);
-    const byId = new Map((visibleRows ?? []).map(row => [row.id, row]));
+    // Keep the PostgREST ID filter bounded even for an all-pages submission preview.
+    const ids = [...pageLabels.keys()];
+    const byId = new Map<string, ExpenseResolutionListRow>();
+    for (let start = 0; start < ids.length; start += 50) {
+      const { data, error } = await supabase.schema(expenseResolutionRepositorySchema).from("expense_resolutions")
+        .select(request.allActionable ? `${listSelection},updated_at` : listSelection)
+        .eq("organization_id", actor.organization_id).eq("binding.organization_id", actor.organization_id)
+        .is("deleted_at", null).in("id", ids.slice(start, start + 50)).overrideTypes<ExpenseResolutionListRow[], { merge: false }>();
+      if (error) throw new Error(`Failed to read expense resolution work page: ${error.message}`);
+      for (const row of data ?? []) byId.set(row.id, row);
+    }
     items = [...pageLabels].flatMap(([id, workLabel]) => {
       const row = byId.get(id);
-      return row ? [{ ...toExpenseResolutionListItem(row, row.operating_account_2026, row.binding), workLabel }] : [];
+      return row ? [{ ...toExpenseResolutionListItem(row, row.operating_account_2026, row.binding), workLabel,
+        ...(request.allActionable ? { workUpdatedAt: row.updated_at } : {}) }] : [];
     });
   } else {
     const { count, rows } = await readRange<ExpenseResolutionListRow>(offset, request.pageSize);

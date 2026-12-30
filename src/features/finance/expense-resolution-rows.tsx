@@ -39,9 +39,10 @@ export function Badge({ value }: { value: string }) {
 }
 
 export const ResolutionRows = memo(function ResolutionRows({
-  visibleResolutions, selectedDetailId, actionableScope, viewer, processedScope, decisions, openDetailModal,
+  visibleResolutions, selectedDetailId, actionableScope, viewer, processedScope, decisions, openDetailModal, selection,
 }: {
   visibleResolutions: ExpenseResolutionListItem[];
+  selection?: { draftIds: string[]; checkedIds: string[]; disabled: boolean; toggle: (id: string) => void };
   selectedDetailId: string | null;
   actionableScope: boolean;
   viewer?: ReimbursementMember;
@@ -60,7 +61,10 @@ export const ResolutionRows = memo(function ResolutionRows({
       : resolution.approvalStatus;
     return (
       <tr className={`relative ${selected ? "bg-[var(--color-morning-tint)]" : "hover:bg-[var(--color-cloud-veil)]"}`} key={resolution.id}>
-        <td className={`border-l-2 px-2 py-2.5 sm:px-3 ${selected ? "border-l-[var(--color-deep-cobalt)]" : "border-l-transparent"}`}>
+        <td className={`border-l-2 px-2 py-2.5 sm:px-3 ${selection ? styles.draftCell : ""} ${selected ? "border-l-[var(--color-deep-cobalt)]" : "border-l-transparent"}`}>
+          {selection?.draftIds.includes(resolution.id) && <input type="checkbox" className="relative z-10 size-4 cursor-pointer"
+            aria-label={`${resolution.resolutionNo} 상신 선택`} disabled={selection.disabled}
+            checked={selection.checkedIds.includes(resolution.id)} onChange={() => selection.toggle(resolution.id)} />}
           <p className="whitespace-nowrap text-xs tabular-nums">{resolution.actualExpenseDate || "—"}</p>
           <p className="truncate text-[11px] text-[var(--color-stone)]" title={resolution.resolutionNo}>{resolution.resolutionNo}</p>
         </td>

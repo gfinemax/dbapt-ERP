@@ -13,7 +13,7 @@ vi.mock("@/features/finance/expense-approval-workflow", async (importOriginal) =
   transitionExpenseApproval: mocks.transition,
 }));
 vi.mock("@/features/finance/expense-compliance-repository", () => ({ getExpenseComplianceSettings: mocks.settings }));
-vi.mock("@/features/finance/expense-resolution-domain", () => ({ validateExpenseResolutionWorkflow: vi.fn(() => ({ errors: [] })) }));
+vi.mock("@/features/finance/expense-resolution-domain", () => ({ validateSavedExpenseResolution: vi.fn(() => ({ errors: [] })) }));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServerClient: vi.fn(() => ({
   schema: () => ({ from: () => ({ select: () => ({ eq: () => ({ is: () => ({ in: mocks.bankSources }) }) }) }) }),
 })) }));

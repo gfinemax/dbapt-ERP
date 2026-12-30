@@ -9,7 +9,7 @@ vi.mock("@/features/finance/quick-expense-conversion-repository", () => ({ loadQ
 vi.mock("@/features/finance/expense-resolution-form-options.server", () => ({ loadExpenseResolutionFormOptions: formOptions.load }));
 vi.mock("@/features/finance/expense-resolution-budget-view", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/features/finance/expense-resolution-budget-view")>(),
-  loadExpenseResolutionBudgetView: loadBudget,
+  loadExpenseDetailBudget: loadBudget,
 }));
 import ExpenseResolutionsRoute from "./page";
 
@@ -84,9 +84,9 @@ describe("expense resolutions route", () => {
     const other = { id: "other" };
     const refreshedTarget = { ...target, budgetSnapshot: { remainingBudgetAmount: 100 } };
     list.mockResolvedValue({ items: [other, target], detail: target, pagination: { page: 1 } });
-    loadBudget.mockResolvedValue({ resolutions: [refreshedTarget], budgetProfiles: {} });
+    loadBudget.mockResolvedValue({ resolution: refreshedTarget, budgetProfiles: {} });
     const page = await ExpenseResolutionsRoute({ searchParams: Promise.resolve({ resolutionId: target.id, mode }) });
-    expect(loadBudget).toHaveBeenCalledExactlyOnceWith([target], "org");
+    expect(loadBudget).toHaveBeenCalledExactlyOnceWith(target, expect.objectContaining({ organization_id: "org", user_id: "user" }));
     expect(page.props.initialResolutions).toEqual([other, refreshedTarget]);
   });
 });

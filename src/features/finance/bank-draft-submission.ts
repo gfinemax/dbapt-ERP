@@ -1,6 +1,51 @@
 import { canManageAccounting, type ReimbursementMember } from "./reimbursement-domain";
+import type { ExpenseResolutionListItem } from "./expense-resolution-list";
+
+export function isOwnBankDraft(row: ExpenseResolutionListItem, userId: string) {
+  return row.approvalStatus === "작성중" && row.expenseKind === "BANK_POST_APPROVAL"
+    && row.authorization?.author_user_id === userId;
+}
 
 export const bankDraftSubmissionChunkSize = 5;
+
+export const bankDraftStates = {
+  PREPARE: "상신 가능 · 자동 준비",
+  READY: "상신 가능",
+  BUDGET_REVIEW: "공식 예산·귀속월 확인 필요",
+  CLASSIFICATION_REVIEW: "공식 예산 후보 여러 개",
+  ALLOCATION_REVIEW: "계정 배분 확인 필요",
+  BUDGET_SHORTAGE: "예산 조정 필요",
+  BUDGET_EXCLUDED: "이번 반영에서 제외",
+  MONTH_REVIEW: "귀속월 마감 확인 필요",
+  EVIDENCE_REVIEW: "증빙 정책 확인 필요",
+  GOVERNANCE_REVIEW: "승인된 기안 연결 확인 필요",
+  BANK_REVIEW: "통장 출금 원본 확인 필요",
+  ACCOUNT_REVIEW: "기존 결재자 계정 확인 필요",
+  RECORD_REVIEW: "기존 결재·지급 이력 확인 필요",
+} as const;
+
+export type BankDraftPreparationRow = {
+  id: string;
+  number: string;
+  date: string;
+  subject: string | null;
+  state: keyof typeof bankDraftStates;
+  version: number;
+  updatedAt: string;
+  budget?: BankDraftBudget | null;
+  reviewDetail?: {
+    amount: number;
+    accountTitle: string;
+    detailName: string;
+    vendor?: string | null;
+    reason?: string | null;
+    bankDescription?: string | null;
+    canExclude: boolean;
+    evidenceCount: number;
+  } | null;
+};
+
+export type BankDraftPreparation = { date: string; rows: BankDraftPreparationRow[]; prepared: number; shortages?: BankDraftBudgetShortage[] };
 
 export function canPrepareBankDraftSubmissions(member: Pick<ReimbursementMember, "active" | "display_name" | "permissions"> | null | undefined) {
   return Boolean(member?.active && canManageAccounting(member.permissions) && member.display_name.trim() === "오학동");

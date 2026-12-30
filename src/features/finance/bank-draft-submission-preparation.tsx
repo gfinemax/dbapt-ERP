@@ -3,48 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createBankDraftBudgetAdjustmentAction, prepareBankDraftSubmissionsAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
-import { requestPreparedBankDraftApprovalsAction } from "@/app/finance/expense-resolutions/actions";
-import { bankDraftPreparationSelection, bankDraftSubmissionChunkSize, type BankDraftBudget, type BankDraftBudgetShortage, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
+import { submitBankDrafts } from "./submit-bank-drafts";
+import { bankDraftPreparationSelection, bankDraftStates as states, type BankDraftPreparation, type BankDraftPreparationRow, type BankDraftBudgetShortage, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
 import { expenseResolutionHref } from "./expense-entry";
 
-const states = {
-  PREPARE: "상신 가능 · 자동 준비",
-  READY: "상신 가능",
-  BUDGET_REVIEW: "공식 예산·귀속월 확인 필요",
-  CLASSIFICATION_REVIEW: "공식 예산 후보 여러 개",
-  ALLOCATION_REVIEW: "계정 배분 확인 필요",
-  BUDGET_SHORTAGE: "예산 조정 필요",
-  BUDGET_EXCLUDED: "이번 반영에서 제외",
-  MONTH_REVIEW: "귀속월 마감 확인 필요",
-  EVIDENCE_REVIEW: "증빙 정책 확인 필요",
-  GOVERNANCE_REVIEW: "승인된 기안 연결 확인 필요",
-  BANK_REVIEW: "통장 출금 원본 확인 필요",
-  ACCOUNT_REVIEW: "기존 결재자 계정 확인 필요",
-  RECORD_REVIEW: "기존 결재·지급 이력 확인 필요",
-} as const;
-
-export type BankDraftPreparationRow = {
-  id: string;
-  number: string;
-  date: string;
-  subject: string | null;
-  state: keyof typeof states;
-  version: number;
-  updatedAt: string;
-  budget?: BankDraftBudget | null;
-  reviewDetail?: {
-    amount: number;
-    accountTitle: string;
-    detailName: string;
-    vendor?: string | null;
-    reason?: string | null;
-    bankDescription?: string | null;
-    canExclude: boolean;
-    evidenceCount: number;
-  } | null;
-};
-
-export type BankDraftPreparation = { date: string; rows: BankDraftPreparationRow[]; prepared: number; shortages?: BankDraftBudgetShortage[] };
+export type { BankDraftPreparation, BankDraftPreparationRow } from "./bank-draft-submission";
 
 type SubmissionProgress = {
   total: number;
@@ -254,24 +217,12 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
     start(async () => {
       try {
         if (command === "submit" && result) {
-          const prepared = expected.length > 0 ? await getPreparation(range, budgetExcluded, expected) : result;
-          const readyById = new Map(prepared.rows.filter(row => row.state === "READY").map(row => [row.id, row]));
-          const requests = selection.map(row => {
-            if (row.state === "READY") return bankDraftPreparationSelection(row, result.date);
-            const updated = readyById.get(row.id);
-            if (!updated) throw new Error("결재선 준비 결과를 다시 확인해줘.");
-            return bankDraftPreparationSelection(updated, prepared.date);
-          });
           const numbers = new Map(selection.map(row => [row.id, row.number]));
           let outcomes: SubmissionProgress["outcomes"] = [];
-          for (let offset = 0; offset < requests.length; offset += bankDraftSubmissionChunkSize) {
-            const chunk = requests.slice(offset, offset + bankDraftSubmissionChunkSize);
-            const batch = budgetExcluded.length
-              ? await requestPreparedBankDraftApprovalsAction(range, chunk, budgetExcluded)
-              : await requestPreparedBankDraftApprovalsAction(range, chunk);
+          await submitBankDrafts(range, result.date, selection, batch => {
             outcomes = [...outcomes, ...batch.map(outcome => ({ ...outcome, number: numbers.get(outcome.id) ?? outcome.id }))];
-            setSubmission({ total: requests.length, outcomes });
-          }
+            setSubmission({ total: selection.length, outcomes });
+          }, budgetExcluded);
         }
         setResult(await getPreparation(range, budgetExcluded, command === "prepare" ? expected : undefined));
       } catch (cause) {

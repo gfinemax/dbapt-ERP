@@ -1167,6 +1167,10 @@ describe("ExpenseResolutionPage", () => {
 
     expect(screen.queryByLabelText("소액 일괄결의 필터")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("상세필터"));
+    await act(async () => {
+      await vi.runOnlyPendingTimersAsync();
+      await import("./expense-resolution-filters");
+    });
     expect(screen.getByRole("link", { name: "소액지출 등록은 지출관리에서 →" })).toHaveAttribute("href", "/finance/expenses/small");
     expect(screen.getByRole("button", { name: "기존 소액 일괄결의 1건" })).toBeInTheDocument();
 
