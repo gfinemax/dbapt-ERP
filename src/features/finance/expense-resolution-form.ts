@@ -302,6 +302,8 @@ export function createBankTransactionDraftFormState(transaction: BankTransaction
   const sourceDate = transaction.sourceTransactionDate ?? transaction.transactedAt.slice(0, 10);
   return {
     ...createFormState(nextNo, undefined, author),
+    accountingDate: sourceDate,
+    quickPaymentMethod: "BANK_TRANSFER",
     actualExpenseDate: sourceDate,
     budgetPeriod: sourceDate.slice(0, 7),
     subject: withdrawalDraftSubject(transaction),

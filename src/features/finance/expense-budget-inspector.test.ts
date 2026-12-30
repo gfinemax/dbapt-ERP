@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
 import { render, screen } from "@testing-library/react";
 import { ExpenseBudgetInspector, getBudgetSourcePresentation } from "./expense-budget-inspector";
 
@@ -10,7 +11,7 @@ describe("getBudgetSourcePresentation", () => {
   });
 
   it("shows a lookup failure instead of mislabeling it as unbudgeted", () => {
-    render(ExpenseBudgetInspector({
+    render(createElement(ExpenseBudgetInspector, {
       budget: { budgetCheckStatus: "예산항목 선택 필요", budgetPeriod: "2026-01", budgetUsageRate: 0, calculationBasis: "", currentAnnualBudgetAmount: 0, currentRequestAmount: 252_000, expectedUsedAmount: 252_000, monthlyBudgetAmount: 0, paymentWaitingAmount: 0, pendingApprovalAmount: 0, previousAnnualBudgetAmount: 0, remainingBudgetAmount: 0, usedAmount: 0 },
       budgetDataError: "공식 예산을 불러오지 못했습니다.",
       budgetItem: "운영비 > 복리후생비(식대)",

@@ -11,6 +11,7 @@ describe("expense entry workspace", () => {
   it("starts with payment timing and opens organization payment methods", () => {
     render(<ExpenseEntryPage activeFlow="" staff />);
 
+    expect(screen.getByRole("link", { name: "간편 지출결의 작성" })).toHaveAttribute("href", "/finance/expense-resolutions?start=simple");
     expect(screen.getByRole("button", { name: /이미 결제했어요/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "누구의 돈으로 결제했나요?" })).toBeInTheDocument();
 

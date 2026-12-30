@@ -25,7 +25,7 @@ export type ExpenseResolutionFormOptions = {
   directExpenseSettings: ExpenseComplianceSettings;
   expenseDetails: OperatingExpenseDetail[];
   primaryAccounts?: string[];
-  recentWithdrawalClassifications?: { vendor: string; detailId: string; accountTitle?: string }[];
+  recentWithdrawalClassifications?: { vendor: string; detailId: string; accountTitle?: string; projectName?: string }[];
   nextResolutionNo?: string;
 };
 

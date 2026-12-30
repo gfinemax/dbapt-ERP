@@ -1,6 +1,6 @@
 import type { ExpenseResolutionEditSection } from "./expense-resolution-types";
 
-export type ExpenseEntryStart = "advance" | "reimbursement";
+export type ExpenseEntryStart = "advance" | "reimbursement" | "simple";
 type EditEntrySection = ExpenseResolutionEditSection | "budget";
 
 const editEntrySections = { overview: "overview", evidence: "evidence", "1": 1, "2": 2, "3": 3, budget: "budget" } as const;
@@ -18,7 +18,7 @@ export function parseExpenseEntry(params: Record<string, string | string[] | und
   const bankTransactionId = !resolutionId && !quickExpenseId && typeof params.bankTransactionId === "string"
     ? params.bankTransactionId.trim().slice(0, 100) : undefined;
   const start: ExpenseEntryStart | undefined = !resolutionId &&
-    !quickExpenseId && !bankTransactionId && (params.start === "advance" || params.start === "reimbursement") ? params.start : undefined;
+    !quickExpenseId && !bankTransactionId && (params.start === "advance" || params.start === "reimbursement" || params.start === "simple") ? params.start : undefined;
   return { ...(editResolutionId ? { editResolutionId, editSection } : {}), ...(bankTransactionId ? { bankTransactionId } : {}), quickExpenseId, resolutionId, start };
 }
 

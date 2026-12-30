@@ -66,6 +66,7 @@ export function ExpenseEntryPage({ activeFlow, activeMethod, children, staff }: 
     <div className="space-y-5">
       <header className={card}>
         <h1 className="text-3xl font-bold">지출 등록·신청</h1>
+        {staff && <Link className={action + " mt-3"} href={expenseResolutionHref({ start: "simple" })}>간편 지출결의 작성</Link>}
         <p className="mt-2 text-slate-600">현재 상황과 돈의 출처를 선택하면 이 화면에서 바로 입력할 수 있어.</p>
       </header>
 

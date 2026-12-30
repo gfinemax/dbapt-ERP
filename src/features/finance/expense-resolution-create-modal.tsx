@@ -1,5 +1,8 @@
 "use client";
 
+import { ExpenseQuickEntry } from "./expense-quick-entry";
+import { ExpenseEntryRecovery } from "./expense-entry-recovery";
+import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
 import { finishFinanceTask } from "./finance-timing";
 import type { ExpenseProjectSelect } from "./expense-project-select";
 import type { ExpenseResolutionListItem } from "./expense-resolution-list";
@@ -88,6 +91,7 @@ const BudgetPanel = lazy(() => import("./resolution-budget-panel"));
 const BatchExpenseItemsSection = lazy(() => import("./expense-batch-item-editor"));
 
 export function ExpenseResolutionCreateModal({
+  assistant,
   editingId,
   refreshProfiles,
   onSaveForFunding,
@@ -125,7 +129,7 @@ export function ExpenseResolutionCreateModal({
   onAddAccountAllocation,
   onAttachBatchEvidence,
   onBatchItemChange,
-  onCancel,
+  onCancel: closeForm,
   onChange,
   onCopyBatchItem,
   onDeleteBatchItem,
@@ -152,6 +156,13 @@ export function ExpenseResolutionCreateModal({
   onSingleItemChange,
   onAccountAllocationChange,
 }: {
+  assistant: {
+    quick: boolean; setQuick: (enabled: boolean) => void; options: ExpenseResolutionFormOptions;
+    rawForm: ResolutionFormState; favoriteKey: string; recoveryKey: string; locked: boolean;
+    chooseSource: (source: string) => void; validation: string;
+    replace: (form: ResolutionFormState, restoreQuick?: boolean) => void;
+    saveNext?: () => Promise<boolean | undefined>;
+  };
   editingId?: string;
   refreshProfiles?: () => Promise<void>;
   onSaveForFunding?: () => Promise<boolean | undefined>;
@@ -216,6 +227,13 @@ export function ExpenseResolutionCreateModal({
   onSingleItemChange: (id: string, key: keyof SingleExpenseItem, value: string) => void;
   onAccountAllocationChange: (id: string, key: keyof AccountAllocation, value: string) => void;
 }) {
+  const { quick, setQuick } = assistant;
+  const flushRecovery = useRef<(() => void) | null>(null);
+  function onCancel() {
+    if (isSaving || isEvidenceUploading) return;
+    flushRecovery.current?.();
+    closeForm();
+  }
   const budgetProfiles = useContext(BudgetProfilesContext);
   const reviewBudget = automaticBudget?.snapshot ?? budgetSnapshot;
   const sourceReview = sourceApprovalError !== undefined;
@@ -314,6 +332,10 @@ export function ExpenseResolutionCreateModal({
       budgetItem: formState.budgetItem,
       description: links.length ? `${formState.expenseKind === "BANK_POST_APPROVAL" ? "통장 선출금" : "법인 체크카드 통장출금"} ${links.length}건` : "",
     })]);
+    if (dates.length) {
+      onChange("accountingDate", dates.at(-1)!);
+      onChange("budgetPeriod", dates.at(-1)!.slice(0, 7));
+    }
     onChange("actualExpenseDate", dates.at(-1) ?? "");
     onChange("plannedPaymentDate", dates.at(-1) ?? (isBankPostApproval ? "" : formState.plannedPaymentDate));
     onChange("bankTransactionId", "");
@@ -342,7 +364,7 @@ export function ExpenseResolutionCreateModal({
   const [isExpenseDetailOpen, setIsExpenseDetailOpen] = useState(false);
   useEffect(() => { if (isEditing) finishFinanceTask("edit"); }, [isEditing]);
   const [currentStep, setCurrentStep] = useState<ExpenseResolutionEditSection>(initialEditSection ?? (sourceReview ? 3 : isEditing ? "overview" : 1));
-  const isApprovalReview = currentStep === 3;
+  const isApprovalReview = !quick && currentStep === 3;
   const [showMobilePaper, setShowMobilePaper] = useState(false);
   const [preferPaper, setPreferPaper] = useState(false);
   const [mobileBudget, setMobileBudget] = useState(false);
@@ -354,7 +376,7 @@ export function ExpenseResolutionCreateModal({
     : reviewBudget.budgetId;
   const showLedger = Boolean(ledgerId && !preferPaper && !showMobilePaper);
   const [paperZoom, setPaperZoom] = useState(1);
-  const previewForm = useDeferredValue(isApprovalReview && automaticBudget && !automaticBudgetShortage ? automaticBudget.form : formState);
+  const previewForm = useDeferredValue((isApprovalReview || quick) && automaticBudget && !automaticBudgetShortage ? automaticBudget.form : formState);
   const documentPreview = buildDocumentPreview(previewForm);
   const displaySubject = formState.subject ? getResolutionSubject(formState) : "건명 미입력";
   const showEvidence = currentStep === "evidence" || (!isEditing && currentStep === 2);
@@ -371,6 +393,7 @@ export function ExpenseResolutionCreateModal({
   const moveToField = (step: typeof currentStep, fieldId: string, fallbackId = "expense-edit-details") => {
     setShowMobilePaper(false);
     setMobileBudget(false);
+    setQuick(false);
     setCurrentStep(step);
     const focusField = () => {
       const field = document.getElementById(fieldId) ?? document.getElementById(fallbackId);
@@ -440,7 +463,7 @@ export function ExpenseResolutionCreateModal({
   const hasEvidenceReason = ["ALTERNATIVE", "DEFICIENT", "NONE"].includes(formState.evidenceStatus) && Boolean(formState.missingEvidenceReason.trim());
   const reviewItems = [
     { complete: Boolean(formState.subject.trim()), label: "건명 입력" },
-    { complete: Boolean(formState.projectName.trim()), label: "프로젝트 선택" },
+    { complete: Boolean((automaticBudget && !automaticBudgetShortage ? automaticBudget.form : formState).projectName.trim()), label: "프로젝트 선택" },
     isBankPostApproval
       ? { complete: Boolean(formState.actualExpenseDate) && !(sourceReview && /실제 출금일이/.test(sourceApprovalError)), label: "실제 출금일" }
       : { complete: Boolean(formState.plannedPaymentDate), label: getExpenseDateLabel(formState.expenseTiming) },
@@ -513,6 +536,27 @@ export function ExpenseResolutionCreateModal({
     { key: "evidence", label: "증빙·연결정보", summary: `증빙 ${formState.evidenceFiles.length}개` },
   ] as const;
   const duplicateEvidenceIds = findDuplicateEvidenceIds(formState.evidenceFiles);
+  const quickForm = automaticBudget && !automaticBudgetShortage ? automaticBudget.form : formState;
+  const official = hasOfficialBudget || Boolean(automaticBudget && !automaticBudgetShortage);
+  const quickPolicy = evaluateDirectExpensePolicy({ ...quickForm, amount: totalAmount, source: quickForm.creationSource,
+    approvalLine: selectedApprovalRoute?.approvalLine, quickExpense: true }, directExpenseSettings);
+  const recognizing = quick && formState.inputMethod === "EVIDENCE_OCR" &&
+    formState.evidenceFiles.some(f => f.ocrJobId && f.ocrStatus === "REVIEW_REQUIRED");
+  const busy = Boolean(isSaving || isEvidenceUploading || isBudgetLoading || recognizing);
+  const quickDetail = expenseDetails.find(detail => detail.id === quickForm.expenseDetailId);
+  const quickError = budgetError || (isBudgetLoading ? "예산 조회 중…" : "") ||
+    (!canRequestApproval ? approvalBlockReason : "") ||
+    (official && (reviewBudget.annualRemainingAmount ?? reviewBudget.remainingBudgetAmount) < 0 ? "예산 잔액이 부족합니다." : "") ||
+    (duplicateEvidenceIds.size ? "중복된 증빙을 확인해 주세요." : "") ||
+    (quickForm.accountAllocations.length !== 1 ? "분할 계정은 일반 작성에서 확인하세요." : "") ||
+    (recognizing ? "증빙 인식 중…" : "") ||
+    (official && (!quickDetail || quickDetail.status !== "CONFIRMED" || quickDetail.budgetItem !== quickForm.budgetItem ||
+      (quickDetail.budgetId && quickDetail.budgetId !== reviewBudget.budgetId)) ? "등록된 운영비 세부항목과 공식 예산을 확인하세요." : "") ||
+    (official && quickPolicy.decision !== "ALLOWED" ? quickPolicy.reasons.join(" ") + " 일반 작성에서 확인하세요." : "") ||
+    assistant.validation || approvalBlockReason ||
+    (!quickForm.vendorName.trim() ? "거래처를 입력해 주세요." : "") ||
+    (!isBankPostApproval && !isCorporateCardPayment && (!quickForm.accountHolder.trim() || !quickForm.paymentBank.trim()) ? "은행과 예금주를 확인하세요." : "") ||
+    (!official ? "공식 예산을 확인하세요." : "");
   const displayedSupplyAmount = isBatch ? batchSummary.totalSupplyAmount : formState.singleItems.reduce((sum, item) => sum + item.supplyAmount, 0);
   const displayedVatAmount = isBatch ? batchSummary.totalVatAmount : formState.singleItems.reduce((sum, item) => sum + item.vatAmount, 0);
   const amountEquationDifference = totalAmount - (displayedSupplyAmount + displayedVatAmount);
@@ -647,11 +691,13 @@ export function ExpenseResolutionCreateModal({
             {isEditing ? (
               <p className="mt-1 break-words text-sm font-semibold text-[var(--color-stone)]">{formState.resolutionNo} · {displaySubject}</p>
             ) : <>
-              <p className="text-xs font-semibold text-[var(--color-stone)]">{lastSavedAt ? `마지막 임시저장 ${lastSavedAt}` : "아직 저장되지 않음"}</p>
+              <p className="text-xs font-semibold text-[var(--color-stone)]">{lastSavedAt ? `마지막 임시저장 ${lastSavedAt}` : formState.resolutionNo + " · " + formState.author}</p>
             </>}
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {isApprovalReview && sourceReview ? (
+          {quick ? ledgerId && !preferPaper && <Button size="sm" type="button" variant="outline" onClick={() => {
+            setShowMobilePaper(false); setMobileBudget(false); setPreferPaper(true);
+          }} className="hidden lg:inline-flex">결의서 미리보기</Button> : isApprovalReview && sourceReview ? (
             <>
               {approvalBlockReason && canRequestApproval && sourceRepair && !budgetError && <Button disabled={isSaving || isBudgetLoading} onClick={sourceRepair.open} variant="outline" size="sm" type="button">{sourceRepair.label}</Button>}
               <Button disabled={isSaving || isBudgetLoading || isEvidenceUploading || Boolean(approvalBlockReason)} onClick={onRequestApproval} size="sm" type="button">{isSaving ? "상신 중…" : "상신하기"}</Button>
@@ -663,24 +709,35 @@ export function ExpenseResolutionCreateModal({
           ) : (
             <Button disabled={isSaving} onClick={() => moveToField(3, "expense-approval-review-title")} size="sm" type="button" variant="outline">승인요청 검토</Button>
           )}
-          {ledgerId && <Button className="hidden lg:inline-flex" type="button" size="sm" variant="outline"
+          {!quick && !isBatch && !isQuickConversion && formState.creationSource === "DIRECT" &&
+            formState.approvalRecordKind !== "HISTORICAL" &&
+            (isBankPostApproval && formState.bankTransactionId && !formState.bankTransactions.length ||
+             !isEditing && formState.expenseKind === "GENERAL" && (formState.cardTransactionId ||
+               formState.expenseTiming === "ADVANCE" && formState.executionMethod === "VENDOR_DIRECT")) &&
+            <Button type="button" size="sm" variant="outline" onClick={() => { setQuick(true); setMobileBudget(false); setShowMobilePaper(false); }}>간편 작성</Button>}
+          {ledgerId && (!quick || preferPaper) && <Button className="hidden lg:inline-flex" type="button" size="sm" variant="outline"
             onClick={()=>setPreferPaper(!preferPaper)}>{preferPaper ? "예산·참여자" : "원본 펼치기"}</Button>}
           {ledgerId && <Button className="lg:hidden" type="button" size="sm" variant="outline"
             onClick={()=>{setMobileBudget(!mobileBudget);setPreferPaper(false);setShowMobilePaper(false);}}>{mobileBudget ? "입력 계속" : "예산·참여자"}</Button>}
           <Button className="lg:hidden" onClick={() => {setMobileBudget(false);setShowMobilePaper(!showMobilePaper);}} size="sm" type="button" variant="outline">
-            {showMobilePaper ? "입력으로 돌아가기" : "원본 보기"}
+            {showMobilePaper ? "입력으로 돌아가기" : quick ? "결의서 미리보기" : "원본 보기"}
           </Button>
-          <button aria-label={isEditing ? "수정 닫기" : "닫기"} className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)] disabled:opacity-50" disabled={isSaving} onClick={onCancel} type="button">
+          <button aria-label={isEditing ? "수정 닫기" : "닫기"} className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)] disabled:opacity-50" disabled={isSaving || isEvidenceUploading} onClick={onCancel} type="button">
             <X className="size-4" />
           </button>
           </div>
           </div>
+          <ExpenseEntryRecovery flush={flushRecovery} key={assistant.recoveryKey} storageKey={assistant.recoveryKey} form={assistant.rawForm}
+            options={assistant.options} restore={assistant.replace} quick={quick} busy={isSaving} />
+          {!quick && (formState.projectName !== assistant.rawForm.projectName || formState.approvalSkipReason !== assistant.rawForm.approvalSkipReason) &&
+            <p className="mt-1 text-xs font-medium text-emerald-800">운영비 자동 설정 · {[formState.projectName, formState.approvalSkipReason].filter(Boolean).join(" · ")} <button className="underline" type="button" onClick={() => moveToField(1, "expense-project-name")}>변경</button></p>}
           {isApprovalReview && approvalBlockReason && !sourceReview ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900">
               <p id="expense-approval-block" role="status">{approvalBlockReason}</p>
               {canRequestApproval && (needsBudgetLink || automaticBudgetShortage) ? <Button onClick={openBudgetFields} size="sm" type="button" variant="outline">예산 귀속 확인</Button> : null}
             </div>
           ) : null}
+          {recognizing ? <p role="status">증빙에서 거래 정보를 읽는 중…</p> : null}
           {isBudgetLoading ? <p role="status">공식 예산을 불러오는 중…</p> : null}
           {budgetError ? <p role="alert">{budgetError}</p> : null}
           {saveError ? (
@@ -695,7 +752,7 @@ export function ExpenseResolutionCreateModal({
           ) : null}
         </header>
 
-        {!ledgerId && !showMobilePaper && <p className="border-b bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700">
+        {!quick && !ledgerId && !showMobilePaper && <p className="border-b bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700">
           {isBudgetLoading ? "공식 예산 조회 중…" : budgetError ? "예산 조회에 실패했습니다. 예산항목과 귀속월을 확인해 주세요."
             : isBatch ? "세부 지출내역에서 항목별 예산을 확인하세요. 같은 예산으로 연결하면 잔액을 표시합니다."
             : "공식 예산항목을 선택하면 집행 금액과 잔액이 표시됩니다."}
@@ -740,6 +797,25 @@ export function ExpenseResolutionCreateModal({
           </section>
           <section aria-label="지출결의 입력" className={`@container min-h-0 min-w-0 flex-1 flex-col lg:flex lg:border-l ${showMobilePaper || (showLedger && mobileBudget) ? "hidden" : "flex"}`}>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {quick ? <ExpenseQuickEntry form={quickForm} options={assistant.options} busy={busy} locked={assistant.locked}
+          automatic={quickForm.projectName !== assistant.rawForm.projectName || quickForm.approvalSkipReason !== assistant.rawForm.approvalSkipReason}
+          favoriteKey={assistant.favoriteKey} replace={next => assistant.replace({
+            ...next,
+            projectName: next.projectName === quickForm.projectName ? assistant.rawForm.projectName : next.projectName,
+            approvalSkipReason: assistant.rawForm.approvalSkipReason,
+          })}
+          onChange={onChange} source={assistant.chooseSource}
+          onAmount={amount => {
+            const item = formState.singleItems[0];
+            if (!item) return;
+            onSingleItemChange(item.id, "vatMode", "UNKNOWN");
+            onSingleItemChange(item.id, "quantity", "1");
+            onSingleItemChange(item.id, "unitPrice", amount);
+          }}
+          onAttach={files => void onUploadEvidenceFiles(files)} onRemove={onRemoveEvidenceFile} onOpen={onOpenEvidenceOriginal}
+          uploadError={evidenceUploadError} amount={totalAmount} budget={reviewBudget} official={official} error={quickError}
+          approvalLine={selectedApprovalRoute?.approvalLine.map(s => s.approver).join(" → ") || "결재선 확인"}
+          openGeneral={() => { setQuick(false); setCurrentStep(1); }} /> : <>
         {isEditing ? (
           <>
             <div aria-label="상세 수정" className="sticky top-0 z-10 flex flex-wrap gap-1 border-b bg-white p-2" role="group">
@@ -1609,18 +1685,22 @@ export function ExpenseResolutionCreateModal({
             {currentStep === 2 ? debitPreview : null}
           </aside> : null}
         </div>
+        </>}
         </div>
 
         <footer className="max-h-[45dvh] shrink-0 overflow-y-auto border-t border-[var(--color-soft-border)] bg-white px-3 py-2">
           {isEditing && editingApprovalStatus === "승인대기" ? <p className="w-full text-sm font-medium text-[var(--color-stone)]">수정사항을 저장하면 작성중으로 돌아갑니다. 결재를 다시 요청해야 합니다.</p> : null}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button className="mr-auto" disabled={isSaving} onClick={onCancel} variant="outline">취소</Button>
-            {!isEditing && (currentStep === 2 || currentStep === 3) ? <Button className="rounded-full" onClick={() => setCurrentStep(currentStep === 3 ? 2 : 1)} variant="outline">이전</Button> : null}
+            <Button className="mr-auto" disabled={isSaving || isEvidenceUploading} onClick={onCancel} variant="outline">취소</Button>
+            {!quick && !isEditing && (currentStep === 2 || currentStep === 3) ? <Button className="rounded-full" onClick={() => setCurrentStep(currentStep === 3 ? 2 : 1)} variant="outline">이전</Button> : null}
             {isEditing && isApprovalReview ? (
               <Button className="rounded-full" disabled={isSaving} onClick={() => moveToField("overview", "expense-reason")} type="button" variant="outline">검토 닫기</Button>
             ) : null}
-            <Button disabled={isSaving || isBudgetLoading} className="rounded-full" onClick={() => void handleSaveDraft()} variant={isEditing && currentStep !== 3 ? "default" : "outline"}>{isSaving ? "저장 중…" : isEditing ? "수정사항 저장" : hasUnlinkedCorporateCard ? "카드 사용 임시등록" : "임시저장"}</Button>
-            {!isEditing && (currentStep === 1 || currentStep === 2) ? (
+            <Button disabled={busy} className="rounded-full" onClick={() => void handleSaveDraft()} variant={isEditing && currentStep !== 3 ? "default" : "outline"}>{isSaving ? "저장 중…" : isEditing ? "수정사항 저장" : hasUnlinkedCorporateCard ? "카드 사용 임시등록" : "임시저장"}</Button>
+            {assistant.saveNext && !isBatch && (quick || isBankPostApproval || formState.cardTransactionId) &&
+              <Button type="button" disabled={busy || totalAmount <= 0} variant="outline" onClick={() => void assistant.saveNext?.()}>저장 후 다음 거래</Button>}
+            {quick && <Button disabled={busy || Boolean(quickError)} type="button" onClick={onRequestApproval}>결재 상신</Button>}
+            {!quick && !isEditing && (currentStep === 1 || currentStep === 2) ? (
               <Button className="rounded-full" onClick={() => moveToField(currentStep === 1 ? 2 : 3, "expense-edit-details")} variant="outline">다음 단계</Button>
             ) : null}
           </div>

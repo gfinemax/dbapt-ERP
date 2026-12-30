@@ -8,6 +8,18 @@ import { expenseDb, requireExpenseActor } from "./expense-authorization";
 import { getNextExpenseResolutionNoFromSupabase } from "./expense-resolution-repository";
 import { readPendingWithdrawals } from "./expense-pending-withdrawals";
 
+async function recentClassifications(organizationId: string) {
+  const { data } = await expenseDb().schema("finance").from("expense_resolutions")
+    .select("detail_id:expense_detail_id,vendor:resolution_data->>vendorName,account_title:resolution_data->>representativeAccountTitle,project:project_name")
+    .eq("organization_id", organizationId).is("deleted_at", null).eq("approval_status", "승인완료")
+    .not("expense_detail_id", "is", null).order("approved_at", { ascending: false, nullsFirst: false })
+    .order("updated_at", { ascending: false }).limit(100);
+  return (data ?? []).flatMap(row => typeof row.vendor === "string" && row.detail_id ? [{
+    vendor: row.vendor, detailId: row.detail_id, accountTitle: row.account_title ?? undefined,
+    projectName: typeof row.project === "string" ? row.project : undefined,
+  }] : []);
+}
+
 export async function loadExpenseResolutionFormOptions(
   bankTransactionId?: string,
   linkedIds?: string[] | Promise<string[]> | "bulk",
@@ -18,24 +30,19 @@ export async function loadExpenseResolutionFormOptions(
   if (linkedIds === "bulk") {
     const [settings, expenseDetails, subjects, recent] = await Promise.all([
       getExpenseComplianceSettings(organizationId), expenseChoices(organizationId), accountChoices(organizationId),
-      expenseDb().schema("finance").from("expense_resolutions")
-        .select("detail_id:expense_detail_id,vendor:resolution_data->>vendorName,account_title:resolution_data->>representativeAccountTitle")
-        .eq("organization_id", organizationId).is("deleted_at", null).eq("approval_status", "승인완료")
-        .not("expense_detail_id", "is", null).order("approved_at", { ascending: false, nullsFirst: false })
-        .order("updated_at", { ascending: false }).limit(100),
+recentClassifications(organizationId),
     ]);
     return {
       approvalDocuments: [], bankTransactions: [], cardTransactions: [], expenseDetails,
       primaryAccounts: subjects?.filter(subject => subject.isActive && subject.isPrimary && subject.subjectType === "지출" && subject.normalBalance === "차변").map(subject => subject.name),
-      recentWithdrawalClassifications: (recent.data ?? []).flatMap(row =>
-        typeof row.vendor === "string" && row.detail_id ? [{ vendor: row.vendor, detailId: row.detail_id, accountTitle: row.account_title ?? undefined }] : []),
+      recentWithdrawalClassifications: recent,
       directExpenseSettings: settings ?? defaultExpenseComplianceSettings,
     };
   }
   const candidates = Promise.resolve(linkedIds).then(ids => ids?.length
     ? listUnresolvedWithdrawalTransactions(organizationId, ids.length, ids)
     : listUnresolvedWithdrawalTransactions(organizationId, 500));
-  const [approvalDocuments, directExpenseSettings, bankTransactions, cardTransactions, expenseDetails, nextResolutionNo, subjects, selected] = await Promise.all([
+  const [approvalDocuments, directExpenseSettings, bankTransactions, cardTransactions, expenseDetails, nextResolutionNo, subjects, selected, recentWithdrawalClassifications] = await Promise.all([
     listApprovedApprovalDocumentCandidates(organizationId, 50),
     getExpenseComplianceSettings(organizationId),
     candidates,
@@ -44,6 +51,7 @@ export async function loadExpenseResolutionFormOptions(
     linkedIds ? undefined : getNextExpenseResolutionNoFromSupabase(actor),
     accountChoices(organizationId),
     bankTransactionId ? readPendingWithdrawals(organizationId, true, bankTransactionId) : undefined,
+    recentClassifications(organizationId).catch(() => []),
   ]);
 
   return {
@@ -55,6 +63,6 @@ export async function loadExpenseResolutionFormOptions(
     directExpenseSettings: directExpenseSettings ?? defaultExpenseComplianceSettings,
     expenseDetails,
     primaryAccounts: subjects?.filter(s => s.isActive && s.isPrimary && s.subjectType === "지출" && s.normalBalance === "차변").map(s => s.name),
-    nextResolutionNo,
+    nextResolutionNo, recentWithdrawalClassifications,
   };
 }
