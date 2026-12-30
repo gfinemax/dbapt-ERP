@@ -22,10 +22,11 @@ type SaveContext = {
   formBankTransactionCandidates: BankTransactionResolutionCandidate[];
   resolutions: (ExpenseAdvanceSource & { id: string })[];
   setSaveError: (message: string) => void;
+  checkOnly?: boolean;
 };
 
 export function prepareResolutionForSave(
-  { formEditingResolution, viewer, initialBudgetProfiles, formBankTransactionCandidates, resolutions, setSaveError }: SaveContext,
+  { formEditingResolution, viewer, initialBudgetProfiles, formBankTransactionCandidates, resolutions, setSaveError, checkOnly }: SaveContext,
   mode: "preview" | "draft" | "approval-request", formState: ResolutionFormState, formOptions: ExpenseResolutionFormOptions,
   source?: BankTransactionResolutionCandidate,
 ) {
@@ -48,10 +49,15 @@ export function prepareResolutionForSave(
     (i.vatMode === "MANUAL" && i.vatAmount > Math.ceil(i.totalAmount / 11)+1))) {
     setSaveError("품목별 공급가액과 부가세를 확인해 주세요."); return false;
   }
-  const bankGross = formState.bankTransactions.reduce((sum,entry)=>sum+entry.amount,0)
-    || source?.withdrawalAmount || formBankTransactionCandidates.find(bank=>bank.id===formState.bankTransactionId)?.withdrawalAmount;
+  const linkedBank = source ?? formBankTransactionCandidates.find(bank => bank.id === formState.bankTransactionId);
+  const bankGross = formState.bankTransactions.reduce((sum, entry) => sum + entry.amount, 0) || linkedBank?.withdrawalAmount;
   if (!isPreview && !isBatch && bankGross && bankGross !== totalPaymentAmount) {
     setSaveError("결의금액이 통장 출금액과 다릅니다. 부가세 포함 여부를 확인해 주세요."); return false;
+  }
+  if (mode === "approval-request" && formState.expenseKind === "BANK_POST_APPROVAL" && !isBatch
+    && !formState.bankTransactions.length && linkedBank
+    && (linkedBank.sourceTransactionDate ?? linkedBank.transactedAt.slice(0, 10)) !== formState.actualExpenseDate) {
+    setSaveError("실제 출금일이 통장 원본과 다릅니다. 연결된 출금거래를 확인해 주세요."); return false;
   }
   const itemBudgetProfiles = isBatch
     ? batchSummary.items.map((item) => resolveBudgetProfile(item.budgetItem, formState.budgetPeriod, initialBudgetProfiles))
@@ -123,6 +129,7 @@ export function prepareResolutionForSave(
   const pettyCashTransactions = formState.expenseKind === "PETTY_CASH_BATCH" || formState.expenseKind === "RECURRING_BATCH" ? formState.batchItems.map((item) => ({ accountTitle: item.accountTitle, amount: item.totalAmount, businessPurpose: item.businessPurpose || formState.reason || item.description, evidenceKind: item.evidenceKind, evidenceStatus: item.evidenceStatus, factConfirmationId: item.factConfirmationId, id: item.id, item: item.itemTitle, overrideReason: item.overBudgetReason, spender: item.actualSpender || formState.advancePayer || formState.author, transactionDate: item.expenseDate, vendor: item.vendorName })) : undefined;
   const compliance = validateExpenseCompliance({ beforeExpense: formState.expenseTiming === "ADVANCE", actualExpenseDate: formState.actualExpenseDate, bankTransactionId: formState.bankTransactionId || undefined, bankTransactionCount: formState.bankTransactions.length, evidenceKind: formState.evidenceKind, evidenceStatus: formState.evidenceStatus, expenseKind: formState.expenseKind, missingEvidenceReason: formState.missingEvidenceReason, pettyCashItems: pettyCashTransactions, postApprovalReason: formState.postApprovalReason, settings: formOptions.directExpenseSettings });
   if (mode === "approval-request" && compliance.errors.length) { setSaveError(compliance.errors.join(" ")); return; }
+  if (checkOnly) return;
   const nextResolution: ManagedExpenseResolution = {
     creationSource: formState.creationSource,
     approvalDocumentId: linkedApproval?.id,

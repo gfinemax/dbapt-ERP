@@ -296,7 +296,16 @@ describe("ExpenseApprovalInboxPage", () => {
   it("summarizes the budget and exposes lookup errors without a stale normal status", async () => {
     const base = expenseResolutionFixture();
     const row = { ...base, budgetSnapshot: { ...base.budgetSnapshot, currentAnnualBudgetAmount: 1200000,
-      annualRemainingAmount: 322943, budgetCheckStatus: "정상" as const, budgetUsageRate: 73.1 } };
+      annualRemainingAmount: 322943, budgetCheckStatus: "정상" as const, budgetUsageRate: 73.1 },
+      missingEvidenceReason: "첨부 대신 통장 거래 원본을 연결했습니다.",
+      history: [...base.history, {
+        id: "request-budget", actionAt: "2026-11-01T00:00:00Z", actionLabel: "승인요청", actionType: "REQUESTED_APPROVAL" as const,
+        actorName: "작성자", actorTitle: "사무국", budgetDecision: {
+          ...base.budgetSnapshot, source: "OFFICIAL_BUDGET" as const, lookupStatus: "LINKED" as const, checkedAt: "2026-11-01T00:00:00Z",
+          budgetItem: "도서인쇄비", budgetPeriod: "2026-10", annualRemainingAmount: 400000,
+        },
+      }],
+    };
     const props = { initialDetailId: row.id, initialResolutions: [row] };
     const { rerender } = render(<ExpenseApprovalInboxPage {...props} />);
     const heading = await screen.findByRole("heading", { name: "예산 판단" });
@@ -305,6 +314,11 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(within(budget).getByText("322,943원")).toBeVisible();
     expect(within(budget).getByText("73.1%")).toBeVisible();
     fireEvent.click(heading.closest("summary")!);
+    expect(within(budget).getByText("상신 당시 예산")).toBeVisible();
+    expect(within(budget).getByText("2026-10 · 도서인쇄비 · 400,000원 잔액")).toBeVisible();
+    const evidenceSummary = screen.getByText("지급 · 증빙");
+    fireEvent.click(evidenceSummary);
+    expect(within(evidenceSummary.closest("details")!).getByText("첨부 대신 통장 거래 원본을 연결했습니다.")).toBeVisible();
     expect(within(budget).getByText("연간 승인예산")).toBeVisible();
     rerender(<ExpenseApprovalInboxPage {...props} budgetDataError="조회 오류" />);
     expect(within(budget).getByText("조회 오류")).toBeVisible();

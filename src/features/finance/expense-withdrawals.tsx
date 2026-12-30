@@ -26,7 +26,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
   onDraft: (id: string) => void;
   onStart: () => void;
   onSave: (source: Withdrawal, edits: WithdrawalDraftEdits, saved: ManagedExpenseResolution[]) => Promise<ManagedExpenseResolution>;
-  onFinish: (saved: ManagedExpenseResolution[]) => void;
+  onFinish: (saved: ManagedExpenseResolution[], openReview: boolean) => void;
   draftOptions?: DraftOptions;
   loadDraftOptions?: () => Promise<DraftOptions>;
   busy: boolean;
@@ -125,7 +125,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
       running.current = false;
       setActive("");
       setStopping(false);
-      onFinish(saved);
+      onFinish(saved, review.length === 1);
     }
   }
 
@@ -200,7 +200,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
               </td>
               <td className="whitespace-nowrap text-right font-bold tabular-nums">{formatAmount(source.withdrawalAmount)}</td>
               <td className="w-48 px-4 py-2">
-                {saved ? <Link prefetch={false} target="_blank" rel="noopener noreferrer" className="font-bold text-[var(--color-deep-cobalt)] underline" href={expenseResolutionHref({ resolutionId: saved.id, mode: "edit" })}>{saved.resolutionNo} ↗</Link>
+                {saved ? <Link prefetch={false} target="_blank" rel="noopener noreferrer" className="font-bold text-[var(--color-deep-cobalt)] underline" href={expenseResolutionHref({ resolutionId: saved.id, mode: "edit", editSection: "3" })}>{saved.resolutionNo} ↗</Link>
                   : active === source.id ? "저장 중…" : row.error ? <span className="text-xs text-red-700">{row.error}</span>
                   : !row.edits.subject.trim() ? "건명 입력 필요" : "대기"}
               </td>
@@ -219,7 +219,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
           : remaining.length ? <button type="button" className={primary} disabled={busy || !ready || optionsLoading || optionsFailed} onClick={() => void saveDrafts()}>
             {failed === ready && ready > 0 ? `실패 ${failed}건 다시 저장` : `${ready}건 일괄 임시저장`}
           </button>
-          : <Link href={expenseResolutionHref({ resolutionId: review[0].saved!.id, mode: "edit" })} className={primary}>첫 결의서 검토</Link>}
+          : <Link href={expenseResolutionHref({ resolutionId: review[0].saved!.id, mode: "edit", editSection: "3" })} className={primary}>첫 결의서 검토</Link>}
       </div>
     </section>;
   }

@@ -35,6 +35,6 @@ export function recoverExpenseEditAfterUpdate(
   return true;
 }
 
-export function expenseResolutionHref(entry: { resolutionId: string; mode?: "edit"; scope?: "processed" } | { scope: "processed" } | { quickExpenseId: string } | { start: ExpenseEntryStart }) {
+export function expenseResolutionHref(entry: { resolutionId: string; mode?: "edit"; editSection?: "3"; scope?: "processed" } | { scope: "processed" } | { quickExpenseId: string } | { start: ExpenseEntryStart }) {
   return `/finance/expense-resolutions?${new URLSearchParams(entry)}`;
 }

@@ -26,7 +26,7 @@ export function useResolutionDetail(
     setSaveError("");
     if (!loadResolutionDetail) {
       setSelectedDetailId(id);
-      return;
+      return { id };
     }
     setPendingDetailId(id);
     try {
@@ -38,6 +38,7 @@ export function useResolutionDetail(
         ? current.map((item) => item.id === id ? { ...detail, workflowTransactionId: detail.workflowTransactionId ?? item.workflowTransactionId } : item)
         : [detail, ...current]);
       setSelectedDetailId(id);
+      return { id, detail };
     } catch (error) {
       if (request === detailRequest.current) setSaveError(error instanceof Error ? error.message : "지출결의서 상세를 불러오지 못했습니다.");
     } finally {

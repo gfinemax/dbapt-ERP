@@ -331,6 +331,7 @@ export function ExpenseResolutionDetailWorkspace({
   const bankPost = resolution.expenseKind === "BANK_POST_APPROVAL";
   const withdrawalCount = linkedBankIds(resolution).length;
   const withdrawalStatus = withdrawalCount ? `통장 거래 ${withdrawalCount}건 연결` : "출금 확인 필요";
+  const submittedBudget = review && timelineItems.find((item) => item.actionType === "REQUESTED_APPROVAL")?.budgetDecision;
   const usageRate = Number.isFinite(budget.budgetUsageRate) ? Math.max(0, budget.budgetUsageRate) : 0;
   const hasRelatedInformation = Boolean(resolution.relatedContract || resolution.relatedMeeting || resolution.voucherNo);
   const nextAction = resolution.approvalStatus !== "승인완료"
@@ -591,7 +592,7 @@ export function ExpenseResolutionDetailWorkspace({
         </section>
 
         {review?.voucherBelow && review.voucher}
-        <ExpenseBudgetInspector compact={Boolean(review)} approvalDocumentId={resolution.approvalDocumentId} approvalDocumentNo={resolution.approvalDocumentNo} budget={budget} budgetDataError={budgetDataError} budgetItem={resolution.budgetItem} budgetOverReason={resolution.budgetOverReason} linkedApproval={linkedApproval} />
+        <ExpenseBudgetInspector compact={Boolean(review)} approvalDocumentId={resolution.approvalDocumentId} approvalDocumentNo={resolution.approvalDocumentNo} budget={budget} budgetDataError={budgetDataError} budgetItem={resolution.budgetItem} budgetOverReason={resolution.budgetOverReason} linkedApproval={linkedApproval} submittedBudget={submittedBudget} />
 
         <details open={!review} className="mt-4 border-t border-[var(--color-soft-border)] pt-4">
           <summary className="cursor-pointer text-sm font-bold">{bankPost ? "출금 · 증빙" : "지급 · 증빙"}</summary>
@@ -599,6 +600,8 @@ export function ExpenseResolutionDetailWorkspace({
             <InspectorRow label={bankPost ? "출금상태" : "지급상태"} value={bankPost ? withdrawalStatus : resolution.paymentStatus} />
             <InspectorRow label={bankPost ? "실제 출금일" : "지급예정"} value={(bankPost ? resolution.actualExpenseDate : resolution.plannedPaymentDate) || "미정"} />
             <InspectorRow label="증빙자료" value={evidenceRows.length ? `${evidenceRows.length}/${itemCount} 첨부` : "미첨부"} />
+            {resolution.missingEvidenceReason?.trim() && <InspectorRow label="미첨부 사유" value={resolution.missingEvidenceReason} />}
+            {review && resolution.voucherNo && <InspectorRow label="연결 전표" value={resolution.voucherNo} />}
             {resolution.bankTransactions?.length ? <InspectorRow label="통장거래" value={`${resolution.bankTransactions.length}/${itemCount} 연결`} /> : resolution.bankTransactionId ? <InspectorRow label="통장거래" value="1건 연결" /> : null}
             {isCorporateCardPayment ? <InspectorRow label="결제수단" value={resolution.cardSettlementMode === "BANK_DIRECT" ? "법인카드 · 통장 건별출금" : "법인카드 · 카드사 합계청구"} /> : null}
           </dl>

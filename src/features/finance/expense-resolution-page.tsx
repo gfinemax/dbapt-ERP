@@ -128,7 +128,6 @@ import {
   useRef,
   useDeferredValue,
   useTransition,
-  useCallback,
   useMemo,
   useEffect,
   useEffectEvent,
@@ -423,6 +422,7 @@ export function ExpenseResolutionPage({
   const [editingResolutionId, setEditingResolutionId] = useState<string | null>(initialEditResolution?.id ?? null);
   const [editingBudgetLink, setEditingBudgetLink] = useState(initialEditSection === "budget");
   const [editingSection, setEditingSection] = useState(initialEditSection === "budget" ? undefined : initialEditSection);
+  const [sourceReview, setSourceReview] = useState(Boolean(initialBankDraft || (initialEditSection === 3 && initialEditResolution && isSourceDraft(initialEditResolution))));
   const isEditingInWorkspace = Boolean(editingResolutionId && !isCreateModalOpen);
   const isFormOpen = isCreateModalOpen || isEditingInWorkspace;
   const [offPageResolutionId, setOffPageResolutionId] = useState<string>();
@@ -696,6 +696,7 @@ export function ExpenseResolutionPage({
     setEvidenceUploadError("");
     setVendorRegistrationNotice("");
     setEditingResolutionId(null);
+    setSourceReview(Boolean(selected));
     expenseDetailSelectionRef.current = "AUTO";
     const nextNo = getNextResolutionNoForLoadedPage(resolutions, initialNextResolutionNo ?? options.nextResolutionNo);
     setFormState(selected ? createBankTransactionDraftFormState(selected, nextNo, currentUserName) : createFormState(nextNo, undefined, currentUserName));
@@ -708,6 +709,7 @@ export function ExpenseResolutionPage({
     if (!options) return;
     setQuickConversionSourceId(null);
     setEditingResolutionId(null);
+    setSourceReview(false);
     expenseDetailSelectionRef.current = "AUTO";
     setBatchImportResult(null);
     setBatchImportFileName("");
@@ -728,6 +730,7 @@ export function ExpenseResolutionPage({
     setEditingResolutionId(null);
     setEditingBudgetLink(false);
     setEditingSection(undefined);
+    setSourceReview(false);
     setQuickConversionSourceId(null);
     setSaveError("");
     if (isEditingInWorkspace) {
@@ -747,6 +750,12 @@ export function ExpenseResolutionPage({
     return !isLegacySmallExpenseResolution(resolution) && (viewer
       ? canEditExpense(resolution, viewer)
       : resolution.author === currentUserName && ["작성중", "승인대기", "반려"].includes(resolution.approvalStatus));
+  }
+
+  function isSourceDraft(resolution: ManagedExpenseResolution) {
+    return resolution.expenseKind === "BANK_POST_APPROVAL" && resolution.resolutionType === "SINGLE"
+      && resolution.approvalStatus === "작성중" && resolution.approvalPolicy?.kind !== "HISTORICAL"
+      && linkedBankIds(resolution).length === 1;
   }
 
   async function openEditWorkspace(resolution: ManagedExpenseResolution, budgetLink = false, section?: ExpenseResolutionEditSection) {
@@ -776,6 +785,7 @@ export function ExpenseResolutionPage({
     setEditingResolutionId(resolution.id);
     setEditingBudgetLink(budgetLink);
     setEditingSection(section);
+    setSourceReview(section === 3 && isSourceDraft(resolution));
     expenseDetailSelectionRef.current = "MANUAL";
     setFormState(createEditFormState(resolution));
   }
@@ -799,10 +809,16 @@ export function ExpenseResolutionPage({
     });
   }
 
-  const openListDetail = useCallback((id: string) => {
+  async function openListDetail(id: string) {
     listScrollTop.current = listViewport.current?.scrollTop ?? 0;
-    return openDetailModal(id);
-  }, [openDetailModal]);
+    const selection = await openDetailModal(id);
+    if (!selection) return;
+    const draft = selection.detail ?? findDocument(id);
+    if (draft && isSourceDraft(draft) && (listScope === "actionable" || listScope === "mine")
+      && (!viewer || draft.authorization?.author_user_id === viewer.user_id || canAutoLinkExpenseAccounts(draft, viewer))) {
+      await openEditWorkspace(draft, false, 3);
+    }
+  }
 
   async function openDetailEvidence(storagePath: string) {
     if (!createEvidenceDownloadUrl) return;
@@ -1627,9 +1643,11 @@ export function ExpenseResolutionPage({
     mode: "preview" | "draft" | "approval-request", form: ResolutionFormState, options: ExpenseResolutionFormOptions,
     source?: BankTransactionResolutionCandidate,
     profiles = budgetProfiles,
+    checkError?: (message: string) => void,
   ) {
     return prepareResolutionForSave({
-      formEditingResolution, viewer, initialBudgetProfiles: profiles, formBankTransactionCandidates, resolutions, setSaveError,
+      formEditingResolution, viewer, initialBudgetProfiles: profiles, formBankTransactionCandidates, resolutions,
+      setSaveError: checkError ?? setSaveError, checkOnly: Boolean(checkError),
     }, mode, form, options, source);
   }
 
@@ -1679,7 +1697,7 @@ export function ExpenseResolutionPage({
     return persistResolution ? persistResolution(draft) : draft;
   }
 
-  function finishWithdrawalDrafts(saved: ManagedExpenseResolution[]) {
+  function finishWithdrawalDrafts(saved: ManagedExpenseResolution[], openReview: boolean) {
     setSavingWithdrawals(false);
     bulkBudgets.current.clear();
     if (saved.length) {
@@ -1692,11 +1710,26 @@ export function ExpenseResolutionPage({
       }
     }
     refreshBankSources();
+    if (openReview && saved.length === 1) {
+      withdrawals.setOpen(false);
+      void openEditWorkspace(saved[0], false, 3);
+    }
+  }
+
+  const approvalForm = budgetReadyToApply && suggestedBudgetForm ? suggestedBudgetForm : formState;
+  let sourceApprovalError = "";
+  if (sourceReview && isFormOpen && !isFormBudgetLoading) {
+    if (viewer && formEditingResolution && !getExpenseAuthorizationReadiness(formEditingResolution).ready
+      && !canAutoLinkExpenseAccounts(formEditingResolution, viewer)) {
+      sourceApprovalError = "작성자·결재선 계정 연결을 확인해 주세요.";
+    } else {
+      buildResolutionForSave("approval-request", approvalForm, formOptions, undefined, budgetProfiles, error => { sourceApprovalError = error; });
+    }
   }
 
   async function saveResolution(mode: "draft" | "approval-request") {
     if (savingResolution.current || isFormBudgetLoading) return;
-    const formToSave = mode === "approval-request" && budgetReadyToApply && suggestedBudgetForm ? suggestedBudgetForm : formState;
+    const formToSave = mode === "approval-request" ? approvalForm : formState;
     const resolutionToSave = buildResolutionForSave(mode, formToSave, formOptions);
     if (!resolutionToSave) return false;
 
@@ -2135,6 +2168,7 @@ export function ExpenseResolutionPage({
       canRestoreHistorical={canManageAccounting(viewer?.permissions)}
       editingApprovalStatus={formEditingResolution?.approvalStatus}
       initialEditSection={editingSection}
+      sourceApprovalError={sourceReview ? sourceApprovalError : undefined}
       isEditing={Boolean(editingResolutionId)}
       isQuickConversion={Boolean(quickConversionSourceId)}
       isEvidenceUploading={isEvidenceUploading}
@@ -2334,7 +2368,7 @@ export function ExpenseResolutionPage({
           </section>
           {!withdrawals.open && <ExpenseResolutionSplitter />}
           {!withdrawals.open && <div aria-label="선택한 지출결의서" className="min-h-0 min-w-0">
-      {selectedDetail ? (
+      {selectedDetail && !(sourceReview && isFormOpen) ? (
         <ExpenseAccountSubjectGuide
           correctedId={selectedDetail.operatingAccount ? undefined : selectedDetail.correctedAccountSubjectId}
           key={selectedDetail.id}

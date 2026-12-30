@@ -3,7 +3,7 @@
 import { useId } from "react";
 import type { ApprovalDocumentCandidate } from "@/features/approval/approval-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
-import type { BudgetSnapshot } from "./expense-resolution-types";
+import type { BudgetSnapshot, ExpenseResolutionHistoryItem } from "./expense-resolution-types";
 
 export function getBudgetSourcePresentation(input: { budgetDataError?: string; budgetLinked: boolean; hasApproval: boolean; isOutOfBudget: boolean; reservedAmount: number }) {
   if (input.budgetDataError) return ["예산 조회 실패", "공식 예산 확인 필요", input.budgetDataError] as const;
@@ -28,7 +28,7 @@ function Row({ emphasized = false, label, value }: { emphasized?: boolean; label
   return <div className="flex items-start justify-between gap-4"><dt className="text-[var(--color-stone)]">{label}</dt><dd className={`text-right ${emphasized ? "text-base font-black" : "font-bold"}`}>{value}</dd></div>;
 }
 
-export function ExpenseBudgetInspector({ compact, approvalDocumentId, approvalDocumentNo, budget, budgetDataError, budgetItem, budgetOverReason, linkedApproval }: { compact?: boolean; approvalDocumentId?: string; approvalDocumentNo?: string; budget: BudgetSnapshot; budgetDataError?: string; budgetItem: string; budgetOverReason?: string; linkedApproval?: ApprovalDocumentCandidate }) {
+export function ExpenseBudgetInspector({ compact, heading = "예산 판단", approvalDocumentId, approvalDocumentNo, budget, budgetDataError, budgetItem, budgetOverReason, linkedApproval, submittedBudget }: { compact?: boolean; heading?: string; approvalDocumentId?: string; approvalDocumentNo?: string; budget: BudgetSnapshot; budgetDataError?: string; budgetItem: string; budgetOverReason?: string; linkedApproval?: ApprovalDocumentCandidate; submittedBudget?: ExpenseResolutionHistoryItem["budgetDecision"] }) {
   const titleId = useId();
   const budgetLinked = budget.monthlyBudgetAmount > 0 || budget.currentAnnualBudgetAmount > 0;
   const annual = budget.annualRemainingAmount !== undefined;
@@ -40,7 +40,7 @@ export function ExpenseBudgetInspector({ compact, approvalDocumentId, approvalDo
   return <details open={!compact || !showAmounts} className="mt-4 border-t border-[var(--color-soft-border)] pt-4" aria-labelledby={titleId}>
     <summary className="cursor-pointer">
       <div className="flex flex-wrap items-center gap-1.5">
-        <h3 className="mr-auto text-base font-bold" id={titleId}>예산 판단</h3>
+        <h3 className="mr-auto text-base font-bold" id={titleId}>{heading}</h3>
         <Status value={badge} />
         {showAmounts && <Status value={budget.budgetCheckStatus} />}
       </div>
@@ -67,7 +67,13 @@ export function ExpenseBudgetInspector({ compact, approvalDocumentId, approvalDo
           <Row label="연간 집행액" value={formatExpenseResolutionAmount(budget.annualUsedAmount ?? 0)} />
           <Row label="연간 예약·결재 중" value={formatExpenseResolutionAmount((budget.annualReservedAmount ?? 0) + (budget.annualPendingAmount ?? 0))} />
           <Row label="이번 달 집행액" value={formatExpenseResolutionAmount(budget.usedAmount)} />
-        </> : <Row label="월 예산" value={formatExpenseResolutionAmount(budget.monthlyBudgetAmount)} />}
+        </> : <>
+          <Row label="월 예산" value={formatExpenseResolutionAmount(budget.monthlyBudgetAmount)} />
+          {heading === "예산 현황" && ([
+            ["기집행액", budget.usedAmount], ["집행 예약액", budget.reservedAmount ?? 0],
+            ["승인대기액", budget.pendingApprovalAmount], ["지급대기액", budget.paymentWaitingAmount],
+          ] as const).map(([name, amount]) => <Row key={name} label={name} value={formatExpenseResolutionAmount(amount)} />)}
+        </>}
         <Row emphasized label="이번 결의" value={formatExpenseResolutionAmount(budget.currentRequestAmount)} />
         {!annual && <Row emphasized label="월 예상 누계" value={formatExpenseResolutionAmount(budget.expectedUsedAmount)} />}
       </dl>
@@ -75,7 +81,13 @@ export function ExpenseBudgetInspector({ compact, approvalDocumentId, approvalDo
     </> : <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
       {label !== badge && <p className="font-black">{label}</p>}
       <p className="leading-6">{description}</p>
+      {heading === "예산 현황" && <p>{budget.budgetPeriod}</p>}
       {approvalDocumentNo && <p className="mt-2 text-xs font-bold">연결 기안: {approvalDocumentNo}</p>}
     </div>}
+    {submittedBudget && <dl className="mt-3 border-t pt-3 text-sm">
+      <Row label="상신 당시 예산" value={`${submittedBudget.budgetPeriod} · ${submittedBudget.budgetItem || "미연결"} · ${submittedBudget.lookupStatus === "LINKED"
+        ? formatExpenseResolutionAmount(submittedBudget.annualRemainingAmount ?? submittedBudget.remainingBudgetAmount) + " 잔액"
+        : submittedBudget.budgetCheckStatus}`} />
+    </dl>}
   </details>;
 }
