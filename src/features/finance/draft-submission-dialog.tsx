@@ -2,8 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { previewActionableDrafts, type DraftPreview, type DraftPreviewRequest } from "@/app/finance/expense-resolutions/draft-preview";
-import { bankDraftStates, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
+import { createBankDraftBudgetAdjustmentAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
+import { DraftReviewPanel } from "./draft-review-panel";
+import type { AdjustmentInput } from "./bank-draft-shortage-form";
+import { prepareActionableDrafts, previewActionableDrafts, type DraftGroup, type DraftPreview, type DraftPreviewRequest } from "@/app/finance/expense-resolutions/draft-preview";
+import { bankDraftPreparationSelection, bankDraftStates, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
 import { expenseResolutionHref } from "./expense-entry";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { submitBankDrafts } from "./submit-bank-drafts";
@@ -19,6 +22,10 @@ export default function DraftSubmissionDialog({ request, onClose }: {
   const [excluded, setExcluded] = useState<string[]>([]);
   const [outcomes, setOutcomes] = useState<BankDraftSubmissionOutcome[]>([]);
   const [phase, setPhase] = useState<"review" | "sending" | "done">("review");
+  const [changed, setChanged] = useState(false);
+  const pendingReview = useRef(false);
+  const [working, setWorking] = useState("");
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     const element = dialog.current!;
@@ -42,15 +49,70 @@ export default function DraftSubmissionDialog({ request, onClose }: {
   const reviewing = phase === "review";
   const sending = phase === "sending";
 
+  const repairs = preview?.groups.flatMap(group => group.repairs).filter(row => !excluded.includes(row.plan.id)) ?? [];
+  const routeCount = repairs.filter(row => row.plan.repairRoute).length;
+  const choiceCount = repairs.filter(row => row.plan.choice).length;
+  const prepareCount = selected.filter(row => row.state === "PREPARE").length;
+  const cleanupCount = repairs.length + prepareCount;
+
+  function toggle(id: string) {
+    setExcluded(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
+  }
+
+  async function review(command: "prepare" | "refresh" | { group: DraftGroup; input: AdjustmentInput }) {
+    if (!preview || pendingReview.current || started.current) return;
+    pendingReview.current = true;
+    setWorking(command === "prepare" ? "결재선과 예산을 정리하고 다시 검증하고 있습니다…" :
+      command === "refresh" ? "다시 검증하고 있습니다…" : "예산변경 초안을 저장하고 있습니다…");
+    setError("");
+    setNotice("");
+    try {
+      let message = "상신 대상을 다시 검증했습니다.";
+      if (command === "prepare") {
+        let cleaned = 0;
+        let prepared = 0;
+        for (const group of preview.groups) {
+          const plans = group.repairs.map(row => row.plan).filter(plan => !excluded.includes(plan.id));
+          const expected = group.rows.filter(row => row.state === "PREPARE" && !excluded.includes(row.id))
+            .map(row => bankDraftPreparationSelection(row, group.date));
+          if (!plans.length && !expected.length) continue;
+          setChanged(true);
+          const result = await prepareActionableDrafts(group.range, plans, expected, group.outside);
+          cleaned += result.cleaned;
+          prepared += result.prepared;
+        }
+        message = `초안 정리 ${cleaned}건 · 상신 준비 완료 ${prepared}건. 아직 상신되지 않았습니다.`;
+      } else if (command !== "refresh") {
+        setChanged(true);
+        const { group, input } = command;
+        const saved = await createBankDraftBudgetAdjustmentAction(group.range, input, group.outside);
+        message = `예산변경 초안 ${saved.adjustmentNo} 저장 완료. 예산변경 결재 후 다시 검증해 주세요.`;
+      }
+      // A budget link may remove the document from the original attention filter.
+      // Keep exactly the IDs reviewed in this dialog, even if the queue has grown.
+      const next = await previewActionableDrafts({
+        search: { sort: request.search.sort, query: "", month: "" }, filters: {}, selectedIds: preview.scopeIds,
+      });
+      setPreview(next);
+      setNotice(message);
+    } catch {
+      setError("처리 결과를 확인하지 못했습니다. 일부 초안이 변경됐을 수 있습니다. 다시 검증한 뒤 진행해 주세요.");
+    } finally {
+      pendingReview.current = false;
+      setWorking("");
+    }
+  }
+
   async function submit() {
-    if (started.current || !preview || !selected.length) return;
+    if (started.current || pendingReview.current || error || !preview || !selected.length) return;
     started.current = true;
+    setNotice("");
     setPhase("sending");
     try {
       for (const group of preview.groups) {
         const targets = group.rows.filter(row => !excluded.includes(row.id));
         if (!targets.length) continue;
-        await submitBankDrafts(group.range, group.date, targets, batch => setOutcomes(current => [...current, ...batch]));
+        await submitBankDrafts(group.range, group.date, targets, batch => setOutcomes(current => [...current, ...batch]), group.outside);
       }
     } catch {
       setError("일괄 상신이 중단되었습니다. 결과 미확인 문서는 목록에서 상태를 확인한 뒤 다시 시도해 주세요.");
@@ -60,7 +122,7 @@ export default function DraftSubmissionDialog({ request, onClose }: {
   }
 
   return <dialog ref={dialog} aria-labelledby="draft-submit-title"
-    onCancel={event => { event.preventDefault(); if (!sending) onClose(started.current); }}
+    onCancel={event => { event.preventDefault(); if (!sending && !pendingReview.current) onClose(started.current || changed); }}
     className="m-auto w-[min(42rem,94vw)] max-w-none rounded-2xl bg-white text-sm text-slate-900 shadow-xl backdrop:bg-slate-950/40">
     <div className="flex max-h-[88dvh] flex-col">
       <header className="border-b p-5">
@@ -69,34 +131,34 @@ export default function DraftSubmissionDialog({ request, onClose }: {
         {preview && <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold tabular-nums" role="status">
           {reviewing ? <>
             <span className="text-blue-900">상신 대상 {selected.length}건 · {formatExpenseResolutionAmount(total)}</span>
-            <span className="text-slate-600">제외 {preview.skipped.length + excluded.length}건</span>
+            <span className="text-slate-600">확인 필요 {preview.skipped.length}건</span>
           </> : <>
             <span className="text-emerald-800">상신 완료 {succeeded}건</span>
             <span className="text-red-800">실패 {outcomes.length - succeeded}건</span>
             <span>{sending ? "진행" : "결과 확인"} {outcomes.length}/{selected.length}건</span>
           </>}
         </div>}
+        {reviewing && cleanupCount > 0 && <p className="mt-2 font-semibold text-blue-900">
+          결재선 정리 {routeCount}건 · 예산 매칭 {choiceCount}건 · 상신 준비 {prepareCount}건
+        </p>}
+        {working && <p className="mt-2 text-blue-900" role="status">{working}</p>}
+        {notice && <p className="mt-2 text-emerald-800" role="status">{notice}</p>}
         {sending && <progress className="mt-3 w-full" aria-label="상신 진행률" value={outcomes.length} max={selected.length} />}
       </header>
-      <div className="min-h-0 overflow-y-auto px-5 py-3">
+      <div className="min-h-0 overflow-y-auto px-5 py-3" inert={Boolean(working)}>
         {!preview && !error && <p role="status">공식 예산과 결재선을 확인하고 있습니다…</p>}
         {error && <p role="alert" className="mb-2 text-red-800">{error}</p>}
-        {preview && !rows.length && <p className="py-2">일괄 상신할 수 있는 문서가 없습니다.</p>}
-        {preview && preview.skipped.length > 0 && <details open={!rows.length} className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-950">
-          <summary className="cursor-pointer font-semibold">제외 사유 {preview.skipped.length}건</summary>
-          <ul className="divide-y divide-amber-200">{preview.skipped.map(row => <li key={row.id} className="py-2">
-            <a href={expenseResolutionHref({ resolutionId: row.id })} className="underline" target="_blank" rel="noopener noreferrer">{row.number} {row.subject}</a>
-            <p className="text-xs">{row.reason}</p>
-          </li>)}</ul>
-        </details>}
+        {preview && reviewing && <DraftReviewPanel preview={preview} excluded={excluded} toggle={toggle}
+          onAdjust={(group, input) => void review({ group, input })} />}
+        {preview && !rows.length && <p className="py-2">{cleanupCount ? "자동 정리 후 상신할 수 있는 문서를 다시 확인합니다." : "현재 바로 상신할 수 있는 문서가 없습니다."}</p>}
+        {reviewing && rows.length > 0 && <h3 className="mt-3 font-bold">상신 대상 확인</h3>}
         <ul className="divide-y">{(reviewing ? rows : selected).map(row => {
           const result = results.get(row.id);
           const label = reviewing ? bankDraftStates[row.state] : result?.submitted ? "상신 완료"
             : result ? result.message : sending ? "처리 대기" : "결과 미확인";
           return <li key={row.id} className="flex items-start gap-3 py-3">
             {reviewing && <input type="checkbox" className="mt-1 size-4 shrink-0" aria-label={`${row.number} 상신 포함`}
-              checked={!excluded.includes(row.id)} onChange={() => setExcluded(current => current.includes(row.id)
-                ? current.filter(id => id !== row.id) : [...current, row.id])} />}
+              checked={!excluded.includes(row.id)} onChange={() => toggle(row.id)} />}
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap justify-between gap-x-2 font-semibold">
                 <a href={expenseResolutionHref({ resolutionId: row.id })} target="_blank" rel="noopener noreferrer" className="break-all hover:underline">{row.subject || row.number}</a>
@@ -110,9 +172,12 @@ export default function DraftSubmissionDialog({ request, onClose }: {
       </div>
       <footer className="flex flex-wrap items-center justify-end gap-2 border-t p-4">
         {sending ? <p role="status">처리가 끝날 때까지 화면을 열어 두세요.</p> : <>
-          {reviewing && selected.some(row => row.state === "PREPARE") && <p className="mr-auto text-xs text-slate-600">실행 시 공식 예산과 결재선을 자동으로 준비합니다.</p>}
-          <Button type="button" variant="outline" onClick={() => onClose(started.current)}>{reviewing ? "취소" : "목록으로"}</Button>
-          {reviewing && rows.length > 0 && <Button type="button" disabled={!selected.length} onClick={submit}>{selected.length}건 상신 실행</Button>}
+          {preview && reviewing && <Button type="button" variant="outline" className="mr-auto" disabled={Boolean(working)}
+            onClick={() => void review("refresh")}>다시 검증</Button>}
+          <Button type="button" variant="outline" disabled={Boolean(working)} onClick={() => onClose(started.current || changed)}>{reviewing ? changed ? "닫기" : "취소" : "목록으로"}</Button>
+          {reviewing && cleanupCount > 0 && <Button type="button" variant={selected.length ? "outline" : "default"}
+            disabled={Boolean(working || error)} onClick={() => void review("prepare")}>자동 정리 및 재검증 {cleanupCount}건</Button>}
+          {reviewing && rows.length > 0 && <Button type="button" disabled={!selected.length || Boolean(working || error)} onClick={submit}>{selected.length}건 상신 실행</Button>}
         </>}
       </footer>
     </div>

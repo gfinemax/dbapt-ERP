@@ -4,12 +4,12 @@ import { ExpenseResolutionPage } from "./expense-resolution-page";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
 import { parseExpenseResolutionListRequest } from "./expense-resolution-list";
 
-const { preview, prepare, submit, refresh } = vi.hoisted(() => ({
-  preview: vi.fn(), prepare: vi.fn(), submit: vi.fn(), refresh: vi.fn(),
+const { preview, prepare, submit, refresh, cleanupDrafts, adjust } = vi.hoisted(() => ({
+  preview: vi.fn(), prepare: vi.fn(), submit: vi.fn(), refresh: vi.fn(), cleanupDrafts: vi.fn(), adjust: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("@/app/finance/expense-resolutions/draft-preview", () => ({ previewActionableDrafts: preview }));
-vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare }));
+vi.mock("@/app/finance/expense-resolutions/draft-preview", () => ({ previewActionableDrafts: preview, prepareActionableDrafts: cleanupDrafts }));
+vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare, createBankDraftBudgetAdjustmentAction: adjust }));
 vi.mock("@/app/finance/expense-resolutions/actions", () => ({ requestPreparedBankDraftApprovalsAction: submit }));
 
 const date = "2026-10-28";
@@ -29,7 +29,7 @@ function openList(name = viewer.display_name) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
-  preview.mockResolvedValue({ groups: [{ range, date, rows: [first, another, except] }],
+  preview.mockResolvedValue({ completed: [], scopeIds: ["current","another","except"], groups: [{ range, date, repairs: [], shortages: [], outside: [], rows: [first, another, except] }],
     skipped: [{ id: "blocked", number: "지결-5", subject: "소모품", reason: "예산 조정 필요" }] });
   prepare.mockResolvedValue({ date, rows: [{ ...first, state: "READY", version: 2, updatedAt: "v2" }, another, except] });
 });
@@ -105,5 +105,44 @@ it("requires the displayed search to be applied and forwards detail filters even
   await waitFor(() => expect(preview).toHaveBeenCalledWith(expect.objectContaining({
     filters: { vendor: "다른 페이지" }, selectedIds: undefined,
   })));
+  expect(submit).not.toHaveBeenCalled();
+});
+
+
+it("cleans selected drafts, revalidates the same IDs, then waits for explicit submission", async () => {
+  const plan = { id: "current", referenceDate: date, version: 1, updatedAt: "v1", repairRoute: true };
+  const initial = { scopeIds: ["current","except"], skipped: [], completed: [], groups: [{
+    range, date, repairs: [{ ...first, plan }, { ...except, plan: { ...plan, id: "except" } }], rows: [], shortages: [], outside: [],
+  }] };
+  preview.mockResolvedValueOnce(initial).mockResolvedValueOnce({ ...initial,
+    groups: [{ ...initial.groups[0], repairs: [], rows: [{ ...first, state: "READY" }] }] });
+  cleanupDrafts.mockResolvedValue({ cleaned: 1, prepared: 1 });
+  openList();
+  fireEvent.click(screen.getByRole("button", { name: "전체 상신" }));
+  fireEvent.click(await screen.findByText("자동 정리 후보 2건"));
+  fireEvent.click(screen.getByLabelText("지결-4 자동 정리 포함"));
+  fireEvent.click(screen.getByRole("button", { name: "자동 정리 및 재검증 1건" }));
+  expect(await screen.findByText(/아직 상신되지 않았습니다/)).toBeInTheDocument();
+  expect(cleanupDrafts).toHaveBeenCalledExactlyOnceWith(range, [plan], [], []);
+  expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ selectedIds: initial.scopeIds }));
+  expect(submit).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "1건 상신 실행" })).toBeEnabled();
+});
+
+it("uses the reviewed annual shortage and requires authority to save an adjustment draft", async () => {
+  const shortage = { budgetId: "b", budgetName: "통신비", month: "2026-10-01", amount: 500, annualShortage: 500,
+    additional: 2500, sources: [{ id: "source", name: "예비비", annualAvailable: 900 }] };
+  preview.mockResolvedValueOnce({ scopeIds: ["current"], skipped: [], completed: [], canAdjust: true,
+    groups: [{ range, date, repairs: [], rows: [], shortages: [shortage], outside: ["other"] }] });
+  adjust.mockResolvedValue({ adjustmentNo: "예변-1" });
+  openList();
+  fireEvent.click(screen.getByRole("button", { name: "전체 상신" }));
+  fireEvent.click(await screen.findByText(/연간 예산 부족/));
+  fireEvent.click(screen.getByText("예산변경 초안 만들기"));
+  fireEvent.change(screen.getByLabelText("차감 예산"), { target: { value: "source" } });
+  fireEvent.change(screen.getByLabelText("승인 근거"), { target: { value: "근거 문서" } });
+  fireEvent.click(screen.getByRole("button", { name: "예산변경 초안 저장" }));
+  expect(await screen.findByText(/예변-1 저장 완료/)).toBeInTheDocument();
+  expect(adjust).toHaveBeenCalledExactlyOnceWith(range, expect.objectContaining({ budgetId: "b", amount: 500, authority: "근거 문서" }), ["other"]);
   expect(submit).not.toHaveBeenCalled();
 });
