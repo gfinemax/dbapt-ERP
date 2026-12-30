@@ -251,3 +251,30 @@ it("edits a saved project for selected drafts and records the assembly budget re
     })));
   expect(submit).not.toHaveBeenCalled();
 });
+
+it("preserves inputs on rejection and distinguishes a saved supplement from a failed refresh", async () => {
+  const group = { range, date, repairs: [], shortages: [], outside: [], rows: [],
+    supplements: [{ ...another, referenceDate: date }] };
+  preview.mockResolvedValueOnce({ completed: [], scopeIds: [another.id], skipped: [], groups: [group] })
+    .mockRejectedValueOnce(new Error("refresh failed"));
+  supplement.mockResolvedValueOnce({ error: "기안 생략 사유를 확인해 주세요." }).mockResolvedValueOnce(1);
+  openList();
+  fireEvent.click(screen.getByRole("button", { name: "전체 상신" }));
+  fireEvent.click(await screen.findByLabelText("보완 대상 전체 선택"));
+  fireEvent.change(screen.getByLabelText("프로젝트/사업과제"), { target: { value: "2026 임시총회" } });
+  fireEvent.change(screen.getByLabelText("기안 생략 사유"), { target: { value: "2026년 정기총회 의결 사업비 예산 집행" } });
+  fireEvent.change(screen.getByLabelText("사후결의 사유"), { target: { value: "발송 후 정산" } });
+  fireEvent.change(screen.getByLabelText("증빙 미첨부 사유"), { target: { value: "거래내역 확인" } });
+  const save = screen.getByRole("button", { name: "보완 저장 및 재검증" });
+  fireEvent.click(save);
+  expect(await screen.findByRole("alert")).toHaveTextContent("기안 생략 사유를 확인해 주세요.");
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText("프로젝트/사업과제")).toHaveValue("2026 임시총회");
+  expect(screen.getByLabelText("보완 대상 전체 선택")).toBeChecked();
+  fireEvent.click(save);
+  expect(await screen.findByText(/1건을 저장했지만 상신 대상을 다시 조회하지 못했습니다/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "다시 검증" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(supplement).toHaveBeenCalledTimes(2);
+  expect(submit).not.toHaveBeenCalled();
+});

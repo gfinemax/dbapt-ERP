@@ -167,3 +167,20 @@ it("stops on a rejected repair without preparing further documents", async () =>
   await expect(prepareActionableDrafts(range, [route], [], [])).rejects.toThrow("정리 대상");
   expect(prepare).not.toHaveBeenCalled();
 });
+
+it("returns safe messages for rejected supplements without claiming a transport error rolled back", async () => {
+  const expected = [{ id: "0", version: 3, updatedAt, referenceDate: date }];
+  const save = () => supplementActionableDrafts(range, expected, [], {
+    ...fields, approvalSkipReason: "2026년 정기총회 의결 사업비 예산 집행",
+  });
+  rpc.mockResolvedValueOnce({ error: { code: "P0001", message: "보완 대상과 필수 항목을 확인해 주세요." } })
+    .mockResolvedValueOnce({ error: { code: "P0001", message: "보완 대상이 변경되었습니다. 다시 검증해 주세요." } })
+    .mockResolvedValueOnce({ error: { code: "P0001", message: "private details" } })
+    .mockResolvedValueOnce({ error: { code: "PGRST202" } })
+    .mockResolvedValueOnce({ error: { code: "", message: "network error" } });
+  expect(await save()).toMatchObject({ error: expect.stringContaining("기안 생략 사유") });
+  expect(await save()).toMatchObject({ error: expect.stringContaining("보완 대상이 변경") });
+  expect(await save()).toMatchObject({ error: expect.not.stringContaining("private details") });
+  expect(await save()).toMatchObject({ error: expect.stringContaining("관리자") });
+  await expect(save()).rejects.toThrow("다시 검증");
+});

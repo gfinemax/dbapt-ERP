@@ -69,6 +69,7 @@ export default function DraftSubmissionDialog({ request, onClose }: {
       command === "refresh" ? "다시 검증하고 있습니다…" : "fields" in command ? "필수 항목을 저장하고 있습니다…" : "예산변경 초안을 저장하고 있습니다…");
     setError("");
     setNotice("");
+    let savedCount = 0;
     try {
       let message = "상신 대상을 다시 검증했습니다.";
       if (command === "prepare") {
@@ -93,6 +94,8 @@ export default function DraftSubmissionDialog({ request, onClose }: {
             rel="noopener noreferrer" href="/finance/expense-resolutions">새 탭에서 다시 로그인</a>한 후 이 창에서 보완 저장을 다시 눌러 주세요.</>);
           return;
         }
+        if (typeof saved === "object") return setError(saved.error);
+        savedCount = saved;
         setChanged(true);
         message = `필수 항목 ${saved}건 저장 완료. 상신 대상과 금액을 확인해 주세요.`;
       } else if (command !== "refresh") {
@@ -110,7 +113,9 @@ export default function DraftSubmissionDialog({ request, onClose }: {
       setPreview(next);
       setNotice(message);
     } catch {
-      setError("처리 결과를 확인하지 못했습니다. 일부 초안이 변경됐을 수 있습니다. 다시 검증한 뒤 진행해 주세요.");
+      setError(savedCount
+        ? `필수 항목 ${savedCount}건을 저장했지만 상신 대상을 다시 조회하지 못했습니다. 다시 검증을 눌러 주세요.`
+        : "처리 결과를 확인하지 못했습니다. 일부 초안이 변경됐을 수 있습니다. 다시 검증한 뒤 진행해 주세요.");
     } finally {
       pendingReview.current = false;
       setWorking("");

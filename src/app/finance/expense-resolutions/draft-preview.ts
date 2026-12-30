@@ -92,6 +92,17 @@ export async function supplementActionableDrafts(range: Range, expected: BankDra
     p_org: actor.organization_id, p_actor: actor.user_id, p_from: range.from, p_through: range.through,
     p_expected: expected, p_excluded: outside, p_fields: values,
   });
+  // These RPC failures reject the whole request. Do not expose raw database messages.
+  if (error?.code === "P0001") {
+    if (error.message === "보완 대상과 필수 항목을 확인해 주세요.") {
+      return { error: "서버에서 보완 항목을 허용하지 않아 저장되지 않았습니다. 입력한 기안 생략 사유와 서버의 허용 목록을 확인해 주세요." };
+    }
+    if (error.message === "보완 대상이 변경되었습니다. 다시 검증해 주세요.") {
+      return { error: "보완 대상이 변경되어 저장되지 않았습니다. 다시 검증한 뒤 선택한 문서를 확인해 주세요." };
+    }
+    return { error: "결의서 검증을 통과하지 못해 보완 내용이 저장되지 않았습니다. 다시 검증해 주세요." };
+  }
+  if (error?.code === "PGRST202") return { error: "서버에 일괄 보완 기능이 준비되지 않아 저장되지 않았습니다. 관리자에게 문의해 주세요." };
   if (error || data !== expected.length) throw new Error("보완 대상을 다시 검증해 주세요.");
   revalidatePath("/finance/expense-resolutions");
   revalidatePath("/finance/expense-authorizations");
