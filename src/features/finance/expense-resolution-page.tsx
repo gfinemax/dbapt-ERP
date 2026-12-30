@@ -111,7 +111,8 @@ import type { QuickExpenseConversionDraft } from "./quick-expense-conversion-rep
 import { canManageAccounting, hasAccountingPermission, type ReimbursementMember } from "./reimbursement-domain";
 import { type ResolutionTabKey, tabItems, useExpenseResolutionList } from "./use-expense-resolution-list";
 import { type LoadPendingWithdrawals, usePendingWithdrawals } from "./use-pending-withdrawals";
-import { useResolutionDetail, type ExpenseResolutionDetail } from "./use-resolution-detail";
+import { useResolutionDetail, type ExpenseResolutionDetail, type ExpenseResolutionDetailBudget } from "./use-resolution-detail";
+import { validateSavedExpenseResolution } from "./expense-resolution-domain";
 import type { createWithdrawalDraftAction } from "@/app/finance/expense-resolutions/actions";
 import type { previewDraftDebit } from "@/app/finance/expense-resolutions/debit-preview";
 import { ErpShell } from "@/components/erp-shell";
@@ -288,6 +289,7 @@ export function ExpenseResolutionPage({
   initialCardTransactions = [],
   initialApprovalDocuments = [],
   initialBudgetProfiles = {},
+  initialDetailBudget,
   budgetDataError,
   initialExpenseDetails = [],
   directExpenseSettings = defaultExpenseComplianceSettings,
@@ -332,6 +334,7 @@ export function ExpenseResolutionPage({
   refreshWithdrawalDrafts?: () => Promise<void>;
   initialWithdrawalsOpen?: boolean;
   loadResolutionDetail?: (id: string) => Promise<ExpenseResolutionDetail>;
+  initialDetailBudget?: ExpenseResolutionDetailBudget;
   loadBudgetProfiles?: (period: string) => Promise<Record<string, BudgetProfile>>;
   exportResolutionList?: (ids: string[]) => Promise<string>;
   initialBankTransactions?: BankTransactionResolutionCandidate[];
@@ -435,7 +438,7 @@ export function ExpenseResolutionPage({
   const {
     selectedDetailId, setSelectedDetailId, pendingDetailId, openDetailModal, detailBudget,
     retainedId: getRetainedId, retainDetail, currentRequest, cancelPendingDetail,
-  } = useResolutionDetail(initialEditResolution?.id ?? initialResolutionId ?? null, loadResolutionDetail, setResolutions, setSaveError);
+  } = useResolutionDetail(initialEditResolution?.id ?? initialResolutionId ?? null, loadResolutionDetail, setResolutions, setSaveError, initialDetailBudget);
   const [actionSuccess, setActionSuccess] = useState<{ id: string; label: string; href?: string }>();
   const workspaceRef = useRef<HTMLDivElement>(null);
   const listViewport = useRef<HTMLDivElement>(null);
@@ -2209,8 +2212,26 @@ export function ExpenseResolutionPage({
   const canAmendSelectedReview = Boolean(amendAccountingReview && selectedDetail && canAmendExpenseAccountingReview(selectedDetail, viewer));
   const canManageLegacyVoucher = !selectedDetail?.workflowTransactionId && (!viewer
     || (hasAccountingPermission(viewer, "PAY") && hasAccountingPermission(viewer, "APPROVE")));
+  const selectedBudget = selectedDetail?.id === detailBudget?.id ? detailBudget : undefined;
+  const selectedBudgetError = selectedBudget ? selectedBudget.budgetError : budgetDataError;
+  const automaticDetailBudget = selectedBudget?.automaticBudget;
+  const submissionBudget = automaticDetailBudget ?? (selectedDetail?.budgetId ? selectedDetail.budgetSnapshot : undefined);
+  const draftSubmission = selectedDetail?.approvalStatus === "작성중" && selectedDetail.resolutionType === "SINGLE"
+    && (selectedDetail.expenseKind === "BANK_POST_APPROVAL" || linkedBankIds(selectedDetail).length > 0)
+    ? {
+      automaticBudgetItem: automaticDetailBudget?.budgetItem,
+      blockReason: selectedBudgetError
+        || (!automaticDetailBudget && selectedBudgetLinkProblem ? "공식 예산 귀속을 확인해 주세요." : undefined)
+        || ((submissionBudget?.annualRemainingAmount ?? submissionBudget?.remainingBudgetAmount ?? 0) < 0
+          && !selectedDetail.budgetOverReason?.trim() ? "예산 예상 잔액이 부족합니다." : undefined)
+        || (!linkedBankIds(selectedDetail).length ? "통장 출금거래를 연결해 주세요." : undefined)
+        || validateSavedExpenseResolution(selectedDetail).errors[0]
+        || (selectedDetail.expenseKind === "BANK_POST_APPROVAL" && !selectedDetail.postApprovalReason?.trim() ? "사후결의 사유를 입력해 주세요." : undefined)
+        || (selectedDetail.creationSource === "DIRECT" && !selectedDetail.approvalSkipReason?.trim() ? "기안 생략 사유를 입력해 주세요." : undefined),
+    } : undefined;
   const reviewBudget = selectedDetail?.resolutionType === "SINGLE" && canEditResolution(selectedDetail) && (
-    Boolean(selectedBudgetLinkProblem) || (listScope === "actionable" && selectedDetail.approvalStatus === "작성중" && matchesExpenseResolutionAttention(selectedDetail, "budget"))
+    (!automaticDetailBudget && Boolean(selectedBudgetLinkProblem))
+    || (listScope === "actionable" && !automaticDetailBudget && selectedDetail.approvalStatus === "작성중" && matchesExpenseResolutionAttention(selectedDetail, "budget"))
   );
   const saveSelectedCorrection = canAmendSelectedReview ? amendAccountingReview : correctApprovedResolution;
   const editSelectedResolution = selectedDetail && canEditResolution(selectedDetail)
@@ -2382,7 +2403,7 @@ export function ExpenseResolutionPage({
           debitPreview={authorDebitPreview(previewDebit, viewer, selectedDetail)}
           accountingReview={canAmendSelectedReview}
           initiallyShowHistory={processedScope}
-          isEditLoading={isFormOptionsLoading}
+          isEditLoading={isFormOptionsLoading || Boolean(pendingDetailId)}
           workspace
           onPrevious={previousResolution ? () => { void openDetailModal(previousResolution.id); } : undefined}
           onNext={nextResolution ? () => { void openDetailModal(nextResolution.id); } : undefined}
@@ -2399,7 +2420,8 @@ export function ExpenseResolutionPage({
             </Button>
           ) : undefined}
           onReviewBudget={reviewBudget ? () => void openEditWorkspace(selectedDetail, true) : undefined}
-          budgetDataError={selectedDetail.id === detailBudget?.id ? detailBudget.budgetError : budgetDataError}
+          budgetDataError={selectedBudgetError}
+          draftSubmission={draftSubmission}
           canApprove={isCurrentUserApprover(selectedDetail, viewer)}
           loadCorrectionOptions={canAmendSelectedReview ? loadAccountingReviewOptions : canManageAccounting(viewer?.permissions) ? loadCorrectionOptions : undefined}
           onCorrect={saveSelectedCorrection && (canAmendSelectedReview || canCorrectExpense(selectedDetail, viewer)) ? async (input) => {

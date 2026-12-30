@@ -1,3 +1,5 @@
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
+
 export const resolutionModes = ["SINGLE", "PROJECT_BULK"] as const;
 export const expenseTimings = ["ADVANCE", "REIMBURSEMENT", "SETTLEMENT"] as const;
 export const expenseInputMethods = ["MANUAL", "EXCEL", "EVIDENCE_OCR"] as const;
@@ -87,4 +89,15 @@ export function validateExpenseResolutionWorkflow(value: ExpenseResolutionWorkfl
   }
 
   return { errors, expenseTiming: timing, inputMethod, resolutionMode: mode };
+}
+
+export function validateSavedExpenseResolution(resolution: ManagedExpenseResolution) {
+  const batch = resolution.resolutionType === "BATCH";
+  return validateExpenseResolutionWorkflow({
+    ...resolution,
+    accountAllocationTotal: batch ? undefined : resolution.accountAllocations?.reduce((sum, line) => sum + (Number(line.amount) || 0), 0),
+    evidenceCount: resolution.evidenceFiles?.length ?? 0,
+    invalidItemCount: batch ? undefined : resolution.singleItems?.filter(item => !item.itemName.trim() || Number(item.quantity) <= 0 || Number(item.unitPrice) < 0).length,
+    itemCount: batch ? resolution.expenseItems.length : resolution.singleItems?.length ?? 0,
+  });
 }

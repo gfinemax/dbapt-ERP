@@ -29,7 +29,7 @@ import { buildExpenseEvidenceOcrSourcePath, buildExpenseEvidenceStoragePath } fr
 import { getExpenseResolutionSnapshotFromSupabase, updateExpenseDisbursementInSupabase, commitExpenseApprovalBatch, commitExpenseCommand, commitExpenseSaveBatch, stripExpenseAuthorization, upsertExpenseResolutionInSupabase, type ExpenseBankDraftReviewContract } from "@/features/finance/expense-resolution-repository";
 import { ApprovalWorkflowError, transitionExpenseApproval, type ApprovalTransitionRequest, type ApprovalTransitionResult, type BatchApprovalTransitionRequest } from "@/features/finance/expense-approval-workflow";
 import { DisbursementWorkflowError, transitionExpenseDisbursement, type DisbursementTransitionRequest, type DisbursementTransitionResult } from "@/features/finance/expense-disbursement-workflow";
-import { validateExpenseResolutionWorkflow } from "@/features/finance/expense-resolution-domain";
+import { validateSavedExpenseResolution } from "@/features/finance/expense-resolution-domain";
 import { normalizeEvidenceStatus } from "@/features/finance/expense-compliance";
 import { getExpenseComplianceSettings, listExpenseFactConfirmations, saveExpenseComplianceSettings, type ExpenseFactConfirmationInput } from "@/features/finance/expense-compliance-repository";
 import type { ExpenseComplianceSettings } from "@/features/finance/expense-compliance";
@@ -49,7 +49,7 @@ import { assertNoOtherBankResolution, readPendingWithdrawals } from "@/features/
 import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
 import { storeReviewReceipt } from "@/features/finance/expense-review-receipt.server";
 
-import { createExpenseBudgetDecisionSnapshot, expenseBudgetReadError, getExpenseResolutionBudgetLinkError, loadExpenseResolutionBudgetView, prepareAutomaticExpenseBudgetLink } from "@/features/finance/expense-resolution-budget-view";
+import { createExpenseBudgetDecisionSnapshot, expenseBudgetReadError, getExpenseResolutionBudgetLinkError, loadExpenseDetailBudget, loadExpenseResolutionBudgetView, prepareAutomaticExpenseBudgetLink } from "@/features/finance/expense-resolution-budget-view";
 import { bankDraftPreparationSelection, bankDraftSubmissionChunkSize, canPrepareBankDraftSubmissions, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "@/features/finance/bank-draft-submission";
 import { prepareBankDraftSubmissionsAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 
@@ -99,8 +99,8 @@ async function readResolutionDetail(id: string) {
   const actor = await requireExpenseActor();
   const resolution = await getExpenseResolutionDetailFromSupabase(id, actor);
   try {
-    const budget = await loadExpenseResolutionBudgetView([resolution], actor.organization_id);
-    return { resolution: budget.resolutions[0], budgetLookupStatus: budget.lookupStatuses[id] };
+    const { resolution: refreshed, budgetLookupStatus, automaticBudget } = await loadExpenseDetailBudget(resolution, actor);
+    return { resolution: refreshed, budgetLookupStatus, automaticBudget };
   } catch (error) {
     console.warn("[expense-resolution-detail] Live budget refresh failed", error);
     return { resolution, budgetError: expenseBudgetReadError };
@@ -901,11 +901,7 @@ async function transitionExpenseApprovalForRecord(
     const budgetLinkError = getExpenseResolutionBudgetLinkError(approvalResolution, budgetLookupStatus);
     if (budgetLinkError) throw new ApprovalWorkflowError(budgetLinkError);
     if (input.command === "REQUEST") {
-      const validation = validateExpenseResolutionWorkflow({ ...approvalResolution,
-        accountAllocationTotal: current.resolutionType === "BATCH" ? undefined : current.accountAllocations?.reduce((sum, line) => sum + (Number(line.amount) || 0), 0),
-        evidenceCount: current.evidenceFiles?.length ?? 0,
-        invalidItemCount: current.resolutionType === "BATCH" ? undefined : current.singleItems?.filter(item => !item.itemName.trim() || Number(item.quantity) <= 0 || Number(item.unitPrice) < 0).length,
-        itemCount: current.resolutionType === "BATCH" ? current.expenseItems.length : current.singleItems?.length ?? 0 });
+      const validation = validateSavedExpenseResolution(approvalResolution);
       if (validation.errors.length) throw new ApprovalWorkflowError(validation.errors.join(" "));
     }
     if (current.expenseBurdenType === "CORPORATE_CARD" && current.cardSettlementMode === "BANK_DIRECT") {

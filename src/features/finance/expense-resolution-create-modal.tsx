@@ -20,7 +20,6 @@ import { isBudgetProfilePeriodKey } from "./budget-profile-lookup";
 import { getEmployeeAdvanceSourceFacts } from "./expense-advance-source";
 import { ExpenseApprovalPolicyFields } from "./expense-approval-policy-fields";
 import { directorAppointment, isIsoDay, seoulToday } from "@/features/approval/approval-effective-policy";
-import { canShowExpenseApprovalParticipant } from "./expense-approval-period";
 import { buildExpenseApprovalRoute, expenseApprovalRouteOptions, resolveBankPostApprovalRoute } from "./expense-approval-routing";
 import { buildExpenseOcrFormSuggestions } from "./expense-ocr-form-suggestions";
 import { expenseResolutionTypeOptions, formatExpenseResolutionAmount, type ExpenseResolutionType } from "./expense-resolution-data";
@@ -627,9 +626,10 @@ export function ExpenseResolutionCreateModal({
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {isApprovalReview && sourceReview ? (
-            !isBudgetLoading && !isEvidenceUploading && !budgetError && (approvalBlockReason
-              ? (canRequestApproval && sourceRepair ? <Button disabled={isSaving} onClick={sourceRepair.open} size="sm" type="button">{sourceRepair.label}</Button> : null)
-              : <Button disabled={isSaving} onClick={onRequestApproval} size="sm" type="button">{isSaving ? "상신 중…" : "상신하기"}</Button>)
+            <>
+              {approvalBlockReason && canRequestApproval && sourceRepair && !budgetError && <Button disabled={isSaving || isBudgetLoading} onClick={sourceRepair.open} variant="outline" size="sm" type="button">{sourceRepair.label}</Button>}
+              <Button disabled={isSaving || isBudgetLoading || isEvidenceUploading || Boolean(approvalBlockReason)} onClick={onRequestApproval} size="sm" type="button">{isSaving ? "상신 중…" : "상신하기"}</Button>
+            </>
           ) : isApprovalReview ? (
             <Button aria-describedby={approvalBlockReason ? "expense-approval-block" : undefined} disabled={isSaving || isBudgetLoading || hasUnlinkedCorporateCard || Boolean(approvalBlockReason)} onClick={onRequestApproval} size="sm" type="button">
               {hasUnlinkedCorporateCard ? (formState.cardSettlementMode === "BANK_DIRECT" ? "통장거래 연결 후 승인" : "카드내역 연결 후 승인") : isEditing ? "수정 후 승인요청" : "승인요청"}
@@ -1572,11 +1572,6 @@ export function ExpenseResolutionCreateModal({
                 );
               })}
             </div>
-            <ul aria-label="문서 결재란" className="mt-3 text-sm">
-              {selectedApprovalRoute.participants.filter(({ name }) => canShowExpenseApprovalParticipant(name, approvalReferenceDate)).map(({ name, title, action, approvalOrder }) => (
-                <li key={name}><strong>{name}</strong> {title} · {action} · {approvalOrder ? `${approvalOrder}차 필수` : "서명 없음"}</li>
-              ))}
-            </ul>
             </> : <p className="mt-3 text-sm font-semibold text-amber-900" role="status">원문 결재일 확인 필요</p>}
             </details>
             </> : null}

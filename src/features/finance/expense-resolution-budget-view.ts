@@ -53,6 +53,7 @@ async function loadDraftReservationCredits(organizationId: string, resolutions: 
 export async function prepareAutomaticExpenseBudgetLink(
   resolution: ManagedExpenseResolution,
   organizationId: string,
+  loadedProfiles?: Record<string, BudgetProfile>,
 ) {
   if (resolution.approvalStatus !== "작성중" || resolution.resolutionType !== "SINGLE"
     || resolution.budgetId || (resolution.accountAllocations?.length ?? 0) > 1
@@ -92,7 +93,7 @@ export async function prepareAutomaticExpenseBudgetLink(
     budgetSnapshot: { ...resolution.budgetSnapshot, budgetPeriod: period },
   };
   const [profiles, reservationCredits] = await Promise.all([
-    listExpenseBudgetProfiles(organizationId, [period]),
+    loadedProfiles && getExpenseBudgetPeriod(resolution) === period ? loadedProfiles : listExpenseBudgetProfiles(organizationId, [period]),
     loadDraftReservationCredits(organizationId, [candidate]),
   ]);
   const profile = resolveBudgetProfileById(detail.budgetId, period, profiles);
@@ -101,6 +102,21 @@ export async function prepareAutomaticExpenseBudgetLink(
   // The live totals have not counted this draft against the newly linked budget yet.
   const [refreshed] = refreshOpenExpenseResolutionBudgetSnapshots([{ ...candidate, budgetMonth: undefined }], profiles, reservationCredits);
   return { ...refreshed, budgetMonth: `${period}-01` };
+}
+
+export async function loadExpenseDetailBudget(resolution: ManagedExpenseResolution, actor: { organization_id: string; user_id: string }) {
+  const view = await loadExpenseResolutionBudgetView([resolution], actor.organization_id);
+  const automatic = resolution.expenseKind === "BANK_POST_APPROVAL" && resolution.approvalPolicy?.kind !== "HISTORICAL"
+    && resolution.authorization?.author_user_id === actor.user_id
+    ? await prepareAutomaticExpenseBudgetLink(resolution, actor.organization_id, view.budgetProfiles)
+      .catch(() => undefined)
+    : undefined;
+  return {
+    resolution: view.resolutions[0],
+    budgetLookupStatus: view.lookupStatuses[resolution.id],
+    automaticBudget: automatic && createExpenseBudgetDecisionSnapshot(automatic, "LINKED"),
+    budgetProfiles: view.budgetProfiles,
+  };
 }
 
 function applyApprovedBudgetDecision(resolution: ManagedExpenseResolution): ManagedExpenseResolution {

@@ -1,14 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ budgets: vi.fn() }));
+const mocks = vi.hoisted(() => ({ budgets: vi.fn(), details: vi.fn() }));
 vi.mock("./budget-profile-repository", () => ({ listExpenseBudgetProfiles: mocks.budgets }));
+vi.mock("./operating-budget-repository", () => ({ listOperatingExpenseDetails: mocks.details }));
 
 import { budgetProfilePeriodKey } from "./budget-profile-lookup";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
-import { createExpenseBudgetDecisionSnapshot, loadExpenseResolutionBudgetView } from "./expense-resolution-budget-view";
+import { createExpenseBudgetDecisionSnapshot, loadExpenseDetailBudget, loadExpenseResolutionBudgetView } from "./expense-resolution-budget-view";
 
 describe("expense resolution budget view", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("previews an unambiguous official budget for the draft author without replacing the stored link", async () => {
+    const resolution = expenseResolutionFixture({
+      actualExpenseDate: "2026-07-02", totalPaymentAmount: 55_000, expenseKind: "BANK_POST_APPROVAL",
+      expenseDetailId: "detail", authorization: { author_user_id: "author", version: 1, steps: [] },
+    });
+    mocks.budgets.mockResolvedValue({ 통신비: {
+      ...resolution.budgetSnapshot, budgetId: "budget", monthlyBudgetAmount: 100_000, mappingStatus: "CONFIRMED",
+    } });
+    mocks.details.mockResolvedValue([{ id: "detail", budgetId: "budget", budgetItem: "통신비", name: "인터넷 요금", status: "CONFIRMED" }]);
+
+    const detail = await loadExpenseDetailBudget(resolution, { user_id: "author", organization_id: "org" });
+    expect(detail.automaticBudget).toMatchObject({ budgetId: "budget", budgetItem: "통신비", lookupStatus: "LINKED", remainingBudgetAmount: 45_000 });
+    expect(detail.resolution.budgetId).toBeUndefined();
+    expect(detail.budgetLookupStatus).toBe("UNBUDGETED");
+    expect(mocks.budgets).toHaveBeenCalledExactlyOnceWith("org", ["2026-07"]);
+    expect((await loadExpenseDetailBudget(resolution, { user_id: "reviewer", organization_id: "org" })).automaticBudget).toBeUndefined();
+    expect(mocks.details).toHaveBeenCalledOnce();
+  });
 
   it("replaces a stale zero snapshot with the official period budget", async () => {
     const resolution = expenseResolutionFixture({

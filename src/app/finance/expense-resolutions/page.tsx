@@ -10,7 +10,7 @@ import { listExpenseResolutionPageFromSupabase } from "@/features/finance/expens
 import { parseExpenseResolutionListRequest } from "@/features/finance/expense-resolution-list";
 import { requireExpenseActor } from "@/features/finance/expense-authorization";
 import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
-import { expenseBudgetReadError, loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
+import { expenseBudgetReadError, loadExpenseDetailBudget } from "@/features/finance/expense-resolution-budget-view";
 import { exportExpenseResolutionListAction, loadExpenseResolutionBudgetProfilesAction } from "./actions";
 import { loadQuickExpenseConversionDraft, type QuickExpenseConversionDraft } from "@/features/finance/quick-expense-conversion-repository";
 import { getEditBankTransactionCandidates, linkedBankIds, type ExpenseResolutionFormOptions } from "@/features/finance/expense-resolution-form-options";
@@ -33,7 +33,6 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   let initialFormOptions: ExpenseResolutionFormOptions | undefined;
   let initialBudgetProfiles = {};
   let budgetDataError: string | undefined;
-  const organizationId = viewer.organization_id;
   const quickPromise = entry.quickExpenseId ? loadQuickExpenseConversionDraft(entry.quickExpenseId) : Promise.resolve(undefined);
   const resolutionPromise: ReturnType<typeof listExpenseResolutionPageFromSupabase> = initialWithdrawalsOpen
     ? Promise.resolve({ items: [], pagination: { ...listRequest, total: 0, totalPages: 1 } })
@@ -42,7 +41,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
         listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: draft?.linkedResolutionId }, viewer))
       : listExpenseResolutionPageFromSupabase({ ...listRequest, includeId: entry.resolutionId }, viewer));
   const budgetPromise = resolutionPromise.then((result) => result?.detail
-    ? loadExpenseResolutionBudgetView([result.detail], organizationId)
+    ? loadExpenseDetailBudget(result.detail, viewer)
     : undefined);
   const formOptionsPromise = entry.editResolutionId
     ? loadExpenseResolutionFormOptions(undefined, resolutionPromise.then(result =>
@@ -73,10 +72,11 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
     dataLoadError = quickResult.reason instanceof Error ? quickResult.reason.message : "간편지출 전환 원본을 불러오지 못했습니다.";
   }
 
-  if (budgetResult.status === "fulfilled" && budgetResult.value) {
-    initialBudgetProfiles = budgetResult.value.budgetProfiles;
-    const [refreshed] = budgetResult.value.resolutions;
-    initialResolutions = initialResolutions.map((resolution) => refreshed?.id === resolution.id ? refreshed : resolution);
+  const initialDetailBudget = budgetResult.status === "fulfilled" ? budgetResult.value : undefined;
+  if (initialDetailBudget) {
+    initialBudgetProfiles = initialDetailBudget.budgetProfiles;
+    const { resolution: refreshed } = initialDetailBudget;
+    initialResolutions = initialResolutions.map((resolution) => refreshed.id === resolution.id ? refreshed : resolution);
   }
   else if (budgetResult.status === "rejected") {
     console.warn(`[expense-resolutions] Budget data unavailable: ${budgetResult.reason instanceof Error ? budgetResult.reason.message : String(budgetResult.reason)}`);
@@ -133,6 +133,11 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
       loadBudgetProfiles={loadExpenseResolutionBudgetProfilesAction}
       exportResolutionList={exportExpenseResolutionListAction}
       initialBudgetProfiles={initialBudgetProfiles}
+      initialDetailBudget={initialDetailBudget && {
+        id: initialDetailBudget.resolution.id,
+        budgetLookupStatus: initialDetailBudget.budgetLookupStatus,
+        automaticBudget: initialDetailBudget.automaticBudget,
+      }}
       loadOperatingPrint={readOperatingPrint}
       budgetDataError={budgetDataError}
       persistResolution={saveExpenseResolutionAction}
