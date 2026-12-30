@@ -1,3 +1,4 @@
+import { budgetProfilePeriodKey } from "./budget-profile-lookup";
 import { normalizeFinanceMonth } from "./expense-resolution-list";
 import type { BudgetProfile, ManagedExpenseResolution, ResolutionFormState } from "./expense-resolution-types";
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
@@ -37,4 +38,32 @@ export function getExpenseBudgetLinkChoices(form: BudgetSelection, details: Oper
     if (!profile || (profile.monthlyBudgetAmount <= 0 && profile.currentAnnualBudgetAmount <= 0)) return [];
     return [{ detail, profile }];
   });
+}
+
+export function proposeExpenseBudgetLink(form: ResolutionFormState, details: OperatingExpenseDetail[], profiles: Record<string, BudgetProfile>) {
+  if (form.budgetOverReason.trim() || form.approvalDocumentId) return;
+  const account = form.accountAllocations[0]?.accountTitle.trim();
+  if (!account) return;
+  const choices = getExpenseBudgetLinkChoices(form, details, profiles)
+    .filter(({ detail }) => !form.expenseDetailId || detail.id === form.expenseDetailId);
+  const [choice] = choices;
+  if (choices.length !== 1 || choice.detail.status !== "CONFIRMED" || choice.profile.mappingStatus !== "CONFIRMED") return;
+  const { detail, profile } = choice;
+  const current = form.budgetItem.trim();
+  // Respect explicit choices and preserve the accounting classification of the draft.
+  if (current && current !== account && current !== detail.budgetItem && !current.startsWith("예산 미편성")) return;
+  const existing = profiles[budgetProfilePeriodKey(current, form.budgetPeriod)] ?? profiles[current];
+  if (existing?.budgetId && existing.budgetPeriod === form.budgetPeriod && existing.budgetId !== profile.budgetId) return;
+  if ((detail.accountTitle ?? detail.budgetItem.split(">").at(-1)?.trim()) !== account) return;
+  const resolved = profiles[budgetProfilePeriodKey(detail.budgetItem, form.budgetPeriod)] ?? profiles[detail.budgetItem];
+  if (resolved?.budgetId !== profile.budgetId || resolved?.budgetPeriod !== form.budgetPeriod) return;
+  if (form.expenseDetailId === detail.id && form.budgetItem === detail.budgetItem) return;
+  return {
+    ...form,
+    budgetItem: detail.budgetItem,
+    budgetRecommendation: null,
+    expenseDetailId: detail.id,
+    operationExpenseDetail: detail.name,
+    accountAllocations: form.accountAllocations.map(allocation => ({ ...allocation, budgetItem: detail.budgetItem })),
+  };
 }

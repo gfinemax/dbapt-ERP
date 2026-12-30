@@ -762,6 +762,7 @@ describe("ExpenseResolutionPage", () => {
     const dialog = within(await getExpenseResolutionForm("지출결의서 수정"));
     fireEvent.click(dialog.getByRole("button", { name: "승인요청 검토" }));
     const edit = within(dialog.getByRole("region", { name: "지출결의 입력" }));
+    fireEvent.click(edit.getByText("결재선 설정"));
     fireEvent.change(edit.getByLabelText("결재 기준 구분"), { target: { value: "HISTORICAL" } });
     expect(edit.getByText("원문 결재일 확인 필요")).toBeInTheDocument();
     expect(edit.queryByRole("table", { name: "문서 결재란" })).not.toBeInTheDocument();
@@ -2132,9 +2133,21 @@ describe("ExpenseResolutionPage", () => {
     expect(persist).not.toHaveBeenCalled();
   });
 
-  it("saves a new resolution and requests approval from its document workspace", async () => {
+  it.each(["confirmed", "shortage", "ambiguous"] as const)("reviews a new bank resolution with %s budget before approval", async (budgetCase) => {
     vi.useRealTimers();
     const date = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+    const period = date.slice(0, 7);
+    const detail = {
+      id: "budget-detail", code: "OPERATING_TEST", name: "운영비 세부항목", accountTitle: "운영비",
+      groupName: "운영비", budgetId: "operating-budget", budgetItem: "운영비>공통경비",
+      status: "CONFIRMED" as const, quickExpenseEligible: true,
+    };
+    const alternate = { ...detail, id: "alternate", budgetId: "alternate-budget", budgetItem: "운영비>기타경비" };
+    const profile = {
+      ...expenseResolutionFixture().budgetSnapshot, budgetId: detail.budgetId, budgetPeriod: period, mappingStatus: "CONFIRMED" as const,
+      currentAnnualBudgetAmount: budgetCase === "shortage" ? 125_000 : 200_000,
+      annualUsedAmount: 100_000, monthlyBudgetAmount: 25_000, usedAmount: 0, paymentWaitingAmount: 0, pendingApprovalAmount: 0, reservedAmount: 0,
+    };
     const persist = vi.fn(async (draft: ReturnType<typeof expenseResolutionFixture>) => ({
       ...draft,
       authorization: {
@@ -2144,8 +2157,16 @@ describe("ExpenseResolutionPage", () => {
       },
     }));
     const transition = vi.fn(async () => ({ ok: true as const, data: { ...(await persist.mock.results[0].value), approvalStatus: "승인대기" as const } }));
+    const bankSource = { id: "bank-new", sourceTransactionDate: date, transactedAt: date, counterparty: "KT", description: "인터넷 요금", resolutionStatus: "UNRESOLVED" as const, withdrawalAmount: 55_000 };
     render(<ExpenseResolutionPage initialResolutions={[]} initialBankTransactionId="bank-new"
-      initialBankTransactions={[{ id: "bank-new", sourceTransactionDate: date, transactedAt: date, counterparty: "KT", description: "인터넷 요금", resolutionStatus: "UNRESOLVED", withdrawalAmount: 55_000 }]}
+      initialBankTransactions={[bankSource]}
+      loadBudgetProfiles={async () => ({
+        [budgetProfilePeriodKey(detail.budgetItem, period)]: profile,
+        ...(budgetCase === "ambiguous" ? { [budgetProfilePeriodKey(alternate.budgetItem, period)]: { ...profile, budgetId: alternate.budgetId } } : {}),
+      })}
+      initialFormOptions={{ approvalDocuments: [], bankTransactions: [bankSource], cardTransactions: [], directExpenseSettings: defaultExpenseComplianceSettings,
+        expenseDetails: budgetCase === "ambiguous" ? [detail, alternate] : [detail],
+      }}
       viewer={{ active: true, display_name: "오학동 사무국장", organization_id: "org", permissions: ["ACCOUNTING"], user_id: "author" }}
       persistResolution={persist} transitionApproval={transition} />);
 
@@ -2157,14 +2178,38 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.change(editor.getByLabelText("증빙 상태"), { target: { value: "ALTERNATIVE" } });
     fireEvent.change(editor.getByLabelText("출력 증빙·대체증빙 설명"), { target: { value: "통장 거래 원본 연결" } });
     fireEvent.click(editor.getByRole("button", { name: "승인요청 검토" }));
+    expect(await editor.findByRole("heading", { name: "예산 판단" })).toBeInTheDocument();
+    expect(editor.getByText("통장 거래 1건 연결")).toBeInTheDocument();
+    expect(editor.getByText("미첨부 사유 입력됨")).toBeInTheDocument();
     expect(persist).not.toHaveBeenCalled();
-    fireEvent.click(editor.getByRole("button", { name: "승인요청" }));
+    expect(transition).not.toHaveBeenCalled();
+    const submit = editor.getByRole("button", { name: "승인요청" });
+    if (budgetCase === "shortage") {
+      expect(editor.getByText("-30,000원")).toBeInTheDocument();
+      expect(submit).toBeDisabled();
+      return;
+    }
+    if (budgetCase === "ambiguous") {
+      expect(editor.getByText("공식 예산 귀속 확인 필요")).toBeInTheDocument();
+      expect(submit).toBeDisabled();
+      fireEvent.click(editor.getByRole("button", { name: "예산 귀속 확인" }));
+      await waitFor(() => expect(editor.getByRole("region", { name: "공식 예산 연결" })).toHaveFocus());
+      return;
+    }
+    expect(editor.getByText(/승인요청 시 자동 연결/)).toBeInTheDocument();
+    expect(editor.getByText("연간 예상 잔액")).toBeInTheDocument();
+    expect(editor.getByText("45,000원")).toBeInTheDocument();
+    fireEvent.click(submit);
 
     await waitFor(() => expect(transition).toHaveBeenCalledWith(expect.objectContaining({
       command: "REQUEST", expectedAuthorizationVersion: 1, expectedStatus: "작성중",
       resolutionId: persist.mock.calls[0][0].id,
     })));
     expect(persist).toHaveBeenCalledOnce();
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({
+      budgetId: detail.budgetId, budgetMonth: `${period}-01`, expenseDetailId: detail.id,
+      accountAllocations: [expect.objectContaining({ accountTitle: "운영비", budgetItem: detail.budgetItem })],
+    }));
   });
 
   it("reviews withdrawals across pages, saves separate drafts and retries only a failed row", async () => {
@@ -2361,6 +2406,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(dialog.getByRole("button", { name: /검토·승인/ }));
     expect(dialog.getByRole("button", { name: selectedRoute })).toHaveAttribute("aria-pressed", "true");
     expect(dialog.queryByRole("button", { name: incompatibleRoute })).not.toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: /금액·증빙/ }));
     expect(await dialog.findByLabelText("작성자 차변 확인")).toHaveTextContent("예산을 연결하면");
     expect(previewDebit).toHaveBeenCalledWith(null, expect.objectContaining({ bankId: "linked-source", amount: 55000 }));
   });
@@ -2857,7 +2903,10 @@ describe("ExpenseResolutionPage", () => {
     expect(subjectReviewRow).not.toBeNull();
     expect(within(subjectReviewRow!).getByText("추천: 일반운영비>도서인쇄 구입")).toBeInTheDocument();
     fireEvent.click(within(subjectReviewRow!).getByRole("button", { name: "추천 적용" }));
-    expect(within(dialog).getByText("건명 입력").closest("div")).toHaveClass("bg-[var(--color-sprout)]");
+    expect(within(dialog).queryByText("건명 입력")).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: /기본정보/ }));
+    expect(within(dialog).getByLabelText("건명 (필수)")).toHaveValue("일반운영비>도서인쇄 구입");
+    fireEvent.click(within(dialog).getByRole("button", { name: "승인요청 검토" }));
     const projectReviewRow = within(dialog).getByText("프로젝트 선택").closest("div");
     expect(within(projectReviewRow!).getByText("추천: 사무국 비품 구입")).toBeInTheDocument();
     const reasonReviewRow = within(dialog).getByText("지출사유 입력").closest("div");

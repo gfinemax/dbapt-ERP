@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import type { ApprovalDocumentCandidate } from "@/features/approval/approval-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import type { BudgetSnapshot } from "./expense-resolution-types";
@@ -28,6 +29,7 @@ function Row({ emphasized = false, label, value }: { emphasized?: boolean; label
 }
 
 export function ExpenseBudgetInspector({ compact, approvalDocumentId, approvalDocumentNo, budget, budgetDataError, budgetItem, budgetOverReason, linkedApproval }: { compact?: boolean; approvalDocumentId?: string; approvalDocumentNo?: string; budget: BudgetSnapshot; budgetDataError?: string; budgetItem: string; budgetOverReason?: string; linkedApproval?: ApprovalDocumentCandidate }) {
+  const titleId = useId();
   const budgetLinked = budget.monthlyBudgetAmount > 0 || budget.currentAnnualBudgetAmount > 0;
   const annual = budget.annualRemainingAmount !== undefined;
   const usageRate = Number.isFinite(budget.budgetUsageRate) ? Math.max(0, budget.budgetUsageRate) : 0;
@@ -35,10 +37,10 @@ export function ExpenseBudgetInspector({ compact, approvalDocumentId, approvalDo
   const remaining = formatExpenseResolutionAmount(budget.annualRemainingAmount ?? budget.remainingBudgetAmount);
   const rateLabel = annual ? "연간 반영률" : "집행률";
   const showAmounts = budgetLinked && !budgetDataError;
-  return <details open={!compact || !showAmounts} className="mt-4 border-t border-[var(--color-soft-border)] pt-4" aria-labelledby="budget-inspector-title">
+  return <details open={!compact || !showAmounts} className="mt-4 border-t border-[var(--color-soft-border)] pt-4" aria-labelledby={titleId}>
     <summary className="cursor-pointer">
       <div className="flex flex-wrap items-center gap-1.5">
-        <h3 className="mr-auto text-base font-bold" id="budget-inspector-title">예산 판단</h3>
+        <h3 className="mr-auto text-base font-bold" id={titleId}>예산 판단</h3>
         <Status value={badge} />
         {showAmounts && <Status value={budget.budgetCheckStatus} />}
       </div>

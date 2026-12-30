@@ -28,7 +28,7 @@ import {
   normalizeEvidenceVendorFields,
 } from "./expense-evidence";
 import { uploadExpenseEvidenceViaRoute, unwrapEvidenceUploadResult, getEvidenceUploadErrorMessage } from "./expense-resolution-attachments";
-import { getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError, expenseBudgetLinkMessage } from "./expense-resolution-budget-link";
+import { getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError, expenseBudgetLinkMessage, proposeExpenseBudgetLink } from "./expense-resolution-budget-link";
 import { projectAnnualExpenseBudget } from "./expense-resolution-budget-refresh";
 import {
   summarizeSingleExpenseItems,
@@ -493,6 +493,12 @@ export function ExpenseResolutionPage({
   const singleSummary = useMemo(() => summarizeSingleExpenseItems(formState.singleItems), [formState.singleItems]);
   const formAmounts = getFormAmounts(formState, budgetProfiles, formEditingResolution, singleSummary);
   const { formTotalAmount, accountAllocationTotal, accountTitle, formBudgetSnapshot, settlementDifference } = formAmounts;
+  const suggestedBudgetForm = isFormOpen && !isFormBudgetLoading && !activeFormBudget?.error
+    && proposeExpenseBudgetLink(formState, formOptions.expenseDetails, budgetProfiles);
+  const suggestedBudget = suggestedBudgetForm
+    ? getFormAmounts(suggestedBudgetForm, budgetProfiles, formEditingResolution, singleSummary).formBudgetSnapshot
+    : undefined;
+  const budgetReadyToApply = suggestedBudget && (suggestedBudget.annualRemainingAmount ?? suggestedBudget.remainingBudgetAmount) >= 0;
   const formBatchSummary = useMemo(() => summarizeBatchItems(formState.batchItems), [formState.batchItems]);
   const effectiveFormTotalAmount = formState.resolutionType === "BATCH" ? formBatchSummary.totalAmount : formTotalAmount;
   const bankIds = new Set([formState.bankTransactionId, ...formState.bankTransactions.map(t => t.id)].filter(Boolean));
@@ -504,7 +510,13 @@ export function ExpenseResolutionPage({
     const linked = profile && (profile.monthlyBudgetAmount > 0 || profile.currentAnnualBudgetAmount > 0);
     return getExpenseResolutionBudgetLinkError(resolution, linked ? "LINKED" : undefined);
   }
-  const showBudgetLinkPanel = !isFormBudgetLoading && formState.resolutionType === "SINGLE" && formEditingResolution && (editingBudgetLink || getBudgetLinkProblem(formEditingResolution));
+  const selectedBudgetProfile = budgetProfiles[budgetProfilePeriodKey(formState.budgetItem, formBudgetPeriod)] ?? budgetProfiles[formState.budgetItem];
+  const hasOfficialFormBudget = Boolean(selectedBudgetProfile?.budgetId && selectedBudgetProfile.budgetPeriod === formBudgetPeriod
+    && (selectedBudgetProfile.monthlyBudgetAmount > 0 || selectedBudgetProfile.currentAnnualBudgetAmount > 0));
+  const showBudgetLinkPanel = !isFormBudgetLoading && formState.resolutionType === "SINGLE" && (
+    formEditingResolution ? editingBudgetLink || getBudgetLinkProblem(formEditingResolution)
+      : loadBudgetProfiles && formState.expenseKind === "BANK_POST_APPROVAL" && !hasOfficialFormBudget
+  );
   const selectedBudgetLinkProblem = selectedDetail && ["작성중", "반려"].includes(selectedDetail.approvalStatus)
     ? getBudgetLinkProblem(selectedDetail) || (saveError.includes(expenseBudgetLinkMessage) ? expenseBudgetLinkMessage : undefined)
     : undefined;
@@ -1684,7 +1696,8 @@ export function ExpenseResolutionPage({
 
   async function saveResolution(mode: "draft" | "approval-request") {
     if (savingResolution.current || isFormBudgetLoading) return;
-    const resolutionToSave = buildResolutionForSave(mode, formState, formOptions);
+    const formToSave = mode === "approval-request" && budgetReadyToApply && suggestedBudgetForm ? suggestedBudgetForm : formState;
+    const resolutionToSave = buildResolutionForSave(mode, formToSave, formOptions);
     if (!resolutionToSave) return false;
 
     try {
@@ -1695,6 +1708,7 @@ export function ExpenseResolutionPage({
       const savedDraft = quickConversionSourceId && convertQuickExpense
         ? await convertQuickExpense(quickConversionSourceId, resolutionToSave)
         : persistResolution ? await persistResolution(resolutionToSave) : resolutionToSave;
+      if (formToSave !== formState) setFormState(formToSave);
       let savedResolution = savedDraft;
       if (linkedBankIds(savedDraft).join() !== linkedBankIds(formEditingResolution).join()) {
         refreshBankSources();
@@ -2090,6 +2104,8 @@ export function ExpenseResolutionPage({
       evidenceOcrProgress={evidenceOcrProgress}
       batchSummary={formBatchSummary}
       budgetSnapshot={formBudgetSnapshot}
+      hasOfficialBudget={hasOfficialFormBudget}
+      automaticBudget={suggestedBudgetForm && suggestedBudget ? { form: suggestedBudgetForm, snapshot: suggestedBudget } : undefined}
       debitPreview={formState.expenseKind === "BANK_POST_APPROVAL" && formState.resolutionType === "SINGLE"
         && bankIds.size === 1 && (!editingResolutionId || formEditingResolution)
         ? authorDebitPreview(previewDebit, viewer, formEditingResolution, {
