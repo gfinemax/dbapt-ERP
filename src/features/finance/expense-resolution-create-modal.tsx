@@ -84,7 +84,7 @@ import {
 const expenseFieldClass = "h-10 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm";
 const expenseLabelClass = "grid gap-1 text-sm font-semibold";
 const expenseHintClass = "text-xs font-bold text-[var(--color-stone)]";
-const DraftDocument = lazy(() => import("./expense-resolution-print-preview").then(module => ({ default: module.ExpenseResolutionPrintPreviewModal })));
+const DraftDocument = lazy(() => import("./expense-resolution-paper-fields").then(module => ({ default: module.ExpenseResolutionDraftPaper })));
 
 export function ExpenseResolutionCreateModal({
   bankTransactionCandidates,
@@ -307,7 +307,7 @@ export function ExpenseResolutionCreateModal({
           const hasSingleLink = isBankPostApproval && Boolean(formState.bankTransactionId);
           return (
             <label className="flex items-start gap-3 rounded-lg border px-3 py-2 text-sm" key={transaction.id}>
-              <input checked={checked} disabled={linkedElsewhere || (hasSingleLink && !checked)} onChange={() => toggleBankTransaction(transaction)} type="checkbox" />
+              <input checked={checked} disabled={linkedElsewhere || (hasSingleLink && !checked)} id={`expense-withdrawal-${transaction.id}`} onChange={() => toggleBankTransaction(transaction)} type="checkbox" />
               <span>{transaction.sourceTransactionDate ?? transaction.transactedAt.slice(0, 10)} · {formatExpenseResolutionAmount(transaction.withdrawalAmount)} · {transaction.counterparty || transaction.description}{transaction.linkedResolutionNo ? ` · ${transaction.linkedResolutionNo} 연결됨` : ""}</span>
             </label>
           );
@@ -336,11 +336,13 @@ export function ExpenseResolutionCreateModal({
   const [lastSavedAt, setLastSavedAt] = useState("");
   const [ocrUndoSnapshot, setOcrUndoSnapshot] = useState<Pick<ResolutionFormState, "plannedPaymentDate" | "vendorName" | "vendorAddress" | "vendorBusinessCategory" | "vendorBusinessNumber" | "vendorBusinessType" | "vendorContact" | "vendorRepresentative" | "singleItems" | "accountAllocations" | "budgetItem" | "budgetRecommendation" | "budgetPeriod" | "operationExpenseDetail" | "supplyAmount" | "vat"> | null>(null);
   const evidenceFileInputRef = useRef<HTMLInputElement>(null);
-  const moveToField = (step: typeof currentStep, fieldId: string) => {
+  const moveToField = (step: typeof currentStep, fieldId: string, fallbackId = "expense-edit-details") => {
     setShowMobilePaper(false);
     setCurrentStep(step);
     window.setTimeout(() => {
-      const field = document.getElementById(fieldId);
+      const field = document.getElementById(fieldId) ?? document.getElementById(fallbackId);
+      const details = field?.closest("details");
+      if (details) details.open = true;
       field?.scrollIntoView?.({ behavior: "smooth", block: "center" });
       field?.focus({ preventScroll: true });
     }, 0);
@@ -612,7 +614,19 @@ export function ExpenseResolutionCreateModal({
             </div>
             <ExpenseResolutionPaperViewport className="min-h-0 flex-1 overflow-auto overscroll-contain" zoom={paperZoom}>
               <Suspense fallback={<p className="p-4 text-sm" role="status">결의서 원본을 불러오는 중…</p>}>
-                {documentPreview ? <DraftDocument inline onClose={onCancel} resolution={documentPreview} /> : null}
+                {documentPreview ? <DraftDocument
+                  disabled={isSaving}
+                  focusField={moveToField}
+                  form={formState}
+                  hasBudgetPanel={Boolean(budgetLinkPanel)}
+                  onAccountAllocationChange={onAccountAllocationChange}
+                  onBatchItemChange={onBatchItemChange}
+                  onChange={onChange}
+                  onClose={onCancel}
+                  onShowExpenseDetails={() => setIsExpenseDetailOpen(true)}
+                  onSingleItemChange={onSingleItemChange}
+                  resolution={documentPreview}
+                /> : null}
               </Suspense>
             </ExpenseResolutionPaperViewport>
           </section>
@@ -818,7 +832,7 @@ export function ExpenseResolutionCreateModal({
                   value={formState.cardSettlementMode}
                 />
                 {formState.cardSettlementMode === "BANK_DIRECT" ? <>
-                  <fieldset className="grid gap-2 rounded-xl border border-[var(--color-deep-cobalt)]/20 bg-white p-4">
+                  <fieldset className="grid gap-2 rounded-xl border border-[var(--color-deep-cobalt)]/20 bg-white p-4 focus:outline-blue-600" id="expense-withdrawal-source" tabIndex={-1}>
                     <legend className="px-1 text-sm font-bold">통장 건별출금 선택</legend>
                     <p className="text-xs font-semibold text-[var(--color-stone)]">카드 데이터를 다시 입력하지 않고 통장 원본의 날짜·금액·사용처를 사용합니다.</p>
                     {renderWithdrawalChoices()}
@@ -853,7 +867,7 @@ export function ExpenseResolutionCreateModal({
                 />
                 <p className="rounded-lg bg-white px-4 py-3 text-sm font-semibold text-[var(--color-stone)]">사후 지출 · 공용 법인카드 · {formState.quickExpenseCategory === "택시" || formState.quickExpenseCategory === "주차" || formState.quickExpenseCategory === "통행료" ? "여비교통비" : "계정과목 직접 확인"}으로 설정했습니다.</p>
                 </> : null}
-                {formState.quickPaymentMethod === "BANK_TRANSFER" || formState.quickPaymentMethod === "AUTO_DEBIT" ? <label className="grid gap-2 text-sm font-bold"><span>통장 출금거래</span><select aria-label="간편지출 통장 출금거래" className="h-12 rounded-lg border border-[var(--color-deep-cobalt)]/30 bg-white px-3" onChange={(event) => { const transaction = bankTransactionCandidates.find((item) => item.id === event.target.value); onChange("bankTransactionId", event.target.value); if (transaction) { const amount = String(transaction.withdrawalAmount); const sourceDate = transaction.sourceTransactionDate ?? transaction.transactedAt.slice(0, 10); onChange("actualExpenseDate", sourceDate); onChange("plannedPaymentDate", sourceDate); onChange("vendorName", transaction.counterparty || transaction.description); onChange("reason", transaction.description); onChange("singleItems", [createSingleExpenseItem({ itemName: transaction.description, quantity: "1", taxCategory: "NO_VAT", unitPrice: amount })]); onChange("accountAllocations", [createAccountAllocation({ amount, description: transaction.description })]); } }} value={formState.bankTransactionId}><option value="">미결의 출금거래 선택</option>{bankTransactionCandidates.map((transaction) => <option disabled={Boolean(transaction.linkedResolutionId)} key={transaction.id} value={transaction.id}>{transaction.transactedAt.slice(0, 10)} · {transaction.withdrawalAmount.toLocaleString("ko-KR")}원 · {transaction.counterparty || transaction.description}{transaction.linkedResolutionNo ? ` · ${transaction.linkedResolutionNo} 연결됨` : ""}</option>)}</select><span className="text-xs font-semibold text-[var(--color-stone)]">{formState.quickPaymentMethod === "AUTO_DEBIT" ? "정기·반복 지출로 기록하고 선택한 출금내역과 중복되지 않게 연결합니다." : "선택한 출금내역의 날짜·금액·거래처를 사용합니다."}</span></label> : null}
+                {formState.quickPaymentMethod === "BANK_TRANSFER" || formState.quickPaymentMethod === "AUTO_DEBIT" ? <label className="grid gap-2 text-sm font-bold"><span>통장 출금거래</span><select aria-label="간편지출 통장 출금거래" id="expense-withdrawal-source" className="h-12 rounded-lg border border-[var(--color-deep-cobalt)]/30 bg-white px-3" onChange={(event) => { const transaction = bankTransactionCandidates.find((item) => item.id === event.target.value); onChange("bankTransactionId", event.target.value); if (transaction) { const amount = String(transaction.withdrawalAmount); const sourceDate = transaction.sourceTransactionDate ?? transaction.transactedAt.slice(0, 10); onChange("actualExpenseDate", sourceDate); onChange("plannedPaymentDate", sourceDate); onChange("vendorName", transaction.counterparty || transaction.description); onChange("reason", transaction.description); onChange("singleItems", [createSingleExpenseItem({ itemName: transaction.description, quantity: "1", taxCategory: "NO_VAT", unitPrice: amount })]); onChange("accountAllocations", [createAccountAllocation({ amount, description: transaction.description })]); } }} value={formState.bankTransactionId}><option value="">미결의 출금거래 선택</option>{bankTransactionCandidates.map((transaction) => <option disabled={Boolean(transaction.linkedResolutionId)} key={transaction.id} value={transaction.id}>{transaction.transactedAt.slice(0, 10)} · {transaction.withdrawalAmount.toLocaleString("ko-KR")}원 · {transaction.counterparty || transaction.description}{transaction.linkedResolutionNo ? ` · ${transaction.linkedResolutionNo} 연결됨` : ""}</option>)}</select><span className="text-xs font-semibold text-[var(--color-stone)]">{formState.quickPaymentMethod === "AUTO_DEBIT" ? "정기·반복 지출로 기록하고 선택한 출금내역과 중복되지 않게 연결합니다." : "선택한 출금내역의 날짜·금액·거래처를 사용합니다."}</span></label> : null}
                 {formState.quickPaymentMethod === "PERSONAL_PREPAID" ? <div className="grid gap-3 @lg:grid-cols-2"><TextInput label="실제 지출자" onChange={(value) => onChange("advancePayer", value)} value={formState.advancePayer} /><TextInput label="정산받을 사람" onChange={(value) => onChange("settlementRecipient", value)} value={formState.settlementRecipient} /></div> : null}
                 {formState.quickPaymentMethod === "CASH" ? <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">현금영수증 또는 적격증빙을 첨부해야 하며, 관리자 설정 한도와 직접지출 정책을 그대로 적용합니다.</p> : null}
                 {formState.quickPaymentMethod !== "CORPORATE_CARD" ? <p className="rounded-lg bg-white px-4 py-3 text-sm font-semibold text-[var(--color-stone)]">사용내용과 예산항목을 입력하면 예산 차감·처리자·증빙·수정이력을 간편 지출기록으로 남깁니다.</p> : null}
@@ -920,7 +934,7 @@ export function ExpenseResolutionCreateModal({
               <TextInput label="회계 귀속일" onChange={(value) => onChange("accountingDate", value)} type="date" value={formState.accountingDate} />
               <TextInput label={isBankPostApproval ? "실제 출금일" : "실제 지출일"} onChange={(value) => onChange("actualExpenseDate", value)} readOnly={isBankPostApproval} type="date" value={formState.actualExpenseDate} />
               <TextInput label="작성자" readOnly value={formState.author} />
-              {isBankPostApproval && formState.quickEntryMode !== "BUDGET_DIRECT" ? <fieldset className="grid gap-2 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 @lg:col-span-2">
+              {isBankPostApproval && formState.quickEntryMode !== "BUDGET_DIRECT" ? <fieldset className="grid gap-2 rounded-xl border border-[var(--color-soft-border)] bg-white p-4 focus:outline-blue-600 @lg:col-span-2" id="expense-withdrawal-source" tabIndex={-1}>
                 <legend className="px-1 text-sm font-bold">통장 출금거래 연결</legend>
                 <p className="text-xs font-semibold text-[var(--color-stone)]">같은 회계월과 회계 기준을 적용하는 거래만 함께 선택해줘.</p>
                 {formState.bankTransactionId && !bankTransactionById.has(formState.bankTransactionId) ? <p className="text-xs font-semibold">저장된 출금거래 1건 · {formState.actualExpenseDate || "출금일 확인 필요"}</p> : null}
@@ -1114,6 +1128,7 @@ export function ExpenseResolutionCreateModal({
                       <span>예산항목</span>
                       <select
                         className={expenseFieldClass}
+                        id="expense-budget-item"
                         onChange={(event) => onChange("budgetItem", event.target.value)}
                         value={formState.budgetItem}
                       >
@@ -1593,6 +1608,7 @@ function BatchExpenseItemsSection({
     return {
       label,
       ariaLabel: `${item.itemNo}행 ${label}`,
+      id: `expense-batch-${item.id}-${key}`,
       value: item[key],
       onChange: (value: string) => onBatchItemChange(item.itemNo, key, value),
     };
@@ -1692,6 +1708,7 @@ function BatchExpenseItemsSection({
 function BatchInput({
   ariaLabel,
   className = "",
+  id,
   label,
   onChange,
   type = "text",
@@ -1699,6 +1716,7 @@ function BatchInput({
 }: {
   ariaLabel: string;
   className?: string;
+  id: string;
   label: string;
   onChange: (value: string) => void;
   type?: "date" | "number" | "text";
@@ -1709,6 +1727,7 @@ function BatchInput({
       <span className={expenseHintClass}>{label}</span>
       <input
         aria-label={ariaLabel}
+        id={id}
         className="h-10 w-full min-w-0 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold text-[var(--color-midnight-ink)]"
         onChange={(event) => onChange(event.target.value)}
         type={type}
@@ -1718,11 +1737,11 @@ function BatchInput({
   );
 }
 
-function BatchSelect({ ariaLabel, label, onChange, options, value }: { ariaLabel: string; label: string; onChange: (value: string) => void; options: readonly string[]; value: string }) {
+function BatchSelect({ ariaLabel, id, label, onChange, options, value }: { ariaLabel: string; id: string; label: string; onChange: (value: string) => void; options: readonly string[]; value: string }) {
   return (
     <label className="grid min-w-0 gap-1 text-sm font-semibold">
       <span className={expenseHintClass}>{label}</span>
-      <select aria-label={ariaLabel} className="h-10 w-full min-w-0 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold text-[var(--color-midnight-ink)]" onChange={(event) => onChange(event.target.value)} value={value}>
+      <select aria-label={ariaLabel} id={id} className="h-10 w-full min-w-0 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold text-[var(--color-midnight-ink)]" onChange={(event) => onChange(event.target.value)} value={value}>
         {options.map((option) => (
           <option key={option} value={option}>
             {option}

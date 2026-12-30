@@ -142,15 +142,15 @@ export function getExpensePurposeDraft(form: Pick<ResolutionFormState,
   return getExpenseDisplayTiming(form) === "REIMBURSEMENT" ? `${detail}\n${postApprovalPurposeNote}` : detail;
 }
 
-export function getExpensePrintAllocationNotes(resolution: ManagedExpenseResolution) {
+export function getExpensePrintAllocationNotes(resolution: ManagedExpenseResolution, includeEmpty = false) {
   if (resolution.resolutionType === "BATCH") return [];
   return (resolution.accountAllocations ?? []).flatMap((allocation) => {
-    const description = allocation.description?.trim();
-    if (!description) return [];
+    const description = allocation.description?.trim() ?? "";
+    if (!description && !includeEmpty) return [];
     const account = allocation.accountTitle?.trim() || "계정과목 미지정";
     const amount = Number(allocation.amount?.replaceAll(",", ""));
     const accountLabel = allocation.amount?.trim() && Number.isFinite(amount) ? `${account} (${formatExpenseResolutionAmount(amount)})` : account;
-    return [{ id: allocation.id, text: `${accountLabel} · ${description}` }];
+    return [{ id: allocation.id, text: `${accountLabel} · ${description || "적요 입력"}` }];
   });
 }
 

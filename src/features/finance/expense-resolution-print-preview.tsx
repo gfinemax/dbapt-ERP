@@ -25,6 +25,15 @@ import {
 import { getDocumentApprovalParticipants } from "./expense-resolution-document";
 import { type ManagedExpenseResolution, type SingleExpenseTaxCategory } from "./expense-resolution-types";
 
+export type ExpensePaperCellRenderer = (
+  field: "subject" | "vendor" | "budget" | "date" | "total" | "detail" | "supplyAmount" | "vatAmount" | "reason" | "allocation" | "postApprovalReason" | "evidence",
+  value: ReactNode,
+  itemId?: string,
+  itemNo?: number,
+) => ReactNode;
+
+const staticCell: ExpensePaperCellRenderer = (_field, value) => value;
+
 function escapeHtmlText(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
 }
@@ -278,6 +287,7 @@ export function ExpenseResolutionPrintPreviewModal({
   includeEvidence = !inline,
   createEvidenceDownloadUrl,
   onClose,
+  renderDraftCell,
   resolution,
 }: {
   pdfGuide?: boolean;
@@ -286,6 +296,7 @@ export function ExpenseResolutionPrintPreviewModal({
   includeEvidence?: boolean;
   createEvidenceDownloadUrl?: (storagePath: string) => Promise<string>;
   onClose: () => void;
+  renderDraftCell?: ExpensePaperCellRenderer;
   resolution: ManagedExpenseResolution;
 }) {
   const [isPreparingPrint, setIsPreparingPrint] = useState(false);
@@ -331,9 +342,6 @@ export function ExpenseResolutionPrintPreviewModal({
           itemNo: 1,
           expenseDate,
           vendorName: resolution.vendorName,
-          itemTitle: resolution.operationExpenseDetail || resolution.expenseType,
-          accountTitle: resolution.expenseType,
-          budgetItem: resolution.budgetItem,
           description: resolution.budgetSnapshot.calculationBasis,
           supplyAmount: String(resolution.supplyAmount),
           vatAmount: String(resolution.vat),
@@ -341,8 +349,12 @@ export function ExpenseResolutionPrintPreviewModal({
         },
         ];
   const evidenceText = getExpensePrintEvidenceText(resolution);
-  const allocationNotes = getExpensePrintAllocationNotes(resolution);
-  const postApprovalReason = expenseTiming === "REIMBURSEMENT" ? resolution.postApprovalReason?.trim() : undefined;
+  const allocationNotes = getExpensePrintAllocationNotes(resolution, Boolean(renderDraftCell));
+  const postApprovalReason = expenseTiming === "REIMBURSEMENT" ? resolution.postApprovalReason?.trim() || (renderDraftCell ? "" : undefined) : undefined;
+  const renderCell = renderDraftCell ?? staticCell;
+  const budgetLabel = resolution.expenseDetailId && resolution.operationExpenseDetail
+    ? accountDisplay(resolution.budgetItem, resolution.operationExpenseDetail) : resolution.budgetItem;
+  const reasonProps = { allocationNotes, evidenceText, postApprovalReason, reasonText, resolution, warningTextClass };
   const paginationKey = JSON.stringify([resolution.id, subject, printExpenseItems.map((item) => [item.id, item.description, item.vendorName]), reasonText, evidenceText, allocationNotes, postApprovalReason]);
   const fallbackPageCounts = getFallbackExpensePrintPageCounts(printExpenseItems.length);
   const pageCounts = measuredPagination?.key === paginationKey ? measuredPagination.pageCounts : fallbackPageCounts;
@@ -366,7 +378,7 @@ export function ExpenseResolutionPrintPreviewModal({
     let animationFrame = 0;
 
     const measurePagination = () => {
-      if (cancelled) return;
+      if (cancelled || printStack.querySelector("[data-expense-paper-editing]")) return;
       const firstPage = printStack.querySelector<HTMLElement>('[data-expense-print-page="first"]');
       const continuationProbe = continuationProbeRef.current;
       const firstItemsSection = firstPage?.querySelector<HTMLElement>(".expense-resolution-print-items");
@@ -522,12 +534,11 @@ export function ExpenseResolutionPrintPreviewModal({
                 <PrintCell label="결의서번호" value={resolution.resolutionNo} />
                 <PrintCell end label="작성일" value={resolution.createdAt} />
                 {isBatchResolution ? <PrintCell label="프로젝트명" value={<span className={resolution.projectName.trim() ? "" : warningTextClass}>{resolution.projectName.trim() || "프로젝트 미입력"}</span>} wide /> : null}
-                <PrintCell label="건명" value={subject} wide />
-                <PrintCell label="거래처" value={<span className={vendorMissing ? warningTextClass : ""}>{resolution.vendorName || "거래처 미입력"}</span>} />
-                <PrintCell end label="예산항목" value={resolution.expenseDetailId && resolution.operationExpenseDetail
-                  ? accountDisplay(resolution.budgetItem, resolution.operationExpenseDetail) : resolution.budgetItem || "-"} />
+                <PrintCell label="건명" value={renderCell("subject", subject)} wide />
+                <PrintCell label="거래처" value={renderCell("vendor", <span className={vendorMissing ? warningTextClass : ""}>{resolution.vendorName || "거래처 미입력"}</span>)} />
+                <PrintCell end label="예산항목" value={renderCell("budget", budgetLabel || (renderDraftCell ? "예산항목 선택" : "-"))} />
                 <PrintCell label="작성자" value={getExpensePrintPersonName(resolution.author)} />
-                <PrintCell end label="지출일" value={expenseDate || "-"} />
+                <PrintCell end label="지출일" value={renderCell("date", expenseDate || "-")} />
                 {resolution.expenseKind === "PERSONAL_REIMBURSEMENT" ? <PrintCell label="정산정보" value={`${resolution.settlementRecipient ?? resolution.advancePayer ?? "-"} · ${resolution.settlementStatus}`} wide /> : null}
               </div>
             </section>
@@ -546,7 +557,9 @@ export function ExpenseResolutionPrintPreviewModal({
               ) : <div className="flex items-center gap-5">
                 <p className="shrink-0 text-[17px] font-bold">{printAmountSummary.primaryLabel}</p>
                 <p className="text-[19px] font-black">{formatWonInWords(printAmountSummary.primaryValue)}</p>
-                <p className="ml-auto whitespace-nowrap text-[25px] font-black tracking-tight">₩{printAmountSummary.primaryValue.toLocaleString("ko-KR")}</p>
+                <p className="ml-auto whitespace-nowrap text-right text-[25px] font-black tracking-tight">
+                  {renderCell("total", `₩${printAmountSummary.primaryValue.toLocaleString("ko-KR")}`)}
+                </p>
               </div>}
             </section>
 
@@ -555,10 +568,10 @@ export function ExpenseResolutionPrintPreviewModal({
                 <h4 className="text-[15px] font-bold">세부 지출내역</h4>
                 {isBatchResolution ? <p className="text-xs font-semibold text-[var(--color-stone)]">{resolution.projectName.trim() || "프로젝트 미입력"} · {printExpenseItems.length}건</p> : null}
               </div>
-              <ExpensePrintItemsTable items={firstPageItems} totalLabel={continuationPages.length ? "본지 소계" : "전체 합계"} />
+              <ExpensePrintItemsTable renderCell={renderCell} items={firstPageItems} totalLabel={continuationPages.length ? "본지 소계" : "전체 합계"} />
             </section>
 
-            {continuationPages.length === 0 ? <ExpensePrintReasonEvidence allocationNotes={allocationNotes} evidenceText={evidenceText} postApprovalReason={postApprovalReason} reasonText={reasonText} resolution={resolution} warningTextClass={warningTextClass} /> : null}
+            {continuationPages.length === 0 ? <ExpensePrintReasonEvidence {...reasonProps} renderCell={renderCell} /> : null}
 
             <ExpensePrintFooter page={1} resolutionNo={resolution.resolutionNo} totalPages={totalPrintPages} />
           </article>
@@ -576,12 +589,13 @@ export function ExpenseResolutionPrintPreviewModal({
               </header>
               <section className="expense-resolution-print-items mt-5">
                 <ExpensePrintItemsTable
+                  renderCell={renderCell}
                   items={items}
                   totalLabel={pageIndex === continuationPages.length - 1 ? "전체 합계" : "페이지 소계"}
                   totals={pageIndex === continuationPages.length - 1 ? { supplyAmount: resolution.supplyAmount, totalAmount: resolution.totalPaymentAmount, vatAmount: resolution.vat } : undefined}
                 />
               </section>
-              {pageIndex === continuationPages.length - 1 ? <ExpensePrintReasonEvidence allocationNotes={allocationNotes} evidenceText={evidenceText} postApprovalReason={postApprovalReason} reasonText={reasonText} resolution={resolution} warningTextClass={warningTextClass} /> : null}
+              {pageIndex === continuationPages.length - 1 ? <ExpensePrintReasonEvidence {...reasonProps} renderCell={renderCell} /> : null}
               <ExpensePrintFooter page={pageIndex + 2} resolutionNo={resolution.resolutionNo} totalPages={totalPrintPages} />
             </article>
           ))}
@@ -621,7 +635,7 @@ export function ExpenseResolutionPrintPreviewModal({
         <section className="expense-resolution-print-items mt-5">
           <ExpensePrintItemsTable items={[]} totalLabel="전체 합계" totals={{ supplyAmount: resolution.supplyAmount, totalAmount: resolution.totalPaymentAmount, vatAmount: resolution.vat }} />
         </section>
-        <ExpensePrintReasonEvidence allocationNotes={allocationNotes} evidenceText={evidenceText} postApprovalReason={postApprovalReason} reasonText={reasonText} resolution={resolution} warningTextClass={warningTextClass} />
+        <ExpensePrintReasonEvidence {...reasonProps} />
         <ExpensePrintFooter page={1} resolutionNo={resolution.resolutionNo} totalPages={1} />
       </article>
   );
@@ -684,6 +698,7 @@ function ExpensePrintReasonEvidence({
   evidenceText,
   postApprovalReason,
   reasonText,
+  renderCell = staticCell,
   resolution,
   warningTextClass,
 }: {
@@ -691,17 +706,19 @@ function ExpensePrintReasonEvidence({
   evidenceText: string;
   postApprovalReason?: string;
   reasonText: string;
+  renderCell?: ExpensePaperCellRenderer;
   resolution: ManagedExpenseResolution;
   warningTextClass: string;
 }) {
+  const purpose = <span className={`whitespace-pre-wrap ${resolution.reason.trim() ? "" : warningTextClass}`}>{reasonText}</span>;
   return (
     <section className="expense-resolution-print-reason expense-resolution-print-section mt-4">
       <h4 className="mb-1.5 text-[15px] font-bold">지출사유 및 증빙</h4>
       <div className="expense-print-fields">
-        <PrintCell label="업무목적" value={<span className={`whitespace-pre-wrap ${resolution.reason.trim() ? "" : warningTextClass}`}>{reasonText}</span>} wide />
-        {allocationNotes.map((note) => <PrintCell key={note.id} label="계정별 적요" value={note.text} wide />)}
-        {postApprovalReason ? <PrintCell label="사후결의 사유" value={postApprovalReason} wide /> : null}
-        <PrintCell label="증빙·확인근거" value={<span className={evidenceText.includes("확인 필요") || evidenceText.includes("사유 미입력") ? warningTextClass : ""}>{evidenceText}</span>} wide />
+        <PrintCell label="업무목적" value={renderCell("reason", purpose)} wide />
+        {allocationNotes.map((note, index) => <PrintCell key={note.id} label="계정별 적요" value={renderCell("allocation", note.text, note.id, index + 1)} wide />)}
+        {postApprovalReason !== undefined ? <PrintCell label="사후결의 사유" value={renderCell("postApprovalReason", postApprovalReason || "사후결의 사유 입력")} wide /> : null}
+        <PrintCell label="증빙·확인근거" value={renderCell("evidence", <span className={evidenceText.includes("확인 필요") || evidenceText.includes("사유 미입력") ? warningTextClass : ""}>{evidenceText}</span>)} wide />
       </div>
     </section>
   );
@@ -763,10 +780,12 @@ function ExpensePrintFooter({ page, resolutionNo, totalPages }: { page: number; 
 
 function ExpensePrintItemsTable({
   items,
+  renderCell = staticCell,
   totalLabel,
   totals,
 }: {
   items: ExpensePrintItem[];
+  renderCell?: ExpensePaperCellRenderer;
   totalLabel: string;
   totals?: { supplyAmount: number; totalAmount: number; vatAmount: number };
 }) {
@@ -794,12 +813,12 @@ function ExpensePrintItemsTable({
         <tbody>
           {items.map((item) => (
             <tr className="expense-resolution-print-item-row text-center" key={item.id}>
-              <td className="whitespace-nowrap px-1 py-1">{item.expenseDate || "-"}</td>
-              <td className="break-words px-1 py-1 font-semibold">{item.vendorName || "거래처 미입력"}</td>
-              <td className="whitespace-pre-wrap break-words px-1.5 py-1 text-left leading-snug">{item.description || "-"}</td>
-              <td className="px-1 py-1 text-[12px]">{formatExpenseResolutionAmount(toNumber(item.supplyAmount))}</td>
-              <td className="px-1 py-1 text-[12px]">{formatExpenseResolutionAmount(toNumber(item.vatAmount))}</td>
-              <td className="px-1 py-1 text-[12px] font-bold">{formatExpenseResolutionAmount(item.totalAmount)}</td>
+              <td className="whitespace-nowrap px-1 py-1">{renderCell("date", item.expenseDate || "-", item.id, item.itemNo)}</td>
+              <td className="break-words px-1 py-1 font-semibold">{renderCell("vendor", item.vendorName || "거래처 미입력", item.id, item.itemNo)}</td>
+              <td className="whitespace-pre-wrap break-words px-1.5 py-1 text-left leading-snug">{renderCell("detail", item.description || "-", item.id, item.itemNo)}</td>
+              <td className="px-1 py-1 text-[12px]">{renderCell("supplyAmount", formatExpenseResolutionAmount(toNumber(item.supplyAmount)), item.id, item.itemNo)}</td>
+              <td className="px-1 py-1 text-[12px]">{renderCell("vatAmount", formatExpenseResolutionAmount(toNumber(item.vatAmount)), item.id, item.itemNo)}</td>
+              <td className="px-1 py-1 text-[12px] font-bold">{renderCell("total", formatExpenseResolutionAmount(item.totalAmount), item.id, item.itemNo)}</td>
             </tr>
           ))}
         </tbody>

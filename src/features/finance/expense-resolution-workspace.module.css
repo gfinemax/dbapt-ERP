@@ -21,6 +21,11 @@
   --color-stone: #535862;
 }
 
+.management :global(.expense-resolution-document-page):has([data-expense-paper-editing]) {
+  height: auto;
+  max-height: none;
+}
+
 .workspace {
   background: white;
   border: 1px solid var(--color-soft-border);
