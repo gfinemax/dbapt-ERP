@@ -63,6 +63,7 @@ import {
   getPrintValidationWarnings,
 } from "./expense-resolution-document";
 import { ExpenseBudgetLinkPanel, BudgetProfilesContext } from "./expense-resolution-fields";
+import { ExpenseProjectSelect } from "./expense-project-select";
 import {
   createEditFormState,
   createBankTransactionDraftFormState,
@@ -2161,6 +2162,7 @@ export function ExpenseResolutionPage({
 
   const editor = isFormOpen ? (
     <ExpenseResolutionCreateModal
+      ProjectSelect={ExpenseProjectSelect}
       batchImportError={batchImportError}
       batchImportFileName={batchImportFileName}
       batchImportResult={batchImportResult}
