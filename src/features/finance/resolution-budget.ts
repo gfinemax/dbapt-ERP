@@ -40,7 +40,7 @@ export const won = (amount: number) => amount.toLocaleString("ko-KR") + "원";
 export const stateNames = { USED: "집행 완료", RESERVED: "예약", PENDING: "결재 대기", DRAFT: "작성 중", UNLINKED: "귀속 미확정" };
 export const total = (rows: { amount: number }[]) => rows.reduce((sum, line) => sum + line.amount, 0);
 
-export function projectLedger(ledger: Ledger, amount: number, currentId?: string, linked?: string, candidates: string[] = []) {
+export function projectLedger(ledger: Pick<Ledger, "limit" | "rows">, amount: number, currentId?: string, linked?: string, candidates: string[] = []) {
   const rows = ledger.rows;
   const used = total(rows.filter(row => row.state === "USED"));
   const pending = total(rows.filter(row => row.state === "PENDING" || row.state === "RESERVED"));

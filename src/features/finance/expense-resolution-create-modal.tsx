@@ -695,14 +695,20 @@ export function ExpenseResolutionCreateModal({
           ) : null}
         </header>
 
-        <div className={`grid min-h-0 flex-1 ${sourceReview ? "lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]" : "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}>
-          {ledgerId && <aside aria-label="예산·사용 내역" className={`order-last min-h-0 overflow-y-auto border-l bg-white p-3 ${showLedger ? mobileBudget ? "block" : "hidden lg:block" : "hidden"}`}>
+        {!ledgerId && !showMobilePaper && <p className="border-b bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700">
+          {isBudgetLoading ? "공식 예산 조회 중…" : budgetError ? "예산 조회에 실패했습니다. 예산항목과 귀속월을 확인해 주세요."
+            : isBatch ? "세부 지출내역에서 항목별 예산을 확인하세요. 같은 예산으로 연결하면 잔액을 표시합니다."
+            : "공식 예산항목을 선택하면 집행 금액과 잔액이 표시됩니다."}
+        </p>}
+        <div className={`flex min-h-0 flex-1 flex-col lg:grid ${sourceReview ? "lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]" : "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}>
+          {ledgerId && <aside aria-label="예산·사용 내역" className={`min-h-0 overflow-y-auto border-l bg-white lg:order-last lg:p-3 ${showLedger ? mobileBudget ? "flex-1 p-3" : "shrink-0 max-lg:border-b" : "hidden"}`}>
             <Suspense fallback={<p role="status">예산을 불러오는 중…</p>}>
               <BudgetPanel key={ledgerId} id={editingId} budget={ledgerId} amount={totalAmount} form={formState} refreshProfiles={refreshProfiles}
+                expandMobile={mobileBudget ? undefined : () => setMobileBudget(true)}
                 save={onSaveForFunding} busy={isSaving || isEvidenceUploading} change={items=>onChange("usageDetails",items)}/>
             </Suspense>
           </aside>}
-          <section aria-label="입력 중인 결의서 원본" className={`min-h-0 min-w-0 flex-col bg-[var(--color-cloud-veil)] ${showLedger ? "hidden" : showMobilePaper ? "flex" : "hidden lg:flex"}`}>
+          <section aria-label="입력 중인 결의서 원본" className={`min-h-0 min-w-0 flex-1 flex-col bg-[var(--color-cloud-veil)] ${showLedger ? "hidden" : showMobilePaper ? "flex" : "hidden lg:flex"}`}>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-white px-3 py-2">
               <div className="flex flex-wrap items-center gap-x-2">
                 <h3 className="text-sm font-bold">결의서 원본</h3>
@@ -732,7 +738,7 @@ export function ExpenseResolutionCreateModal({
               </Suspense>
             </ExpenseResolutionPaperViewport>
           </section>
-          <section aria-label="지출결의 입력" className={`@container min-h-0 min-w-0 flex-col lg:flex lg:border-l ${showMobilePaper || (showLedger && mobileBudget) ? "hidden" : "flex"}`}>
+          <section aria-label="지출결의 입력" className={`@container min-h-0 min-w-0 flex-1 flex-col lg:flex lg:border-l ${showMobilePaper || (showLedger && mobileBudget) ? "hidden" : "flex"}`}>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {isEditing ? (
           <>

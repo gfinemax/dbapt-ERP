@@ -55,6 +55,7 @@ const DocumentViewer = dynamic(
 );
 
 const SavedLedger = lazy(() => import("./resolution-ledger-dialog").then(m=>({default:m.SavedLedger})));
+const SavedBudgetSummary = lazy(() => import("./resolution-ledger-dialog").then(m => ({ default: m.SavedBudgetSummary })));
 
 const ExpenseBudgetInspector = dynamic(
   () => import("./expense-budget-inspector").then((module) => module.ExpenseBudgetInspector),
@@ -376,6 +377,20 @@ export function ExpenseResolutionDetailWorkspace({
           {activeView === "document" && <PaperZoomControls zoom={zoom} onChange={setZoom} />}
           {activeView === "overview" && review?.zoom}
         </nav>
+        {workspace && (activeView === "overview" || activeView === "document") && (
+          resolution.budgetId ? (
+            <Suspense fallback={<p role="status" className="mt-3 text-sm">예산 집행 현황을 불러오는 중…</p>}>
+              <SavedBudgetSummary key={[resolution.id, resolution.budgetId, resolution.approvalStatus, resolution.totalPaymentAmount, projectBudget].join(":")}
+                budget={resolution.budgetId} id={resolution.id} vendor={resolution.vendorName} project={Boolean(projectBudget)} />
+            </Suspense>
+          ) : (
+            <p className="mt-3 rounded-lg border bg-white px-4 py-3 text-sm">
+              <strong>예산 집행 현황</strong> · {resolution.resolutionType === "BATCH"
+                ? "세부 지출내역에서 항목별 예산을 확인해 주세요."
+                : "공식 예산이 연결되면 집행 금액과 잔액이 표시됩니다."}
+            </p>
+          )
+        )}
         {activeView === "document" && (
           <ExpenseResolutionPaperViewport className="mt-3 overflow-auto rounded-lg" zoom={zoom}>
             {draftOriginal}
@@ -525,7 +540,7 @@ export function ExpenseResolutionDetailWorkspace({
           </>
         ) : null}
 
-        {activeView === "overview" && resolution.budgetId && <Suspense fallback={null}>
+        {!workspace && activeView === "overview" && resolution.budgetId && <Suspense fallback={null}>
           <SavedLedger key={resolution.id} budget={resolution.budgetId} vendor={resolution.vendorName}/>
         </Suspense>}
         {!!resolution.usageDetails?.length && (activeView === "overview" || activeView === "expenses") &&

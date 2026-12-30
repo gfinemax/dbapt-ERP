@@ -17,6 +17,8 @@ import { ExpenseResolutionPrintPreviewModal, paginateExpensePrintRowHeights } fr
 import type { QuickExpenseConversionDraft } from "./quick-expense-conversion-repository";
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+const budgets = vi.hoisted(() => ({ loadSavedBudgetSummary: vi.fn(), loadResolutionLedger: vi.fn() }));
+vi.mock("@/app/finance/expense-resolutions/budget-ledger", () => budgets);
 vi.mock("@/app/finance/expense-resolutions/project-names", () => ({ listExpenseProjectNames: async () => [] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: navigation.push }) }));
 
@@ -228,6 +230,14 @@ describe("ExpenseResolutionPage", () => {
     })).toBe("업무식대\n조합계좌 출금 원본 연결");
   });
   beforeEach(() => {
+    budgets.loadSavedBudgetSummary.mockReset().mockResolvedValue({
+      year: 2026, name: "테스트 예산", limit: 1000000, used: 0, pending: 0, available: 1000000,
+      projected: 1000000, draftCount: 0, unlinkedCount: 0, status: "정상", rate: 0,
+    });
+    budgets.loadResolutionLedger.mockReset().mockImplementation(async (id: string) => ({
+      year: 2026, name: id === "promotion" ? "업무추진비" : "테스트 예산",
+      limit: id === "promotion" ? 600000 : 1000000, rows: [], staff: [],
+    }));
     localStorage.clear();
     navigation.push.mockReset();
     vi.useFakeTimers();
@@ -359,11 +369,34 @@ describe("ExpenseResolutionPage", () => {
     expect(screen.getByRole("columnheader", { name: /지출일/ })).toHaveAttribute("aria-sort", "descending");
   });
 
+  it("shows the annual budget at the top on selection, even when the original is the initial tab", async () => {
+    vi.useRealTimers();
+    const resolution = expenseResolutionFixture({ budgetId: "print", budgetItem: "도서인쇄비", author: "오학동" });
+    budgets.loadSavedBudgetSummary.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({
+      name: "도서인쇄비", year: 2026, limit: 2400000, used: 114460, pending: 813180, available: 1472360,
+      currentState: "DRAFT", draftCount: 19, additional: 612350, projected: 860010, rate: 64.2, status: "정상",
+    });
+    render(<ExpenseResolutionPage initialResolutions={[resolution]}
+      viewer={{ active: true, display_name: "오학동", organization_id: "org", permissions: ["ACCOUNTING"], user_id: "author" }} />);
+    fireEvent.click(screen.getByRole("button", { name: /상세보기$/ }));
+    const card = within(await screen.findByRole("region", { name: "예산 집행 현황" }));
+    expect(await card.findByRole("alert")).toHaveTextContent("다시 조회");
+    fireEvent.click(card.getByRole("button", {name:"다시 조회"}));
+    expect(await card.findByText("1,472,360원")).toBeVisible();
+    expect(card.getByText(/미상신 초안으로/)).toBeVisible();
+  });
+
   it("shows the saved project separately from the subject on a pending single withdrawal and its original", async () => {
     vi.useRealTimers();
     const subject = "2026년 임시총회 회신봉투 등기우편료";
+    budgets.loadSavedBudgetSummary.mockResolvedValueOnce({
+      name: "일반운영비>도서인쇄비", year: 2026, limit: 2400000, used: 114460, pending: 813180, available: 1472360,
+      currentState: "PENDING", draftCount: 19, additional: 612350, projected: 860010, rate: 64.2, status: "정상",
+      funding: { ceiling: 1000000000, available: null },
+    });
     const resolution = expenseResolutionFixture({ resolutionType: "SINGLE", expenseKind: "BANK_POST_APPROVAL",
       subject, projectName: "2026 임시총회", vendorName: "우체국", approvalStatus: "승인대기",
+      budgetId: "print", totalPaymentAmount: 275400,
       budgetMonth: "2026-12-01", budgetItem: "일반운영비>도서인쇄비", approvalSkipReason: "2026년 정기총회 의결 사업비 예산 집행" });
     render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
     fireEvent.click(screen.getByRole("button", { name: /등기우편료 상세보기$/ }));
@@ -371,6 +404,13 @@ describe("ExpenseResolutionPage", () => {
     expect(detail.getByText("프로젝트명").nextElementSibling).toHaveTextContent("2026 임시총회");
     expect(detail.getByText("예산집행").nextElementSibling).toHaveTextContent("사업비 › 부대비용 (프로젝트 기준)");
     expect(detail.getByText("예산귀속").nextElementSibling).toHaveTextContent("일반운영비>도서인쇄비");
+    const card = within(await detail.findByRole("region", { name: "예산 집행 현황" }));
+    expect(await card.findByText("1,472,360원")).toBeVisible();
+    expect(card.getByText("860,010원")).toBeVisible();
+    expect(card.getByText(/결재 대기액에 포함/)).toBeVisible();
+    expect(card.getByText(/잔액 산정 전/)).toBeVisible();
+    expect(budgets.loadSavedBudgetSummary).toHaveBeenCalledWith("print", resolution.id, true);
+    expect(card.getByRole("button", {name: "예산 집행 내역 보기"})).toBeVisible();
     fireEvent.click(detail.getByRole("button", { name: "결의서 원본" }));
     const original = within(await screen.findByRole("dialog", { name: subject }));
     expect(original.getByText("프로젝트명").nextElementSibling).toHaveTextContent("2026 임시총회");
@@ -1385,6 +1425,9 @@ describe("ExpenseResolutionPage", () => {
     const budgetSummary = (await editor.findByRole("heading", { name: "예산 현황" })).closest("section")!;
     expect(within(budgetSummary).getByText("연간 승인예산")).toBeInTheDocument();
     expect(within(budgetSummary).getByText("600,000원")).toBeInTheDocument();
+    const ledger = within(editor.getByRole("complementary", { name: "예산·사용 내역" }));
+    expect(await ledger.findByText("2026년 업무추진비")).toBeVisible();
+    expect(ledger.getByText("542,480원")).toBeVisible();
 
     fireEvent.click(editor.getByRole("button", { name: "승인요청 검토" }));
     fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));

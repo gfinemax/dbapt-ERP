@@ -10,11 +10,12 @@ const primary = "rounded-lg bg-[#214672] px-3 py-2 font-bold text-white disabled
 const field = "block w-full rounded-lg border border-slate-300 px-3 py-2 font-normal";
 type Props = {
   refreshProfiles?: () => Promise<void>;
+  expandMobile?: () => void;
   id?: string; budget: string; amount: number; form: ResolutionFormState; busy: boolean;
   save?: () => Promise<boolean | undefined>; change: (value: UsageDetail[]) => void;
 };
 
-export default function ResolutionBudgetPanel({id,budget,amount,form,busy,save,change,refreshProfiles}: Props) {
+export default function ResolutionBudgetPanel({id,budget,amount,form,busy,save,change,refreshProfiles,expandMobile}: Props) {
   const [ledger,setLedger] = useState<Ledger>();
   const [revision,setRevision] = useState(0);
   const [error,setError] = useState("");
@@ -44,7 +45,13 @@ export default function ResolutionBudgetPanel({id,budget,amount,form,busy,save,c
   const color = p.status==="정상"?"text-emerald-700":p.status==="주의"?"text-amber-700":"text-red-700";
   const isSingle = form.resolutionType==="SINGLE" && form.accountAllocations.length<=1;
   const current = (label: string,n: number) => <div className="flex flex-wrap justify-between gap-1 border-b py-1.5"><dt>{label}</dt><dd className="font-semibold">{won(n)}</dd></div>;
-  return <div className="grid min-w-0 gap-3 text-sm">
+  return <>
+    {expandMobile && <button type="button" onClick={expandMobile}
+      className="flex w-full flex-wrap items-center justify-between gap-x-3 bg-slate-50 px-4 py-2 text-left text-xs tabular-nums lg:hidden">
+      <span>{ledger.name} · 가용 {won(p.available)}</span>
+      <strong className={color}>예상 잔액 {won(p.projected)} ›</strong>
+    </button>}
+    <div className={`min-w-0 gap-3 text-sm ${expandMobile ? "hidden lg:grid" : "grid"}`}>
     {error && <p role="alert" className="text-red-700">{error}</p>}
     <section className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 tabular-nums text-slate-900">
       <div className="flex items-center justify-between gap-2">
@@ -88,7 +95,8 @@ export default function ResolutionBudgetPanel({id,budget,amount,form,busy,save,c
     {view==="funding" && saved?.version && ledger.funding && p.after<0 && <Funding
       source={ledger.funding} id={saved.id} number={saved.number} budget={budget} month={month} version={saved.version}
       amount={amount} shortage={-p.after} name={ledger.name+" · "+(isPost?"사후결의":"일반 결의")} close={()=>{setView(undefined);reload();}}/>}
-  </div>;
+    </div>
+  </>;
 }
 
 function Funding({source,amount,shortage,number,name,close,...identity}: {

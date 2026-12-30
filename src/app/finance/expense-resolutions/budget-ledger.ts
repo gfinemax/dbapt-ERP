@@ -4,20 +4,51 @@ import { revalidatePath } from "next/cache";
 import { expenseDb, requireExpenseActor } from "@/features/finance/expense-authorization";
 import { expenseStaff } from "@/features/finance/resolution-usage.server";
 import { businessBudgetOrganization, loadIncidentalFunding } from "@/features/finance/incidental-funding";
-import type { Ledger } from "@/features/finance/resolution-budget";
+import { projectLedger, type Ledger } from "@/features/finance/resolution-budget";
+
+async function readLedger(org: string, budgetId: string): Promise<Omit<Ledger, "staff" | "funding">> {
+  const { data, error } = await expenseDb().schema("finance").rpc("resolution_budget_ledger", {
+    p_org: org, p_budget: budgetId,
+  });
+  if (error || !data || !Array.isArray(data.rows) || !Number.isSafeInteger(data.limit))
+    throw new Error("예산 집행 내역을 확인할 수 없습니다.");
+  return data;
+}
+
+async function readFunding(actor: Awaited<ReturnType<typeof requireExpenseActor>>, year: number) {
+  if (year === 2026 && actor.organization_id === businessBudgetOrganization && actor.permissions.includes("ADMIN"))
+    return loadIncidentalFunding(actor.organization_id);
+}
 
 export async function loadResolutionLedger(budgetId: string): Promise<Ledger> {
   const actor = await requireExpenseActor();
-  const org = actor.organization_id;
-  const [{ data, error }, staff] = await Promise.all([
-    expenseDb().schema("finance").rpc("resolution_budget_ledger", { p_org: org, p_budget: budgetId }),
-    expenseStaff(org),
+  const [data, staff] = await Promise.all([
+    readLedger(actor.organization_id, budgetId),
+    expenseStaff(actor.organization_id),
   ]);
-  if (error || !data || !Array.isArray(data.rows) || !Number.isSafeInteger(data.limit))
-    throw new Error("예산 집행 내역을 확인할 수 없습니다.");
-  const funding = data.year === 2026 && org === businessBudgetOrganization && actor.permissions.includes("ADMIN")
-    ? await loadIncidentalFunding(org) : undefined;
-  return { ...data, staff, funding };
+  return { ...data, staff, funding: await readFunding(actor, data.year) };
+}
+
+// The saved ledger already includes the selected resolution in its actual state.
+// Only send totals on selection. Detailed entries and participants are loaded on demand.
+export async function loadSavedBudgetSummary(budgetId: string, resolutionId: string, project: boolean) {
+  const actor = await requireExpenseActor();
+  const ledger = await readLedger(actor.organization_id, budgetId);
+  const totals = projectLedger(ledger, 0);
+  const current = ledger.rows.find(row => row.kind === "RESOLUTION" && row.id === resolutionId);
+  const funding = project ? await readFunding(actor, ledger.year) : undefined;
+  return {
+    year: ledger.year, name: ledger.name, limit: ledger.limit,
+    used: totals.used, pending: totals.pending, available: totals.available,
+    projected: totals.projected, rate: totals.rate, status: totals.status,
+    draftCount: totals.drafts.length, additional: totals.additional,
+    unlinkedCount: ledger.rows.filter(row => row.state === "UNLINKED").length,
+    currentState: current?.state,
+    funding: funding && {
+      ceiling: funding.ceiling,
+      available: funding.external == null ? null : funding.ceiling - funding.approved - funding.pending - funding.external,
+    },
+  };
 }
 
 export async function requestResolutionFunding(input: {
