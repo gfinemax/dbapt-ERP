@@ -1,3 +1,4 @@
+import { projectBudgetLabel } from "./expense-resolution-options";
 import { describe, expect, it, vi } from "vitest";
 import { loadExpenseReviewTitles } from "./expense-subject-index";
 
@@ -251,4 +252,12 @@ describe("expense resolution list display", () => {
       vendorName: "",
     })).toBe("사후결의 운영기준 검토");
   });
+});
+
+it("limits the incidental category to the 2026 special assembly with its saved budget basis", () => {
+  const row = { projectName: "2026년 임시총회", actualExpenseDate: "2026-12-15", approvalSkipReason: "2026년 정기총회 의결 사업비 예산 집행" };
+  expect(projectBudgetLabel(row)).toContain("사업비 › 부대비용");
+  expect(projectBudgetLabel({ ...row, projectName: "2026년 정기총회" })).toBeUndefined();
+  expect(projectBudgetLabel({ ...row, approvalSkipReason: "정기·반복 지출" })).toBeUndefined();
+  expect(projectBudgetLabel({ ...row, budgetMonth: "2027-01-01" })).toBeUndefined();
 });

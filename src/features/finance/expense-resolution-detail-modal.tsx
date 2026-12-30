@@ -22,6 +22,7 @@ import { ExpenseResolutionPaperViewport, PaperZoomControls } from "./expense-res
 import styles from "./expense-resolution-workspace.module.css";
 import { openReviewWindow } from "./expense-review-window";
 import type { ExpenseCorrectionInput, ExpenseCorrectionOptions } from "./expense-resolution-correction";
+import { projectBudgetLabel } from "./expense-resolution-options";
 import { getExpenseDisplayTiming, getResolutionAccountTitle, getResolutionSubject } from "./expense-resolution-display";
 import { linkedBankIds } from "./expense-resolution-form-options";
 import { isLegacySmallExpenseResolution } from "./legacy-small-expense";
@@ -318,6 +319,7 @@ export function ExpenseResolutionDetailWorkspace({
     ?? (initiallyShowHistory ? "history" : draftOriginal ? "document" : "overview");
   const [expandedItemId, setExpandedItemId] = useState<string>();
   const accountValue = accountSubjectGuide?.value ?? resolution.operatingAccount ?? getResolutionAccountTitle(resolution);
+  const projectBudget = projectBudgetLabel(resolution);
   const expenseItems = resolution.resolutionType === "BATCH" ? resolution.expenseItems : [];
   const isMultipleExpense = expenseItems.length > 1;
   const itemCount = isMultipleExpense ? expenseItems.length : 1;
@@ -394,6 +396,10 @@ export function ExpenseResolutionDetailWorkspace({
             <dl className={`mt-4 divide-y divide-[var(--color-soft-border)] ${detailSurface} px-4 text-sm`}>
               {([
                 ["프로젝트명", resolution.projectName?.trim() || "미입력"],
+                ...(projectBudget ? [
+                  ["예산집행", projectBudget],
+                  ["예산귀속", resolution.budgetItem || "미지정"],
+                ] satisfies [string, ReactNode][] : []),
                 ["업무목적", resolution.reason || "미입력"],
                 ["계정과목", accountValue],
                 ["거래처", resolution.representativeVendorName || resolution.vendorName || "미입력"],
@@ -503,6 +509,7 @@ export function ExpenseResolutionDetailWorkspace({
                   <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                     <InlineFact label="지출내용" value={getResolutionSubject(resolution)} />
                     <InlineFact label="프로젝트명" value={resolution.projectName?.trim() || "미입력"} />
+                    {projectBudget && <InlineFact label="예산집행" value={projectBudget} />}
                     <InlineFact label="계정과목" value={accountValue} />
                     <InlineFact label="예산귀속" value={resolution.budgetItem || "미지정"} />
                     <InlineFact label="공급가액 / 부가세" value={`${formatExpenseResolutionAmount(resolution.supplyAmount)} / ${formatExpenseResolutionAmount(resolution.vat)}`} />

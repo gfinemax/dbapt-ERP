@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { getExpenseApprovalBasisLabel } from "./expense-approval-period";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
+import { projectBudgetLabel } from "./expense-resolution-options";
 import { getExpenseDisplayTiming, getExpensePrintAllocationNotes, getResolutionSubject, getSingleExpensePrintDescription } from "./expense-resolution-display";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import type { ExpenseTiming } from "./expense-resolution-domain";
@@ -311,6 +312,7 @@ export function ExpenseResolutionPrintPreviewModal({
   const warningTextClass = "font-bold text-[var(--color-tangerine)]";
   const isBatchResolution = resolution.resolutionType === "BATCH";
   const projectName = resolution.projectName?.trim();
+  const projectBudget = projectBudgetLabel(resolution);
   const expenseTiming = getExpenseDisplayTiming(resolution);
   const expenseDate = (expenseTiming === "ADVANCE"
     ? resolution.plannedPaymentDate || resolution.actualExpenseDate
@@ -356,7 +358,7 @@ export function ExpenseResolutionPrintPreviewModal({
   const budgetLabel = resolution.expenseDetailId && resolution.operationExpenseDetail
     ? accountDisplay(resolution.budgetItem, resolution.operationExpenseDetail) : resolution.budgetItem;
   const reasonProps = { allocationNotes, evidenceText, postApprovalReason, reasonText, resolution, warningTextClass };
-  const paginationKey = JSON.stringify([resolution.id, subject, printExpenseItems.map((item) => [item.id, item.description, item.vendorName]), reasonText, evidenceText, allocationNotes, postApprovalReason]);
+  const paginationKey = JSON.stringify([resolution.id, subject, projectName, projectBudget, printExpenseItems.map((item) => [item.id, item.description, item.vendorName]), reasonText, evidenceText, allocationNotes, postApprovalReason]);
   const fallbackPageCounts = getFallbackExpensePrintPageCounts(printExpenseItems.length);
   const pageCounts = measuredPagination?.key === paginationKey ? measuredPagination.pageCounts : fallbackPageCounts;
   const printItemPages = pageCounts.map((pageItemCount, pageIndex) => {
@@ -534,7 +536,8 @@ export function ExpenseResolutionPrintPreviewModal({
               <div className="expense-print-fields grid grid-cols-2">
                 <PrintCell label="결의서번호" value={resolution.resolutionNo} />
                 <PrintCell end label="작성일" value={resolution.createdAt} />
-                {isBatchResolution || projectName ? <PrintCell label="프로젝트명" value={projectName || <span className={warningTextClass}>프로젝트 미입력</span>} wide /> : null}
+                {isBatchResolution || projectName ? <PrintCell label="프로젝트명" value={projectName || <span className={warningTextClass}>프로젝트 미입력</span>} wide={!projectBudget} /> : null}
+                {projectBudget && <PrintCell end label="예산집행" value={projectBudget} />}
                 <PrintCell label="건명" value={renderCell("subject", subject)} wide />
                 <PrintCell label="거래처" value={renderCell("vendor", <span className={vendorMissing ? warningTextClass : ""}>{resolution.vendorName || "거래처 미입력"}</span>)} />
                 <PrintCell end label="예산항목" value={renderCell("budget", budgetLabel || (renderDraftCell ? "예산항목 선택" : "-"))} />

@@ -363,14 +363,19 @@ describe("ExpenseResolutionPage", () => {
     vi.useRealTimers();
     const subject = "2026년 임시총회 회신봉투 등기우편료";
     const resolution = expenseResolutionFixture({ resolutionType: "SINGLE", expenseKind: "BANK_POST_APPROVAL",
-      subject, projectName: "2026 임시총회", vendorName: "우체국", approvalStatus: "승인대기" });
+      subject, projectName: "2026 임시총회", vendorName: "우체국", approvalStatus: "승인대기",
+      budgetMonth: "2026-12-01", budgetItem: "일반운영비>도서인쇄비", approvalSkipReason: "2026년 정기총회 의결 사업비 예산 집행" });
     render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
     fireEvent.click(screen.getByRole("button", { name: /등기우편료 상세보기$/ }));
     const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
     expect(detail.getByText("프로젝트명").nextElementSibling).toHaveTextContent("2026 임시총회");
+    expect(detail.getByText("예산집행").nextElementSibling).toHaveTextContent("사업비 › 부대비용 (프로젝트 기준)");
+    expect(detail.getByText("예산귀속").nextElementSibling).toHaveTextContent("일반운영비>도서인쇄비");
     fireEvent.click(detail.getByRole("button", { name: "결의서 원본" }));
     const original = within(await screen.findByRole("dialog", { name: subject }));
     expect(original.getByText("프로젝트명").nextElementSibling).toHaveTextContent("2026 임시총회");
+    expect(original.getByText("예산집행").nextElementSibling).toHaveTextContent("사업비 › 부대비용");
+    expect(original.getByText("예산항목").nextElementSibling).toHaveTextContent("일반운영비>도서인쇄비");
     expect(original.getByText("건명").parentElement).toHaveTextContent(subject);
   });
 
