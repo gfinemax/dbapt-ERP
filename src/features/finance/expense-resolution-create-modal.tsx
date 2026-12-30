@@ -202,9 +202,10 @@ export function ExpenseResolutionCreateModal({
   onAccountAllocationChange: (id: string, key: keyof AccountAllocation, value: string) => void;
 }) {
   const budgetProfiles = useContext(BudgetProfilesContext);
+  const needsBudgetLink = Boolean(budgetLinkPanel && !budgetSnapshot.budgetId && !formState.budgetOverReason.trim());
   const approvalBlockReason = !canRequestApproval
     ? "연결된 작성자가 승인요청할 수 있습니다. 수정사항은 저장할 수 있습니다."
-    : budgetLinkPanel && !budgetSnapshot.budgetId && !formState.budgetOverReason.trim()
+    : needsBudgetLink
       ? "승인요청 전에 공식 예산을 연결하거나 예산 외 집행 사유를 입력해 주세요."
       : undefined;
   const today = seoulToday();
@@ -320,6 +321,7 @@ export function ExpenseResolutionCreateModal({
   const [isExpenseDetailOpen, setIsExpenseDetailOpen] = useState(false);
   useEffect(() => { if (isEditing) finishFinanceTask("edit"); }, [isEditing]);
   const [currentStep, setCurrentStep] = useState<ExpenseResolutionEditSection>(isEditing ? initialEditSection ?? "overview" : 1);
+  const isApprovalReview = currentStep === 3;
   const [showMobilePaper, setShowMobilePaper] = useState(false);
   const [paperZoom, setPaperZoom] = useState(1);
   const previewForm = useDeferredValue(formState);
@@ -347,6 +349,14 @@ export function ExpenseResolutionCreateModal({
       field?.focus({ preventScroll: true });
     }, 0);
   };
+  const fieldErrors = saveError ? [
+    ["건명을 입력해주세요.", isEditing ? "overview" : 1, "expense-subject"],
+    ["프로젝트/사업과제를 선택해주세요.", 1, "expense-project-name"],
+    ["지출사유를 입력해주세요.", isEditing ? "overview" : 2, "expense-reason"],
+    ["정산사유를 입력해주세요.", 2, "expense-settlement-reason"],
+  ] as const : [];
+  const relevantFieldErrors = fieldErrors.filter(([message]) => saveError.includes(message));
+  const otherSaveErrors = relevantFieldErrors.reduce((text, [message]) => text.replace(message, ""), saveError).trim();
   const selectedPaymentTarget = getPaymentTarget(formState.paymentTargetId);
   const latestEvidenceFile = formState.evidenceFiles.at(-1);
   const latestOcrProgress = latestEvidenceFile?.ocrJobId ? evidenceOcrProgress[latestEvidenceFile.ocrJobId] : undefined;
@@ -581,7 +591,8 @@ export function ExpenseResolutionCreateModal({
           tabIndex={isEditing ? -1 : undefined}
           type="file"
         />
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-soft-border)] px-3 py-2 sm:px-5">
+        <header className="shrink-0 border-b border-[var(--color-soft-border)] px-3 py-2 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-lg font-bold sm:text-xl" id="expense-resolution-dialog-title" ref={headingRef} tabIndex={-1}>
               {isEditing ? "지출결의서 수정" : isQuickConversion ? "간편지출을 정식결의로 전환" : "지출결의서 작성"}
@@ -592,7 +603,14 @@ export function ExpenseResolutionCreateModal({
               <p className="text-xs font-semibold text-[var(--color-stone)]">{lastSavedAt ? `마지막 임시저장 ${lastSavedAt}` : "아직 저장되지 않음"}</p>
             </>}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {isApprovalReview ? (
+            <Button aria-describedby={approvalBlockReason ? "expense-approval-block" : undefined} disabled={isSaving || isBudgetLoading || hasUnlinkedCorporateCard || Boolean(approvalBlockReason)} onClick={onRequestApproval} size="sm" type="button">
+              {hasUnlinkedCorporateCard ? (formState.cardSettlementMode === "BANK_DIRECT" ? "통장거래 연결 후 승인" : "카드내역 연결 후 승인") : isEditing ? "수정 후 승인요청" : "승인요청"}
+            </Button>
+          ) : (
+            <Button disabled={isSaving} onClick={() => moveToField(3, "expense-approval-review-title")} size="sm" type="button" variant="outline">승인요청 검토</Button>
+          )}
           <Button className="lg:hidden" onClick={() => setShowMobilePaper(!showMobilePaper)} size="sm" type="button" variant="outline">
             {showMobilePaper ? "입력으로 돌아가기" : "원본 보기"}
           </Button>
@@ -600,6 +618,25 @@ export function ExpenseResolutionCreateModal({
             <X className="size-4" />
           </button>
           </div>
+          </div>
+          {isApprovalReview && approvalBlockReason ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900">
+              <p id="expense-approval-block" role="status">{approvalBlockReason}</p>
+              {canRequestApproval && needsBudgetLink ? <Button onClick={() => moveToField(2, "expense-budget-link")} size="sm" type="button" variant="outline">예산 귀속 확인</Button> : null}
+            </div>
+          ) : null}
+          {isBudgetLoading ? <p role="status">공식 예산을 불러오는 중…</p> : null}
+          {budgetError ? <p role="alert">{budgetError}</p> : null}
+          {saveError ? (
+            <div className="mt-2 max-h-[24dvh] overflow-auto rounded-lg bg-[var(--color-sunset-soft)] px-3 py-2 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">
+              {relevantFieldErrors.map(([message, step, field]) => (
+                <button className="mr-2 underline underline-offset-2" key={message} onClick={() => moveToField(step, field)} type="button">
+                  {isEditing && field === "expense-reason" ? "업무목적을 입력해주세요." : message}
+                </button>
+              ))}
+              {otherSaveErrors}
+            </div>
+          ) : null}
         </header>
 
         <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -1533,45 +1570,16 @@ export function ExpenseResolutionCreateModal({
         </div>
 
         <footer className="max-h-[45dvh] shrink-0 overflow-y-auto border-t border-[var(--color-soft-border)] bg-white px-3 py-2">
-          {isBudgetLoading ? <p role="status">공식 예산을 불러오는 중…</p> : null}
-          {budgetError ? <p role="alert">{budgetError}</p> : null}
-          {saveError ? (
-            <div className="w-full rounded-lg bg-[var(--color-sunset-soft)] px-4 py-2 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">
-              <div className="flex flex-wrap gap-x-1 gap-y-1">
-                {saveError.includes("건명을 입력해주세요.") ? <button className="underline decoration-1 underline-offset-2 hover:text-[var(--color-midnight-ink)] focus-visible:outline focus-visible:outline-2" onClick={() => moveToReviewField("건명 입력")} type="button">건명을 입력해주세요.</button> : null}
-                {saveError.includes("프로젝트/사업과제를 선택해주세요.") ? <button className="underline decoration-1 underline-offset-2 hover:text-[var(--color-midnight-ink)] focus-visible:outline focus-visible:outline-2" onClick={() => moveToField(1, "expense-project-name")} type="button">프로젝트/사업과제를 선택해주세요.</button> : null}
-                {saveError.includes("지출사유를 입력해주세요.") ? <button className="underline decoration-1 underline-offset-2 hover:text-[var(--color-midnight-ink)] focus-visible:outline focus-visible:outline-2" onClick={() => moveToField(isEditing ? "overview" : 2, "expense-reason")} type="button">{isEditing ? "업무목적을 입력해주세요." : "지출사유를 입력해주세요."}</button> : null}
-                {saveError.includes("정산사유를 입력해주세요.") ? <button className="underline decoration-1 underline-offset-2 hover:text-[var(--color-midnight-ink)] focus-visible:outline focus-visible:outline-2" onClick={() => moveToField(2, "expense-settlement-reason")} type="button">정산사유를 입력해주세요.</button> : null}
-                {saveError
-                  .replace("건명을 입력해주세요.", "")
-                  .replace("프로젝트/사업과제를 선택해주세요.", "")
-                  .replace("지출사유를 입력해주세요.", "")
-                  .replace("정산사유를 입력해주세요.", "")
-                  .trim() ? <span>{saveError
-                    .replace("건명을 입력해주세요.", "")
-                    .replace("프로젝트/사업과제를 선택해주세요.", "")
-                    .replace("지출사유를 입력해주세요.", "")
-                    .replace("정산사유를 입력해주세요.", "")
-                    .trim()}</span> : null}
-              </div>
-              <p className="mt-1 text-xs font-medium">항목을 누르면 해당 입력창으로 이동해.</p>
-            </div>
-          ) : null}
           {isEditing && editingApprovalStatus === "승인대기" ? <p className="w-full text-sm font-medium text-[var(--color-stone)]">수정사항을 저장하면 작성중으로 돌아갑니다. 결재를 다시 요청해야 합니다.</p> : null}
-          {currentStep === 3 && approvalBlockReason ? <p className="mb-2 text-sm font-semibold text-amber-900" role="status">{approvalBlockReason}</p> : null}
           <div className="flex flex-wrap justify-end gap-2">
             <Button className="mr-auto" disabled={isSaving} onClick={onCancel} variant="outline">취소</Button>
             {!isEditing && (currentStep === 2 || currentStep === 3) ? <Button className="rounded-full" onClick={() => setCurrentStep(currentStep === 3 ? 2 : 1)} variant="outline">이전</Button> : null}
-            {isEditing || currentStep !== 3 ? (
-              <Button className="rounded-full" disabled={isSaving} onClick={() => currentStep === 3 ? moveToField("overview", "expense-reason") : moveToField(3, "expense-approval-review-title")} type="button" variant="outline">
-                {currentStep === 3 ? "검토 닫기" : "승인요청 검토"}
-              </Button>
+            {isEditing && isApprovalReview ? (
+              <Button className="rounded-full" disabled={isSaving} onClick={() => moveToField("overview", "expense-reason")} type="button" variant="outline">검토 닫기</Button>
             ) : null}
             <Button disabled={isSaving || isBudgetLoading} className="rounded-full" onClick={() => void handleSaveDraft()} variant={isEditing && currentStep !== 3 ? "default" : "outline"}>{isSaving ? "저장 중…" : isEditing ? "수정사항 저장" : hasUnlinkedCorporateCard ? "카드 사용 임시등록" : "임시저장"}</Button>
             {!isEditing && (currentStep === 1 || currentStep === 2) ? (
               <Button className="rounded-full" onClick={() => moveToField(currentStep === 1 ? 2 : 3, "expense-edit-details")} variant="outline">다음 단계</Button>
-            ) : currentStep === 3 ? (
-              <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={isSaving || isBudgetLoading || hasUnlinkedCorporateCard || Boolean(approvalBlockReason)} onClick={onRequestApproval}>{hasUnlinkedCorporateCard ? (formState.cardSettlementMode === "BANK_DIRECT" ? "통장거래 연결 후 승인" : "카드내역 연결 후 승인") : isEditing ? "수정 후 승인요청" : "승인요청"}</Button>
             ) : null}
           </div>
         </footer>

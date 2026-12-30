@@ -462,9 +462,15 @@ describe("ExpenseResolutionPage", () => {
     expect(editor.getByRole("region", { name: "결의서 원본 보기" })).toBeInTheDocument();
     expect(editor.getByRole("button", { name: "금액·계정·예산" })).toBeInTheDocument();
     expect(editor.getByRole("button", { name: "증빙·연결정보" })).toBeInTheDocument();
-    expect(editor.getByRole("button", { name: "수정 후 승인요청" })).toBeDisabled();
+    const header = within(editor.getByRole("heading", { name: "지출결의서 수정" }).closest("header")!);
+    expect(header.getByRole("button", { name: "수정 후 승인요청" })).toBeDisabled();
     expect(editor.getByRole("button", { name: "수정사항 저장" })).toBeEnabled();
-    expect(editor.getByText("승인요청 전에 공식 예산을 연결하거나 예산 외 집행 사유를 입력해 주세요.")).toBeInTheDocument();
+    expect(header.getByText("승인요청 전에 공식 예산을 연결하거나 예산 외 집행 사유를 입력해 주세요.")).toBeInTheDocument();
+    fireEvent.click(header.getByRole("button", { name: "원본 보기" }));
+    expect(header.getByRole("button", { name: "수정 후 승인요청" })).toBeInTheDocument();
+    fireEvent.click(header.getByRole("button", { name: "예산 귀속 확인" }));
+    await waitFor(() => expect(editor.getByRole("region", { name: "공식 예산 연결" })).toHaveFocus());
+    expect(header.getByRole("button", { name: "승인요청 검토" })).toBeEnabled();
   });
 
   it("shows a confirmed voucher beside accounting status and outside the approval route", async () => {
@@ -753,8 +759,9 @@ describe("ExpenseResolutionPage", () => {
       viewer={{ active: true, display_name: "관리자", organization_id: "org", permissions: ["ADMIN"], user_id: "admin" }}
     />);
 
-    const edit = within(within(await getExpenseResolutionForm("지출결의서 수정")).getByRole("region", { name: "지출결의 입력" }));
-    fireEvent.click(edit.getByRole("button", { name: "승인요청 검토" }));
+    const dialog = within(await getExpenseResolutionForm("지출결의서 수정"));
+    fireEvent.click(dialog.getByRole("button", { name: "승인요청 검토" }));
+    const edit = within(dialog.getByRole("region", { name: "지출결의 입력" }));
     fireEvent.change(edit.getByLabelText("결재 기준 구분"), { target: { value: "HISTORICAL" } });
     expect(edit.getByText("원문 결재일 확인 필요")).toBeInTheDocument();
     expect(edit.queryByRole("table", { name: "문서 결재란" })).not.toBeInTheDocument();
