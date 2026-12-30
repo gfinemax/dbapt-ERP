@@ -310,6 +310,7 @@ export function ExpenseResolutionPrintPreviewModal({
   const reasonText = resolution.reason.trim() || "지출사유 미입력";
   const warningTextClass = "font-bold text-[var(--color-tangerine)]";
   const isBatchResolution = resolution.resolutionType === "BATCH";
+  const projectName = resolution.projectName?.trim();
   const expenseTiming = getExpenseDisplayTiming(resolution);
   const expenseDate = (expenseTiming === "ADVANCE"
     ? resolution.plannedPaymentDate || resolution.actualExpenseDate
@@ -533,7 +534,7 @@ export function ExpenseResolutionPrintPreviewModal({
               <div className="expense-print-fields grid grid-cols-2">
                 <PrintCell label="결의서번호" value={resolution.resolutionNo} />
                 <PrintCell end label="작성일" value={resolution.createdAt} />
-                {isBatchResolution ? <PrintCell label="프로젝트명" value={<span className={resolution.projectName.trim() ? "" : warningTextClass}>{resolution.projectName.trim() || "프로젝트 미입력"}</span>} wide /> : null}
+                {isBatchResolution || projectName ? <PrintCell label="프로젝트명" value={projectName || <span className={warningTextClass}>프로젝트 미입력</span>} wide /> : null}
                 <PrintCell label="건명" value={renderCell("subject", subject)} wide />
                 <PrintCell label="거래처" value={renderCell("vendor", <span className={vendorMissing ? warningTextClass : ""}>{resolution.vendorName || "거래처 미입력"}</span>)} />
                 <PrintCell end label="예산항목" value={renderCell("budget", budgetLabel || (renderDraftCell ? "예산항목 선택" : "-"))} />
@@ -566,7 +567,7 @@ export function ExpenseResolutionPrintPreviewModal({
             <section className="expense-resolution-print-section expense-resolution-print-items mt-4">
               <div className="mb-2 flex items-end justify-between gap-3">
                 <h4 className="text-[15px] font-bold">세부 지출내역</h4>
-                {isBatchResolution ? <p className="text-xs font-semibold text-[var(--color-stone)]">{resolution.projectName.trim() || "프로젝트 미입력"} · {printExpenseItems.length}건</p> : null}
+                {isBatchResolution ? <p className="text-xs font-semibold text-[var(--color-stone)]">{projectName || "프로젝트 미입력"} · {printExpenseItems.length}건</p> : null}
               </div>
               <ExpensePrintItemsTable renderCell={renderCell} items={firstPageItems} totalLabel={continuationPages.length ? "본지 소계" : "전체 합계"} />
             </section>

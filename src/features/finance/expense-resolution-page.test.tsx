@@ -359,6 +359,21 @@ describe("ExpenseResolutionPage", () => {
     expect(screen.getByRole("columnheader", { name: /지출일/ })).toHaveAttribute("aria-sort", "descending");
   });
 
+  it("shows the saved project separately from the subject on a pending single withdrawal and its original", async () => {
+    vi.useRealTimers();
+    const subject = "2026년 임시총회 회신봉투 등기우편료";
+    const resolution = expenseResolutionFixture({ resolutionType: "SINGLE", expenseKind: "BANK_POST_APPROVAL",
+      subject, projectName: "2026 임시총회", vendorName: "우체국", approvalStatus: "승인대기" });
+    render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
+    fireEvent.click(screen.getByRole("button", { name: /등기우편료 상세보기$/ }));
+    const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
+    expect(detail.getByText("프로젝트명").nextElementSibling).toHaveTextContent("2026 임시총회");
+    fireEvent.click(detail.getByRole("button", { name: "결의서 원본" }));
+    const original = within(await screen.findByRole("dialog", { name: subject }));
+    expect(original.getByText("프로젝트명").nextElementSibling).toHaveTextContent("2026 임시총회");
+    expect(original.getByText("건명").parentElement).toHaveTextContent(subject);
+  });
+
   it("shows an approval-focused single-expense detail workspace", async () => {
     render(<ExpenseResolutionPage initialResolutions={[expenseResolutionFixture({ budgetOverReason: undefined, totalPaymentAmount: 252_000, vendorName: "옛골식당" })]} />);
 
@@ -410,6 +425,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(viewerTrigger);
     const viewer = await screen.findByRole("dialog", { name: "복사용지 구입" });
     expect(within(viewer).getByRole("heading", { name: "지출결의서" })).toBeInTheDocument();
+    expect(within(viewer).queryByText("프로젝트명")).not.toBeInTheDocument();
     fireEvent.click(within(viewer).getByRole("button", { name: "축소" }));
     expect(within(viewer).getByRole("button", { name: "너비 맞춤" })).toHaveTextContent("75%");
     fireEvent.click(within(viewer).getByRole("button", { name: "결의서 보기 닫기" }));

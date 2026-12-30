@@ -393,6 +393,7 @@ export function ExpenseResolutionDetailWorkspace({
             </section>
             <dl className={`mt-4 divide-y divide-[var(--color-soft-border)] ${detailSurface} px-4 text-sm`}>
               {([
+                ["프로젝트명", resolution.projectName?.trim() || "미입력"],
                 ["업무목적", resolution.reason || "미입력"],
                 ["계정과목", accountValue],
                 ["거래처", resolution.representativeVendorName || resolution.vendorName || "미입력"],
@@ -501,6 +502,7 @@ export function ExpenseResolutionDetailWorkspace({
                   </div>
                   <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                     <InlineFact label="지출내용" value={getResolutionSubject(resolution)} />
+                    <InlineFact label="프로젝트명" value={resolution.projectName?.trim() || "미입력"} />
                     <InlineFact label="계정과목" value={accountValue} />
                     <InlineFact label="예산귀속" value={resolution.budgetItem || "미지정"} />
                     <InlineFact label="공급가액 / 부가세" value={`${formatExpenseResolutionAmount(resolution.supplyAmount)} / ${formatExpenseResolutionAmount(resolution.vat)}`} />
