@@ -1,0 +1,76 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { DraftGroup } from "@/app/finance/expense-resolutions/draft-preview";
+import { parseBankDraftSupplement, skipReasons, type BankDraftSupplement } from "./bank-draft-supplement";
+import type { BankDraftPreparationSelection } from "./bank-draft-submission";
+import { expenseResolutionHref } from "./expense-entry";
+import { formatExpenseResolutionAmount as money } from "./expense-resolution-data";
+import { projectNameOptions } from "./expense-resolution-options";
+
+export type SupplementRequest = {
+  group: DraftGroup;
+  expected: BankDraftPreparationSelection[];
+  fields: BankDraftSupplement;
+};
+
+export function DraftSupplementForm({ group, onSave }: {
+  group: DraftGroup;
+  onSave: (request: SupplementRequest) => void;
+}) {
+  const rows = group.supplements;
+  const [ids, setIds] = useState<string[]>([]);
+  const [fields, setFields] = useState<BankDraftSupplement>({
+    projectName: "", approvalSkipReason: "", postApprovalReason: "", missingEvidenceReason: "",
+  });
+  const selected = rows.filter(row => ids.includes(row.id));
+  const all = selected.length === rows.length;
+  const values = parseBankDraftSupplement(fields);
+  const control = "mt-1 block w-full rounded-md border border-amber-300 bg-white px-2 py-2 text-slate-900";
+  return <details open className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">
+    <summary className="cursor-pointer font-bold">필수 항목 일괄 보완 · {rows.length}건</summary>
+    <p className="my-2">같은 프로젝트와 사유가 적용되는 문서만 선택하세요. 연결된 통장 출금 내역을 대체증빙으로 기록합니다. 영수증이 있다면 개별 수정에서 첨부하세요.</p>
+    <label className="flex items-center gap-2 font-semibold">
+      <input type="checkbox" checked={all} onChange={() => setIds(all ? [] : rows.map(row => row.id))} />
+      보완 대상 전체 선택
+    </label>
+    <ul className="my-2 max-h-44 divide-y divide-amber-200 overflow-y-auto rounded-md bg-white px-2">
+      {rows.map(row => <li key={row.id} className="flex items-center gap-2 py-2">
+        <input type="checkbox" checked={ids.includes(row.id)} aria-label={row.number + " 보완 선택"}
+          onChange={() => setIds(current => current.includes(row.id) ? current.filter(id => id !== row.id) : [...current, row.id])} />
+        <span className="min-w-0 flex-1 break-all">{row.number} {row.subject}</span>
+        <span className="tabular-nums">{money(row.amount)}</span>
+        <a className="text-blue-800 underline" target="_blank" rel="noopener noreferrer"
+          href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })}>개별 수정</a>
+      </li>)}
+    </ul>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label>프로젝트/사업과제
+        <select className={control} value={fields.projectName} onChange={e => setFields({ ...fields, projectName: e.target.value })}>
+          <option value="">프로젝트 선택</option>
+          {projectNameOptions.map(name => <option key={name}>{name}</option>)}
+        </select>
+      </label>
+      <label>기안 생략 사유
+        <select className={control} value={fields.approvalSkipReason} onChange={e => setFields({ ...fields, approvalSkipReason: e.target.value })}>
+          <option value="">근거 선택</option>
+          {skipReasons.map(reason => <option key={reason}>{reason}</option>)}
+        </select>
+      </label>
+      <label>사후결의 사유
+        <textarea className={control} maxLength={500} value={fields.postApprovalReason} placeholder="지출 후 결의를 올리는 경위"
+          onChange={e => setFields({ ...fields, postApprovalReason: e.target.value })} />
+      </label>
+      <label>증빙 미첨부 사유
+        <textarea className={control} maxLength={500} value={fields.missingEvidenceReason} placeholder="영수증을 첨부하지 못한 이유"
+          onChange={e => setFields({ ...fields, missingEvidenceReason: e.target.value })} />
+      </label>
+    </div>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <span>선택 {selected.length}건 · {money(selected.reduce((sum, row) => sum + row.amount, 0))}</span>
+      <Button type="button" disabled={!values || !selected.length || selected.length > 500}
+        onClick={() => values && onSave({ group, fields: values, expected: selected.map(({ id, version, updatedAt, referenceDate }) =>
+          ({ id, version, updatedAt, referenceDate })) })}>보완 저장 및 재검증</Button>
+    </div>
+    <p className="mt-1 text-xs">{selected.length > 500 ? "한 번에 최대 500건까지 선택하세요." : "저장 후 상신 대상을 다시 확인하고 별도로 상신합니다."}</p>
+  </details>;
+}

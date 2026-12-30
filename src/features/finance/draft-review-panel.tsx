@@ -43,8 +43,8 @@ export function DraftReviewPanel({ preview, excluded, toggle, onAdjust }: {
       <summary className="cursor-pointer font-semibold"><span>{reason}</span> · {docs.length}건</summary>
       <ul className="divide-y divide-amber-200">{docs.map(row => <li key={row.id} className="py-2">
         <a href={expenseResolutionHref({ resolutionId: row.id })} className="underline" target="_blank" rel="noopener noreferrer">{row.number} {row.subject}</a>
-        {row.editBudget && <a href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })}
-          className="ml-3 font-bold text-blue-800 underline" target="_blank" rel="noopener noreferrer">예산 수정</a>}
+        {(row.editBudget || row.editDraft) && <a href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })}
+          className="ml-3 font-bold text-blue-800 underline" target="_blank" rel="noopener noreferrer">{row.editBudget ? "예산 수정" : "결의서 수정"}</a>}
       </li>)}</ul>
     </details>)}
     {preview.completed.length > 0 && <details className="rounded-lg bg-slate-100 px-3 py-2 text-slate-600">

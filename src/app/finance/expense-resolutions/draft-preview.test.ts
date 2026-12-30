@@ -1,10 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, expect, it, vi } from "vitest";
 import { expenseResolutionFixture } from "@/features/finance/expense-resolution-test-fixture";
-import { prepareActionableDrafts, previewActionableDrafts } from "./draft-preview";
+import { prepareActionableDrafts, previewActionableDrafts, supplementActionableDrafts } from "./draft-preview";
 
 const { prepare, db, actor, rpc } = vi.hoisted(() => ({ prepare: vi.fn(), db: vi.fn(), actor: vi.fn(), rpc: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/features/finance/expense-compliance-repository", () => ({
+  getExpenseComplianceSettings: async () => ({ postApprovalMaxDays: undefined, allowDirectExpense: true, directExpenseLimit: 5000000 }),
+}));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServerClient: db }));
 vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseActor: actor, expenseDb: () => ({ schema: () => ({ rpc }) }) }));
 vi.mock("../expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare }));
@@ -16,6 +19,11 @@ const updatedAt = "2025-10-29T00:00:00+00:00";
 const binding = { author_user_id: "author", version: 3, steps: [] };
 const drafts = Array.from({ length: 53 }, (_, i) => ({
   ...expenseResolutionFixture({ id: String(i), resolutionNo: "지결-" + i, actualExpenseDate: date,
+    projectName: "사무국 운영관리", creationSource: "DIRECT", approvalSkipReason: "정기·반복 지출",
+    bankTransactionId: "bank-" + i, plannedPaymentDate: date, reason: "운영비", postApprovalReason: "계좌 출금 후 확인",
+    expenseTiming: "REIMBURSEMENT", expenseBurdenType: "ORGANIZATION_PAID", evidenceKind: "BANK_TRANSFER",
+    evidenceStatus: "ALTERNATIVE", missingEvidenceReason: "영수증 분실", evidenceFiles: [],
+    singleItems: [{ id: "item", itemName: "커피", quantity: "1", unitPrice: "3000", supplyAmount: 3000, vatAmount: 0, totalAmount: 3000, memo: "" }],
     expenseKind: "BANK_POST_APPROVAL", vendorName: i === 1 ? "다른 거래처" : "쿠팡", totalPaymentAmount: 3000 }),
   updated_at: updatedAt, binding: i === 2 ? { ...binding, author_user_id: "other" } : binding,
 }));
@@ -51,6 +59,41 @@ it("applies the actionable query across pages, then intersects the detail filter
   expect(prepare).toHaveBeenCalledExactlyOnceWith({ from: date, through: date });
   expect(result.groups[0].rows.map(row => row.id)).toEqual(drafts.filter((_, i) => ![1, 2, 3, 4].includes(i)).map(row => row.id));
   expect(result.skipped.map(row => row.reason)).toEqual(["다른 작성자의 문서", "예산 조정 필요", "문서 변경 또는 연결 상태 확인 필요"]);
+});
+
+const fields = { projectName: "사무국 운영관리", approvalSkipReason: "정기·반복 지출", postApprovalReason: "계좌 출금 후 확인", missingEvidenceReason: "영수증 분실" };
+it("keeps incomplete READY documents out of submission and returns only blank withdrawal drafts for group edits", async () => {
+  const original = drafts.slice(0, 2);
+  drafts[0] = { ...drafts[0], projectName: "", approvalSkipReason: "", postApprovalReason: "", missingEvidenceReason: undefined, evidenceStatus: "GENERAL" };
+  drafts[1] = { ...drafts[1], projectName: "" };
+  try {
+    const result = await previewActionableDrafts({ search, filters: {}, selectedIds: ["0", "1", "5"] });
+    expect(result.groups[0].rows.map(row => row.id)).toEqual(["5"]);
+    expect(result.groups[0].supplements).toEqual([expect.objectContaining({ id: "0", version: 3, updatedAt })]);
+    expect(result.skipped).toEqual([expect.objectContaining({ id: "1", reason: expect.stringContaining("프로젝트"), editDraft: true })]);
+    expect(calls.find(url => url.searchParams.has("id"))?.searchParams.get("select")).toContain("postApprovalReason:resolution_data->postApprovalReason");
+    expect(JSON.stringify(result)).not.toContain(fields.missingEvidenceReason);
+    drafts[0] = { ...drafts[0], ...fields, evidenceStatus: "ALTERNATIVE" };
+    const next = await previewActionableDrafts({ search, filters: {}, selectedIds: ["0"] });
+    expect(next.groups[0].rows.map(row => row.id)).toEqual(["0"]);
+  } finally {
+    drafts.splice(0, 2, ...original);
+  }
+});
+
+it("validates supplement input and author before calling the versioned draft command", async () => {
+  const expected = [{ id: "0", version: 3, updatedAt, referenceDate: date }];
+  await expect(supplementActionableDrafts(range, expected, [], { ...fields, postApprovalReason: " " })).rejects.toThrow("필수");
+  await expect(supplementActionableDrafts(range, [...expected, ...expected], [], fields)).rejects.toThrow("대상");
+  actor.mockResolvedValueOnce({ ...viewer, display_name: "다른 관리자" });
+  await expect(supplementActionableDrafts(range, expected, [], fields)).rejects.toThrow("권한");
+  expect(rpc).not.toHaveBeenCalled();
+  rpc.mockResolvedValueOnce({ data: 1 });
+  expect(await supplementActionableDrafts(range, expected, ["other"], fields)).toBe(1);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("supplement_bank_drafts", {
+    p_org: "org", p_actor: "author", p_from: date, p_through: date, p_expected: expected, p_excluded: ["other"], p_fields: fields,
+  });
+  await expect(supplementActionableDrafts(range, expected, [], fields)).rejects.toThrow("검증");
 });
 
 it("never widens a selected set, even if a selected item no longer matches", async () => {

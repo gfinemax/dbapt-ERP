@@ -98,6 +98,49 @@ try {
   assert.deepEqual((await run()).filter(x=>!x.prior).map(x=>x.id),["stale"]);
   await assert.rejects(run(eligible.slice(0,3)),/변경/);
   console.log("Bank draft cleanup SQL passed");
+
+  // Supply a budget preview with both drafts READY. Exercise the command's own
+  // authorization, concurrency, partial-update rollback and audit checks.
+  await db.exec(`
+    alter table finance.expense_resolutions add project_name text,add approval_skip_reason text,
+      add post_approval_reason text,add missing_evidence_reason text,add evidence_kind text,add evidence_status text;
+    update finance.expense_resolutions set evidence_kind='BANK_TRANSFER',evidence_status='GENERAL',
+      resolution_data=resolution_data||'{"bankTransactionId":"${bank}","creationSource":"DIRECT","evidenceFiles":[],
+      "evidenceKind":"BANK_TRANSFER","evidenceStatus":"GENERAL","expenseBurdenType":"ORGANIZATION_PAID","evidenceAttached":false}'
+      where id in ('route','old');
+    create function finance.bank_draft_budget_preview(uuid,uuid,date,date,text,text[]) returns jsonb language sql as $$
+      select jsonb_build_object('date',$3,'rows',jsonb_agg(jsonb_build_object('id',id,'updatedAt',r.updated_at,
+        'version',b.version,'state',case when id=any($6) then 'BANK_REVIEW' else 'READY' end)))
+      from finance.expense_resolutions r join finance.expense_authorization_bindings b on b.resolution_id=r.id
+      where r.organization_id=$1 and r.id in ('route','old')
+    $$;
+  `);
+  await db.exec(migration("20261230131426_bank_draft_supplement"));
+  const selections = (await db.query(`select jsonb_build_object('id',id,'version',2,'updatedAt',updated_at,
+    'referenceDate','${date}') as row from finance.expense_resolutions where id in ('old','route') order by id`)).rows.map(r=>r.row);
+  const fields = { projectName:"사무국 운영관리",approvalSkipReason:"정기·반복 지출",postApprovalReason:"자동이체 후 확인",missingEvidenceReason:"영수증 분실" };
+  const save = (rows, user=writer, outside=[], input=fields) => db.query(
+    "select finance.supplement_bank_drafts($1,$2,$3,$3,$4,$5,$6) as saved",
+    [org,user,date,outside,JSON.stringify(rows),JSON.stringify(input)]);
+  await assert.rejects(save(selections,chair),/변경/);
+  await assert.rejects(save(selections,writer,["route"]),/변경/);
+  await assert.rejects(save(selections,writer,[],{...fields,missingEvidenceReason:" "}),/필수/);
+  await assert.rejects(save([selections[0],{...selections[1],version:3}]),/변경/);
+  await db.exec("update finance.expense_resolutions set project_name='기존 프로젝트' where id='route'");
+  await assert.rejects(save(selections),/변경/);
+  assert.equal((await save([selections[0]])).rows[0].saved,1);
+  await assert.rejects(save([selections[0]]),/변경/);
+  const updated = (await db.query(`select r.*,b.version from finance.expense_resolutions r
+    join finance.expense_authorization_bindings b on b.resolution_id=r.id where r.id='old'`)).rows[0];
+  assert.equal(updated.version,3);
+  assert.equal(updated.approval_status,"작성중");
+  assert.equal(updated.evidence_status,"ALTERNATIVE");
+  assert.equal(updated.project_name,fields.projectName);
+  for (const [k,v] of Object.entries(fields)) assert.equal(updated.resolution_data[k],v);
+  assert.equal(updated.resolution_data.history.length,2);
+  assert.deepEqual(updated.resolution_data.approvalLine,docs.find(r=>r.id==="old").doc.approvalLine);
+  assert.equal((await db.query("select count(*)::int n from finance.expense_workflow_audit_logs where action='AUTH:SUBMISSION_PREPARE'")).rows[0].n,4);
+  console.log("Bank draft supplement SQL passed");
 } catch (e) {
   console.error(e.message,e.where,e.internalQuery);
   process.exitCode=1;

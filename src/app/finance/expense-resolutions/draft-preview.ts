@@ -4,6 +4,11 @@ import { isIsoDay, seoulToday } from "@/features/approval/approval-effective-pol
 import { revalidatePath } from "next/cache";
 import { bankDraftPreparationSelection, type BankDraftBudgetShortage, type BankDraftPreparationSelection, bankDraftStates, canPrepareBankDraftSubmissions, isOwnBankDraft, type BankDraftPreparationRow } from "@/features/finance/bank-draft-submission";
 import { expenseDb, requireExpenseActor } from "@/features/finance/expense-authorization";
+import { parseBankDraftSupplement, type BankDraftSupplement } from "@/features/finance/bank-draft-supplement";
+import { validateSavedExpenseResolution } from "@/features/finance/expense-resolution-domain";
+import { evaluateDirectExpensePolicy } from "@/features/finance/direct-expense-policy";
+import { validateExpenseCompliance, type ExpenseComplianceSettings } from "@/features/finance/expense-compliance";
+import { getExpenseComplianceSettings } from "@/features/finance/expense-compliance-repository";
 import { getResolutionSubject } from "@/features/finance/expense-resolution-display";
 import { filterExpenseResolutions, type ExpenseResolutionFilters } from "@/features/finance/expense-resolution-insights";
 import { parseExpenseResolutionListRequest, type ExpenseResolutionListItem, type ExpenseResolutionListRequest } from "@/features/finance/expense-resolution-list";
@@ -30,17 +35,62 @@ export type DraftGroup = {
   range: Range;
   date: string;
   rows: (BankDraftPreparationRow & { amount: number })[];
+  supplements: (BankDraftPreparationSelection & { number: string; subject: string; amount: number })[];
   repairs: { number: string; subject: string; amount: number; plan: RoutePlan }[];
   shortages: BankDraftBudgetShortage[];
   outside: string[];
 };
 export type DraftPreview = {
   groups: DraftGroup[];
-  skipped: { id: string; number: string; subject: string; reason: string; editBudget?: boolean }[];
+  skipped: { id: string; number: string; subject: string; reason: string; editBudget?: boolean; editDraft?: boolean }[];
   completed: { id: string; number: string; subject: string }[];
   scopeIds: string[];
   canAdjust: boolean;
 };
+
+function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianceSettings | null) {
+  if (!row.workFields) return { errors: ["필수 항목을 다시 확인해 주세요."] };
+  const doc = { ...row, ...row.workFields };
+  const errors = validateSavedExpenseResolution(doc).errors;
+  if (doc.creationSource === "DIRECT") {
+    const policy = evaluateDirectExpensePolicy({ ...doc, amount: doc.totalPaymentAmount, source: "DIRECT" }, settings ?? undefined);
+    if (policy.decision === "REQUIRED") errors.push("승인된 기안을 연결해야 합니다.", ...policy.reasons);
+    if (!doc.approvalSkipReason?.trim()) errors.push("기안 생략 사유가 필요합니다.");
+  }
+  errors.push(...validateExpenseCompliance({
+    expenseKind: "BANK_POST_APPROVAL", actualExpenseDate: doc.actualExpenseDate, postApprovalReason: doc.postApprovalReason,
+    bankTransactionId: doc.bankTransactionId, bankTransactionCount: doc.bankTransactions?.length,
+    evidenceKind: doc.evidenceKind ?? "NONE", evidenceStatus: doc.evidenceStatus ?? "NONE",
+    missingEvidenceReason: doc.missingEvidenceReason, settings: settings ?? undefined,
+  }).errors);
+  // Only the four missing fields on an unmodified single-withdrawal draft can be filled together.
+  const supplement = doc.creationSource === "DIRECT" && doc.resolutionType === "SINGLE"
+    && doc.expenseBurdenType === "ORGANIZATION_PAID" && doc.bankTransactionId
+    && doc.evidenceKind === "BANK_TRANSFER" && doc.evidenceStatus === "GENERAL"
+    && doc.evidenceAttached === false && !doc.evidenceFiles?.length
+    && !doc.missingEvidenceReason?.trim() && !doc.projectName?.trim()
+    && !doc.approvalSkipReason?.trim() && !doc.postApprovalReason?.trim()
+    && errors.length === 4;
+  return { errors: [...new Set(errors)], supplement };
+}
+
+export async function supplementActionableDrafts(range: Range, expected: BankDraftPreparationSelection[], outside: string[], fields: BankDraftSupplement) {
+  const actor = await requireExpenseActor("MANAGE");
+  if (!canPrepareBankDraftSubmissions(actor)) throw new Error("초안 보완 권한이 없습니다.");
+  const values = parseBankDraftSupplement(fields);
+  if (!values || !isIsoDay(range.from) || !isIsoDay(range.through) || range.from > range.through
+    || !Array.isArray(expected) || !expected.length || expected.length > 500 || new Set(expected.map(row => row.id)).size !== expected.length) {
+    throw new Error("보완 대상과 필수 항목을 확인해 주세요.");
+  }
+  const { data, error } = await expenseDb().schema("finance").rpc("supplement_bank_drafts", {
+    p_org: actor.organization_id, p_actor: actor.user_id, p_from: range.from, p_through: range.through,
+    p_expected: expected, p_excluded: outside, p_fields: values,
+  });
+  if (error || data !== expected.length) throw new Error("보완 대상을 다시 검증해 주세요.");
+  revalidatePath("/finance/expense-resolutions");
+  revalidatePath("/finance/expense-authorizations");
+  return data as number;
+}
 
 async function cleanup(actor: Awaited<ReturnType<typeof requireExpenseActor>>, range: Range, expected?: RoutePlan[]) {
   const { data, error } = await expenseDb().schema("finance").rpc("cleanup_bank_drafts", {
@@ -117,6 +167,7 @@ export async function previewActionableDrafts({ search, filters, selectedIds }: 
   }
   // The preparation workflow accepts at most one year. Its results also include
   // drafts outside the search, so intersect with the filtered list before returning.
+  const settings = years.size ? await getExpenseComplianceSettings(actor.organization_id) : null;
   for (const drafts of years.values()) {
     const dates = drafts.map(row => row.actualExpenseDate!).sort();
     const range = { from: dates[0], through: dates[dates.length - 1] };
@@ -128,7 +179,7 @@ export async function previewActionableDrafts({ search, filters, selectedIds }: 
     const outside = initial.rows.filter(row => !ids.has(row.id) && row.reviewDetail?.canExclude).map(row => row.id);
     const preview = outside.length ? await prepareBankDraftSubmissionsAction(range, undefined, undefined, outside) : initial;
     const byId = new Map(preview.rows.map(row => [row.id, row]));
-    const group: DraftGroup = { range, date: preview.date, rows: [], repairs: [], shortages: [], outside };
+    const group: DraftGroup = { range, date: preview.date, rows: [], supplements: [], repairs: [], shortages: [], outside };
     const shortageIds = new Set<string>();
     for (const draft of drafts) {
       const row = byId.get(draft.id);
@@ -141,14 +192,21 @@ export async function previewActionableDrafts({ search, filters, selectedIds }: 
         && plan.updatedAt === row.updatedAt && plan.version === row.version && plan.referenceDate === preview.date) {
         group.repairs.push({ number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount, plan });
       } else if (row.state === "PREPARE" || row.state === "READY") {
-        group.rows.push({ ...row, amount: draft.totalPaymentAmount });
+        const check = reviewFields(draft, settings);
+        if (check.supplement) {
+          group.supplements.push({ id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
+            number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount });
+        } else if (check.errors.length) {
+          skipped.push({ id: draft.id, number: draft.resolutionNo, subject: getResolutionSubject(draft),
+            reason: check.errors.join(" "), editDraft: true });
+        } else group.rows.push({ ...row, amount: draft.totalPaymentAmount });
       } else {
         if (row.state === "BUDGET_SHORTAGE" && row.budget) shortageIds.add(row.budget.id);
         skip(draft, bankDraftStates[row.state] ?? "상신 조건 확인 필요", ["BUDGET_REVIEW", "CLASSIFICATION_REVIEW", "ALLOCATION_REVIEW"].includes(row.state));
       }
     }
     group.shortages = (preview.shortages ?? []).filter(item => shortageIds.has(item.budgetId));
-    if (group.rows.length || group.repairs.length || group.shortages.length) groups.push(group);
+    if (group.rows.length || group.supplements.length || group.repairs.length || group.shortages.length) groups.push(group);
   }
   return { groups, skipped, completed, scopeIds: rows.map(row => row.id), canAdjust: actor.permissions.includes("ADMIN") };
 }

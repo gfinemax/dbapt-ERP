@@ -91,7 +91,9 @@ export function validateExpenseResolutionWorkflow(value: ExpenseResolutionWorkfl
   return { errors, expenseTiming: timing, inputMethod, resolutionMode: mode };
 }
 
-export function validateSavedExpenseResolution(resolution: ManagedExpenseResolution) {
+export function validateSavedExpenseResolution(resolution: ExpenseResolutionWorkflowFields & Pick<ManagedExpenseResolution,
+  "resolutionType" | "paymentFlowType" | "expenseItems" | "singleItems" | "accountAllocations" | "evidenceFiles"
+>) {
   const batch = resolution.resolutionType === "BATCH";
   return validateExpenseResolutionWorkflow({
     ...resolution,

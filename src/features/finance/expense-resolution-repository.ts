@@ -8,7 +8,7 @@ import type { ExpenseAuthorization } from "./expense-authorization";
 import type { AccountAllocation, BatchExpenseItem, ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-types";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import { normalizeExpenseTiming, normalizeInputMethod, normalizeResolutionMode } from "./expense-resolution-domain";
-import { expenseResolutionListFields, getExpenseResolutionSearchPattern, nextFinanceMonth, type ExpenseResolutionListItem, type ExpenseResolutionListPage, type ExpenseResolutionListRequest } from "./expense-resolution-list";
+import { draftReviewFields, expenseResolutionListFields, getExpenseResolutionSearchPattern, nextFinanceMonth, type DraftReviewFields, type ExpenseResolutionListItem, type ExpenseResolutionListPage, type ExpenseResolutionListRequest } from "./expense-resolution-list";
 import { hasAccountingPermission, type ReimbursementMember } from "./reimbursement-domain";
 import { expenseResolutionWorkLabel } from "./expense-resolution-insights";
 import { canProcessPayment } from "./expense-payment-status";
@@ -497,19 +497,23 @@ export async function listExpenseResolutionPageFromSupabase(
     }
     // Keep the PostgREST ID filter bounded even for an all-pages submission preview.
     const ids = [...pageLabels.keys()];
-    const byId = new Map<string, ExpenseResolutionListRow>();
+    const byId = new Map<string, ExpenseResolutionListRow & DraftReviewFields>();
+    const reviewSelection = draftReviewFields.map(field => `${field}:resolution_data->${field}`).join(",");
     for (let start = 0; start < ids.length; start += 50) {
       const { data, error } = await supabase.schema(expenseResolutionRepositorySchema).from("expense_resolutions")
-        .select(request.allActionable ? `${listSelection},updated_at` : listSelection)
+        .select(request.allActionable ? `${listSelection},updated_at,${reviewSelection}` : listSelection)
         .eq("organization_id", actor.organization_id).eq("binding.organization_id", actor.organization_id)
-        .is("deleted_at", null).in("id", ids.slice(start, start + 50)).overrideTypes<ExpenseResolutionListRow[], { merge: false }>();
+        .is("deleted_at", null).in("id", ids.slice(start, start + 50)).overrideTypes<(ExpenseResolutionListRow & DraftReviewFields)[], { merge: false }>();
       if (error) throw new Error(`Failed to read expense resolution work page: ${error.message}`);
       for (const row of data ?? []) byId.set(row.id, row);
     }
     items = [...pageLabels].flatMap(([id, workLabel]) => {
       const row = byId.get(id);
       return row ? [{ ...toExpenseResolutionListItem(row, row.operating_account_2026, row.binding), workLabel,
-        ...(request.allActionable ? { workUpdatedAt: row.updated_at } : {}) }] : [];
+        ...(request.allActionable ? {
+          workUpdatedAt: row.updated_at,
+          workFields: Object.fromEntries(draftReviewFields.map(field => [field, row[field] ?? undefined])) as DraftReviewFields,
+        } : {}) }] : [];
     });
   } else {
     const { count, rows } = await readRange<ExpenseResolutionListRow>(offset, request.pageSize);

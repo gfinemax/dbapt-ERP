@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createBankDraftBudgetAdjustmentAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 import { DraftReviewPanel } from "./draft-review-panel";
+import { DraftSupplementForm, type SupplementRequest } from "./draft-supplement-form";
 import type { AdjustmentInput } from "./bank-draft-shortage-form";
-import { prepareActionableDrafts, previewActionableDrafts, type DraftGroup, type DraftPreview, type DraftPreviewRequest } from "@/app/finance/expense-resolutions/draft-preview";
+import { prepareActionableDrafts, previewActionableDrafts, supplementActionableDrafts, type DraftGroup, type DraftPreview, type DraftPreviewRequest } from "@/app/finance/expense-resolutions/draft-preview";
 import { bankDraftPreparationSelection, bankDraftStates, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
 import { expenseResolutionHref } from "./expense-entry";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
@@ -54,16 +55,18 @@ export default function DraftSubmissionDialog({ request, onClose }: {
   const choiceCount = repairs.filter(row => row.plan.choice).length;
   const prepareCount = selected.filter(row => row.state === "PREPARE").length;
   const cleanupCount = repairs.length + prepareCount;
+  const supplements = preview?.groups.filter(group => group.supplements?.length) ?? [];
+  const supplementCount = supplements.reduce((sum, group) => sum + group.supplements.length, 0);
 
   function toggle(id: string) {
     setExcluded(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
   }
 
-  async function review(command: "prepare" | "refresh" | { group: DraftGroup; input: AdjustmentInput }) {
+  async function review(command: "prepare" | "refresh" | SupplementRequest | { group: DraftGroup; input: AdjustmentInput }) {
     if (!preview || pendingReview.current || started.current) return;
     pendingReview.current = true;
     setWorking(command === "prepare" ? "결재선과 예산을 정리하고 다시 검증하고 있습니다…" :
-      command === "refresh" ? "다시 검증하고 있습니다…" : "예산변경 초안을 저장하고 있습니다…");
+      command === "refresh" ? "다시 검증하고 있습니다…" : "fields" in command ? "필수 항목을 저장하고 있습니다…" : "예산변경 초안을 저장하고 있습니다…");
     setError("");
     setNotice("");
     try {
@@ -82,6 +85,11 @@ export default function DraftSubmissionDialog({ request, onClose }: {
           prepared += result.prepared;
         }
         message = `초안 정리 ${cleaned}건 · 상신 준비 완료 ${prepared}건. 아직 상신되지 않았습니다.`;
+      } else if (command !== "refresh" && "fields" in command) {
+        setChanged(true);
+        const { group, expected, fields } = command;
+        const saved = await supplementActionableDrafts(group.range, expected, group.outside, fields);
+        message = `필수 항목 ${saved}건 저장 완료. 상신 대상과 금액을 확인해 주세요.`;
       } else if (command !== "refresh") {
         setChanged(true);
         const { group, input } = command;
@@ -131,7 +139,7 @@ export default function DraftSubmissionDialog({ request, onClose }: {
         {preview && <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold tabular-nums" role="status">
           {reviewing ? <>
             <span className="text-blue-900">상신 대상 {selected.length}건 · {formatExpenseResolutionAmount(total)}</span>
-            <span className="text-slate-600">확인 필요 {preview.skipped.length}건</span>
+            <span className="text-slate-600">확인 필요 {preview.skipped.length + supplementCount}건</span>
           </> : <>
             <span className="text-emerald-800">상신 완료 {succeeded}건</span>
             <span className="text-red-800">실패 {outcomes.length - succeeded}건</span>
@@ -148,6 +156,8 @@ export default function DraftSubmissionDialog({ request, onClose }: {
       <div className="min-h-0 overflow-y-auto px-5 py-3" inert={Boolean(working)}>
         {!preview && !error && <p role="status">공식 예산과 결재선을 확인하고 있습니다…</p>}
         {error && <p role="alert" className="mb-2 text-red-800">{error}</p>}
+        {reviewing && supplements.map(group => <DraftSupplementForm key={group.supplements.map(row => row.updatedAt + row.id).join(",")}
+          group={group} onSave={command => void review(command)} />)}
         {preview && reviewing && <DraftReviewPanel preview={preview} excluded={excluded} toggle={toggle}
           onAdjust={(group, input) => void review({ group, input })} />}
         {preview && !rows.length && <p className="py-2">{cleanupCount ? "자동 정리 후 상신할 수 있는 문서를 다시 확인합니다." : "현재 바로 상신할 수 있는 문서가 없습니다."}</p>}
@@ -166,6 +176,8 @@ export default function DraftSubmissionDialog({ request, onClose }: {
               </div>
               <p className="mt-0.5 text-xs text-slate-600">{row.number} · {row.date}{row.budget && ` · ${row.budget.name} (${row.budget.month.slice(0, 7)})`}</p>
               <p className={`mt-1 text-xs font-semibold ${result?.submitted || reviewing ? "text-emerald-800" : sending && !result ? "text-slate-500" : "text-red-800"}`}>{label}</p>
+              {result && !result.submitted && <a href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })}
+                className="text-blue-800 underline" target="_blank" rel="noopener noreferrer">결의서 수정</a>}
             </div>
           </li>;
         })}</ul>

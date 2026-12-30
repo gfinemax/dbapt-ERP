@@ -8,7 +8,8 @@ const { preview, prepare, submit, refresh, cleanupDrafts, adjust } = vi.hoisted(
   preview: vi.fn(), prepare: vi.fn(), submit: vi.fn(), refresh: vi.fn(), cleanupDrafts: vi.fn(), adjust: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("@/app/finance/expense-resolutions/draft-preview", () => ({ previewActionableDrafts: preview, prepareActionableDrafts: cleanupDrafts }));
+const supplement = vi.hoisted(() => vi.fn());
+vi.mock("@/app/finance/expense-resolutions/draft-preview", () => ({ previewActionableDrafts: preview, prepareActionableDrafts: cleanupDrafts, supplementActionableDrafts: supplement }));
 vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare, createBankDraftBudgetAdjustmentAction: adjust }));
 vi.mock("@/app/finance/expense-resolutions/actions", () => ({ requestPreparedBankDraftApprovalsAction: submit }));
 
@@ -70,6 +71,31 @@ it("reviews all pages, prepares only confirmed IDs, and shows partial failures b
   ]);
   fireEvent.click(dialog.getByRole("button", { name: "목록으로" }));
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+});
+
+it("requires deliberate selection and four fields, then rechecks before offering a separate submit", async () => {
+  const group = { range, date, repairs: [], shortages: [], outside: ["outside"], rows: [] };
+  const base = { completed: [], scopeIds: [another.id, except.id], skipped: [] };
+  preview.mockResolvedValueOnce({ ...base, groups: [{ ...group, supplements: [another, except].map(row => ({ ...row, referenceDate: date })) }] })
+    .mockResolvedValueOnce({ ...base, groups: [{ ...group, rows: [another] }] });
+  supplement.mockResolvedValue(1);
+  openList();
+  fireEvent.click(screen.getByRole("button", { name: "전체 상신" }));
+  const save = await screen.findByRole("button", { name: "보완 저장 및 재검증" });
+  expect(save).toBeDisabled();
+  expect(screen.queryByRole("button", { name: /상신 실행/ })).toBeNull();
+  fireEvent.click(screen.getByLabelText("보완 대상 전체 선택"));
+  fireEvent.click(screen.getByLabelText("지결-4 보완 선택"));
+  fireEvent.change(screen.getByLabelText("프로젝트/사업과제"), { target: { value: "사무국 운영관리" } });
+  fireEvent.change(screen.getByLabelText("기안 생략 사유"), { target: { value: "정기·반복 지출" } });
+  fireEvent.change(screen.getByLabelText("사후결의 사유"), { target: { value: "자동이체 후 확인" } });
+  expect(save).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("증빙 미첨부 사유"), { target: { value: "영수증 분실" } });
+  fireEvent.click(save);
+  expect(await screen.findByRole("button", { name: "1건 상신 실행" })).toBeEnabled();
+  expect(supplement).toHaveBeenCalledExactlyOnceWith(range, [{ id: another.id, version: 1, updatedAt: "v1", referenceDate: date }],
+    ["outside"], { projectName: "사무국 운영관리", approvalSkipReason: "정기·반복 지출", postApprovalReason: "자동이체 후 확인", missingEvidenceReason: "영수증 분실" });
+  expect(submit).not.toHaveBeenCalled();
 });
 
 it("blocks repeat submission and shows uncertain outcomes if a request is interrupted", async () => {

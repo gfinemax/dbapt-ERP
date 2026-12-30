@@ -10,9 +10,18 @@ export const expenseResolutionListFields = [
   "actualPaidAmount", "paidAt", "voucherNo", "voucherStatus",
 ] as const satisfies readonly (keyof ManagedExpenseResolution)[];
 
+// Only read for server-side submission previews. Never include these in normal list responses.
+export const draftReviewFields = [
+  "singleItems", "plannedPaymentDate", "resolutionMode", "inputMethod", "expenseBurdenType", "paymentAccountNo",
+  "evidenceFiles", "evidenceAttached", "evidenceKind", "missingEvidenceReason", "postApprovalReason",
+  "settlementManager", "originalResolutionId", "advancePaidAmount", "actualUsedAmount", "bankTransactions",
+  "approvalLine", "budgetItem", "budgetOverReason", "relatedContract", "relatedMeeting", "memo",
+] as const satisfies readonly (keyof ManagedExpenseResolution)[];
+export type DraftReviewFields = Pick<ManagedExpenseResolution, typeof draftReviewFields[number]>;
+
 export type ExpenseResolutionListItem = Pick<ManagedExpenseResolution,
   typeof expenseResolutionListFields[number] | "operatingAccount" | "authorization" | "workflowTransactionId"
-> & { workLabel?: string; workUpdatedAt?: string };
+> & { workLabel?: string; workUpdatedAt?: string; workFields?: DraftReviewFields };
 
 export function isExpenseResolutionDocument(resolution: ExpenseResolutionListItem | undefined): resolution is ManagedExpenseResolution {
   return Boolean(resolution && "budgetSnapshot" in resolution);
