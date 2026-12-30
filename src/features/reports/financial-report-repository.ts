@@ -1,4 +1,5 @@
 import { requireReimbursementIdentity } from "@/features/finance/reimbursement-auth";
+import { FinanceAccessError } from "@/features/finance/finance-access-error";
 import { hasReimbursementPermission, type ReimbursementPermission } from "@/features/finance/reimbursement-domain";
 import { reimbursementDb } from "@/features/finance/reimbursement-repository";
 
@@ -23,15 +24,15 @@ export type FinancialReportWorkspace = { live: LiveFinancialReport; history: Fin
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-async function actor() {
+export async function requireFinancialReportActor() {
   const member = await requireReimbursementIdentity();
   const allowed = ["ADMIN","CLOSE","PAY","APPROVE","SENIOR"].some((permission) =>
     hasReimbursementPermission(member, permission as ReimbursementPermission));
-  if (!member.active || !allowed) throw new Error("보고서 조회 권한이 필요해.");
+  if (!member.active || !allowed) throw new FinanceAccessError("FORBIDDEN", "보고서 조회 권한이 필요합니다.");
   return member;
 }
 export async function loadFinancialReportWorkspace(): Promise<FinancialReportWorkspace> {
-  const member = await actor();
+  const member = await requireFinancialReportActor();
   const [liveResponse, historyResponse] = await Promise.all([
     reimbursementDb().schema("finance").rpc("financial_report_live", { p_org: member.organization_id, p_actor: member.user_id }),
     reimbursementDb().schema("finance").rpc("financial_report_history", { p_org: member.organization_id, p_actor: member.user_id }),
@@ -43,7 +44,7 @@ export async function loadFinancialReportWorkspace(): Promise<FinancialReportWor
   return { live: liveResponse.data as LiveFinancialReport, history: historyResponse.data as FinancialReportRun[] };
 }
 export async function generateFinancialReportSnapshots(reason: string) {
-  const member = await actor();
+  const member = await requireFinancialReportActor();
   if (!reason.trim() || reason.length > 500) throw new Error("보고서 생성 사유를 확인해줘.");
   const { data, error } = await reimbursementDb().schema("finance").rpc("generate_financial_reports", {
     p_org: member.organization_id,p_actor: member.user_id,p_reason: reason.trim(),

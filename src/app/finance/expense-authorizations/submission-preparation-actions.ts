@@ -5,7 +5,8 @@ import { isIsoDay } from "@/features/approval/approval-effective-policy";
 import { expenseDb, requireExpenseActor } from "@/features/finance/expense-authorization";
 import type { BankDraftPreparation } from "@/features/finance/bank-draft-submission-preparation";
 import { loadExpenseReviewTitles } from "@/features/finance/expense-subject-index";
-import type { BankDraftPreparationSelection } from "@/features/finance/bank-draft-submission";
+import { businessBudgetOrganization, includeIncidentalFunding, loadIncidentalFunding } from "@/features/finance/incidental-funding";
+import type { AdjustmentInput, BankDraftPreparationSelection } from "@/features/finance/bank-draft-submission";
 
 export async function prepareBankDraftSubmissionsAction(
   range: { from: string; through: string },
@@ -35,20 +36,45 @@ export async function prepareBankDraftSubmissionsAction(
   const preparation = data as BankDraftPreparation;
   // Per-resolution saves only consume the state and version, never the table's display title.
   if (only) return preparation;
+  if (actor.organization_id === businessBudgetOrganization && actor.permissions.includes("ADMIN")
+    && range.from >= "2026-01-01" && range.through <= "2026-12-31" && preparation.shortages?.length) {
+    preparation.shortages = includeIncidentalFunding(preparation, await loadIncidentalFunding(actor.organization_id));
+  }
   const prompts = await loadExpenseReviewTitles(expenseDb(), actor.organization_id, preparation.rows.map(row => row.id));
   return { ...preparation, rows: preparation.rows.map(row => ({ ...row, subject: prompts.get(row.id) ?? row.subject })) };
 }
 
 export async function createBankDraftBudgetAdjustmentAction(
   range: { from: string; through: string },
-  input: { budgetId: string; month: string; sourceId: string; amount: number; reason: string; authority: string },
+  input: AdjustmentInput,
   excludedDraftIds?: string[],
-): Promise<{ adjustmentNo: string }> {
+): Promise<{ adjustmentNo: string } | { error: string }> {
   const actor = await requireExpenseActor("ADMIN");
   if (!isIsoDay(range.from) || !isIsoDay(range.through) || range.from > range.through
     || !isIsoDay(input.month) || !input.month.endsWith("-01")
     || !Number.isSafeInteger(input.amount) || input.amount <= 0 || !input.reason.trim() || !input.authority.trim()) {
     throw new Error("귀속월, 조정 금액, 사유와 승인 근거를 확인해줘.");
+  }
+  if (input.sourceId === "INCIDENTAL") {
+    const funding = input.incidental;
+    if (actor.organization_id !== businessBudgetOrganization || range.from < "2026-01-01" || range.through > "2026-12-31"
+      || !input.month.startsWith("2026-") || !funding || !Number.isSafeInteger(funding.external)
+      || funding.external < 0 || funding.external + input.amount > 1_000_000_000
+      || !Array.isArray(funding.documents) || !funding.documents.length) {
+      return { error: "2026년 기지급 내역과 부대비용 기존 배정·사용액을 확인해 주세요." };
+    }
+    const { data, error } = await expenseDb().schema("finance").rpc("create_bank_incidental_adjustment", {
+      p_org: actor.organization_id, p_actor: actor.user_id, p_from: range.from, p_through: range.through,
+      p_budget: input.budgetId, p_month: input.month, p_amount: input.amount, p_reason: input.reason.trim(),
+      p_authority: input.authority.trim(), p_excluded: excludedDraftIds ?? [],
+      p_external: funding.external, p_documents: funding.documents,
+    });
+    if (error || !data?.adjustment_no) return { error: error?.code === "P0001" ? error.message :
+      "부대비용 신청 결과를 확인할 수 없습니다. 예산변경 내역을 확인하고 다시 검증해 주세요." };
+    revalidatePath("/basic-info/approval");
+    revalidatePath("/finance/expense-authorizations");
+    revalidatePath("/finance/reports/business-budget");
+    return { adjustmentNo: data.adjustment_no };
   }
   const { data, error } = await expenseDb().schema("finance").rpc("create_bank_draft_budget_adjustment", {
     p_org: actor.organization_id, p_actor: actor.user_id, p_from: range.from, p_through: range.through,

@@ -1,6 +1,7 @@
 "use client";
 
 import { Download, FileSpreadsheet, FileText, RefreshCw, X } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { useTransition } from "react";
@@ -253,10 +254,15 @@ function BudgetSection() {
     <>
       <ReportHero
         actions={
-          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" size="lg">
-            <FileSpreadsheet className="size-4" />
-            예산표 내보내기
-          </Button>
+          <>
+            <Link className={buttonVariants({ className: "rounded-full", size: "lg", variant: "outline" })} href="/finance/reports/business-budget">
+              사업비 예산 보기
+            </Link>
+            <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" size="lg">
+              <FileSpreadsheet className="size-4" />
+              예산표 내보내기
+            </Button>
+          </>
         }
         badge="연간 기준"
         description={`${operatingBudget.currentPeriod} ${operatingBudget.previousPeriod}`}

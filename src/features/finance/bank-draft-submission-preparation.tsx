@@ -117,6 +117,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
         const created = budgetExcluded.length
           ? await createBankDraftBudgetAdjustmentAction(range, input, budgetExcluded)
           : await createBankDraftBudgetAdjustmentAction(range, input);
+        if ("error" in created) return setError(created.error);
         setNotice(`${created.adjustmentNo} 초안을 저장했어. 결재 설정에서 승인 요청할 수 있어.`);
         setResult(await getPreparation(range, budgetExcluded));
       } catch (cause) {
@@ -192,7 +193,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
     {shortages.length > 0 ? <section className="mt-4" aria-labelledby="bank-draft-budget-shortages">
       <h3 id="bank-draft-budget-shortages" className="font-bold">예산 조정 필요</h3>
       <ul className="mt-2 grid gap-2">{shortages.map(shortage => <BudgetShortageForm key={`${shortage.budgetId}:${shortage.month}`} shortage={shortage}
-        rows={result?.rows.filter(row => row.state === "BUDGET_SHORTAGE" && row.budget?.id === shortage.budgetId && row.budget.month === shortage.month) ?? []}
+        rows={result?.rows.filter(row => row.state === "BUDGET_SHORTAGE" && row.budget?.id === shortage.budgetId) ?? []}
         busy={pending} onToggle={toggleBudgetDraft} onCreate={createAdjustment} />)}</ul>
     </section> : null}
     {excludedRows.length > 0 ? <section className="mt-4" aria-labelledby="bank-draft-budget-excluded">

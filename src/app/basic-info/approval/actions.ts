@@ -58,6 +58,7 @@ function refreshBudgetGovernance() {
   revalidatePath("/finance/reimbursements");
   revalidatePath("/finance/expense-resolutions");
   revalidatePath("/finance/expense-authorizations");
+  revalidatePath("/finance/reports/business-budget");
   revalidatePath("/");
 }
 

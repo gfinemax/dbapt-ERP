@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, expect, it, vi } from "vitest";
 import { expenseResolutionFixture } from "@/features/finance/expense-resolution-test-fixture";
+import { FinanceAccessError } from "@/features/finance/finance-access-error";
 import { prepareActionableDrafts, previewActionableDrafts, supplementActionableDrafts } from "./draft-preview";
 
 const { prepare, db, actor, rpc } = vi.hoisted(() => ({ prepare: vi.fn(), db: vi.fn(), actor: vi.fn(), rpc: vi.fn() }));
@@ -79,6 +80,15 @@ it("keeps incomplete READY documents out of submission and returns only blank wi
   } finally {
     drafts.splice(0, 2, ...original);
   }
+});
+
+it("distinguishes a missing session before sending any supplement to the database", async () => {
+  actor.mockRejectedValueOnce(new FinanceAccessError("AUTH_REQUIRED", "로그인 필요"));
+  expect(await supplementActionableDrafts(range, [route], [], fields)).toBe("AUTH_REQUIRED");
+  expect(rpc).not.toHaveBeenCalled();
+  actor.mockRejectedValueOnce(new FinanceAccessError("FORBIDDEN", "권한 없음"));
+  await expect(supplementActionableDrafts(range, [route], [], fields)).rejects.toThrow("권한 없음");
+  expect(rpc).not.toHaveBeenCalled();
 });
 
 it("validates supplement input and author before calling the versioned draft command", async () => {

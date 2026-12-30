@@ -1,8 +1,9 @@
+import { useState } from "react";
 import Link from "next/link";
 import { expenseResolutionHref } from "./expense-entry";
-import type { BankDraftBudgetShortage, BankDraftPreparationRow } from "./bank-draft-submission";
+import type { AdjustmentInput, BankDraftBudgetShortage, BankDraftPreparationRow } from "./bank-draft-submission";
 
-export type AdjustmentInput = { budgetId: string; month: string; sourceId: string; amount: number; reason: string; authority: string };
+export type { AdjustmentInput } from "./bank-draft-submission";
 
 function money(amount: number) {
   return `${amount.toLocaleString("ko-KR")}원`;
@@ -34,6 +35,51 @@ export function BudgetReviewDraft({ row, busy, onToggle }: {
   </li>;
 }
 
+function IncidentalForm({ shortage, busy, onCreate }: {
+  shortage: BankDraftBudgetShortage; busy: boolean; onCreate: (input: AdjustmentInput) => void;
+}) {
+  const [value, setValue] = useState("");
+  const funding = shortage.incidental;
+  if (funding === undefined) return null;
+  if (!funding) return <p className="mt-2">사업비 부대비용 잔액을 확인할 수 없어 신청이 중지되었습니다.</p>;
+  const { budgetId, month, amount, budgetName } = shortage;
+  const { ceiling, pending, approved, external, documents } = funding;
+  const remaining = ceiling - approved - pending - Number(value) - amount;
+  const valid = value !== "" && Number.isSafeInteger(Number(value)) && Number(value) >= (external ?? 0) && remaining >= 0;
+  return <details className="mt-3 rounded-md border border-blue-200 bg-white p-3 text-slate-900">
+    <summary className="cursor-pointer font-bold text-blue-900">사업비 › 부대비용 사용 신청 · {money(amount)}</summary>
+    <p className="mt-2">2026. 4. 18. 정기총회 · 부대비용 {money(ceiling)}</p>
+    <p>ERP 승인 {money(approved)} · 작성·승인 대기 {money(pending)}</p>
+    <details className="mt-2">
+      <summary className="cursor-pointer underline">부족액 산정에 포함된 선출금 초안 {documents.length}건</summary>
+      <ul className="max-h-40 overflow-auto">{documents.map(doc => <li key={doc.id}>
+        <Link className="underline" href={expenseResolutionHref({ resolutionId: doc.id })} target="_blank" rel="noopener noreferrer">{doc.number}</Link> · {money(doc.amount)}
+      </li>)}</ul>
+    </details>
+    <form className="mt-3 grid gap-2" onSubmit={event => {
+      event.preventDefault();
+      if (!valid || busy) return;
+      const form = new FormData(event.currentTarget);
+      onCreate({ budgetId, month, amount, sourceId: "INCIDENTAL", reason: String(form.get("reason")),
+        authority: String(form.get("authority")), incidental: { external: Number(value), documents } });
+    }}>
+      <label className="grid gap-1">기존 배정·사용액 합계(원)
+        <input className="min-w-0 rounded-md border p-2" type="number" min={external ?? 0} max={ceiling} step="1"
+          placeholder="장부 확인 후 입력" value={value} onChange={e => setValue(e.target.value)} required disabled={busy} />
+      </label>
+      <p className="text-xs leading-5">부대비용에서 이미 배정한 조합운영비와 기타 사용액을 중복 없이 입력하세요. 위 ERP 승인·대기액과 미확정 예상액은 제외합니다.
+        {external !== null && <> 기존 확인액은 {money(external)}입니다.</>}</p>
+      {value !== "" && <p role="status" className={valid ? "font-bold text-blue-900" : "font-bold text-red-800"}>
+        {valid ? `신청 후 예상 잔액 ${money(remaining)}` : remaining < 0 ? "부대비용 가용액이 부족합니다." : "기존 확인액 이상의 원 단위 금액을 입력하세요."}
+      </p>}
+      <label className="grid gap-1">사용 사유<input className="min-w-0 rounded-md border p-2" name="reason" defaultValue={`2026년 ${budgetName} 기지급분 연간 예산 부족`} required pattern=".*\S.*" maxLength={500} disabled={busy} /></label>
+      <label className="grid gap-1">부대비용 사용 근거<input className="min-w-0 rounded-md border p-2" name="authority" placeholder="해당 지출에 사용을 허용한 의결·규약 조항" required pattern=".*\S.*" maxLength={500} disabled={busy} /></label>
+      <p className="text-xs">초안 저장 시 부족분만 예약합니다. 승인 후 {budgetName} 한도에 반영되며 결의서는 별도로 상신합니다.</p>
+      <button className="justify-self-start rounded-md bg-blue-900 px-3 py-2 font-semibold text-white disabled:opacity-50" type="submit" disabled={busy || !valid}>부대비용 사용 초안 저장</button>
+    </form>
+  </details>;
+}
+
 export function BudgetShortageForm({ shortage, rows = [], busy, onToggle, onCreate }: {
   shortage: BankDraftBudgetShortage;
   rows?: BankDraftPreparationRow[];
@@ -62,7 +108,7 @@ export function BudgetShortageForm({ shortage, rows = [], busy, onToggle, onCrea
       {adjustmentStatus === "SUBMITTED" ? "예산 조정 승인대기" : "예산변경 작성중"} · <Link className="font-semibold underline" href="/basic-info/approval#budget-adjustments" target="_blank" rel="noopener noreferrer">{adjustmentNumber} 열기</Link>
     </p> : <>
       {adjustmentStatus === "REJECTED" ? <p className="mt-2">이전 조정안 {adjustmentNumber}이 반려됐어. 승인 근거를 다시 확인해줘.</p> : null}
-      {!onCreate ? <p className="mt-2">예산변경 초안 저장은 관리자 권한이 필요합니다.</p> : sources.length === 0 ? <p className="mt-2">월·연 가용액이 충분한 차감 예산이 없어. 예산변경에서 확인해줘.</p> :
+      {!onCreate ? <p className="mt-2">예산변경 초안 저장은 관리자 권한이 필요합니다.</p> : sources.length === 0 ? <p className="mt-2">전용 또는 예비비 사용이 가능한 운영비 항목이 없습니다.</p> :
         <details className="mt-2">
           <summary className="cursor-pointer font-semibold">예산변경 초안 만들기</summary>
           <form className="mt-2 grid gap-2" onSubmit={event => {
@@ -81,6 +127,8 @@ export function BudgetShortageForm({ shortage, rows = [], busy, onToggle, onCrea
             <button className="justify-self-start rounded-md border bg-white px-3 py-2 font-semibold" type="submit" disabled={busy}>예산변경 초안 저장</button>
           </form>
         </details>}
+      {onCreate && <IncidentalForm key={`${amount}:${shortage.incidental?.pending}:${shortage.incidental?.approved}`}
+        shortage={shortage} busy={busy} onCreate={onCreate} />}
     </>}
   </li>;
 }

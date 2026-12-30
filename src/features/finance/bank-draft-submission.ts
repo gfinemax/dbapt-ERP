@@ -69,7 +69,16 @@ export type BankDraftBudget = {
   remaining: number;
 };
 
+export type IncidentalFunding = { ceiling: number; external: number | null; approved: number; pending: number };
+export type IncidentalDocument = Pick<BankDraftPreparationRow, "id" | "number" | "updatedAt" | "version"> & { amount: number };
+
+export type AdjustmentInput = {
+  budgetId: string; month: string; sourceId: string; amount: number; reason: string; authority: string;
+  incidental?: { external: number; documents: IncidentalDocument[] };
+};
+
 export type BankDraftBudgetShortage = {
+  incidental?: (IncidentalFunding & { documents: IncidentalDocument[] }) | null;
   budgetId: string;
   budgetName: string;
   month: string;

@@ -63,6 +63,7 @@ export type BudgetPlanItem = {
   sort_order: number;
 };
 export type BudgetAdjustment = {
+  incidental_context?: { external: number; documents: { id: string; number: string; amount: number }[] } | null;
   adjustment_no: string;
   adjustment_type: "TRANSFER" | "RESERVE_USE" | "SUPPLEMENT" | "REDUCTION";
   amount: number;
@@ -261,7 +262,7 @@ export async function listBudgetGovernance(organizationId?: string): Promise<Bud
       .order("fiscal_year",{ascending:false})
       .order("revision",{ascending:false}),
     api.from("budget_adjustments")
-      .select("id,fiscal_year,adjustment_no,adjustment_type,status,source_budget_id,target_budget_id,effective_month,amount,reason,authority_reference,decision_note,requested_at,approved_at")
+      .select("*")
       .eq("organization_id",organizationId)
       .order("requested_at",{ascending:false})
       .limit(100),

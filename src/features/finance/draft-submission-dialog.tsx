@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { createBankDraftBudgetAdjustmentAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 import { DraftReviewPanel } from "./draft-review-panel";
@@ -27,7 +27,7 @@ export default function DraftSubmissionDialog({ request, onClose }: {
   const pendingReview = useRef(false);
   const [working, setWorking] = useState("");
   const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ReactNode>();
   useEffect(() => {
     const element = dialog.current!;
     if (element.showModal) element.showModal();
@@ -86,14 +86,20 @@ export default function DraftSubmissionDialog({ request, onClose }: {
         }
         message = `초안 정리 ${cleaned}건 · 상신 준비 완료 ${prepared}건. 아직 상신되지 않았습니다.`;
       } else if (command !== "refresh" && "fields" in command) {
-        setChanged(true);
         const { group, expected, fields } = command;
         const saved = await supplementActionableDrafts(group.range, expected, group.outside, fields);
+        if (saved === "AUTH_REQUIRED") {
+          setError(<>로그인이 필요해 보완 내용을 저장하지 못했습니다. <a className="font-bold underline" target="_blank"
+            rel="noopener noreferrer" href="/finance/expense-resolutions">새 탭에서 다시 로그인</a>한 후 이 창에서 보완 저장을 다시 눌러 주세요.</>);
+          return;
+        }
+        setChanged(true);
         message = `필수 항목 ${saved}건 저장 완료. 상신 대상과 금액을 확인해 주세요.`;
       } else if (command !== "refresh") {
         setChanged(true);
         const { group, input } = command;
         const saved = await createBankDraftBudgetAdjustmentAction(group.range, input, group.outside);
+        if ("error" in saved) return setError(saved.error);
         message = `예산변경 초안 ${saved.adjustmentNo} 저장 완료. 예산변경 결재 후 다시 검증해 주세요.`;
       }
       // A budget link may remove the document from the original attention filter.

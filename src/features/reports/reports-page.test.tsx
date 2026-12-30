@@ -91,6 +91,8 @@ describe("ReportsPage", () => {
 
     expect(screen.getByText("회계·자금 > 보고서·공시 > 운영비 예산")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "2026년 운영비 예산(안)" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "사업비 예산 보기" })).toHaveAttribute("href", "/finance/reports/business-budget");
+    expect(screen.queryByRole("table", { name: "2026년 사업비 예산표" })).toBeNull();
     expect(screen.getByText("(당기 : 2026/01/01 ~ 2026/12/31)")).toBeInTheDocument();
     const budgetTable = screen.getByRole("table", { name: "운영비 예산표" });
     expect(within(budgetTable).getByRole("columnheader", { name: "월 예산" })).toHaveClass("text-center");

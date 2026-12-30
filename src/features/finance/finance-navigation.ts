@@ -92,6 +92,7 @@ export const financeWorkspaceMenus: FinanceWorkspaceMenu[] = [
       { label: "사업실적보고서", href: "/finance/reports?section=performance" },
       { label: "자금 입출금 명세서", href: "/finance/reports?section=cash-flow" },
       { label: "운영비 예산", href: "/finance/reports?section=budget" },
+      { label: "사업비 예산", href: "/finance/reports/business-budget" },
     ],
   },
   {

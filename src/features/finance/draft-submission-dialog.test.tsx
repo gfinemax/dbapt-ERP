@@ -79,7 +79,7 @@ it("requires deliberate selection and four fields, then rechecks before offering
   const base = { completed: [], scopeIds: [another.id, except.id], skipped: [] };
   preview.mockResolvedValueOnce({ ...base, groups: [{ ...group, supplements: [another, except].map(row => ({ ...row, referenceDate: date })) }] })
     .mockResolvedValueOnce({ ...base, groups: [{ ...group, rows: [another] }] });
-  supplement.mockResolvedValue(1);
+  supplement.mockResolvedValueOnce("AUTH_REQUIRED").mockResolvedValueOnce(1);
   openList();
   fireEvent.click(screen.getByRole("button", { name: "전체 상신" }));
   const save = await screen.findByRole("button", { name: "보완 저장 및 재검증" });
@@ -104,8 +104,18 @@ it("requires deliberate selection and four fields, then rechecks before offering
   fireEvent.blur(input);
   expect(input).toHaveValue("2027 임시총회");
   fireEvent.click(save);
+  const login = await screen.findByRole("link", { name: "새 탭에서 다시 로그인" });
+  expect(login).toHaveAttribute("target", "_blank");
+  expect(login).toHaveAttribute("href", "/finance/expense-resolutions");
+  expect(screen.getByLabelText("새 프로젝트명")).toHaveValue("2027 임시총회");
+  expect(screen.getByLabelText("지결-3 보완 선택")).toBeChecked();
+  expect(screen.getByLabelText("지결-4 보완 선택")).not.toBeChecked();
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(supplement).toHaveBeenCalledTimes(1);
+  fireEvent.click(save);
   expect(await screen.findByRole("button", { name: "1건 상신 실행" })).toBeEnabled();
-  expect(supplement).toHaveBeenCalledExactlyOnceWith(range, [{ id: another.id, version: 1, updatedAt: "v1", referenceDate: date }],
+  expect(supplement).toHaveBeenCalledTimes(2);
+  expect(supplement).toHaveBeenLastCalledWith(range, [{ id: another.id, version: 1, updatedAt: "v1", referenceDate: date }],
     ["outside"], { projectName: "2027 임시총회", approvalSkipReason: "정기·반복 지출", postApprovalReason: "자동이체 후 확인", missingEvidenceReason: "영수증 분실" });
   expect(submit).not.toHaveBeenCalled();
 });
@@ -182,5 +192,37 @@ it("uses the reviewed annual shortage and requires authority to save an adjustme
   fireEvent.click(screen.getByRole("button", { name: "예산변경 초안 저장" }));
   expect(await screen.findByText(/예변-1 저장 완료/)).toBeInTheDocument();
   expect(adjust).toHaveBeenCalledExactlyOnceWith(range, expect.objectContaining({ budgetId: "b", amount: 500, authority: "근거 문서" }), ["other"]);
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it("reserves only the annual shortage against verified incidental funds with no operating donor", async () => {
+  const documents = [{ id: first.id, number: first.number, version: 1, updatedAt: "v1", amount: 1000 }];
+  const shortage = { budgetId: "b", budgetName: "통신비", month: "2026-10-01", amount: 500, annualShortage: 500,
+    additional: 1000, sources: [], incidental: { documents, ceiling: 1_000_000_000, pending: 500, approved: 1000, external: 1000 } };
+  preview.mockResolvedValueOnce({ scopeIds: ["current"], skipped: [], completed: [], canAdjust: true,
+    groups: [{ range, date, repairs: [], rows: [], shortages: [shortage], outside: ["other"] }] });
+  adjust.mockResolvedValue({ adjustmentNo: "예변-2" });
+  openList();
+  fireEvent.click(screen.getByRole("button", { name: "전체 상신" }));
+  fireEvent.click(await screen.findByText(/연간 예산 부족/));
+  fireEvent.click(screen.getByText(/사업비 › 부대비용 사용 신청/));
+  const save = screen.getByRole("button", { name: "부대비용 사용 초안 저장" });
+  expect(save).toBeDisabled();
+  const input = screen.getByLabelText("기존 배정·사용액 합계(원)");
+  fireEvent.change(input, { target: { value: "999" } });
+  expect(save).toBeDisabled();
+  fireEvent.change(input, { target: { value: "999998001" } });
+  expect(screen.getByText(/가용액이 부족합니다/)).toBeVisible();
+  expect(save).toBeDisabled();
+  fireEvent.change(input, { target: { value: "999998000" } });
+  expect(screen.getByText("신청 후 예상 잔액 0원")).toBeVisible();
+  fireEvent.click(save);
+  expect(adjust).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("부대비용 사용 근거"), { target: { value: "사용 의결 근거" } });
+  fireEvent.click(save);
+  expect(await screen.findByText(/예변-2 저장 완료/)).toBeInTheDocument();
+  expect(adjust).toHaveBeenCalledExactlyOnceWith(range, expect.objectContaining({
+    budgetId: "b", amount: 500, sourceId: "INCIDENTAL", authority: "사용 의결 근거", incidental: { external: 999998000, documents },
+  }), ["other"]);
   expect(submit).not.toHaveBeenCalled();
 });

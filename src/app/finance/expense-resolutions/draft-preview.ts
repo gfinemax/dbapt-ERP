@@ -4,6 +4,7 @@ import { isIsoDay, seoulToday } from "@/features/approval/approval-effective-pol
 import { revalidatePath } from "next/cache";
 import { bankDraftPreparationSelection, type BankDraftBudgetShortage, type BankDraftPreparationSelection, bankDraftStates, canPrepareBankDraftSubmissions, isOwnBankDraft, type BankDraftPreparationRow } from "@/features/finance/bank-draft-submission";
 import { expenseDb, requireExpenseActor } from "@/features/finance/expense-authorization";
+import { financeFailure } from "@/features/finance/finance-access-error";
 import { parseBankDraftSupplement, type BankDraftSupplement } from "@/features/finance/bank-draft-supplement";
 import { validateSavedExpenseResolution } from "@/features/finance/expense-resolution-domain";
 import { evaluateDirectExpensePolicy } from "@/features/finance/direct-expense-policy";
@@ -75,7 +76,12 @@ function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianc
 }
 
 export async function supplementActionableDrafts(range: Range, expected: BankDraftPreparationSelection[], outside: string[], fields: BankDraftSupplement) {
-  const actor = await requireExpenseActor("MANAGE");
+  const actor = await requireExpenseActor("MANAGE").catch(error => {
+    if (financeFailure(error) === "AUTH_REQUIRED") return null;
+    throw error;
+  });
+  // Return a safe, explicit result before any write. Next redacts thrown errors in production.
+  if (!actor) return "AUTH_REQUIRED" as const;
   if (!canPrepareBankDraftSubmissions(actor)) throw new Error("초안 보완 권한이 없습니다.");
   const values = parseBankDraftSupplement(fields);
   if (!values || !isIsoDay(range.from) || !isIsoDay(range.through) || range.from > range.through
@@ -180,6 +186,7 @@ export async function previewActionableDrafts({ search, filters, selectedIds }: 
     const preview = outside.length ? await prepareBankDraftSubmissionsAction(range, undefined, undefined, outside) : initial;
     const byId = new Map(preview.rows.map(row => [row.id, row]));
     const group: DraftGroup = { range, date: preview.date, rows: [], supplements: [], repairs: [], shortages: [], outside };
+    const reviewedIds = new Set<string>();
     const shortageIds = new Set<string>();
     for (const draft of drafts) {
       const row = byId.get(draft.id);
@@ -201,11 +208,15 @@ export async function previewActionableDrafts({ search, filters, selectedIds }: 
             reason: check.errors.join(" "), editDraft: true });
         } else group.rows.push({ ...row, amount: draft.totalPaymentAmount });
       } else {
-        if (row.state === "BUDGET_SHORTAGE" && row.budget) shortageIds.add(row.budget.id);
+        if (row.state === "BUDGET_SHORTAGE" && row.budget) {
+          shortageIds.add(row.budget.id);
+          reviewedIds.add(row.id);
+        }
         skip(draft, bankDraftStates[row.state] ?? "상신 조건 확인 필요", ["BUDGET_REVIEW", "CLASSIFICATION_REVIEW", "ALLOCATION_REVIEW"].includes(row.state));
       }
     }
-    group.shortages = (preview.shortages ?? []).filter(item => shortageIds.has(item.budgetId));
+    group.shortages = (preview.shortages ?? []).filter(item => shortageIds.has(item.budgetId))
+      .map(item => item.incidental?.documents.some(doc => !reviewedIds.has(doc.id)) ? { ...item, incidental: undefined } : item);
     if (group.rows.length || group.supplements.length || group.repairs.length || group.shortages.length) groups.push(group);
   }
   return { groups, skipped, completed, scopeIds: rows.map(row => row.id), canAdjust: actor.permissions.includes("ADMIN") };
