@@ -48,10 +48,16 @@ export const evidenceTypeOptions: EvidenceType[] = ["세금계산서", "계산�
 
 export const transactionEvidenceTypeOptions: EvidenceType[] = ["세금계산서", "계산서", "영수증", "현금영수증", "이체확인증", "기타"];
 
+export function normalizeExpenseProjectName(input: string) {
+  const name = input.trim().normalize("NFC").replace(/\s+/g, " ");
+  return name.length <= 100 && !/\p{Cc}/u.test(name) ? name : "";
+}
+
 export const projectNameOptions = [
   "사무국 비품 구입",
   "사무국 운영관리",
   "2026년 정기총회 준비",
+  "2026 임시총회",
   "이사회 운영",
   "동작구청 실태조사 대응",
   "업무대행계약 해지 대응",

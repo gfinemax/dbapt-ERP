@@ -17,6 +17,7 @@ import { ExpenseResolutionPrintPreviewModal, paginateExpensePrintRowHeights } fr
 import type { QuickExpenseConversionDraft } from "./quick-expense-conversion-repository";
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("@/app/finance/expense-resolutions/project-names", () => ({ listExpenseProjectNames: async () => [] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: navigation.push }) }));
 
 function batchExpenseItem(itemNo: number, totalAmount: number): BatchExpenseItem {
@@ -2597,6 +2598,7 @@ describe("ExpenseResolutionPage", () => {
     const createDialog = await getExpenseResolutionForm("지출결의서 작성");
     fireEvent.click(within(createDialog).getByRole("button", { name: "프로젝트 일괄 지출결의" }));
     expect(within(createDialog).getByRole("button", { name: "엑셀 일괄등록" })).toBeInTheDocument();
+    expect(within(createDialog).getByRole("option", { name: "2026 임시총회" })).toBeInTheDocument();
     fireEvent.change(within(createDialog).getByLabelText("프로젝트/사업과제"), { target: { value: "사무국 비품 구입" } });
     expect(within(createDialog).getByLabelText("건명 (필수)")).toHaveValue("사무국 비품 구입");
     fireEvent.click(within(createDialog).getByRole("button", { name: "임시저장" }));

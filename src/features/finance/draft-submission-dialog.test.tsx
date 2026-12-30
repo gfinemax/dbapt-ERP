@@ -9,6 +9,7 @@ const { preview, prepare, submit, refresh, cleanupDrafts, adjust } = vi.hoisted(
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const supplement = vi.hoisted(() => vi.fn());
+vi.mock("@/app/finance/expense-resolutions/project-names", () => ({ listExpenseProjectNames: async () => ["주민 설명회"] }));
 vi.mock("@/app/finance/expense-resolutions/draft-preview", () => ({ previewActionableDrafts: preview, prepareActionableDrafts: cleanupDrafts, supplementActionableDrafts: supplement }));
 vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare, createBankDraftBudgetAdjustmentAction: adjust }));
 vi.mock("@/app/finance/expense-resolutions/actions", () => ({ requestPreparedBankDraftApprovalsAction: submit }));
@@ -86,15 +87,26 @@ it("requires deliberate selection and four fields, then rechecks before offering
   expect(screen.queryByRole("button", { name: /상신 실행/ })).toBeNull();
   fireEvent.click(screen.getByLabelText("보완 대상 전체 선택"));
   fireEvent.click(screen.getByLabelText("지결-4 보완 선택"));
-  fireEvent.change(screen.getByLabelText("프로젝트/사업과제"), { target: { value: "사무국 운영관리" } });
+  const projects = screen.getByLabelText("프로젝트/사업과제");
+  expect(await within(projects).findByRole("option", { name: "주민 설명회" })).toBeInTheDocument();
+  fireEvent.change(projects, { target: { value: "2026 임시총회" } });
+  expect(projects).toHaveValue("2026 임시총회");
   fireEvent.change(screen.getByLabelText("기안 생략 사유"), { target: { value: "정기·반복 지출" } });
   fireEvent.change(screen.getByLabelText("사후결의 사유"), { target: { value: "자동이체 후 확인" } });
   expect(save).toBeDisabled();
   fireEvent.change(screen.getByLabelText("증빙 미첨부 사유"), { target: { value: "영수증 분실" } });
+  expect(save).toBeEnabled();
+  const add = within(projects).getByRole("option", { name: /새 프로젝트 추가/ }) as HTMLOptionElement;
+  fireEvent.change(projects, { target: { value: add.value } });
+  const input = screen.getByLabelText("새 프로젝트명");
+  expect(save).toBeDisabled();
+  fireEvent.change(input, { target: { value: "  2027  임시총회  " } });
+  fireEvent.blur(input);
+  expect(input).toHaveValue("2027 임시총회");
   fireEvent.click(save);
   expect(await screen.findByRole("button", { name: "1건 상신 실행" })).toBeEnabled();
   expect(supplement).toHaveBeenCalledExactlyOnceWith(range, [{ id: another.id, version: 1, updatedAt: "v1", referenceDate: date }],
-    ["outside"], { projectName: "사무국 운영관리", approvalSkipReason: "정기·반복 지출", postApprovalReason: "자동이체 후 확인", missingEvidenceReason: "영수증 분실" });
+    ["outside"], { projectName: "2027 임시총회", approvalSkipReason: "정기·반복 지출", postApprovalReason: "자동이체 후 확인", missingEvidenceReason: "영수증 분실" });
   expect(submit).not.toHaveBeenCalled();
 });
 

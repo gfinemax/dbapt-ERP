@@ -5,7 +5,7 @@ import { parseBankDraftSupplement, skipReasons, type BankDraftSupplement } from 
 import type { BankDraftPreparationSelection } from "./bank-draft-submission";
 import { expenseResolutionHref } from "./expense-entry";
 import { formatExpenseResolutionAmount as money } from "./expense-resolution-data";
-import { projectNameOptions } from "./expense-resolution-options";
+import { ExpenseProjectSelect } from "./expense-project-select";
 
 export type SupplementRequest = {
   group: DraftGroup;
@@ -44,12 +44,8 @@ export function DraftSupplementForm({ group, onSave }: {
       </li>)}
     </ul>
     <div className="grid gap-2 sm:grid-cols-2">
-      <label>프로젝트/사업과제
-        <select className={control} value={fields.projectName} onChange={e => setFields({ ...fields, projectName: e.target.value })}>
-          <option value="">프로젝트 선택</option>
-          {projectNameOptions.map(name => <option key={name}>{name}</option>)}
-        </select>
-      </label>
+      <ExpenseProjectSelect className={control} placeholder="프로젝트 선택" value={fields.projectName}
+        onChange={projectName => setFields(current => ({ ...current, projectName }))} />
       <label>기안 생략 사유
         <select className={control} value={fields.approvalSkipReason} onChange={e => setFields({ ...fields, approvalSkipReason: e.target.value })}>
           <option value="">근거 선택</option>

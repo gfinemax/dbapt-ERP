@@ -96,6 +96,19 @@ it("validates supplement input and author before calling the versioned draft com
   await expect(supplementActionableDrafts(range, expected, [], fields)).rejects.toThrow("검증");
 });
 
+it("accepts new project names within the storage limit and rejects empty or invalid names", async () => {
+  const expected = [{ id: "0", version: 3, updatedAt, referenceDate: date }];
+  for (const projectName of ["  ", "가".repeat(101), "가\u0000나"]) {
+    await expect(supplementActionableDrafts(range, expected, [], { ...fields, projectName })).rejects.toThrow("필수");
+  }
+  expect(rpc).not.toHaveBeenCalled();
+  rpc.mockResolvedValueOnce({ data: 1 });
+  await supplementActionableDrafts(range, expected, [], { ...fields, projectName: " 2027  임시총회  " });
+  expect(rpc).toHaveBeenCalledWith("supplement_bank_drafts", expect.objectContaining({
+    p_fields: { ...fields, projectName: "2027 임시총회" },
+  }));
+});
+
 it("never widens a selected set, even if a selected item no longer matches", async () => {
   const result = await previewActionableDrafts({ search, filters: {}, selectedIds: ["52"] });
   expect(result.groups[0].rows.map(row => row.id)).toEqual(["52"]);
