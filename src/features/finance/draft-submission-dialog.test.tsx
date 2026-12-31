@@ -40,9 +40,9 @@ beforeEach(() => {
 
 it("reviews three restaurant drafts, preserves unchecked rows, and recalculates a partial annual budget", async () => {
   const vendor = "옛골식당";
-  const choice = { accountTitle: "복리후생비", detailId: "detail", budgetId: "w", name: "복리후생비", budgetItem: "운영비" };
+  const choice = { accountTitle: "복리후생비", detailId: "detail", budgetId: "w", name: "식대·간식비", budgetItem: "복리후생비", code: "WELFARE-MEAL" };
   const drafts = [first, another, except].map((row, i) => ({ ...row, amount: [165000,580000,520000][i], vendor,
-    account: "", suggestion: choice, referenceDate: date, reason: "작성 중 이력 · 확인 필요" }));
+    account: i === 0 ? "복리후생비(식대)" : "", suggestion: choice, referenceDate: date, reason: "작성 중 이력 · 확인 필요" }));
   const scopeIds = drafts.map(row => row.id);
   const base = { scopeIds, skipped: [], completed: [], canAdjust: true };
   const group = { range, date, repairs: [], rows: [], shortages: [], outside: ["other"] };

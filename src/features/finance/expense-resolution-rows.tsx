@@ -5,7 +5,7 @@ import { expenseResolutionWorkLabel } from "./expense-resolution-insights";
 import type { ReimbursementMember } from "./reimbursement-domain";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { expenseVendorName } from "./expense-resolution-name-sort";
-import { getResolutionSubject } from "./expense-resolution-display";
+import { getStoredAccountTitle, getResolutionSubject } from "./expense-resolution-display";
 
 const statusClasses: Record<string, string> = {
   작성중: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
@@ -55,6 +55,8 @@ export const ResolutionRows = memo(function ResolutionRows({
     const selected = resolution.id === selectedDetailId;
     const subject = getResolutionSubject(resolution);
     const vendor = expenseVendorName(resolution) || "거래처 미입력";
+    const account = resolution.operatingAccount || (resolution.expenseType === "운영비" ? getStoredAccountTitle(resolution) : "");
+    const accountLabel = ["-", "미분류", "미지정", "운영비"].includes(account) ? "" : account;
     const decision = processedScope ? decisions?.[resolution.id] : undefined;
     const work = actionableScope && (isExpenseResolutionDocument(resolution) ? expenseResolutionWorkLabel(resolution, viewer) : resolution.workLabel);
     const status = !processedScope && resolution.approvalStatus === "승인완료"
@@ -73,10 +75,10 @@ export const ResolutionRows = memo(function ResolutionRows({
           <button aria-current={selected || undefined} aria-label={`${resolution.resolutionNo} ${subject} 상세보기`} className="block w-full cursor-pointer truncate rounded text-left font-bold after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" id={`expense-row-${resolution.id}`} onClick={() => { void openDetailModal(resolution.id); }} title={subject} type="button">
             {subject}
           </button>
-          {vendor !== subject || resolution.operatingAccount ? (
-            <p className="mt-0.5 truncate text-xs text-[var(--color-stone)]" title={vendor}>
-              {resolution.operatingAccount && <strong>{resolution.operatingAccount}</strong>}
-              {resolution.operatingAccount && vendor !== subject && " · "}
+          {vendor !== subject || accountLabel ? (
+            <p className="mt-0.5 truncate text-xs text-[var(--color-stone)]" title={[accountLabel, vendor].filter(Boolean).join(" · ")}>
+              {accountLabel && <strong>{accountLabel}</strong>}
+              {accountLabel && vendor !== subject && " · "}
               {vendor !== subject && vendor}
             </p>
           ) : null}

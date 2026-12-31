@@ -170,6 +170,14 @@ export function getResolutionOverBudgetAmount(resolution: {
   return getBudgetOverageAmount(resolution.budgetSnapshot?.remainingBudgetAmount ?? 0);
 }
 
+export function getStoredAccountTitle(resolution: Pick<ManagedExpenseResolution,
+  "accountAllocations" | "expenseItems" | "resolutionType" | "representativeAccountTitle"
+>) {
+  const rows = resolution.resolutionType === "BATCH" ? resolution.expenseItems : resolution.accountAllocations;
+  const titles = [...new Set((rows ?? []).map(item => item.accountTitle?.trim()).filter(Boolean))];
+  return titles.length > 1 ? "복합계정" : titles[0] || resolution.representativeAccountTitle?.trim() || "";
+}
+
 export function getResolutionAccountTitle(resolution: ManagedExpenseResolution) {
   if (resolution.expenseDetailId && resolution.budgetItem === "복리후생비" && resolution.operationExpenseDetail
     && resolution.resolutionType !== "BATCH" && (resolution.accountAllocations?.length ?? 0) <= 1) {
@@ -179,13 +187,8 @@ export function getResolutionAccountTitle(resolution: ManagedExpenseResolution) 
     return resolution.representativeAccountTitle;
   }
   const isBatch = resolution.resolutionType === "BATCH";
-  const titles = [...new Set((isBatch
-    ? resolution.expenseItems.map((item) => item.accountTitle)
-    : (resolution.accountAllocations ?? []).map((item) => item.accountTitle))
-    .map((title) => title?.trim()).filter(Boolean))];
-  if (titles.length > 1) return "복합계정";
-
-  const accountTitle = titles[0] || resolution.representativeAccountTitle?.trim();
+  const accountTitle = getStoredAccountTitle(resolution);
+  if (accountTitle === "복합계정") return accountTitle;
   const detailTitle = isBatch ? "" : resolution.operationExpenseDetail?.trim();
   const budgetItem = resolution.budgetItem || resolution.accountAllocations?.[0]?.budgetItem;
   const budgetTitle = budgetItem?.split(">").at(-1)?.trim();

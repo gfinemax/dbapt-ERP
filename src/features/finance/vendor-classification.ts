@@ -27,17 +27,24 @@ export function explicitAccount(name?: string | null) {
 
 export const specialPurpose = /총회|이사회|대의원|회의|업무추진|접대|실태조사|사업부지|조합원 환불|예비비|사업비/;
 
+// The historical account encodes the detail too. Never widen it to all welfare items.
+export function matchesVendorAccount(account: string, choice: VendorChoice) {
+  return !account || account === choice.accountTitle ||
+    (account === "복리후생비(식대)" && choice.accountTitle === "복리후생비" &&
+      choice.budgetItem === "복리후생비" && choice.code === "WELFARE-MEAL");
+}
+
 export function suggestVendor(context: VendorContext, vendor: string, purpose: string, account = "") {
   const key = vendorKey(vendor);
   if (!key || specialPurpose.test(purpose)) return { kind: "review", reason: "사용 목적 확인 필요" };
   const history = context.history.filter(h => vendorKey(h.vendor) === key);
-  const choices = context.choices.filter(c => (!account || account === c.accountTitle)
+  const choices = context.choices.filter(c => matchesVendorAccount(account, c)
     && !/예비비|사업비/.test(c.budgetItem));
   for (const kind of ["rule", "confirmed", "draft"] as const) {
     const records = history.filter(h => h.kind === kind && (h.detailId || explicitAccount(h.accountTitle)));
     if (!records.length) continue;
     let matches = choices.filter(c => records.every(h => (!h.detailId || h.detailId === c.detailId) &&
-      (!explicitAccount(h.accountTitle) || h.accountTitle?.trim() === c.accountTitle)));
+      matchesVendorAccount(explicitAccount(h.accountTitle), c)));
     if (matches.length > 1 && matches.every(c => c.accountTitle === "복리후생비") && /식당|식대|식사|간식/.test(vendor + purpose)) {
       matches = matches.filter(c => ["OP26-7", "WELFARE-MEAL"].includes(c.code));
     }

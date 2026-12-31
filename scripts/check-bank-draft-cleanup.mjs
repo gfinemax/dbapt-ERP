@@ -179,6 +179,8 @@ try {
   await db.exec(command("20261214075339_annual_budget_limits","bank_draft_budget_preview"));
   await db.exec(command("20261201234037_bank_draft_budget_review_exclusions","prepare_bank_draft_budget_workflow"));
   await db.exec(migration("20261231003307_expense_vendor_rules"));
+  await db.exec(`create table finance.account_subjects(id uuid,organization_id uuid,name text,is_active boolean,subject_type text,normal_balance text)`);
+  await db.exec(migration("20261231124513_vendor_meal_account"));
   const vendor = "옛골식당";
   for (const i of [1,2,3]) {
     const id = "vendor-"+i;
@@ -227,6 +229,41 @@ try {
   assert.deepEqual(rechecked.rows.map(r=>r.state),["READY","PREPARE","PREPARE"]);
   assert.equal(rechecked.rows[2].budget.remaining,0);
   console.log("Vendor classification, rollback, annual shortage and revalidation SQL passed");
+
+  // Reuse a still-unlinked draft with the historical meal account on both sources.
+  await db.exec(`
+    update finance.expense_resolutions set deleted_at=now() where id in ('vendor-1','vendor-3');
+    insert into finance.account_subjects values ('${uuid(40)}','${org}','복리후생비(식대)',true,'지출','차변');
+    update finance.bank_transactions set classification_status='CONFIRMED',confirmed_account_subject_id='${uuid(41)}'
+      where id='${uuid(32)}';
+    update finance.expense_resolutions set resolution_data=(resolution_data-'correctedAccountSubjectId') ||
+      '{"expenseType":"운영비","operationExpenseDetail":"복리후생비(식대)","representativeAccountTitle":"복리후생비(식대)",
+        "budgetItem":"예산 미편성 > 복리후생비(식대)","history":[],
+        "accountAllocations":[{"id":"vendor-2","accountTitle":"복리후생비(식대)","budgetItem":"예산 미편성 > 복리후생비(식대)","amount":100}]}'
+      where id='vendor-2';
+    update finance.expense_account_allocations set account_title='복리후생비(식대)' where resolution_id='vendor-2';
+    update approval.budgets set budget_item='복리후생비' where id='${uuid(7)}';
+    insert into finance.expense_detail_items values ('${uuid(42)}','WELFARE-MEAL'),('${uuid(43)}','WELFARE-DRINK');
+    create or replace function finance.expense_review_classification_choices(finance.expense_resolutions)
+      returns table(account_name text,account_id uuid,budget_id uuid,budget_name text,detail_id uuid,detail_name text)
+      language sql as $$ select '복리후생비','${account}'::uuid,'${uuid(7)}'::uuid,'복리후생비',id,
+        case code when 'WELFARE-MEAL' then '식대·간식비' else '음료' end
+        from finance.expense_detail_items where code like 'WELFARE-%' $$;
+  `);
+  const beforeMeal = await budgetPreview();
+  assert.equal(beforeMeal.rows[0].state,"BUDGET_REVIEW");
+  const {id,version,updatedAt} = beforeMeal.rows[0];
+  const meal = {id,version,updatedAt,referenceDate:beforeMeal.date,vendor,accountTitle:"복리후생비",detailId:uuid(42),budgetId:uuid(7),remember:false};
+  await assert.rejects(classify([meal]),/기존 분류/);
+  await db.exec(`update finance.bank_transactions set confirmed_account_subject_id='${uuid(40)}' where id='${uuid(32)}'`);
+  await assert.rejects(classify([{...meal,detailId:uuid(43)}]),/기존 분류/);
+  assert.equal(await classify([meal]),1);
+  assert.equal((await budgetPreview()).rows[0].state,"READY");
+  const linkedMeal = (await db.query(`select r.approval_status,r.expense_detail_id,r.budget_id,a.account_title,t.confirmed_account_subject_id
+    from finance.expense_resolutions r join finance.expense_account_allocations a on a.resolution_id=r.id
+    join finance.bank_transactions t on t.id=r.bank_transaction_id where r.id='vendor-2'`)).rows[0];
+  assert.deepEqual(linkedMeal,{approval_status:"작성중",expense_detail_id:uuid(42),budget_id:uuid(7),account_title:"복리후생비",confirmed_account_subject_id:uuid(40)});
+  console.log("Legacy meal account linked without changing the bank posting or submitting");
 } catch (e) {
   console.error(e.message,e.where,e.internalQuery);
   process.exitCode=1;

@@ -420,6 +420,18 @@ describe("ExpenseResolutionPage", () => {
     expect(original.getByText("건명").parentElement).toHaveTextContent(subject);
   });
 
+  it("shows the saved operating account when the title and merchant are identical and there is no transition mapping", () => {
+    const resolution = expenseResolutionFixture({
+      subject: "옛골식당", vendorName: "옛골식당", expenseType: "운영비", expenseKind: "BANK_POST_APPROVAL",
+      representativeAccountTitle: "복리후생비", operationExpenseDetail: "식대·간식비",
+      accountAllocations: [{ id: "meal", amount: "165000", accountTitle: "복리후생비", budgetItem: "복리후생비", description: "" }],
+    });
+    render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
+    const list = within(screen.getByRole("table", { name: "지출결의서 목록" }));
+    expect(list.getByText("복리후생비")).toBeVisible();
+    expect(list.getAllByText("옛골식당")).toHaveLength(1);
+  });
+
   it("shows an approval-focused single-expense detail workspace", async () => {
     render(<ExpenseResolutionPage initialResolutions={[expenseResolutionFixture({ budgetOverReason: undefined, totalPaymentAmount: 252_000, vendorName: "옛골식당" })]} />);
 

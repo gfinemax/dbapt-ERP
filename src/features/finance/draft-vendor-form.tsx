@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { DraftGroup } from "@/app/finance/expense-resolutions/draft-preview";
 import { formatExpenseResolutionAmount as money } from "./expense-resolution-data";
-import { vendorKey, type VendorChoice, type VendorDraft, type VendorSelection } from "./vendor-classification";
+import { matchesVendorAccount, vendorKey, type VendorChoice, type VendorDraft, type VendorSelection } from "./vendor-classification";
 import { expenseResolutionHref } from "./expense-entry";
 
 const choiceKey = (choice?: VendorChoice) => choice ? JSON.stringify([choice.accountTitle, choice.detailId]) : "";
@@ -27,7 +27,7 @@ export function DraftVendorForm({ classification, year, onSave }: {
     const pick = picks.get(key) ?? (suggested.size === 1 ? [...suggested][0] : "");
     const choice = choices.find(c => choiceKey(c) === pick);
     const items = rows.map(row => {
-      const eligible = !!choice && (!row.account || row.account === choice.accountTitle);
+      const eligible = !!choice && matchesVendorAccount(row.account, choice);
       const checked = eligible && (checks.get(row.id) ?? (picks.has(key) || choiceKey(row.suggestion) === pick));
       return { row, eligible, checked };
     });
@@ -54,7 +54,7 @@ export function DraftVendorForm({ classification, year, onSave }: {
           setRemember(remember.filter(v => v !== key));
         }}>
         <option value="">공식 계정·예산 선택</option>
-        {choices.filter(c => rows.some(row => !row.account || c.accountTitle === row.account)).map(c =>
+        {choices.filter(c => rows.some(row => matchesVendorAccount(row.account, c))).map(c =>
           <option key={choiceKey(c)} value={choiceKey(c)}>{c.accountTitle} · {c.budgetItem} · {c.name}</option>)}
       </select>
       <ul className="max-h-48 divide-y overflow-y-auto">
