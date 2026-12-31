@@ -13,6 +13,8 @@ import {
   bankUploadAccountLabel,
   buildBankTransactionUploadPreview,
   type BankUploadResult,
+  type BankRegistrationPreview,
+  type BankRegistrationInput,
   type BankTransactionUploadInput,
 } from "./bank-transaction-upload-input";
 import { BankTransactionUploadReceipt } from "./bank-transaction-upload-receipt";
@@ -32,6 +34,7 @@ type BankTransactionUploadPageProps = {
     reason: string;
   }) => Promise<BankTransactionReplacementResult>;
   createBankTransactions?: (input: BankTransactionUploadInput) => Promise<BankUploadResult>;
+  previewRegistration?: (rows: BankRegistrationInput[]) => Promise<BankRegistrationPreview[]>;
   initialAccountSubjects?: RegisteredAccountSubject[];
   initialBankAccounts?: RegisteredBankAccount[];
   historyUnavailable?: boolean;
@@ -42,14 +45,18 @@ type BankTransactionUploadPageProps = {
   userLabel?: string;
 };
 
+const noSubjects: RegisteredAccountSubject[] = [];
+const noAccounts: RegisteredBankAccount[] = [];
+
 export function BankTransactionUploadPage({
   accessError,
   bankAccountLoadError,
   applyBankTransactionSheetEnrichment,
   applyBankTransactionReplacement,
   createBankTransactions,
-  initialAccountSubjects = [],
-  initialBankAccounts = [],
+  previewRegistration,
+  initialAccountSubjects = noSubjects,
+  initialBankAccounts = noAccounts,
   initialSheetImportHistory = [],
   historyUnavailable,
   loadBankTransactionReplacementPreview,
@@ -96,6 +103,30 @@ export function BankTransactionUploadPage({
   const preview = useMemo(() => previewText === null ? null : buildBankTransactionUploadPreview({
     tableText: previewText, bankAccountId: selectedAccountId, accountMappings,
   }, bankAccounts, accountSubjects, uploadMode), [previewText, selectedAccountId, accountMappings, bankAccounts, accountSubjects, uploadMode]);
+  const [registration, setRegistration] = useState<{ source: typeof preview; choices?: Map<number, BankRegistrationPreview["choice"]> }>();
+  useEffect(() => {
+    if (!previewRegistration || !preview?.rows.length || preview.issues.length) return;
+    let current = true;
+    const source = preview;
+    const classify = previewRegistration;
+    async function load() {
+      const choices = new Map<number, BankRegistrationPreview["choice"]>();
+      try {
+        for (let i = 0; i < source.rows.length; i += 500) {
+          const rows = source.rows.slice(i, i + 500).flatMap(r => r.transactionKind ? [{
+            line: r.sourceLine, description: r.description, date: r.transactedAt, direction: r.transactionKind,
+            title: r.uploadedAccountTitle, category: r.uploadedMajorCategory, recommendation: r.recommendedAccountSubjectName,
+          }] : []);
+          const result = await classify(rows);
+          if (!current) return;
+          for (const row of result) choices.set(row.line, row.choice);
+        }
+        setRegistration({ source, choices });
+      } catch { if (current) setRegistration({ source }); }
+    }
+    void load();
+    return () => { current = false; };
+  }, [previewRegistration, preview]);
   const canSave = Boolean(preview?.rows.length && !preview.issues.length && !isReadingFile && !isSaving
     && (uploadMode === "append" || (replacementPreview?.ready && replacementReason.trim().length >= 10 && replacementReason.trim().length <= 500)));
   const context = useMemo(() => {
@@ -464,6 +495,9 @@ export function BankTransactionUploadPage({
             onEditSource={editSource}
             onSave={handleSave}
             preview={preview}
+            registration={registration?.source === preview ? registration?.choices : undefined}
+            checking={Boolean(previewRegistration && !preview?.issues.length && preview?.rows.length && registration?.source !== preview)}
+            unavailable={registration?.source === preview && !registration?.choices}
             saveError={saveError}
             saveHint={uploadMode === "replace" && !canSave && !preview?.issues.length && !saveMessage ? "원본 편집에서 교체 대상과 교체 사유를 확인해 주세요." : undefined}
             saveLabel={uploadMode === "replace" ? "오류 원장 교체 확정" : createBankTransactions ? "거래내역 저장" : "저장 데이터 확인"}

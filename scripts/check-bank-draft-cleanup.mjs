@@ -144,6 +144,89 @@ try {
   assert.deepEqual(updated.resolution_data.approvalLine,docs.find(r=>r.id==="old").doc.approvalLine);
   assert.equal((await db.query("select count(*)::int n from finance.expense_workflow_audit_logs where action='AUTH:SUBMISSION_PREPARE'")).rows[0].n,4);
   console.log("Bank draft supplement SQL passed");
+
+  // Use the actual annual preview and preparation commands with synthetic account links.
+  await db.exec(`
+    alter table finance.expense_resolutions add creation_source text default 'DIRECT',add accounting_date date;
+    alter table finance.expense_account_allocations add allocation_data jsonb,add budget_item text,add updated_at timestamptz;
+    alter table finance.bank_transactions add description text,add transaction_kind text,add raw_payload jsonb,add transacted_at timestamptz;
+    alter table finance.expense_resolution_bank_transactions add amount numeric,add transaction_date date;
+    create table finance.expense_resolution_evidence(resolution_id text);
+    create table finance.reimbursement_periods(organization_id uuid,status text,month date);
+    create table finance.expense_compliance_settings(organization_id uuid,allow_no_evidence_approval boolean,no_evidence_approver_role text);
+    create table finance.expense_detail_items(id uuid,code text);
+    insert into finance.expense_detail_items values('${uuid(8)}','OP26-7');
+    alter table approval.budgets add primary key(id), add budget_code text,add budget_item text,add monthly_amount numeric,add approved_amount numeric;
+    insert into approval.budgets values('${uuid(7)}','${org}',2026,'CONFIRMED','test','공식 예산',1000,150);
+    create table approval.budget_adjustments(id uuid,organization_id uuid,target_budget_id uuid,adjustment_no text,status text,
+      effective_month date,updated_at timestamptz);
+    create function approval.budget_adjustment_net(uuid,date) returns int language sql as $$ select 0 $$;
+    create function finance.annual_budget_entries(uuid)
+      returns table(source_kind text,source_id text,amount numeric,budget_id uuid,month date,state text,title text)
+      language sql as $$ select 'RESOLUTION',id,total_payment_amount,budget_id,budget_month,'RESERVED',subject
+        from finance.expense_resolutions where organization_id=$1 and budget_id is not null $$;
+    create function finance.expense_review_budget_month(finance.expense_resolutions) returns date language sql as $$
+      select date_trunc('month',$1.actual_expense_date)::date $$;
+    update finance.expense_resolutions set deleted_at=now();
+    drop function finance.bank_draft_budget_preview(uuid,uuid,date,date,text,text[]);
+  `);
+  const command = (file, name) => {
+    const sql = migration(file);
+    const start = sql.indexOf("function finance."+name+"(");
+    assert.ok(start>=0);
+    return sql.slice(sql.lastIndexOf("create ",start),sql.indexOf("end $$;",start)+7);
+  };
+  await db.exec(command("20261214075339_annual_budget_limits","bank_draft_budget_preview"));
+  await db.exec(command("20261201234037_bank_draft_budget_review_exclusions","prepare_bank_draft_budget_workflow"));
+  await db.exec(migration("20261231003307_expense_vendor_rules"));
+  const vendor = "옛골식당";
+  for (const i of [1,2,3]) {
+    const id = "vendor-"+i;
+    await db.query(`insert into finance.bank_transactions(id,organization_id,withdrawal_amount,transacted_at)
+      values($1,$2,100,'2026-07-01T01:00:00Z')`,[uuid(30+i),org]);
+    const doc = {author:"오학동",approvalStatus:"작성중",paymentStatus:"지급전",resolutionType:"SINGLE",vendorName:vendor,
+      creationSource:"DIRECT",bankTransactionId:uuid(30+i),evidenceFiles:[],evidenceKind:"BANK_TRANSFER",evidenceStatus:"GENERAL",
+      expenseBurdenType:"ORGANIZATION_PAID",evidenceAttached:false,
+      approvalRoute:"SECRETARY_CHAIR",approvalLine:[],history:[{actionType:"CREATED"},{actionType:"SAVED_DRAFT"}],accountAllocations:[{id,accountTitle:"",amount:100}]};
+    await db.query(`insert into finance.expense_resolutions(id,resolution_no,organization_id,approval_status,payment_status,
+      actual_expense_date,expense_kind,bank_transaction_id,total_payment_amount,resolution_data)
+      values($1,$1,$2,'작성중','지급전',$3,'BANK_POST_APPROVAL',$4,100,$5)`,[id,org,date,uuid(30+i),JSON.stringify(doc)]);
+    await db.query("insert into finance.expense_authorization_bindings values ($1,$2,$3,'[]',1)",[org,id,writer]);
+    await db.query("insert into finance.expense_account_allocations values ($1,$1,'',100)",[id]);
+  }
+  await db.exec("update finance.expense_resolutions set evidence_kind='BANK_TRANSFER',evidence_status='GENERAL' where deleted_at is null");
+  const budgetPreview = async () => (await db.query("select finance.bank_draft_budget_preview($1,$2,$3,$3,null,'{}') p",[org,writer,date])).rows[0].p;
+  const initial = await budgetPreview();
+  const picks = initial.rows.map(({id,version,updatedAt}) => ({id,version,updatedAt,referenceDate:initial.date,
+    vendor,accountTitle:"소모품비",detailId:uuid(8),budgetId:uuid(7),remember:true}));
+  const classify = async items => (await db.query("select finance.classify_vendor_drafts($1,$2,$3,$3,$4,'{}') n",
+    [org,writer,date,JSON.stringify(items)])).rows[0].n;
+  const context = async () => (await db.query("select finance.expense_vendor_context($1,2026,$2) c",[org,writer])).rows[0].c;
+  assert.equal(picks.length,3);
+  assert.equal((await context()).history.length,0);
+  await assert.rejects(classify([picks[0],{...picks[1],version:9}]),/변경/);
+  assert.equal((await context()).history.length,0);
+  await assert.rejects(classify([{...picks[0],vendor:"다른 거래처"}]),/분류/);
+  assert.equal(await classify([picks[0]]),1);
+  const linked = await budgetPreview();
+  assert.equal(linked.rows[0].state,"READY");
+  assert.equal((await save([{...linked.rows[0], referenceDate:linked.date}])).rows[0].saved,1);
+  assert.equal((await context()).history.find(h=>h.kind==="rule").vendor,vendor);
+  await assert.rejects(classify([picks[0]]),/변경/);
+  assert.equal(await classify(picks.slice(1)),2);
+  const otherHistory = (await db.query("select finance.expense_vendor_context($1,2026,$2) c",[org,chair])).rows[0].c.history;
+  assert.deepEqual(otherHistory.map(h=>h.kind),["rule"]);
+  const over = await budgetPreview();
+  assert.equal(over.shortages[0].annualShortage,150);
+  assert.equal(over.rows[1].state,"BUDGET_SHORTAGE");
+  assert.equal((await db.query("select count(*)::int n from finance.expense_resolutions where deleted_at is null and budget_id is null and approval_status='작성중'")).rows[0].n,2);
+  // Simulate an approved increase and verify the original rows without submitting.
+  await db.exec("update approval.budgets set approved_amount=300");
+  const rechecked = await budgetPreview();
+  assert.equal(rechecked.shortages.length,0);
+  assert.deepEqual(rechecked.rows.map(r=>r.state),["READY","PREPARE","PREPARE"]);
+  assert.equal(rechecked.rows[2].budget.remaining,0);
+  console.log("Vendor classification, rollback, annual shortage and revalidation SQL passed");
 } catch (e) {
   console.error(e.message,e.where,e.internalQuery);
   process.exitCode=1;

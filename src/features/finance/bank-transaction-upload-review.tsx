@@ -4,7 +4,7 @@ import { AlertCircle, CheckCircle2, FileSpreadsheet } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { formatKrw } from "./finance-data";
-import { formatBankUploadIssue, type BankTransactionUploadPreview } from "./bank-transaction-upload-input";
+import { formatBankUploadIssue, type BankTransactionUploadPreview, type BankRegistrationPreview } from "./bank-transaction-upload-input";
 
 type Transaction = BankTransactionUploadPreview["rows"][number];
 type ReviewRow = { line: number; transaction?: Transaction; issue?: string; issueLabel?: string };
@@ -26,9 +26,12 @@ const bankUploadDateTime = new Intl.DateTimeFormat("ko-KR", {
 });
 
 export function BankTransactionUploadReview({
-  preview, accountMapping, canSave, isSaving, saveLabel, saveHint, saveMessage, saveError, onSave, onEditSource, onEditAccount,
+  preview, registration, checking, unavailable, accountMapping, canSave, isSaving, saveLabel, saveHint, saveMessage, saveError, onSave, onEditSource, onEditAccount,
 }: {
   preview: BankTransactionUploadPreview | null;
+  registration?: Map<number, BankRegistrationPreview["choice"]>;
+  checking?: boolean;
+  unavailable?: boolean;
   accountMapping?: ReactNode;
   canSave: boolean;
   isSaving: boolean;
@@ -146,6 +149,8 @@ export function BankTransactionUploadReview({
           </div>
         ) : rows.length ? (
           <>
+            {checking && <p className="p-2 text-sm" role="status">거래처별 계정과목을 확인하고 있습니다…</p>}
+            {unavailable && <p className="p-2 text-sm" role="status">자동분류 미리보기를 불러오지 못했습니다. 저장할 때 다시 확인합니다.</p>}
             <div aria-label="미리보기 거래 내역" className="hidden max-h-[34rem] overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-deep-cobalt)] md:block" role="region" tabIndex={0}>
               <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left text-sm">
                 <thead className="sticky top-0 z-10 bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)] shadow-[0_1px_0_var(--color-soft-border)]">
@@ -156,7 +161,9 @@ export function BankTransactionUploadReview({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(({ line, issue, issueLabel, transaction }) => (
+                  {rows.map(({ line, issue, issueLabel, transaction }) => {
+                    const match = registration?.get(line);
+                    return (
                     <tr className={`[&>td]:border-b [&>td]:border-[var(--color-soft-border)] [&>td]:px-3 [&>td]:py-3 ${issue ? "bg-[var(--color-sunset-soft)]/55" : "hover:bg-[var(--color-sky-wash)]"}`} key={line}>
                       <td className="tabular-nums">{line}</td>
                       <td className="whitespace-nowrap tabular-nums">{transaction ? bankUploadTime(transaction.transactedAt) : "–"}</td>
@@ -168,10 +175,12 @@ export function BankTransactionUploadReview({
                       <td className="whitespace-nowrap">{issue ? (
                         <button aria-label={`${line}행 오류 보기`} className="rounded-full bg-[var(--color-sunset-soft)] px-2.5 py-1 text-xs font-bold underline-offset-2 hover:underline" onClick={() => showIssue(line)} type="button">{issueLabel ?? "수정 필요"}</button>
                       ) : <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-sprout)] px-2.5 py-1 text-xs font-bold text-[var(--color-green-ink)]"><CheckCircle2 aria-hidden="true" className="size-3.5" />검증 완료</span>}</td>
-                      <td className="min-w-28 text-xs leading-5 text-[var(--color-stone)]">{transaction ? <>{transaction.uploadedMajorCategory ? <span className="block">{transaction.uploadedMajorCategory}</span> : null}<span>{transaction.recommendedAccountSubjectName || transaction.uploadedAccountTitle || transaction.matchStatus}</span>{transaction.recommendedAccountSubjectName ? <span className="block">{transaction.matchStatus}</span> : null}</> : "–"}</td>
+                      <td className="min-w-28 text-xs leading-5 text-[var(--color-stone)]">{transaction ? <>{transaction.uploadedMajorCategory ? <span className="block">{transaction.uploadedMajorCategory}</span> : null}<span>{match?.name || transaction.recommendedAccountSubjectName || transaction.uploadedAccountTitle || transaction.matchStatus}</span>
+                        {match ? <span className="block text-blue-900">{match.confirmed ? "자동 확정 예정" : "추천"} · {match.reason}</span> :
+                          transaction.recommendedAccountSubjectName ? <span className="block">{transaction.matchStatus}</span> : null}</> : "–"}</td>
                       <td className="text-xs text-[var(--color-stone)]">{transaction?.branchName || "–"}</td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
               </table>
             </div>
@@ -184,6 +193,9 @@ export function BankTransactionUploadReview({
                   </div>
                   {transaction ? <>
                     <p className="break-words font-semibold">{transaction.description || "적요 없음"}</p>
+                    {registration?.get(line) && <p className="text-xs text-blue-900">
+                      {registration.get(line)?.name} · {registration.get(line)?.confirmed ? "자동 확정 예정" : "추천"} · {registration.get(line)?.reason}
+                    </p>}
                     <p className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums"><span>입금 {transaction.depositAmount ? formatKrw(transaction.depositAmount) : "–"}</span><span>출금 {transaction.withdrawalAmount ? formatKrw(transaction.withdrawalAmount) : "–"}</span></p>
                     <p className="break-words text-xs text-[var(--color-stone)]">{transaction.bankAccountName}{transaction.balanceAmount !== null ? ` · 잔액 ${formatKrw(transaction.balanceAmount)}` : ""}</p>
                   </> : <p className="break-words">{issue}</p>}

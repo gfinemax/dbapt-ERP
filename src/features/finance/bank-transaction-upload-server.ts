@@ -58,6 +58,10 @@ export function summarizeBankTransactionUpload(
       depositAmount: Number(inserted?.deposit_amount ?? source.depositAmount),
       withdrawalAmount: Number(inserted?.withdrawal_amount ?? source.withdrawalAmount),
       transactionId: inserted?.id ?? null,
+      classification: inserted ? inserted.classification_status === "CONFIRMED" ? "확정"
+        : inserted.classification_status === "RECOMMENDED" ? "추천" : "확인 필요" : undefined,
+      accountTitle: inserted?.confirmed?.name ?? inserted?.recommended_account_subject_name ?? undefined,
+      reason: inserted?.recommendation_reason ?? undefined,
     });
   }
 

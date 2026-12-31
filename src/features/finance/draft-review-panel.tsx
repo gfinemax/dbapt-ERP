@@ -1,12 +1,13 @@
 import type { DraftGroup, DraftPreview } from "@/app/finance/expense-resolutions/draft-preview";
-import { BudgetShortageForm, type AdjustmentInput } from "./bank-draft-shortage-form";
+import { BudgetReviewDraft, BudgetShortageForm, type AdjustmentInput } from "./bank-draft-shortage-form";
 import { expenseResolutionHref } from "./expense-entry";
 import { formatExpenseResolutionAmount as money } from "./expense-resolution-data";
 
-export function DraftReviewPanel({ preview, excluded, toggle, onAdjust }: {
+export function DraftReviewPanel({ preview, excluded, toggle, onDefer, onAdjust }: {
   preview: DraftPreview;
   excluded: string[];
   toggle: (id: string) => void;
+  onDefer: (id: string, defer: boolean) => void;
   onAdjust: (group: DraftGroup, input: AdjustmentInput) => void;
 }) {
   const repairs = preview.groups.flatMap(group => group.repairs);
@@ -17,6 +18,23 @@ export function DraftReviewPanel({ preview, excluded, toggle, onAdjust }: {
     reasons.get(row.reason)!.push(row);
   }
   return <div className="space-y-2">
+    {preview.groups.map(group => {
+      const rows = group.budgetRows ?? [];
+      const budgets = new Map(rows.filter(row => row.budget && row.state !== "BUDGET_EXCLUDED")
+        .map(row => [row.budget!.id, row.budget!]));
+      return <div key={group.range.from} className="space-y-2">
+        {Array.from(budgets.values(), budget => {
+          const included = rows.filter(r => r.budget?.id === budget.id && r.state !== "BUDGET_EXCLUDED");
+          return <div className="rounded-md bg-slate-50 p-3" key={budget.id}>
+            <b>{budget.month.slice(0, 4)}년 {budget.name} · {included.length}건 · {money(included.reduce((sum, r) => sum + (r.reviewDetail?.amount ?? 0), 0))}</b>
+            <p className={budget.remaining < 0 ? "font-bold text-red-800" : "text-emerald-800"}>
+              {budget.remaining < 0 ? "연간 부족액 " : "반영 후 연간 잔액 "}{money(Math.abs(budget.remaining))}</p>
+          </div>;
+        })}
+        <ul>{rows.filter(row => row.state === "BUDGET_EXCLUDED").map(row =>
+          <BudgetReviewDraft key={row.id} row={row} busy={false} onToggle={onDefer} />)}</ul>
+      </div>;
+    })}
     {repairs.length > 0 && <details className="rounded-lg bg-blue-50 p-3 text-blue-950">
       <summary className="cursor-pointer font-semibold">자동 정리 후보 {repairs.length}건</summary>
       <p className="mt-2 text-xs">결재선은 장현제 회계검토와 안동연 최종결재 순으로 정리합니다. 예산은 확정된 통장 계정과 공식 세부항목이 일치하는 경우에만 연결합니다.</p>
@@ -33,9 +51,10 @@ export function DraftReviewPanel({ preview, excluded, toggle, onAdjust }: {
     </details>}
     {shortages.length > 0 && <details className="rounded-lg border border-amber-200 p-3">
       <summary className="cursor-pointer font-semibold text-amber-950">연간 예산 부족 {money(shortages.reduce((sum, { item }) => sum + item.annualShortage, 0))} · 조정안 검토</summary>
-      <p className="mt-2 text-xs">귀속 가능한 초안 기준입니다. 자동 정리 후 부족액이 바뀔 수 있습니다. 예산변경 승인 후 다시 검증해 주세요.</p>
+      <p className="mt-2 text-xs">일부 초안을 제외해 잔액을 다시 계산하거나 예비비 사용·타 예산 전용·사업비 부대비용을 검토하세요. 예산변경은 승인 후 다시 검증해야 반영됩니다.</p>
       <ul className="mt-2 space-y-2">{shortages.map(({ group, item }) =>
-        <BudgetShortageForm key={item.budgetId} shortage={item} busy={false}
+        <BudgetShortageForm key={item.budgetId} shortage={item} busy={false} onToggle={onDefer}
+          rows={group.budgetRows?.filter(row => row.state === "BUDGET_SHORTAGE" && row.budget?.id === item.budgetId)}
           onCreate={preview.canAdjust ? input => onAdjust(group, input) : undefined} />)}
       </ul>
     </details>}

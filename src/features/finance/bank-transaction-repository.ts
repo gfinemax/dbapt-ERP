@@ -28,7 +28,10 @@ export type SupabaseBankTransactionInsert = {
   organization_id?: string;
 };
 
-export type SupabaseBankTransactionRow = SupabaseBankTransactionInsert & {
+export type SupabaseBankTransactionRow = Omit<SupabaseBankTransactionInsert, "classification_status"> & {
+  classification_status: BankTransactionClassificationStatus;
+  confirmed_account_subject_id?: string | null;
+  confirmed?: { name: string } | null;
   id: string;
 };
 
@@ -282,7 +285,7 @@ export function mapBankTransactionToInsert(row: ParsedBankTransactionRow): Supab
     bank_transaction_uid: buildBankTransactionUid(row),
     branch_name: row.branchName || null,
     classification_status: row.recommendedAccountSubjectName ? "RECOMMENDED" : "UNREVIEWED",
-    counterparty: row.branchName || null,
+    counterparty: row.counterparty || null,
     deposit_amount: row.depositAmount,
     description: row.description,
     match_status: row.matchStatus,
@@ -328,6 +331,15 @@ export async function createBankTransactionsInSupabase(rows: ParsedBankTransacti
   }
 
   const transactions = data as SupabaseBankTransactionRow[];
+  // RETURNING precedes the AFTER INSERT administrator rule. Read back actual saved classifications.
+  for (let i = 0; i < transactions.length; i += 100) {
+    const slice = transactions.slice(i, i + 100);
+    const { data: saved } = await supabase.schema(bankTransactionRepositorySchema).from("bank_transactions")
+      .select("id,classification_status,confirmed_account_subject_id,recommended_account_subject_name,recommendation_reason,confirmed:account_subjects!confirmed_account_subject_id(name)")
+      .eq("organization_id", organizationId).in("id", slice.map(row => row.id));
+    const byId = new Map(saved?.map(row => [row.id, row]));
+    for (const row of slice) Object.assign(row, byId.get(row.id));
+  }
   return { duplicateCount: rows.length - transactions.length, transactions };
 }
 

@@ -32,7 +32,7 @@ describe("bank transaction repository mappers", () => {
       bank_transaction_uid: "FALLBACK:00000000-0000-0000-0000-000000000001:2026-07-04T10:31:00.000+09:00:3300000:한빛세무회계",
       branch_name: "우리은행",
       classification_status: "RECOMMENDED",
-      counterparty: "우리은행",
+      counterparty: null,
       deposit_amount: 0,
       description: "한빛세무회계",
       match_status: "업로드분류",

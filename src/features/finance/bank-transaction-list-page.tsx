@@ -419,7 +419,7 @@ export function BankTransactionListPage({
                         && <span className="block text-xs font-normal">우편발송비</span>}
                       {isExternalRecognition ? <span className={`mt-0.5 block text-xs font-normal ${transaction.confirmedAccountSubjectName ? "text-[var(--color-green-ink)]" : "text-[var(--color-stone)]"}`}>{transaction.confirmedAccountSubjectName ? transaction.sourceKind === "dongil_fixed_certificate" ? "ERP 확정 · 정액필증 명단 대조" : "ERP 확정" : "Ledger 원장 분류"}</span> : transaction.operatingAccount ? (
                         <span className="mt-0.5 block text-xs font-normal text-[var(--color-stone)]">2026 운영비 · 원본 {transaction.confirmedAccountSubjectName}</span>
-                      ) : transaction.confirmedAccountSubjectName ? <span className="mt-0.5 block text-xs font-normal text-[var(--color-green-ink)]">ERP 확정</span> : transaction.recommendedAccountSubjectName ? <span className="mt-0.5 block text-xs font-normal text-[var(--color-stone)]">추천</span> : null}
+                      ) : transaction.confirmedAccountSubjectName ? <span className="mt-0.5 block text-xs font-normal text-[var(--color-green-ink)]">ERP 확정</span> : transaction.recommendedAccountSubjectName ? <span className="mt-0.5 block text-xs font-normal text-[var(--color-stone)]">{transaction.recommendedAccountSubjectId ? "추천" : "추천 · 계정 연결 필요"}</span> : null}
                     </td>
                     <td className="col-span-full">
                       <div className="flex flex-wrap items-center gap-1 text-xs font-semibold text-[var(--color-stone)] @min-[60rem]:justify-center">

@@ -11,6 +11,16 @@ import {
 } from "./bank-transaction-import";
 
 describe("bank transaction import", () => {
+  it("keeps transaction counterparties separate from branches and never uses an expense keyword on incoming funds", () => {
+    const [row] = parseBankTransactionRows({
+      accountSubjects: registeredAccountSubjects,
+      headers: ["거래일자", "적요", "입금액", "거래점", "거래처명"],
+      rows: [["2026.12.26", "통신비", "100", "한빛은행", "한빛상사"]],
+      selectedBankAccountId: "bank-1", selectedBankAccountName: "운영계좌",
+    });
+    expect(row).toMatchObject({ counterparty: "한빛상사", branchName: "한빛은행", recommendedAccountSubjectId: null });
+  });
+
   it("keeps a separate memo without hiding duplicate columns or breaking memo-only statements", () => {
     expect(resolveBankTransactionColumns(["메모", "적요"])).toEqual({
       columns: { description: 1, memo: 0 }, duplicates: [],

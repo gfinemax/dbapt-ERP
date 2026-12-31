@@ -1,5 +1,7 @@
 "use server";
 
+import { loadVendorContext } from "@/features/finance/vendor-context.server";
+import { explicitAccount, suggestVendor, specialPurpose, type VendorDraft, type VendorChoice } from "@/features/finance/vendor-classification";
 import { isIsoDay, seoulToday } from "@/features/approval/approval-effective-policy";
 import { revalidatePath } from "next/cache";
 import { bankDraftPreparationSelection, type BankDraftBudgetShortage, type BankDraftPreparationSelection, bankDraftStates, canPrepareBankDraftSubmissions, isOwnBankDraft, type BankDraftPreparationRow } from "@/features/finance/bank-draft-submission";
@@ -20,6 +22,9 @@ export type DraftPreviewRequest = {
   search: Pick<ExpenseResolutionListRequest, "month" | "query" | "sort" | "attention">;
   filters: ExpenseResolutionFilters;
   selectedIds?: string[];
+  classify?: boolean;
+  resume?: boolean;
+  deferredIds?: string[];
 };
 
 type RoutePlan = {
@@ -36,7 +41,9 @@ export type DraftGroup = {
   range: Range;
   date: string;
   rows: (BankDraftPreparationRow & { amount: number })[];
-  supplements: (BankDraftPreparationSelection & { number: string; subject: string; amount: number })[];
+  classification?: { choices: VendorChoice[]; drafts: VendorDraft[] };
+  budgetRows?: BankDraftPreparationRow[];
+  supplements: (BankDraftPreparationSelection & { office?: boolean; number: string; subject: string; amount: number })[];
   repairs: { number: string; subject: string; amount: number; plan: RoutePlan }[];
   shortages: BankDraftBudgetShortage[];
   outside: string[];
@@ -49,12 +56,15 @@ export type DraftPreview = {
   canAdjust: boolean;
 };
 
-function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianceSettings | null) {
+function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianceSettings | null, budget: BankDraftPreparationRow["budget"]) {
   if (!row.workFields) return { errors: ["필수 항목을 다시 확인해 주세요."] };
   const doc = { ...row, ...row.workFields };
   const errors = validateSavedExpenseResolution(doc).errors;
+  let office = false;
   if (doc.creationSource === "DIRECT") {
-    const policy = evaluateDirectExpensePolicy({ ...doc, amount: doc.totalPaymentAmount, source: "DIRECT" }, settings ?? undefined);
+    const policy = evaluateDirectExpensePolicy({ ...doc, budgetItem: budget?.name || doc.budgetItem, amount: doc.totalPaymentAmount, source: "DIRECT" }, settings ?? undefined);
+    office = policy.decision === "ALLOWED" && doc.expenseType === "운영비" && !!budget && budget.remaining >= 0
+      && !specialPurpose.test([doc.subject, doc.reason, doc.memo, doc.operationExpenseDetail, budget.name].join(" "));
     if (policy.decision === "REQUIRED") errors.push("승인된 기안을 연결해야 합니다.", ...policy.reasons);
     if (!doc.approvalSkipReason?.trim()) errors.push("기안 생략 사유가 필요합니다.");
   }
@@ -72,7 +82,7 @@ function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianc
     && !doc.missingEvidenceReason?.trim() && !doc.projectName?.trim()
     && !doc.approvalSkipReason?.trim() && !doc.postApprovalReason?.trim()
     && errors.length === 4;
-  return { errors: [...new Set(errors)], supplement };
+  return { errors: [...new Set(errors)], supplement, office };
 }
 
 export async function supplementActionableDrafts(range: Range, expected: BankDraftPreparationSelection[], outside: string[], fields: BankDraftSupplement) {
@@ -149,7 +159,7 @@ export async function prepareActionableDrafts(range: Range, plans: RoutePlan[], 
   return { cleaned: plans.length, prepared: checked.size };
 }
 
-export async function previewActionableDrafts({ search, filters, selectedIds }: DraftPreviewRequest): Promise<DraftPreview> {
+export async function previewActionableDrafts({ search, filters, selectedIds, resume, deferredIds = [] }: DraftPreviewRequest): Promise<DraftPreview> {
   const actor = await requireExpenseActor("MANAGE");
   if (!canPrepareBankDraftSubmissions(actor)) throw new Error("통장 선출금 초안 상신 권한이 없습니다.");
   const request = parseExpenseResolutionListRequest({
@@ -159,8 +169,9 @@ export async function previewActionableDrafts({ search, filters, selectedIds }: 
   if (!list || list.items.length !== list.pagination.total) throw new Error("처리할 일 목록이 변경되었습니다. 다시 조회해 주세요.");
   const selected = selectedIds ? new Set(selectedIds) : undefined;
   const rows = filterExpenseResolutions(list.items, filters).filter(row => !selected || selected.has(row.id));
-  if (selected && rows.length !== selected.size) throw new Error("선택한 문서가 변경되었습니다. 다시 조회해 주세요.");
+  if (selected && !resume && rows.length !== selected.size) throw new Error("선택한 문서가 변경되었습니다. 다시 조회해 주세요.");
 
+  const deferred = new Set(deferredIds);
   const today = seoulToday();
   const years = new Map<string, ExpenseResolutionListItem[]>();
   const groups: DraftGroup[] = [];
@@ -193,10 +204,12 @@ export async function previewActionableDrafts({ search, filters, selectedIds }: 
     ]);
     const plans = new Map(checks.map(check => [check.id, check]));
     const ids = new Set(drafts.map(row => row.id));
-    const outside = initial.rows.filter(row => !ids.has(row.id) && row.reviewDetail?.canExclude).map(row => row.id);
+    const outside = initial.rows.filter(row => (!ids.has(row.id) || deferred.has(row.id)) && row.reviewDetail?.canExclude).map(row => row.id);
     const preview = outside.length ? await prepareBankDraftSubmissionsAction(range, undefined, undefined, outside) : initial;
     const byId = new Map(preview.rows.map(row => [row.id, row]));
     const group: DraftGroup = { range, date: preview.date, rows: [], supplements: [], repairs: [], shortages: [], outside };
+    const catalog = drafts.some(d => ["BUDGET_REVIEW", "CLASSIFICATION_REVIEW"].includes(byId.get(d.id)?.state ?? ""))
+      ? await loadVendorContext(actor.organization_id, Number(range.from.slice(0, 4)), actor.user_id) : undefined;
     const reviewedIds = new Set<string>();
     const shortageIds = new Set<string>();
     for (const draft of drafts) {
@@ -206,13 +219,17 @@ export async function previewActionableDrafts({ search, filters, selectedIds }: 
         skip(draft, "기존 상신·결재 이력 확인 필요");
       } else if (!row || row.version !== draft.authorization?.version || row.updatedAt !== draft.workUpdatedAt || row.date !== draft.actualExpenseDate) {
         skip(draft, "문서 변경 또는 연결 상태 확인 필요");
+      } else if (row.state === "BUDGET_EXCLUDED") {
+        (group.budgetRows ??= []).push(row);
+        skip(draft, "이번 반영에서 제외");
       } else if (plan && (row.state === "RECORD_REVIEW" && plan.repairRoute || row.state === "BUDGET_REVIEW" && plan.choice)
         && plan.updatedAt === row.updatedAt && plan.version === row.version && plan.referenceDate === preview.date) {
         group.repairs.push({ number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount, plan });
       } else if (row.state === "PREPARE" || row.state === "READY") {
-        const check = reviewFields(draft, settings);
+        if (row.budget) (group.budgetRows ??= []).push(row);
+        const check = reviewFields(draft, settings, row.budget);
         if (check.supplement) {
-          group.supplements.push({ id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
+          group.supplements.push({ ...(check.office ? { office: true } : {}), id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
             number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount });
         } else if (check.errors.length) {
           skipped.push({ id: draft.id, number: draft.resolutionNo, subject: getResolutionSubject(draft),
@@ -220,15 +237,30 @@ export async function previewActionableDrafts({ search, filters, selectedIds }: 
         } else group.rows.push({ ...row, amount: draft.totalPaymentAmount });
       } else {
         if (row.state === "BUDGET_SHORTAGE" && row.budget) {
+          (group.budgetRows ??= []).push(row);
           shortageIds.add(row.budget.id);
           reviewedIds.add(row.id);
+        }
+        const vendor = draft.vendorName?.trim() || draft.representativeVendorName?.trim();
+        const account = explicitAccount(draft.accountAllocations?.[0]?.accountTitle) || explicitAccount(draft.representativeAccountTitle);
+        if (catalog?.choices.length && vendor && ["BUDGET_REVIEW", "CLASSIFICATION_REVIEW"].includes(row.state)
+          && draft.creationSource === "DIRECT" && draft.bankTransactionId && !draft.voucherNo && !draft.voucherStatus
+          && !draft.workFields?.budgetId && !draft.workFields?.expenseDetailId && draft.resolutionType === "SINGLE") {
+          const purpose = [draft.subject, draft.reason, draft.workFields?.memo, draft.projectName,
+            ...(draft.workFields?.singleItems ?? []).map(i => i.itemName)].join(" ");
+          const result = suggestVendor(catalog, vendor, purpose, account);
+          group.classification ??= { choices: catalog.choices, drafts: [] };
+          group.classification.drafts.push({ id: draft.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
+            number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount,
+            vendor, account, suggestion: result.choice, reason: result.reason });
+          continue;
         }
         skip(draft, bankDraftStates[row.state] ?? "상신 조건 확인 필요", ["BUDGET_REVIEW", "CLASSIFICATION_REVIEW", "ALLOCATION_REVIEW"].includes(row.state));
       }
     }
     group.shortages = (preview.shortages ?? []).filter(item => shortageIds.has(item.budgetId))
       .map(item => item.incidental?.documents.some(doc => !reviewedIds.has(doc.id)) ? { ...item, incidental: undefined } : item);
-    if (group.rows.length || group.supplements.length || group.repairs.length || group.shortages.length) groups.push(group);
+    if (group.classification || group.budgetRows?.length || group.rows.length || group.supplements.length || group.repairs.length || group.shortages.length) groups.push(group);
   }
   return { groups, skipped, completed, scopeIds: rows.map(row => row.id), canAdjust: actor.permissions.includes("ADMIN") };
 }

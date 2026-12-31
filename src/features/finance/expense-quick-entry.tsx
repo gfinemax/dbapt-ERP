@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { vendorForEntry } from "./vendor-classification";
 import { applyPurpose, classifyExpense, previousClassifications, purposes } from "./expense-entry-assistant";
 import { ExpenseProjectSelect } from "./expense-project-select";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
@@ -31,6 +32,7 @@ function readFavorites(key: string): string[] {
 export function ExpensePurposes({ form, options, favoriteKey, replace }: Common) {
   const [favorites, setFavorites] = useState(() => readFavorites(favoriteKey));
   const [customize, setCustomize] = useState(false);
+  const match = vendorForEntry(options, form.vendorName, [form.subject, form.reason, form.memo].join(" "), form.budgetPeriod);
   const previous = previousClassifications(form.vendorName, options);
   return <section className="grid gap-2">
     <div className="flex items-center justify-between gap-2">
@@ -58,6 +60,10 @@ export function ExpensePurposes({ form, options, favoriteKey, replace }: Common)
       </select>
     </div>}
     <p className="text-xs font-medium text-slate-600">목적을 선택하면 건명과 사유를 새로 채웁니다. 실제 사용 내역에 맞게 수정하세요.</p>
+    {match?.detail && match.choice && <button type="button" className={chip + " text-left text-blue-900"}
+      onClick={() => replace(classifyExpense(form, match.detail, match.choice?.accountTitle))}>
+      {match.reason} · {match.choice.accountTitle} · {match.choice.name} {form.expenseDetailId === match.detail.id ? "적용됨" : "적용"}
+    </button>}
     {previous.length > 0 && <div className="grid gap-1 rounded-lg bg-blue-50 p-3">
       <b className="text-xs">같은 거래처의 승인 내역에서 분류 가져오기</b>
       {previous.map(row => <button key={row.id} className="text-left text-sm text-blue-900 underline" type="button"
@@ -87,7 +93,7 @@ export function ExpenseQuickEntry({ form, options, favoriteKey, replace, onChang
     !form.subject.trim() && "건명", !form.reason.trim() && "지출사유",
     manual && (!form.paymentAccountNo.trim() || !form.accountHolder.trim() || !form.paymentBank.trim()) && "지급계좌",
     !form.evidenceFiles.length && !form.missingEvidenceReason.trim() && "증빙",
-    !official && "공식 예산", !form.projectName && "프로젝트", !form.approvalSkipReason && "기안 근거",
+    !official && "공식 예산", official && remaining < 0 && "예산 부족", !form.projectName && "프로젝트", !form.approvalSkipReason && "기안 근거",
     bank && !form.postApprovalReason.trim() && "사후결의 사유",
   ].filter(Boolean);
   return <fieldset className="grid min-w-0 gap-4 p-4 text-sm font-semibold sm:p-5" disabled={busy}>
@@ -174,7 +180,8 @@ export function ExpenseQuickEntry({ form, options, favoriteKey, replace, onChang
     </details>
     {official && <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-slate-50 p-3">
       <span>{budget.annualRemainingAmount === undefined ? "월 예산 " + money(budget.monthlyBudgetAmount) : "연 예산 " + money(budget.currentAnnualBudgetAmount)}</span>
-      <strong className={remaining < 0 ? "text-red-800" : "text-emerald-800"}>집행 후 잔액 {money(remaining)}</strong>
+      <strong className={remaining < 0 ? "text-red-800" : "text-emerald-800"}>{remaining < 0 ? "예산 부족 " + money(-remaining) : "집행 후 잔액 " + money(remaining)}</strong>
+      {remaining < 0 && <p className="w-full text-xs text-red-800">예산변경 승인 후 잔액을 다시 확인하세요. {bank && "초안을 저장하면 처리할 일에서 예산 조정안을 검토할 수 있습니다."}</p>}
     </div>}
     <div role="status" className={pending.length || error ? "text-amber-900" : "text-emerald-800"}>
       {pending.length > 0 && <p>확인할 항목 {pending.length}개 · {pending.join(" / ")}</p>}

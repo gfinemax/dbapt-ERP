@@ -25,7 +25,10 @@ export function DraftSupplementForm({ group, onSave }: {
   });
   const selected = rows.filter(row => ids.includes(row.id));
   const all = selected.length === rows.length;
-  const values = parseBankDraftSupplement(fields);
+  const office = selected.length > 0 && selected.every(row => row.office);
+  const [edited, setEdited] = useState(false);
+  const applied = office && !edited ? { ...fields, projectName: "사무국 운영관리", approvalSkipReason: "승인 예산 내 일상 지출" } : fields;
+  const values = parseBankDraftSupplement(applied);
   const control = "mt-1 block w-full rounded-md border border-amber-300 bg-white px-2 py-2 text-slate-900";
   return <details open className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">
     <summary className="cursor-pointer font-bold">필수 항목 일괄 보완 · {rows.length}건</summary>
@@ -45,10 +48,10 @@ export function DraftSupplementForm({ group, onSave }: {
       </li>)}
     </ul>
     <div className="grid gap-2 sm:grid-cols-2">
-      <ExpenseProjectSelect className={control} placeholder="프로젝트 선택" value={fields.projectName}
-        onChange={projectName => setFields(current => ({ ...current, projectName }))} />
+      <ExpenseProjectSelect className={control} placeholder="프로젝트 선택" value={applied.projectName}
+        onChange={projectName => { setEdited(true); setFields({ ...applied, projectName }); }} />
       <label>기안 생략 사유
-        <select className={control} value={fields.approvalSkipReason} onChange={e => setFields({ ...fields, approvalSkipReason: e.target.value })}>
+        <select className={control} value={applied.approvalSkipReason} onChange={e => { setEdited(true); setFields({ ...applied, approvalSkipReason: e.target.value }); }}>
           <option value="">근거 선택</option>
           {approvalSkipReasons.map(reason => <option key={reason}>{reason}</option>)}
         </select>

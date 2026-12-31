@@ -3,6 +3,7 @@ import { isPostageMerchant, postageMerchant, postalExpenseKeyword } from "./post
 import { welfareDetail } from "./welfare-detail";
 
 export type ExpenseBudgetRecommendation = {
+  vendorMatch?: boolean;
   accountTitle: string;
   budgetItem: string;
   confidence: "높음" | "보통";

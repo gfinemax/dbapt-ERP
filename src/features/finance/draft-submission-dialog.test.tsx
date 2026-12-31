@@ -8,6 +8,8 @@ const { preview, prepare, submit, refresh, cleanupDrafts, adjust } = vi.hoisted(
   preview: vi.fn(), prepare: vi.fn(), submit: vi.fn(), refresh: vi.fn(), cleanupDrafts: vi.fn(), adjust: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const classify = vi.hoisted(() => vi.fn());
+vi.mock("@/app/finance/expense-resolutions/vendor-actions", () => ({ classifyVendorDrafts: classify }));
 const supplement = vi.hoisted(() => vi.fn());
 vi.mock("@/app/finance/expense-resolutions/project-names", () => ({ listExpenseProjectNames: async () => ["주민 설명회"] }));
 vi.mock("@/app/finance/expense-resolutions/draft-preview", () => ({ previewActionableDrafts: preview, prepareActionableDrafts: cleanupDrafts, supplementActionableDrafts: supplement }));
@@ -34,6 +36,39 @@ beforeEach(() => {
   preview.mockResolvedValue({ completed: [], scopeIds: ["current","another","except"], groups: [{ range, date, repairs: [], shortages: [], outside: [], rows: [first, another, except] }],
     skipped: [{ id: "blocked", number: "지결-5", subject: "소모품", reason: "예산 조정 필요" }] });
   prepare.mockResolvedValue({ date, rows: [{ ...first, state: "READY", version: 2, updatedAt: "v2" }, another, except] });
+});
+
+it("reviews three restaurant drafts, preserves unchecked rows, and recalculates a partial annual budget", async () => {
+  const vendor = "옛골식당";
+  const choice = { accountTitle: "복리후생비", detailId: "detail", budgetId: "w", name: "복리후생비", budgetItem: "운영비" };
+  const drafts = [first, another, except].map((row, i) => ({ ...row, amount: [165000,580000,520000][i], vendor,
+    account: "", suggestion: choice, referenceDate: date, reason: "작성 중 이력 · 확인 필요" }));
+  const scopeIds = drafts.map(row => row.id);
+  const base = { scopeIds, skipped: [], completed: [], canAdjust: true };
+  const group = { range, date, repairs: [], rows: [], shortages: [], outside: ["other"] };
+  const row = { ...first, budget: { id: "w", name: "복리후생비", month: "2026-10-01", remaining: -500 },
+    state: "BUDGET_SHORTAGE", reviewDetail: { canExclude: true, amount: 165000, accountTitle: "복리후생비" } };
+  preview.mockResolvedValueOnce({ ...base, groups: [{ ...group, classification: { choices: [choice], drafts } }] })
+    .mockResolvedValueOnce({ ...base, groups: [{ ...group, budgetRows: [row], shortages: [
+      { budgetId: "w", budgetName: "복리후생비", month: "2026-10-01", amount: 500, annualShortage: 500, additional: 165000, sources: [] },
+    ] }] });
+  classify.mockResolvedValue({ count: 2 });
+  openList();
+  fireEvent.click(screen.getByText("전체 자동 분류·예산 검증"));
+  expect(await screen.findByText("분류 선택 3건 · 1,265,000원")).toBeVisible();
+  expect(classify).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("지결-4 분류 포함"));
+  fireEvent.click(screen.getByLabelText(/조합 공통 규칙/));
+  fireEvent.click(screen.getByText("분류 적용 및 예산 검증"));
+  expect(await screen.findByText("연간 부족액 500원")).toBeVisible();
+  expect(classify).toHaveBeenCalledExactlyOnceWith(range, drafts.slice(0,2).map(r => expect.objectContaining({
+    id: r.id, version: r.version, remember: true, accountTitle: "복리후생비", detailId: "detail",
+  })), ["other"]);
+  fireEvent.click(screen.getByText(/연간 예산 부족/));
+  fireEvent.click(screen.getByLabelText("지결-2 반영 제외"));
+  await waitFor(() => expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ selectedIds: scopeIds, deferredIds: [first.id] })));
+  expect(adjust).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
 });
 
 it("requires explicit confirmation and only previews checked drafts from the current page", async () => {
@@ -72,6 +107,22 @@ it("reviews all pages, prepares only confirmed IDs, and shows partial failures b
   ]);
   fireEvent.click(dialog.getByRole("button", { name: "목록으로" }));
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+});
+
+it("defaults the office and reason only for eligible routine drafts", async () => {
+  const supplements = [another, except].map((row, index) => ({ ...row, referenceDate: date, office: index === 0 }));
+  preview.mockResolvedValueOnce({ scopeIds: [another.id, except.id], completed: [], skipped: [],
+    groups: [{ range, date, repairs: [], shortages: [], outside: [], rows: [], supplements }] });
+  openList();
+  fireEvent.click(screen.getByRole("button", { name: "전체 상신" }));
+  fireEvent.click(await screen.findByLabelText("지결-3 보완 선택"));
+  expect(screen.getByLabelText("프로젝트/사업과제")).toHaveValue("사무국 운영관리");
+  expect(screen.getByLabelText("기안 생략 사유")).toHaveValue("승인 예산 내 일상 지출");
+  expect(screen.getByRole("button", { name: "보완 저장 및 재검증" })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText("지결-4 보완 선택"));
+  expect(screen.getByLabelText("기안 생략 사유")).toHaveValue("");
+  expect(screen.getByLabelText("프로젝트/사업과제")).toHaveValue("");
+  expect(supplement).not.toHaveBeenCalled();
 });
 
 it("requires deliberate selection and four fields, then rechecks before offering a separate submit", async () => {
@@ -181,7 +232,8 @@ it("uses the reviewed annual shortage and requires authority to save an adjustme
   const shortage = { budgetId: "b", budgetName: "통신비", month: "2026-10-01", amount: 500, annualShortage: 500,
     additional: 2500, sources: [{ id: "source", name: "예비비", annualAvailable: 900 }] };
   preview.mockResolvedValueOnce({ scopeIds: ["current"], skipped: [], completed: [], canAdjust: true,
-    groups: [{ range, date, repairs: [], rows: [], shortages: [shortage], outside: ["other"] }] });
+    groups: [{ range, date, repairs: [], rows: [], shortages: [shortage], outside: ["other"],
+      budgetRows: [{ ...first, state: "BUDGET_SHORTAGE", budget: { id: "b", month: "2026-10-01", name: "통신비", remaining: -500 } }] }] });
   adjust.mockResolvedValue({ adjustmentNo: "예변-1" });
   openList();
   fireEvent.click(screen.getByRole("button", { name: "전체 상신" }));
@@ -193,6 +245,11 @@ it("uses the reviewed annual shortage and requires authority to save an adjustme
   expect(await screen.findByText(/예변-1 저장 완료/)).toBeInTheDocument();
   expect(adjust).toHaveBeenCalledExactlyOnceWith(range, expect.objectContaining({ budgetId: "b", amount: 500, authority: "근거 문서" }), ["other"]);
   expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("닫기"));
+  fireEvent.click(await screen.findByText("예산변경 후 다시 검증 1건"));
+  await waitFor(() => expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ selectedIds: ["current"], resume: true })));
+  expect(submit).not.toHaveBeenCalled();
+  sessionStorage.clear();
 });
 
 it("reserves only the annual shortage against verified incidental funds with no operating donor", async () => {

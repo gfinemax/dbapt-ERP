@@ -62,7 +62,8 @@ import {
   getPrintValidationWarnings,
 } from "./expense-resolution-document";
 import { ExpenseBudgetLinkPanel, BudgetProfilesContext } from "./expense-resolution-fields";
-import { withOperatingDefaults } from "./expense-entry-assistant";
+import { vendorForEntry } from "./vendor-classification";
+import { classifyExpense, withOperatingDefaults } from "./expense-entry-assistant";
 import { clearExpenseRecovery } from "./expense-entry-recovery";
 import { ExpenseProjectSelect } from "./expense-project-select";
 import {
@@ -516,6 +517,22 @@ export function ExpenseResolutionPage({
   const formState = isFormOpen && !isFormBudgetLoading && !activeFormBudget?.error
     ? withOperatingDefaults(rawForm, formOptions, budgetProfiles, formEditingResolution) : rawForm;
   const preferenceKey = `expense-entry:v1:${viewer?.organization_id ?? "local"}:${viewer?.user_id ?? currentUserName}`;
+  const pendingKey = preferenceKey + ":budget-review";
+  const [pendingIds, setPendingIds] = useState<string[]>([]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const stored = JSON.parse(sessionStorage.getItem(pendingKey) ?? "[]");
+        setPendingIds(Array.isArray(stored) ? stored.filter(id => typeof id === "string") : []);
+      } catch { setPendingIds([]); }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [pendingKey]);
+  function rememberPending(ids: string[]) {
+    const next = ids.length ? [...new Set([...pendingIds, ...ids])] : [];
+    setPendingIds(next);
+    try { sessionStorage.setItem(pendingKey, JSON.stringify(next)); } catch { /* Keep in memory. */ }
+  }
   const recoveryKey = preferenceKey + ":" + (editingResolutionId
     ? `edit:${editingResolutionId}:${formEditingResolution?.authorization?.version ?? ""}:${formEditingResolution?.history.length}`
     : quickConversionSourceId ? "convert:" + quickConversionSourceId : entrySource ? "bank:" + entrySource : "new");
@@ -569,15 +586,19 @@ export function ExpenseResolutionPage({
   const unappliedSearch = searchQuery.trim() !== initialListPage?.query;
   const draftBusy = isListNavigationPending || Boolean(draftRequest) || isSavingResolution || unappliedSearch;
 
-  function reviewDrafts(selectedIds?: string[]) {
+  function reviewDrafts(selectedIds?: string[], classify = false) {
     if (!initialListPage || !showDraftActions || draftBusy) return;
     const { query, month, sort, attention } = initialListPage;
-    setDraftRequest({ search: { query, month, sort, attention }, filters, selectedIds });
+    setDraftRequest({ search: { query, month, sort, attention }, filters, selectedIds, ...(classify ? { classify: true } : {}) });
   }
 
   function closeDraftReview(submitted: boolean) {
     setDraftRequest(undefined);
     if (!submitted) return;
+    bulkOptions.current = null;
+    bulkBudgets.current.clear();
+    formOptionsRequest.current = null;
+    if (loadFormOptions) setFormOptionsLoaded(false);
     setCheckedDrafts([]);
     closeDetailModal();
     notifyExpenseApprovalChanged();
@@ -697,6 +718,20 @@ export function ExpenseResolutionPage({
       file.ocrData.recognizedText,
       file.ocrData.items?.map((item) => item.itemName).join(" "),
     ].filter(Boolean).join(" ")).join(" ");
+    const match = formState.creationSource === "DIRECT" && !formState.approvalDocumentId && formState.accountAllocations.length === 1
+      ? vendorForEntry(formOptions, formState.vendorName, [formState.subject, formState.reason, formState.memo, evidenceText,
+        ...formState.singleItems.map(item => item.itemName)].join(" "), formState.budgetPeriod) : undefined;
+    if (match?.detail && match.choice && (match.auto || match.kind === "keyword")) {
+      if (formState.expenseDetailId === match.detail.id && formState.accountAllocations[0].accountTitle === match.choice.accountTitle) return formState;
+      return { ...classifyExpense(formState, match.detail, match.choice.accountTitle), budgetRecommendation: {
+        vendorMatch: true, confidence: match.auto ? "높음" : "보통", accountTitle: match.choice.accountTitle, budgetItem: match.detail.budgetItem,
+        detailCode: match.detail.code, matchedKeyword: formState.vendorName, reason: match.reason,
+      } };
+    }
+    const fromVendor = formState.budgetRecommendation?.vendorMatch;
+    if (match?.kind === "draft" || match?.kind === "review") {
+      return formState.budgetRecommendation ? classifyExpense(formState) : formState;
+    }
     const result = recommendOperatingExpenseDetail(formOptions.expenseDetails, {
       evidenceText,
       itemName: formState.singleItems.map((item) => item.itemName).join(" "),
@@ -707,7 +742,8 @@ export function ExpenseResolutionPage({
       vendorBusinessType: formState.vendorBusinessType,
       vendorName: formState.vendorName,
     });
-    if (!result || result.detail.id === formState.expenseDetailId) return formState;
+    if (!result) return fromVendor ? classifyExpense(formState) : formState;
+    if (!fromVendor && result.detail.id === formState.expenseDetailId) return formState;
     return {
       ...formState,
       budgetItem: result.detail.budgetItem,
@@ -729,7 +765,7 @@ export function ExpenseResolutionPage({
     if (!isFormOpen || formState.resolutionType === "BATCH" || expenseDetailSelectionRef.current === "MANUAL") return;
     const timer = window.setTimeout(applyAutomaticExpenseDetail, 0);
     return () => window.clearTimeout(timer);
-  }, [formState.evidenceFiles, formState.expenseDetailId, formState.memo, formState.reason, formState.resolutionType, formState.singleItems, formState.subject, formState.vendorBusinessCategory, formState.vendorBusinessType, formState.vendorName, formOptions.expenseDetails, isFormOpen]);
+  }, [formState.evidenceFiles, formState.expenseDetailId, formState.memo, formState.reason, formState.resolutionType, formState.singleItems, formState.subject, formState.vendorBusinessCategory, formState.vendorBusinessType, formState.vendorName, formState.budgetPeriod, formOptions.vendorContext, formOptions.expenseDetails, isFormOpen]);
 
   async function openCreateModal(bankTransactionId?: string, simple = false) {
     if (isEditingInWorkspace || savingWithdrawals) return;
@@ -2424,7 +2460,7 @@ export function ExpenseResolutionPage({
     >
       <div className="mx-auto flex max-w-[1800px] flex-col gap-3">
         {draftRequest && <Suspense fallback={<p role="status">상신 화면을 여는 중…</p>}>
-          <DraftSubmissionDialog request={draftRequest} onClose={closeDraftReview} />
+          <DraftSubmissionDialog request={draftRequest} onClose={closeDraftReview} onPending={rememberPending} />
         </Suspense>}
         <div className="flex flex-col gap-3" ref={workspaceHeaderRef}>
         {saveError && !isFormOpen && !selectedDetail ? <p role="alert" className="rounded-xl border border-orange-300 bg-orange-50 p-4">{saveError}</p> : null}
@@ -2542,10 +2578,19 @@ export function ExpenseResolutionPage({
                   disabled={draftBusy || !draftIds.length} onChange={event => setCheckedDrafts(event.target.checked ? draftIds : [])} />
                 현재 페이지 선택
               </label>
+              {checkedIds.length > 0 && <span>{visibleResolutions.reduce((sum, row) => sum + (checkedIds.includes(row.id) ? row.totalPaymentAmount : 0), 0).toLocaleString("ko-KR")}원</span>}
+              <Button size="sm" type="button" variant="outline" disabled={draftBusy || !initialListPage.total}
+                onClick={() => reviewDrafts(checkedIds.length ? checkedIds : undefined, true)}>{checkedIds.length ? "선택" : "전체"} 자동 분류·예산 검증</Button>
               <Button size="sm" type="button" variant="outline" disabled={draftBusy || !checkedIds.length}
                 onClick={() => reviewDrafts(checkedIds)}>선택 상신{checkedIds.length ? ` ${checkedIds.length}건` : ""}</Button>
               <Button size="sm" type="button" disabled={draftBusy || !initialListPage.total}
                 onClick={() => reviewDrafts()}>전체 상신</Button>
+              {pendingIds.length > 0 && <div className="flex w-full flex-wrap items-center gap-2 text-blue-900">
+                <button type="button" className="underline" disabled={draftBusy} onClick={() => setDraftRequest({
+                  search: { sort: initialListPage.sort, query: "", month: "" }, filters: {}, selectedIds: pendingIds, resume: true,
+                })}>예산변경 후 다시 검증 {pendingIds.length}건</button>
+                <button type="button" disabled={draftBusy} onClick={() => rememberPending([])}>기억한 목록 지우기</button>
+              </div>}
               {unappliedSearch && <p className="w-full text-amber-800">변경한 검색어를 먼저 검색해 주세요.</p>}
             </div>}
             <div ref={listViewport} onScroll={event => { listScrollTop.current = event.currentTarget.scrollTop; }} aria-busy={isListNavigationPending} className="max-h-[calc(100dvh-21rem)] min-h-36 flex-1 overflow-auto xl:max-h-none xl:min-h-0">

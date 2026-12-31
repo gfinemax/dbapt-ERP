@@ -7,6 +7,7 @@ export type BankTransactionColumnMap = {
   accountNumber?: number;
   balanceAmount?: number;
   branchName?: number;
+  counterparty?: number;
   depositAmount?: number;
   description?: number;
   memo?: number;
@@ -25,6 +26,7 @@ export type ParsedBankTransactionRow = {
   bankAccountName: string;
   balanceAmount: number | null;
   branchName: string;
+  counterparty?: string;
   depositAmount: number;
   description: string;
   matchStatus: BankTransactionMatchStatus;
@@ -66,6 +68,7 @@ const columnAliases: Record<keyof BankTransactionColumnMap, string[]> = {
   accountNumber: ["계좌번호", "거래계좌번호", "조회계좌번호", "통장번호"],
   balanceAmount: ["잔액", "거래후잔액", "통장잔액"],
   branchName: ["거래점", "취급점", "처리점", "영업점", "상대은행"],
+  counterparty: ["거래처", "거래처명", "상대방", "상대방명"],
   depositAmount: ["입금", "입금액", "입금금액", "받은금액"],
   description: ["적요", "거래내용", "내용", "기재내용", "통장표시내용", "통장인자내용", "통장기재내용"],
   memo: ["메모"],
@@ -142,6 +145,7 @@ export function parseBankTransactionRows(input: ParseBankTransactionRowsInput): 
         bankAccountName: input.selectedBankAccountName,
         balanceAmount: columns.balanceAmount === undefined ? null : parseNullableAmount(readCell(row, columns.balanceAmount)),
         branchName,
+        counterparty: readCell(row, columns.counterparty) || undefined,
         depositAmount,
         description,
         matchStatus: recommendation.matchStatus,
@@ -222,7 +226,12 @@ export function recommendAccountSubjectForTransaction(input: RecommendationInput
     };
   }
 
-  const haystack = `${input.description} ${input.branchName}`.toLowerCase();
+  const haystack = input.description.toLowerCase();
+  if (input.transactionKind === "입금") {
+    const name = /캐시백|캐쉬백/.test(haystack) ? "기타수입(캐쉬백)" : /^(예금)?결산이자$/.test(haystack) ? "기타수입" : "";
+    const found = input.accountSubjects.find(s => s.isActive && s.subjectType === "수입" && s.name === name);
+    return { matchStatus: found ? "자동추천" : "미분류", recommendedAccountSubjectId: found?.id ?? null, recommendedAccountSubjectName: found?.name ?? null };
+  }
   const detail = input.transactionKind === "출금" && welfareDetail(input.description);
   const rule = keywordRules.find((candidate) => candidate.keywords.some((keyword) => haystack.includes(keyword.toLowerCase())))
     ?? (detail ? { subjectName: detail.meeting ? "회의비" : "복리후생비" } : undefined);

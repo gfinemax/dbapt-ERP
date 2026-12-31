@@ -10,6 +10,7 @@ import {
   applyBankTransactionSheetEnrichmentAction,
   applyBankTransactionReplacementAction,
   createBankTransactionsAction,
+  previewBankRegistrationAction,
   loadBankTransactionReplacementPreviewAction,
   previewBankTransactionSheetEnrichmentAction,
 } from "../actions";
@@ -36,6 +37,7 @@ export default async function FinanceBankTransactionUploadRoute() {
     <BankTransactionUploadPage
       bankAccountLoadError={bankAccounts === null ? "은행통장 목록을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요." : undefined}
       applyBankTransactionSheetEnrichment={canReplaceLedgerBank && hasSupabaseSecretConfig() ? applyBankTransactionSheetEnrichmentAction : undefined}
+      previewRegistration={canSaveBankTransactions && hasSupabaseSecretConfig() ? previewBankRegistrationAction : undefined}
       createBankTransactions={canSaveBankTransactions && hasSupabaseSecretConfig() ? createBankTransactionsAction : undefined}
       applyBankTransactionReplacement={canReplaceLedgerBank && hasSupabaseSecretConfig() ? applyBankTransactionReplacementAction : undefined}
       initialAccountSubjects={accountSubjects ?? []}

@@ -48,7 +48,13 @@ export type BankTransactionUploadPreview = {
   comparedSourceTotal: boolean;
 };
 
+export type BankRegistrationInput = { line: number; description: string; date: string; direction: string; title: string; category: string; recommendation: string | null };
+export type BankRegistrationPreview = { line: number; choice: { name: string; reason: string; confirmed: boolean } | null };
+
 export type BankUploadResultRow = {
+  classification?: "확정" | "추천" | "확인 필요";
+  accountTitle?: string;
+  reason?: string;
   sourceLine: number;
   transactedAt: string;
   description: string;

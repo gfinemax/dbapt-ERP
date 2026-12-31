@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { createBankDraftBudgetAdjustmentAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
+import { DraftVendorForm } from "./draft-vendor-form";
+import type { VendorSelection } from "./vendor-classification";
+import { classifyVendorDrafts } from "@/app/finance/expense-resolutions/vendor-actions";
 import { DraftReviewPanel } from "./draft-review-panel";
 import { DraftSupplementForm, type SupplementRequest } from "./draft-supplement-form";
 import type { AdjustmentInput } from "./bank-draft-shortage-form";
@@ -12,7 +15,8 @@ import { expenseResolutionHref } from "./expense-entry";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { submitBankDrafts } from "./submit-bank-drafts";
 
-export default function DraftSubmissionDialog({ request, onClose }: {
+export default function DraftSubmissionDialog({ request, onClose, onPending }: {
+  onPending?: (ids: string[]) => void;
   request: DraftPreviewRequest;
   onClose: (submitted: boolean) => void;
 }) {
@@ -20,6 +24,7 @@ export default function DraftSubmissionDialog({ request, onClose }: {
   const loading = useRef<Promise<DraftPreview> | null>(null);
   const started = useRef(false);
   const [preview, setPreview] = useState<DraftPreview>();
+  const [deferred, setDeferred] = useState<string[]>(request.deferredIds ?? []);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [outcomes, setOutcomes] = useState<BankDraftSubmissionOutcome[]>([]);
   const [phase, setPhase] = useState<"review" | "sending" | "done">("review");
@@ -56,21 +61,23 @@ export default function DraftSubmissionDialog({ request, onClose }: {
   const prepareCount = selected.filter(row => row.state === "PREPARE").length;
   const cleanupCount = repairs.length + prepareCount;
   const supplements = preview?.groups.filter(group => group.supplements?.length) ?? [];
+  const vendorCount = preview?.groups.reduce((sum, g) => sum + (g.classification?.drafts.length ?? 0), 0) ?? 0;
   const supplementCount = supplements.reduce((sum, group) => sum + group.supplements.length, 0);
 
   function toggle(id: string) {
     setExcluded(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
   }
 
-  async function review(command: "prepare" | "refresh" | SupplementRequest | { group: DraftGroup; input: AdjustmentInput }) {
+  async function review(command: "prepare" | "refresh" | SupplementRequest | { group: DraftGroup; classify: VendorSelection[] } | { defer: string[] } | { group: DraftGroup; input: AdjustmentInput }) {
     if (!preview || pendingReview.current || started.current) return;
     pendingReview.current = true;
     setWorking(command === "prepare" ? "결재선과 예산을 정리하고 다시 검증하고 있습니다…" :
-      command === "refresh" ? "다시 검증하고 있습니다…" : "fields" in command ? "필수 항목을 저장하고 있습니다…" : "예산변경 초안을 저장하고 있습니다…");
+      command === "refresh" ? "다시 검증하고 있습니다…" : "defer" in command ? "연간 잔액을 다시 계산하고 있습니다…" : "classify" in command ? "거래처별 분류를 저장하고 있습니다…" : "fields" in command ? "필수 항목을 저장하고 있습니다…" : "예산변경 초안을 저장하고 있습니다…");
     setError("");
     setNotice("");
     let savedCount = 0;
     try {
+      let nextDeferred = deferred;
       let message = "상신 대상을 다시 검증했습니다.";
       if (command === "prepare") {
         let cleaned = 0;
@@ -86,6 +93,14 @@ export default function DraftSubmissionDialog({ request, onClose }: {
           prepared += result.prepared;
         }
         message = `초안 정리 ${cleaned}건 · 상신 준비 완료 ${prepared}건. 아직 상신되지 않았습니다.`;
+      } else if (command !== "refresh" && "defer" in command) {
+        nextDeferred = command.defer;
+      } else if (command !== "refresh" && "classify" in command) {
+        const { group, classify } = command;
+        const saved = await classifyVendorDrafts(group.range, classify, group.outside);
+        if ("error" in saved) return setError(saved.error);
+        setChanged(true);
+        message = `거래처 분류 ${saved.count}건 저장 완료. 예산과 필수 항목을 확인해 주세요.`;
       } else if (command !== "refresh" && "fields" in command) {
         const { group, expected, fields } = command;
         const saved = await supplementActionableDrafts(group.range, expected, group.outside, fields);
@@ -103,13 +118,16 @@ export default function DraftSubmissionDialog({ request, onClose }: {
         const { group, input } = command;
         const saved = await createBankDraftBudgetAdjustmentAction(group.range, input, group.outside);
         if ("error" in saved) return setError(saved.error);
+        onPending?.((group.budgetRows ?? []).filter(row => row.budget?.id === input.budgetId && row.state === "BUDGET_SHORTAGE").map(row => row.id));
         message = `예산변경 초안 ${saved.adjustmentNo} 저장 완료. 예산변경 결재 후 다시 검증해 주세요.`;
       }
       // A budget link may remove the document from the original attention filter.
       // Keep exactly the IDs reviewed in this dialog, even if the queue has grown.
       const next = await previewActionableDrafts({
         search: { sort: request.search.sort, query: "", month: "" }, filters: {}, selectedIds: preview.scopeIds,
+        ...(nextDeferred.length ? { deferredIds: nextDeferred } : {}),
       });
+      setDeferred(nextDeferred);
       setPreview(next);
       setNotice(message);
     } catch {
@@ -145,12 +163,12 @@ export default function DraftSubmissionDialog({ request, onClose }: {
     className="m-auto w-[min(42rem,94vw)] max-w-none rounded-2xl bg-white text-sm text-slate-900 shadow-xl backdrop:bg-slate-950/40">
     <div className="flex max-h-[88dvh] flex-col">
       <header className="border-b p-5">
-        <h2 id="draft-submit-title" className="text-lg font-bold">{reviewing ? request.selectedIds ? "선택 상신 확인" : "전체 상신 확인" : sending ? "일괄 상신 중" : "일괄 상신 결과"}</h2>
-        {reviewing && <p className="mt-1 text-slate-600">{request.selectedIds ? "현재 페이지에서 선택한 문서" : "검색·필터에 맞는 모든 페이지"} 중 본인이 작성한 통장 선출금 초안만 상신합니다.</p>}
+        <h2 id="draft-submit-title" className="text-lg font-bold">{reviewing ? request.classify ? "거래처 분류·예산 검증" : request.selectedIds ? "선택 상신 확인" : "전체 상신 확인" : sending ? "일괄 상신 중" : "일괄 상신 결과"}</h2>
+        {reviewing && <p className="mt-1 text-slate-600">{request.selectedIds ? "선택한 문서" : "검색·필터에 맞는 모든 페이지"} 중 본인이 작성한 통장 선출금 초안만 검토합니다. 상신은 별도로 실행합니다.</p>}
         {preview && <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold tabular-nums" role="status">
           {reviewing ? <>
             <span className="text-blue-900">상신 대상 {selected.length}건 · {formatExpenseResolutionAmount(total)}</span>
-            <span className="text-slate-600">확인 필요 {preview.skipped.length + supplementCount}건</span>
+            <span className="text-slate-600">확인 필요 {preview.skipped.length + supplementCount + vendorCount}건</span>
           </> : <>
             <span className="text-emerald-800">상신 완료 {succeeded}건</span>
             <span className="text-red-800">실패 {outcomes.length - succeeded}건</span>
@@ -160,6 +178,8 @@ export default function DraftSubmissionDialog({ request, onClose }: {
         {reviewing && cleanupCount > 0 && <p className="mt-2 font-semibold text-blue-900">
           결재선 정리 {routeCount}건 · 예산 매칭 {choiceCount}건 · 상신 준비 {prepareCount}건
         </p>}
+        {preview && reviewing && request.resume && request.selectedIds && preview.scopeIds.length < request.selectedIds.length &&
+          <p className="text-amber-800">처리할 일에서 빠진 {request.selectedIds.length - preview.scopeIds.length}건은 제외했습니다.</p>}
         {working && <p className="mt-2 text-blue-900" role="status">{working}</p>}
         {notice && <p className="mt-2 text-emerald-800" role="status">{notice}</p>}
         {sending && <progress className="mt-3 w-full" aria-label="상신 진행률" value={outcomes.length} max={selected.length} />}
@@ -167,9 +187,13 @@ export default function DraftSubmissionDialog({ request, onClose }: {
       <div className="min-h-0 overflow-y-auto px-5 py-3" inert={Boolean(working)}>
         {!preview && !error && <p role="status">공식 예산과 결재선을 확인하고 있습니다…</p>}
         {error && <p role="alert" className="mb-2 text-red-800">{error}</p>}
+        {reviewing && preview?.groups.map(group => group.classification && <DraftVendorForm
+          key={group.classification.drafts.map(row => row.id + row.version).join(",")}
+          year={group.range.from.slice(0, 4)} classification={group.classification} onSave={classify => void review({ group, classify })} />)}
         {reviewing && supplements.map(group => <DraftSupplementForm key={group.supplements.map(row => row.updatedAt + row.id).join(",")}
           group={group} onSave={command => void review(command)} />)}
         {preview && reviewing && <DraftReviewPanel preview={preview} excluded={excluded} toggle={toggle}
+          onDefer={(id, defer) => void review({ defer: defer ? [...deferred, id] : deferred.filter(value => value !== id) })}
           onAdjust={(group, input) => void review({ group, input })} />}
         {preview && !rows.length && <p className="py-2">{cleanupCount ? "자동 정리 후 상신할 수 있는 문서를 다시 확인합니다." : "현재 바로 상신할 수 있는 문서가 없습니다."}</p>}
         {reviewing && rows.length > 0 && <h3 className="mt-3 font-bold">상신 대상 확인</h3>}

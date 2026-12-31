@@ -11,7 +11,7 @@ import { resolveWithdrawalDraftClassification, withdrawalDetailAccount } from ".
 
 type Withdrawal = Pending["rows"][number];
 type DraftRow = { source: Withdrawal; edits: WithdrawalDraftEdits; saved?: ManagedExpenseResolution; error?: string };
-type DraftOptions = Pick<ExpenseResolutionFormOptions, "expenseDetails" | "primaryAccounts" | "recentWithdrawalClassifications">;
+type DraftOptions = Pick<ExpenseResolutionFormOptions, "expenseDetails" | "primaryAccounts" | "vendorContext" | "recentWithdrawalClassifications">;
 const emptyDraftOptions: DraftOptions = { expenseDetails: [] };
 
 const pageSize = 25;
@@ -195,6 +195,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
                   <option value="">미지정</option>
                   {budgetChoices.map(detail => <option key={detail.id} value={detail.id}>{detail.name} · {detail.budgetItem}</option>)}
                 </select>}
+                {!saved && classification.label && <p className="mt-1 text-xs text-blue-900">{classification.label}</p>}
                 {!saved && classification.recent && <p className="mt-1 text-xs text-[var(--color-stone)]">최근 승인된 거래처 기준</p>}
                 {!(saved ? saved.budgetId : classification.detail?.budgetId) && <p className="mt-1 text-xs font-semibold text-amber-800">예산 확인 필요</p>}
               </td>

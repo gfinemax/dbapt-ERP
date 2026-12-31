@@ -25,7 +25,7 @@ it("keeps selections and edited subjects across server pages and empty searches"
   fireEvent.click(screen.getByText("선택 초안 자동작성"));
   fireEvent.change(screen.getByLabelText("초안 건명 1"), { target: { value: "수정한 내역" } });
   fireEvent.click(screen.getByText("선택 목록으로"));
-  fireEvent.change(screen.getByLabelText("미결의 출금 검색"), { target: { value: "없음" } });
+  fireEvent.change(screen.getByLabelText("미연결 출금 검색"), { target: { value: "없음" } });
   expect(await screen.findByText("현재 페이지 밖 2건")).toBeInTheDocument();
   expect(screen.getByText("선택 2건 · 300원")).toBeInTheDocument();
   fireEvent.click(screen.getByText("선택 초안 자동작성"));

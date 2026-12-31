@@ -126,6 +126,17 @@ it("never widens a selected set, even if a selected item no longer matches", asy
   expect(prepare).toHaveBeenCalledTimes(1);
 });
 
+it("prepares vendor choices only for unchanged, never submitted drafts in scope", async () => {
+  const choice = { detailId: "daily", accountTitle: "복리후생비", budgetId: "w", name: "식대", budgetItem: "복리후생비" };
+  rpc.mockResolvedValueOnce({ data: [{ id: "1", prior: true }] }).mockResolvedValueOnce({ data: {
+    year: 2025, history: [{ vendor: "쿠팡", kind: "draft", accountTitle: choice.accountTitle }], choices: [choice],
+  } });
+  prepare.mockResolvedValue({ date, rows: ["0","1","2","4"].map(id => ({ id, date, updatedAt, state: "BUDGET_REVIEW", version: id === "4" ? 2 : 3 })) });
+  const result = await previewActionableDrafts({ search, filters: {}, selectedIds: ["0","1","2","4"] });
+  expect(result.groups[0].classification?.drafts).toEqual([expect.objectContaining({ id: "0", suggestion: choice })]);
+  expect(result.skipped).toHaveLength(3);
+});
+
 it("rejects ineligible users before reading any documents", async () => {
   actor.mockResolvedValue({ ...viewer, display_name: "다른 관리자" });
   await expect(previewActionableDrafts({ search, filters: {} })).rejects.toThrow("상신 권한");

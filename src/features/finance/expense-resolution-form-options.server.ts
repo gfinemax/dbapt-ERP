@@ -1,3 +1,5 @@
+import { seoulToday } from "@/features/approval/approval-effective-policy";
+import { loadVendorContext } from "./vendor-context.server";
 import { listApprovedApprovalDocumentCandidates } from "@/features/approval/approval-repository";
 import { defaultExpenseComplianceSettings } from "./expense-compliance";
 import { getExpenseComplianceSettings, listUnresolvedWithdrawalTransactions } from "./expense-compliance-repository";
@@ -27,15 +29,16 @@ export async function loadExpenseResolutionFormOptions(
 ): Promise<ExpenseResolutionFormOptions> {
   const actor = verifiedActor ?? await requireExpenseActor();
   const organizationId = actor.organization_id;
+  const vendorContext = loadVendorContext(organizationId, Number(seoulToday().slice(0, 4)), actor.user_id).catch(() => undefined);
   if (linkedIds === "bulk") {
     const [settings, expenseDetails, subjects, recent] = await Promise.all([
       getExpenseComplianceSettings(organizationId), expenseChoices(organizationId), accountChoices(organizationId),
-recentClassifications(organizationId),
+      recentClassifications(organizationId),
     ]);
     return {
       approvalDocuments: [], bankTransactions: [], cardTransactions: [], expenseDetails,
       primaryAccounts: subjects?.filter(subject => subject.isActive && subject.isPrimary && subject.subjectType === "지출" && subject.normalBalance === "차변").map(subject => subject.name),
-      recentWithdrawalClassifications: recent,
+      recentWithdrawalClassifications: recent, vendorContext: await vendorContext,
       directExpenseSettings: settings ?? defaultExpenseComplianceSettings,
     };
   }
@@ -63,6 +66,6 @@ recentClassifications(organizationId),
     directExpenseSettings: directExpenseSettings ?? defaultExpenseComplianceSettings,
     expenseDetails,
     primaryAccounts: subjects?.filter(s => s.isActive && s.isPrimary && s.subjectType === "지출" && s.normalBalance === "차변").map(s => s.name),
-    nextResolutionNo, recentWithdrawalClassifications,
+    nextResolutionNo, recentWithdrawalClassifications, vendorContext: await vendorContext,
   };
 }

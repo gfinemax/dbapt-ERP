@@ -333,6 +333,25 @@ it("blocks ambiguous and misaligned rows with original line numbers", async () =
   expect(save).not.toHaveBeenCalled();
 });
 
+it("previews the administrator rule and shows the stored account on the upload receipt", async () => {
+  const name = "복리후생비(식대)";
+  const preview = vi.fn().mockResolvedValue([{ line: 2, choice: { name, reason: "관리자 확정 규칙", confirmed: true } }]);
+  const save = vi.fn().mockResolvedValue({ duplicateCount: 0, importedCount: 1, accounts: [{
+    ...bankTwoReceipt, importedCount: 1, savedWithdrawal: 100, rows: [{
+      sourceLine: 2, transactionId: "saved", description: "옛골식당", transactedAt: "2026-12-01T00:00:00+09:00",
+      depositAmount: 0, withdrawalAmount: 100, classification: "확정", accountTitle: name,
+    }],
+  }] } satisfies BankUploadResult);
+  render(<BankTransactionUploadPage initialBankAccounts={testBankAccounts} previewRegistration={preview} createBankTransactions={save} />);
+  fireEvent.change(screen.getByLabelText("업로드 대상 계좌"), { target: { value: "bank-002" } });
+  fireEvent.change(screen.getByLabelText("거래내역 표 붙여넣기"), { target: { value: "거래일자\t출금\t적요\n2026/12/01\t100\t옛골식당" } });
+  expect(await screen.findByText("자동 확정 예정 · 관리자 확정 규칙")).toBeInTheDocument();
+  expect(preview).toHaveBeenCalledWith([expect.objectContaining({ description: "옛골식당", direction: "출금" })]);
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "거래내역 저장" }));
+  expect(await screen.findByText("복리후생비(식대) · 확정")).toBeInTheDocument();
+});
+
 it("reports duplicate rows separately and only offers actions for newly saved withdrawals", async () => {
  const save = vi.fn().mockResolvedValue({ duplicateCount: 2, importedCount: 0, accounts: [{
    ...bankTwoReceipt, duplicateCount: 2,

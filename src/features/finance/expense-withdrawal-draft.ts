@@ -1,3 +1,4 @@
+import { specialPurpose, vendorForEntry } from "./vendor-classification";
 import { recommendOperatingExpenseDetail } from "./expense-budget-recommendation";
 import type { BankTransactionResolutionCandidate } from "./expense-compliance-repository";
 import type { ExpenseResolutionFormOptions, WithdrawalDraftEdits } from "./expense-resolution-form-options";
@@ -10,7 +11,7 @@ export function withdrawalDetailAccount(detail: OperatingExpenseDetail) {
 export function resolveWithdrawalDraftClassification(
   source: BankTransactionResolutionCandidate,
   edits: WithdrawalDraftEdits,
-  options: Pick<ExpenseResolutionFormOptions, "expenseDetails" | "recentWithdrawalClassifications">,
+  options: Pick<ExpenseResolutionFormOptions, "expenseDetails" | "vendorContext" | "recentWithdrawalClassifications">,
 ) {
   const details = options.expenseDetails.filter(detail => detail.status === "CONFIRMED");
   if (edits.detailId !== undefined || edits.accountTitle !== undefined) {
@@ -18,10 +19,18 @@ export function resolveWithdrawalDraftClassification(
     return { detail, accountTitle: edits.accountTitle ?? (detail ? withdrawalDetailAccount(detail) : ""), recent: false };
   }
 
-  const vendor = source.counterparty?.normalize("NFKC").trim().toLocaleLowerCase("ko-KR");
-  const recent = vendor ? options.recentWithdrawalClassifications?.find(item =>
+  const vendor = (source.counterparty?.trim() || source.description)?.normalize("NFKC").trim().toLocaleLowerCase("ko-KR");
+  const purpose = [edits.subject, source.description].join(" ");
+  const match = vendorForEntry(options, vendor ?? "", purpose, source.sourceTransactionDate || source.transactedAt);
+  if (match?.detail && match.choice) {
+    return { detail: match.detail, accountTitle: match.choice.accountTitle, recent: false, label: match.reason };
+  }
+  if (match?.kind === "review") return { detail: undefined, accountTitle: "", recent: false, label: match.reason };
+  const history = vendor && !options.vendorContext && !specialPurpose.test(purpose) ? options.recentWithdrawalClassifications?.filter(item =>
     item.vendor.normalize("NFKC").trim().toLocaleLowerCase("ko-KR") === vendor
     && details.some(detail => detail.id === item.detailId)) : undefined;
+  if (history && new Set(history.map(h => h.detailId)).size > 1) return { detail: undefined, accountTitle: "", recent: false, label: "거래처 이력 확인 필요" };
+  const recent = history?.[0];
   const recentDetail = details.find(detail => detail.id === recent?.detailId);
   if (recentDetail) {
     return { detail: recentDetail, accountTitle: recentDetail.accountTitle || recent?.accountTitle || withdrawalDetailAccount(recentDetail), recent: true };

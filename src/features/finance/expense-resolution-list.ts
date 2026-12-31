@@ -15,7 +15,7 @@ export const draftReviewFields = [
   "singleItems", "plannedPaymentDate", "resolutionMode", "inputMethod", "expenseBurdenType", "paymentAccountNo",
   "evidenceFiles", "evidenceAttached", "evidenceKind", "missingEvidenceReason", "postApprovalReason",
   "settlementManager", "originalResolutionId", "advancePaidAmount", "actualUsedAmount", "bankTransactions",
-  "approvalLine", "budgetItem", "budgetOverReason", "relatedContract", "relatedMeeting", "memo",
+  "approvalLine", "budgetId", "expenseDetailId", "budgetItem", "budgetOverReason", "relatedContract", "relatedMeeting", "memo",
 ] as const satisfies readonly (keyof ManagedExpenseResolution)[];
 export type DraftReviewFields = Pick<ManagedExpenseResolution, typeof draftReviewFields[number]>;
 

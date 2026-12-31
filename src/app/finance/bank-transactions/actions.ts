@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import type { BankTransactionUploadInput } from "@/features/finance/bank-transaction-upload-input";
+import type { BankRegistrationInput, BankRegistrationPreview, BankTransactionUploadInput } from "@/features/finance/bank-transaction-upload-input";
 import { prepareBankTransactionUploadForSave, summarizeBankTransactionUpload } from "@/features/finance/bank-transaction-upload-server";
 import { applyBankTransactionReplacement, loadBankTransactionReplacementPreview } from "@/features/finance/bank-transaction-replacement";
 import {
@@ -13,7 +13,7 @@ import {
 import type { BankSheetSourceRow } from "@/features/finance/bank-transaction-sheet-enrichment";
 import type { BankTransactionDetailOverrideInput, BankTransactionReviewInput, BankTransactionSubjectAssignment } from "@/features/finance/bank-transaction-repository";
 import { confirmBankTransactionSubjects, createBankTransactionsInSupabase, refreshApprovedBankExpenseVouchers, saveBankTransactionDetailOverrides, saveBankTransactionReview } from "@/features/finance/bank-transaction-repository";
-import { requireExpenseActor } from "@/features/finance/expense-authorization";
+import { expenseDb, requireExpenseActor } from "@/features/finance/expense-authorization";
 import { requireReimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { setLedgerBankAccountMapping, syncLedgerBankTransactions } from "@/features/finance/ledger-bank-transaction-backfill";
 import {
@@ -22,6 +22,18 @@ import {
   type LedgerBankSubjectRuleInput,
   type LedgerBankSubjectTransactionQuery,
 } from "@/features/finance/ledger-bank-subject-rules";
+
+export async function previewBankRegistrationAction(rows: BankRegistrationInput[]): Promise<BankRegistrationPreview[]> {
+  const actor = await requireExpenseActor("PAY");
+  if (!Array.isArray(rows) || rows.length > 500 || rows.some(row => !Number.isInteger(row.line)
+    || !["입금", "출금"].includes(row.direction) || !Number.isFinite(Date.parse(row.date))
+    || typeof row.description !== "string" || row.description.length > 1000)) throw new Error("은행 거래를 확인해 주세요.");
+  const { data, error } = await expenseDb().schema("finance").rpc("preview_bank_registration", {
+    p_org: actor.organization_id, p_rows: rows,
+  });
+  if (error || !Array.isArray(data)) throw new Error("자동분류 미리보기를 불러올 수 없습니다.");
+  return data;
+}
 
 export async function createBankTransactionsAction(input: BankTransactionUploadInput) {
   const actor = await requireExpenseActor("PAY");
