@@ -12,7 +12,7 @@ export function DraftVendorForm({ classification, year, onSave }: {
   classification: NonNullable<DraftGroup["classification"]>;
   onSave: (expected: VendorSelection[]) => void;
 }) {
-  const { drafts, choices } = classification;
+  const { drafts, choices, available } = classification;
   const [picks, setPicks] = useState(new Map<string, string>());
   const [checks, setChecks] = useState(new Map<string, boolean>());
   const [remember, setRemember] = useState<string[]>([]);
@@ -28,13 +28,14 @@ export function DraftVendorForm({ classification, year, onSave }: {
     const choice = choices.find(c => choiceKey(c) === pick);
     const items = rows.map(row => {
       const eligible = !!choice && matchesVendorAccount(row.account, choice);
-      const checked = eligible && (checks.get(row.id) ?? (picks.has(key) || choiceKey(row.suggestion) === pick));
+      const checked = eligible && (checks.get(row.id) ?? (!row.requiresReview && (picks.has(key) || choiceKey(row.suggestion) === pick)));
       return { row, eligible, checked };
     });
     return { key, rows, pick, choice, items };
   });
   const selected: VendorSelection[] = [];
   const amounts: number[] = [];
+  const totals = new Map<string, { name: string; amount: number }>();
   for (const { key, choice, items } of plans) {
     if (!choice) continue;
     for (const { row, checked } of items) {
@@ -43,6 +44,7 @@ export function DraftVendorForm({ classification, year, onSave }: {
       selected.push({ id, vendor, version, updatedAt, referenceDate, accountTitle: choice.accountTitle,
         detailId: choice.detailId, budgetId: choice.budgetId, remember: remember.includes(key) });
       amounts.push(row.amount);
+      totals.set(choice.budgetId, { name: choice.budgetItem, amount: (totals.get(choice.budgetId)?.amount ?? 0) + row.amount });
     }
   }
   const sections = plans.map(({ key, rows, pick, choice, items }) => {
@@ -51,6 +53,9 @@ export function DraftVendorForm({ classification, year, onSave }: {
       <select className="my-2 w-full rounded-md border p-2" aria-label={rows[0].vendor + " 일괄 분류"} value={pick}
         onChange={e => {
           setPicks(new Map(picks).set(key, e.target.value));
+          const next = new Map(checks);
+          for (const row of rows) if (row.requiresReview) next.delete(row.id);
+          setChecks(next);
           setRemember(remember.filter(v => v !== key));
         }}>
         <option value="">공식 계정·예산 선택</option>
@@ -79,6 +84,20 @@ export function DraftVendorForm({ classification, year, onSave }: {
     <summary className="cursor-pointer font-bold">{year}년 거래처별 자동 분류 · {drafts.length}건</summary>
     <p className="mt-2 text-xs">용도가 같은 건만 선택하세요. 분류 후 예산 잔액을 다시 계산하고 한도 내에서만 연결합니다.</p>
     {sections}
+    {totals.size > 0 && <div className="mt-3 rounded-lg border border-blue-100 bg-white p-3 text-sm" aria-label="선택 분류 예산 예상액">
+      <p className="font-semibold">이번 분류 선택분만 반영한 연간 예상 잔액</p>
+      {Array.from(totals, ([id, { name, amount }]) => {
+        const balance = available?.[id];
+        const after = balance === undefined ? undefined : balance - amount;
+        return <div key={id} className="mt-1 flex flex-wrap justify-between gap-2 tabular-nums">
+          <span>{name} · {money(amount)}</span>
+          {after === undefined ? <span>저장 시 잔액 재검증</span>
+            : after < 0 ? <strong className="text-red-800">{money(-after)} 부족</strong>
+            : <strong className="text-emerald-800">{money(after)} 남음</strong>}
+        </div>;
+      })}
+      <p className="mt-2 text-xs text-slate-600">다른 초안은 제외한 예상액입니다. 저장 시 전체 대상과 잔액을 다시 확인합니다.</p>
+    </div>}
     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
       <span>분류 선택 {selected.length}건 · {money(amounts.reduce((sum, value) => sum + value, 0))}</span>
       <Button type="button" disabled={!selected.length || selected.length > 500} onClick={() => onSave(selected)}>분류 적용 및 예산 검증</Button>

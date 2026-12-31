@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ExpenseResolutionPage } from "./expense-resolution-page";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
 import { parseExpenseResolutionListRequest } from "./expense-resolution-list";
+import { DraftVendorForm } from "./draft-vendor-form";
 
 const { preview, prepare, submit, refresh, cleanupDrafts, adjust } = vi.hoisted(() => ({
   preview: vi.fn(), prepare: vi.fn(), submit: vi.fn(), refresh: vi.fn(), cleanupDrafts: vi.fn(), adjust: vi.fn(),
@@ -15,6 +16,8 @@ vi.mock("@/app/finance/expense-resolutions/project-names", () => ({ listExpenseP
 vi.mock("@/app/finance/expense-resolutions/draft-preview", () => ({ previewActionableDrafts: preview, prepareActionableDrafts: cleanupDrafts, supplementActionableDrafts: supplement }));
 vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare, createBankDraftBudgetAdjustmentAction: adjust }));
 vi.mock("@/app/finance/expense-resolutions/actions", () => ({ requestPreparedBankDraftApprovalsAction: submit }));
+const voucherPreview = vi.hoisted(() => vi.fn());
+vi.mock("@/app/finance/expense-resolutions/voucher-preview", () => ({ previewExpenseVouchers: voucherPreview }));
 
 const date = "2026-10-28";
 const range = { from: date, through: date };
@@ -24,6 +27,11 @@ const draft = expenseResolutionFixture({
   id: "current", resolutionNo: "지결-2", actualExpenseDate: date, expenseKind: "BANK_POST_APPROVAL",
   authorization: { author_user_id: "me", steps: [], version: 1 },
 });
+const august = expenseResolutionFixture({
+  id: "aug", resolutionNo: "지결-0173", subject: "옛골식당", actualExpenseDate: date, expenseKind: "BANK_POST_APPROVAL",
+  totalPaymentAmount: 379000, approvalStatus: "승인완료", paymentStatus: "지급완료", voucherStatus: "전표초안", voucherNo: "지출-AUTO-95",
+});
+const february = { ...august, id: "feb", resolutionNo: "지결-0034", totalPaymentAmount: 207000, voucherNo: "지출-AUTO-62" };
 const first = { id: "current", number: "지결-2", version: 1, updatedAt: "v1", state: "PREPARE", amount: 1000, subject: "문구", date };
 const another = { ...first, id: "another", number: "지결-3", state: "READY", amount: 2000 };
 const except = { ...another, id: "except", number: "지결-4" };
@@ -38,6 +46,75 @@ beforeEach(() => {
   prepare.mockResolvedValue({ date, rows: [{ ...first, state: "READY", version: 2, updatedAt: "v2" }, another, except] });
 });
 
+it("separates the restaurant submission and voucher selections, excludes missing evidence and confirms only reviewed rows", async () => {
+  const transition = vi.fn().mockResolvedValue({ ok: true, data: { ...august, voucherStatus: "전표확정" } });
+  voucherPreview.mockResolvedValue([
+    { id: "feb", amount: 207000, voucherNo: february.voucherNo, updatedAt: "v2", reason: "증빙 미첨부" },
+    { id: "aug", amount: 379000, voucherNo: august.voucherNo, updatedAt: "v1" },
+  ]);
+  render(<ExpenseResolutionPage viewer={viewer} initialListPage={page} transitionDisbursement={transition}
+    initialResolutions={[august, february, { ...draft, totalPaymentAmount: 448000 },
+      { ...draft, id: "july", resolutionNo: "지결-0119", totalPaymentAmount: 438000 },
+      { ...august, id: "managed", resolutionNo: "통합", workflowTransactionId: "tx" }]} />);
+  expect(screen.getByText("상신 대기 2건 · 886,000원")).toBeVisible();
+  expect(screen.getByText("전표 확정 대기 2건 · 586,000원")).toBeVisible();
+  expect(screen.queryByLabelText("통합 전표 확정 선택")).toBeNull();
+  fireEvent.click(screen.getByLabelText("현재 페이지 상신 대기 선택"));
+  expect(screen.getByLabelText("지결-0173 전표 확정 선택")).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText("현재 페이지 전표 확정 대기 선택"));
+  expect(screen.getByRole("button", { name: "선택 상신 2건" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "선택 전표 확정 2건" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "선택 전표 확정 검토" }));
+  expect(await dialog.findByText("증빙 미첨부")).toBeVisible();
+  expect(dialog.getByRole("link")).toHaveAttribute("href", "/finance/vat-review?q=" + encodeURIComponent("지결-0034"));
+  expect(transition).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "결의서 1건 전표 확정" }));
+  expect(await dialog.findByText("확정 완료 1건 · 확인 필요 1건")).toBeVisible();
+  expect(transition).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    resolutionId: "aug", command: "VOUCHER_CONFIRM", expectedVoucherReview: { amount: 379000, voucherNo: august.voucherNo, updatedAt: "v1" },
+  }));
+  fireEvent.click(dialog.getByText("닫기"));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(screen.queryByLabelText("지결-0173 전표 확정 선택")).toBeNull();
+  expect(screen.getByLabelText("지결-0034 전표 확정 선택")).toBeChecked();
+  expect(screen.getByLabelText("지결-0119 상신 선택")).toBeChecked();
+  expect(preview).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it("lets accounting staff review vouchers independently of author-only submission rights and blocks stale previews", async () => {
+  const transition = vi.fn();
+  voucherPreview.mockResolvedValue([{ id: "aug", amount: 1, voucherNo: august.voucherNo, updatedAt: "v2" }]);
+  render(<ExpenseResolutionPage viewer={{ ...viewer, display_name: "담당자" }} initialListPage={page}
+    initialResolutions={[august, draft]} transitionDisbursement={transition} />);
+  expect(screen.queryByLabelText("지결-2 상신 선택")).toBeNull();
+  fireEvent.click(screen.getByLabelText("지결-0173 전표 확정 선택"));
+  fireEvent.click(screen.getByRole("button", { name: "선택 전표 확정 1건" }));
+  expect(await screen.findByText(/문서가 변경됐습니다/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "결의서 0건 전표 확정" })).toBeDisabled();
+  fireEvent.click(within(screen.getByRole("dialog")).getByText("닫기"));
+  expect(transition).not.toHaveBeenCalled();
+});
+
+it("keeps an exceptional meeting meal out of bulk selection until the author checks that document", () => {
+  const meal = { accountTitle: "복리후생비", budgetItem: "복리후생비", code: "WELFARE-MEAL", name: "식대·간식비", detailId: "meal", budgetId: "w" };
+  const vendor = "옛골식당";
+  const common = { account: "", vendor, referenceDate: date, reason: "사용 목적 확인 필요" };
+  render(<DraftVendorForm year="2026" classification={{ choices: [meal], drafts: [
+    { ...first, ...common, suggestion: meal, subject: "직원 식대" },
+    { ...another, ...common, requiresReview: true, subject: "이사회 식대" },
+  ] }} onSave={vi.fn()} />);
+  const select = screen.getByLabelText("옛골식당 일괄 분류");
+  const check = screen.getByLabelText("지결-3 분류 포함");
+  expect(check).not.toBeChecked();
+  fireEvent.click(check);
+  expect(check).toBeChecked();
+  fireEvent.change(select, { target: { value: "" } });
+  fireEvent.change(select, { target: { value: JSON.stringify(["복리후생비", "meal"]) } });
+  expect(check).not.toBeChecked();
+  expect(screen.getByLabelText("지결-2 분류 포함")).toBeChecked();
+});
+
 it("reviews three restaurant drafts, preserves unchecked rows, and recalculates a partial annual budget", async () => {
   const vendor = "옛골식당";
   const choice = { accountTitle: "복리후생비", detailId: "detail", budgetId: "w", name: "식대·간식비", budgetItem: "복리후생비", code: "WELFARE-MEAL" };
@@ -48,7 +125,7 @@ it("reviews three restaurant drafts, preserves unchecked rows, and recalculates 
   const group = { range, date, repairs: [], rows: [], shortages: [], outside: ["other"] };
   const row = { ...first, budget: { id: "w", name: "복리후생비", month: "2026-10-01", remaining: -500 },
     state: "BUDGET_SHORTAGE", reviewDetail: { canExclude: true, amount: 165000, accountTitle: "복리후생비" } };
-  preview.mockResolvedValueOnce({ ...base, groups: [{ ...group, classification: { choices: [choice], drafts } }] })
+  preview.mockResolvedValueOnce({ ...base, groups: [{ ...group, classification: { choices: [choice], drafts, available: { w: 1000000 } } }] })
     .mockResolvedValueOnce({ ...base, groups: [{ ...group, budgetRows: [row], shortages: [
       { budgetId: "w", budgetName: "복리후생비", month: "2026-10-01", amount: 500, annualShortage: 500, additional: 165000, sources: [] },
     ] }] });
@@ -56,8 +133,10 @@ it("reviews three restaurant drafts, preserves unchecked rows, and recalculates 
   openList();
   fireEvent.click(screen.getByText("전체 자동 분류·예산 검증"));
   expect(await screen.findByText("분류 선택 3건 · 1,265,000원")).toBeVisible();
+  expect(screen.getByText("265,000원 부족")).toBeVisible();
   expect(classify).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText("지결-4 분류 포함"));
+  expect(screen.getByText("255,000원 남음")).toBeVisible();
   fireEvent.click(screen.getByLabelText(/조합 공통 규칙/));
   fireEvent.click(screen.getByText("분류 적용 및 예산 검증"));
   expect(await screen.findByText("연간 부족액 500원")).toBeVisible();

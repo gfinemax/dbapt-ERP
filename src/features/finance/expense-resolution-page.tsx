@@ -62,10 +62,9 @@ import {
   getPrintValidationWarnings,
 } from "./expense-resolution-document";
 import { ExpenseBudgetLinkPanel, BudgetProfilesContext } from "./expense-resolution-fields";
-import { vendorForEntry } from "./vendor-classification";
+import { detailAccount, draftPurpose, vendorForEntry } from "./vendor-classification";
 import { classifyExpense, withOperatingDefaults } from "./expense-entry-assistant";
 import { clearExpenseRecovery } from "./expense-entry-recovery";
-import { ExpenseProjectSelect } from "./expense-project-select";
 import {
   createEditFormState,
   createBankTransactionDraftFormState,
@@ -80,6 +79,7 @@ import { matchesExpenseResolutionAttention, type ExpenseResolutionFilters } from
 import {
   type ExpenseResolutionListPage,
   type ExpenseResolutionListItem,
+  isPendingExpenseVoucher,
   type ExpenseResolutionAttention,
   type ExpenseResolutionSort,
   defaultExpenseResolutionSort,
@@ -90,7 +90,7 @@ import {
   isExpenseResolutionDocument,
 } from "./expense-resolution-list";
 import { currentUserName, currentUser, transactionEvidenceTypeOptions, evidenceTypeOptions } from "./expense-resolution-options";
-import { ResolutionRows } from "./expense-resolution-rows";
+import { ResolutionRows, StageSelection } from "./expense-resolution-rows";
 import { ExpenseResolutionSplitter } from "./expense-resolution-splitter";
 import styles from "./expense-resolution-workspace.module.css";
 import { prepareResolutionForSave } from "./expense-resolution-save";
@@ -216,6 +216,7 @@ const OperatingBudgetPrintModal = dynamic(
 
 const ExpenseWithdrawals = lazy(() => import("./expense-withdrawals").then(module => ({ default: module.ExpenseWithdrawals })));
 const DraftSubmissionDialog = lazy(() => import("./draft-submission-dialog"));
+const VoucherConfirmationDialog = lazy(() => import("./voucher-confirmation-dialog"));
 const ResolutionFilters = lazy(() => import("./expense-resolution-filters").then(module => ({ default: module.ResolutionFilters })));
 const ExpenseAccountSubjectGuide = lazy(() => import("./expense-account-subject-guide").then(module => ({ default: module.ExpenseAccountSubjectGuide })));
 const loadDialogs = () => import("./expense-resolution-dialogs");
@@ -436,6 +437,8 @@ export function ExpenseResolutionPage({
   const [filters, setFilters] = useState<ExpenseResolutionFilters>({});
   const [filtersOpened, setFiltersOpened] = useState(false);
   const [checkedDrafts, setCheckedDrafts] = useState<string[]>([]);
+  const [checkedVouchers, setCheckedVouchers] = useState<string[]>([]);
+  const [voucherRequest, setVoucherRequest] = useState<ExpenseResolutionListItem[]>();
   const [draftRequest, setDraftRequest] = useState<DraftPreviewRequest>();
   const [localAttention, setLocalAttention] = useState<ExpenseResolutionAttention>();
   const attention = initialListPage ? initialListPage.attention : localAttention;
@@ -540,7 +543,8 @@ export function ExpenseResolutionPage({
   const formAmounts = getFormAmounts(formState, budgetProfiles, formEditingResolution, singleSummary);
   const { formTotalAmount, accountAllocationTotal, accountTitle, formBudgetSnapshot, settlementDifference } = formAmounts;
   const suggestedBudgetInput = isFormOpen && !isFormBudgetLoading && !activeFormBudget?.error
-    && proposeExpenseBudgetLink(formState, formOptions.expenseDetails, budgetProfiles);
+    && !formEditingResolution?.budgetId && !formEditingResolution?.correctedAccountSubjectId
+    && proposeExpenseBudgetLink(formState, formOptions.expenseDetails, budgetProfiles, formOptions.vendorContext);
   const suggestedBudgetForm = suggestedBudgetInput && withOperatingDefaults(suggestedBudgetInput, formOptions, budgetProfiles, formEditingResolution);
   const suggestedBudget = suggestedBudgetForm
     ? getFormAmounts(suggestedBudgetForm, budgetProfiles, formEditingResolution, singleSummary).formBudgetSnapshot
@@ -578,13 +582,31 @@ export function ExpenseResolutionPage({
     ? filteredResolutions.filter(resolution => matchesExpenseResolutionAttention(resolution, attention))
     : filteredResolutions;
   const selectedIndex = visibleResolutions.findIndex((resolution) => resolution.id === selectedDetailId);
-  const showDraftActions = listScope === "actionable" && activeTab === "actionable"
-    && initialListPage && canPrepareBankDraftSubmissions(viewer);
+  const workPage = listScope === "actionable" && activeTab === "actionable" && initialListPage;
+  const showDraftActions = workPage && canPrepareBankDraftSubmissions(viewer);
   const draftIds = showDraftActions && viewer
     ? visibleResolutions.filter(row => isOwnBankDraft(row, viewer.user_id)).map(row => row.id) : [];
   const checkedIds = draftIds.filter(id => checkedDrafts.includes(id));
   const unappliedSearch = searchQuery.trim() !== initialListPage?.query;
-  const draftBusy = isListNavigationPending || Boolean(draftRequest) || isSavingResolution || unappliedSearch;
+  const draftBusy = isListNavigationPending || Boolean(draftRequest || voucherRequest) || isSavingResolution || unappliedSearch;
+  const drafts = showDraftActions ? { ids: draftIds, checked: checkedIds, disabled: draftBusy, set: setCheckedDrafts } : undefined;
+  const voucherRows = workPage && viewer?.active && canManageAccounting(viewer.permissions) && transitionDisbursement
+    ? visibleResolutions.filter(isPendingExpenseVoucher) : [];
+  const voucherIds = voucherRows.map(row => row.id);
+  const vouchers = voucherIds.length ? { ids: voucherIds, checked: voucherIds.filter(id => checkedVouchers.includes(id)),
+    disabled: draftBusy, set: setCheckedVouchers } : undefined;
+
+  function closeVoucherReview(refresh: boolean, confirmed: ManagedExpenseResolution[]) {
+    setVoucherRequest(undefined);
+    if (!refresh) return;
+    const saved = new Map(confirmed.map(row => [row.id, row]));
+    setCheckedVouchers(current => current.filter(id => !saved.has(id)));
+    setResolutions(current => current.map(row => saved.get(row.id) ?? row));
+    if (selectedDetailId && saved.has(selectedDetailId)) closeDetailModal();
+    notifyExpenseApprovalChanged();
+    if (initialListPage && initialListPage.page > 1 && saved.size === visibleResolutions.length) navigateList(initialListPage.page - 1);
+    else startListNavigation(() => router.refresh());
+  }
 
   function reviewDrafts(selectedIds?: string[], classify = false) {
     if (!initialListPage || !showDraftActions || draftBusy) return;
@@ -719,8 +741,7 @@ export function ExpenseResolutionPage({
       file.ocrData.items?.map((item) => item.itemName).join(" "),
     ].filter(Boolean).join(" ")).join(" ");
     const match = formState.creationSource === "DIRECT" && !formState.approvalDocumentId && formState.accountAllocations.length === 1
-      ? vendorForEntry(formOptions, formState.vendorName, [formState.subject, formState.reason, formState.memo, evidenceText,
-        ...formState.singleItems.map(item => item.itemName)].join(" "), formState.budgetPeriod) : undefined;
+      ? vendorForEntry(formOptions, formState.vendorName, draftPurpose(formState) + " " + evidenceText, formState.budgetPeriod) : undefined;
     if (match?.detail && match.choice && (match.auto || match.kind === "keyword")) {
       if (formState.expenseDetailId === match.detail.id && formState.accountAllocations[0].accountTitle === match.choice.accountTitle) return formState;
       return { ...classifyExpense(formState, match.detail, match.choice.accountTitle), budgetRecommendation: {
@@ -765,7 +786,7 @@ export function ExpenseResolutionPage({
     if (!isFormOpen || formState.resolutionType === "BATCH" || expenseDetailSelectionRef.current === "MANUAL") return;
     const timer = window.setTimeout(applyAutomaticExpenseDetail, 0);
     return () => window.clearTimeout(timer);
-  }, [formState.evidenceFiles, formState.expenseDetailId, formState.memo, formState.reason, formState.resolutionType, formState.singleItems, formState.subject, formState.vendorBusinessCategory, formState.vendorBusinessType, formState.vendorName, formState.budgetPeriod, formOptions.vendorContext, formOptions.expenseDetails, isFormOpen]);
+  }, [formState.evidenceFiles, formState.expenseDetailId, formState.memo, formState.reason, formState.projectName, formState.relatedMeeting, formState.resolutionType, formState.singleItems, formState.subject, formState.vendorBusinessCategory, formState.vendorBusinessType, formState.vendorName, formState.budgetPeriod, formOptions.vendorContext, formOptions.expenseDetails, isFormOpen]);
 
   async function openCreateModal(bankTransactionId?: string, simple = false) {
     if (isEditingInWorkspace || savingWithdrawals) return;
@@ -1847,7 +1868,9 @@ export function ExpenseResolutionPage({
 
   const approvalForm = budgetReadyToApply && suggestedBudgetForm ? suggestedBudgetForm : formState;
   let sourceApprovalError = "";
-  if ((sourceReview || quick) && isFormOpen && !isFormBudgetLoading) {
+  const reviewBankEdit = Boolean(formEditingResolution && isSourceDraft(formEditingResolution));
+  const validateBankEdit = formEditingResolution && formState.expenseKind === "BANK_POST_APPROVAL" && formState.resolutionType === "SINGLE";
+  if ((sourceReview || quick || validateBankEdit) && isFormOpen && !isFormBudgetLoading) {
     if (viewer && formEditingResolution && !getExpenseAuthorizationReadiness(formEditingResolution).ready
       && !canAutoLinkExpenseAccounts(formEditingResolution, viewer)) {
       sourceApprovalError = "작성자·결재선 계정 연결을 확인해 주세요.";
@@ -1858,7 +1881,7 @@ export function ExpenseResolutionPage({
 
   async function saveResolution(mode: "draft" | "approval-request", keepOpen = false, next = false) {
     if (savingResolution.current || isFormBudgetLoading || isEvidenceUploading) return;
-    const formToSave = mode === "approval-request" || quick ? approvalForm : formState;
+    const formToSave = mode === "approval-request" || quick || reviewBankEdit ? approvalForm : formState;
     const resolutionToSave = buildResolutionForSave(mode, formToSave, formOptions);
     if (!resolutionToSave) return false;
 
@@ -2331,7 +2354,6 @@ export function ExpenseResolutionPage({
         },
         saveNext: !editingResolutionId && !quickConversionSourceId ? () => saveResolution("draft", false, true) : undefined,
       }}
-      ProjectSelect={ExpenseProjectSelect}
       batchImportError={batchImportError}
       batchImportFileName={batchImportFileName}
       batchImportResult={batchImportResult}
@@ -2348,7 +2370,9 @@ export function ExpenseResolutionPage({
           bankId: [...bankIds][0], amount: formTotalAmount, title: accountTitle, month: formState.budgetPeriod + "-01",
           budgetId: formBudgetSnapshot.budgetId, detailId: formState.expenseDetailId || undefined,
         }) : null}
-      budgetLinkPanel={showBudgetLinkPanel ? <ExpenseBudgetLinkPanel budgetSnapshot={formBudgetSnapshot} focusOnOpen={editingBudgetLink} form={formState} details={formOptions.expenseDetails} profiles={budgetProfiles} onReasonChange={(value) => updateFormValue("budgetOverReason", value)} onLink={(detail) => {
+      budgetLinkPanel={showBudgetLinkPanel ? <ExpenseBudgetLinkPanel budgetSnapshot={suggestedBudget || formBudgetSnapshot}
+        proposed={suggestedBudgetForm || undefined} hasOfficialBudget={hasOfficialFormBudget}
+        focusOnOpen={editingBudgetLink} form={formState} details={formOptions.expenseDetails} profiles={budgetProfiles} onReasonChange={(value) => updateFormValue("budgetOverReason", value)} onLink={(detail) => {
         expenseDetailSelectionRef.current = "MANUAL";
         setFormState((current) => ({
           ...current,
@@ -2356,7 +2380,9 @@ export function ExpenseResolutionPage({
           budgetRecommendation: null,
           expenseDetailId: detail.id,
           operationExpenseDetail: detail.name,
-          accountAllocations: current.accountAllocations.map((allocation) => ({ ...allocation, accountTitle: detail.accountTitle ?? allocation.accountTitle, budgetItem: detail.budgetItem })),
+          accountAllocations: current.accountAllocations.map((allocation) => ({ ...allocation,
+            accountTitle: suggestedBudgetForm && suggestedBudgetForm.expenseDetailId === detail.id
+              ? suggestedBudgetForm.accountAllocations[0].accountTitle : detailAccount(detail), budgetItem: detail.budgetItem })),
         }));
       }} /> : undefined}
       formState={formState}
@@ -2462,6 +2488,9 @@ export function ExpenseResolutionPage({
         {draftRequest && <Suspense fallback={<p role="status">상신 화면을 여는 중…</p>}>
           <DraftSubmissionDialog request={draftRequest} onClose={closeDraftReview} onPending={rememberPending} />
         </Suspense>}
+        {voucherRequest && transitionDisbursement && <Suspense fallback={<p role="status">전표를 확인하는 중…</p>}>
+          <VoucherConfirmationDialog rows={voucherRequest} actor={currentUserName} transition={transitionDisbursement} onClose={closeVoucherReview} />
+        </Suspense>}
         <div className="flex flex-col gap-3" ref={workspaceHeaderRef}>
         {saveError && !isFormOpen && !selectedDetail ? <p role="alert" className="rounded-xl border border-orange-300 bg-orange-50 p-4">{saveError}</p> : null}
         {selectedDetailId && !selectedDetail && !dataLoadError ? <p role="alert" className="rounded-xl border p-4">해당 지출결의서를 열 수 없어요. 결의서번호와 조회 권한을 확인해줘.</p> : null}
@@ -2548,7 +2577,7 @@ export function ExpenseResolutionPage({
                 <details className="w-full" onToggle={event => { if (event.currentTarget.open) setFiltersOpened(true); }}>
                   <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-bold [&::-webkit-details-marker]:hidden"><SlidersHorizontal aria-hidden="true" className="size-3.5" /> 상세필터{activeFilterCount ? ` ${activeFilterCount}` : ""}</summary>
                   {filtersOpened && <Suspense fallback={<p role="status">상세필터를 여는 중…</p>}>
-                    <ResolutionFilters filters={filters} onChange={next => { setFilters(next); setCheckedDrafts([]); }} legacySmallExpenseCount={legacySmallExpenseCount} />
+                    <ResolutionFilters filters={filters} onChange={next => { setFilters(next); setCheckedDrafts([]); setCheckedVouchers([]); }} legacySmallExpenseCount={legacySmallExpenseCount} />
                   </Suspense>}
                   <label className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
                     추가 보기
@@ -2565,20 +2594,14 @@ export function ExpenseResolutionPage({
                 {monthFilter ? <button className="text-xs font-semibold text-[var(--color-deep-cobalt)] underline" onClick={() => changeResolutionMonth("")} type="button">전체 기간</button> : null}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-stone)]">
-                <p aria-live="polite">{formatFinanceMonth(monthFilter)} · {activeTabItem.label} {initialListPage?.total ?? visibleResolutions.length}건{initialListPage ? ` · ${initialListPage.page}/${initialListPage.totalPages} 페이지` : ""}</p>
+                <p aria-live="polite">{formatFinanceMonth(monthFilter)} · {activeTabItem.label} {initialListPage?.total ?? visibleResolutions.length}건{initialListPage ? ` · ${initialListPage.page}/${initialListPage.totalPages} 페이지` : ""}{vouchers && " · 단계별 합계는 현재 페이지 기준"}</p>
                 <button className="inline-flex items-center gap-1 font-semibold hover:underline" onClick={exportVisibleExpenseResolutions} type="button"><FileSpreadsheet aria-hidden="true" className="size-3.5" /> {initialListPage ? "현재 페이지 엑셀" : "엑셀"}</button>
                 {initialListPage && ((activeTab !== listScope) || activeFilterCount > 0) ? <p className="w-full">{showDraftActions ? "목록은 현재 페이지에, 전체 상신은 모든 페이지에 상세필터를 적용합니다." : "상태와 상세필터는 현재 페이지에 적용돼."}</p> : null}
                 {monthFilter ? <p className="w-full">실제 지출일이 없는 결의서는 월 검색에서 제외돼.</p> : null}
               </div>
             </div>
-            {showDraftActions && <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-slate-50 px-3 py-2 text-xs font-semibold">
-              <label className="mr-auto inline-flex items-center gap-2">
-                <input type="checkbox" className="size-4" checked={draftIds.length > 0 && checkedIds.length === draftIds.length}
-                  ref={node => { if (node) node.indeterminate = checkedIds.length > 0 && checkedIds.length < draftIds.length; }}
-                  disabled={draftBusy || !draftIds.length} onChange={event => setCheckedDrafts(event.target.checked ? draftIds : [])} />
-                현재 페이지 선택
-              </label>
-              {checkedIds.length > 0 && <span>{visibleResolutions.reduce((sum, row) => sum + (checkedIds.includes(row.id) ? row.totalPaymentAmount : 0), 0).toLocaleString("ko-KR")}원</span>}
+            {drafts && initialListPage && <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-blue-50/60 px-3 py-2 text-xs font-semibold text-blue-950">
+              <StageSelection selection={drafts} rows={visibleResolutions} label={vouchers ? "현재 페이지 상신 대기 선택" : "현재 페이지 선택"} title="상신 대기" />
               <Button size="sm" type="button" variant="outline" disabled={draftBusy || !initialListPage.total}
                 onClick={() => reviewDrafts(checkedIds.length ? checkedIds : undefined, true)}>{checkedIds.length ? "선택" : "전체"} 자동 분류·예산 검증</Button>
               <Button size="sm" type="button" variant="outline" disabled={draftBusy || !checkedIds.length}
@@ -2593,11 +2616,19 @@ export function ExpenseResolutionPage({
               </div>}
               {unappliedSearch && <p className="w-full text-amber-800">변경한 검색어를 먼저 검색해 주세요.</p>}
             </div>}
+            {vouchers && <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-900">
+              <StageSelection selection={vouchers} rows={voucherRows} label="현재 페이지 전표 확정 대기 선택" title="전표 확정 대기" />
+              <Button size="sm" type="button" variant="outline" disabled={draftBusy || !vouchers.checked.length}
+                onClick={() => setVoucherRequest(voucherRows.filter(row => vouchers.checked.includes(row.id)))}>
+                선택 전표 확정{vouchers.checked.length ? ` ${vouchers.checked.length}건` : ""}
+              </Button>
+              {!drafts && unappliedSearch && <p className="w-full text-amber-800">변경한 검색어를 먼저 검색해 주세요.</p>}
+            </div>}
             <div ref={listViewport} onScroll={event => { listScrollTop.current = event.currentTarget.scrollTop; }} aria-busy={isListNavigationPending} className="max-h-[calc(100dvh-21rem)] min-h-36 flex-1 overflow-auto xl:max-h-none xl:min-h-0">
               <table aria-label="지출결의서 목록" className={`${styles.list} w-full table-fixed border-collapse text-left text-sm`}>
                 <thead className="sticky top-0 z-[1] bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
                   <tr>
-                    <th aria-sort={sortOrder === "expense_date_asc" ? "ascending" : sortOrder === "expense_date_desc" ? "descending" : "none"} className={`${showDraftActions ? styles.draftDate : "w-[23%]"} px-2 py-2.5 sm:px-3`} scope="col">
+                    <th aria-sort={sortOrder === "expense_date_asc" ? "ascending" : sortOrder === "expense_date_desc" ? "descending" : "none"} className={`${drafts || vouchers ? styles.draftDate : "w-[23%]"} px-2 py-2.5 sm:px-3`} scope="col">
                       <button aria-label={sortOrder === "expense_date_asc" ? "실제 지출일 최신순으로 정렬" : "실제 지출일 오래된순으로 정렬"} className="inline-flex items-center gap-1 hover:underline" disabled={isListNavigationPending} onClick={() => toggleSort("expense_date")} type="button">지출일 <ArrowDownUp aria-hidden="true" className="size-3" /></button>
                     </th>
                     <th className="px-2 py-2.5 sm:px-3" scope="col"
@@ -2613,9 +2644,7 @@ export function ExpenseResolutionPage({
                 <tbody className="divide-y divide-[var(--color-soft-border)]">
                   {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{listScope === "actionable" ? "현재 조건에 해당하는 처리할 일이 없습니다." : processedScope ? "조건에 맞는 내 승인·반려 이력이 없어." : mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
                   <ResolutionRows visibleResolutions={visibleResolutions} selectedDetailId={selectedDetailId}
-                    selection={showDraftActions ? { draftIds, checkedIds, disabled: draftBusy,
-                      toggle: id => setCheckedDrafts(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]),
-                    } : undefined}
+                    drafts={drafts} vouchers={vouchers}
                     actionableScope={listScope === "actionable"} viewer={viewer} processedScope={processedScope} decisions={initialListPage?.myDecisions} openDetailModal={openListDetail} />
                 </tbody>
               </table>

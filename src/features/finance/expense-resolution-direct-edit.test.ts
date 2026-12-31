@@ -92,7 +92,7 @@ it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger wor
   const rows = [
     { ...expenseResolutionFixture({ id: "budget", expenseKind: "BANK_POST_APPROVAL" }), binding },
     { ...expenseResolutionFixture({ id: "returned", approvalStatus: "반려" }), binding },
-    { ...expenseResolutionFixture({ id: "ledger", approvalStatus: "승인완료", paymentStatus: "지급완료", voucherStatus: "전표초안" }), binding },
+    { ...expenseResolutionFixture({ id: "ledger", approvalStatus: "승인완료", paymentStatus: "지급완료", voucherStatus: "전표초안", voucherNo: "지출-1" }), binding },
     { ...expenseResolutionFixture({ id: "ordinary" }), budgetSnapshot: undefined, binding },
     { ...expenseResolutionFixture({ id: "complete", approvalStatus: "승인완료", paymentStatus: "지급완료", voucherStatus: "전표확정" }), binding },
   ];
@@ -100,6 +100,10 @@ it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger wor
     auth: { persistSession: false, autoRefreshToken: false, storageKey: `shared-queue-${permission}` },
     global: { fetch: async input => {
       const url = new URL(String(input));
+      if (url.pathname.endsWith("/workflow_transactions")) {
+        expect(url.searchParams.get("source_id")).toBe("in.(ledger)");
+        return Response.json([{ source_id: "ledger", id: "integrated" }]);
+      }
       if (url.searchParams.has("id")) {
         expect(url.searchParams.get("id")).toBe("in.(budget,returned,ledger)");
         return Response.json(rows.slice(0, 3).reverse());
@@ -116,6 +120,7 @@ it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger wor
     ["budget", "예산 귀속 확인"], ["returned", "반려 후 수정"], ["ledger", "회계 확인"],
   ]);
   expect(page?.pagination.total).toBe(3);
+  expect(page?.items.find(item => item.id === "ledger")?.workflowTransactionId).toBe("integrated");
 });
 
 it("reads approval history only for legacy candidates and keeps an outdated approval route out of the work list", async () => {

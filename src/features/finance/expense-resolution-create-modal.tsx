@@ -1,10 +1,10 @@
 "use client";
 
-import { ExpenseQuickEntry } from "./expense-quick-entry";
+import { AccountAllocationEditor, SingleExpenseItemsEditor } from "./expense-allocation-editors";
 import { ExpenseEntryRecovery } from "./expense-entry-recovery";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
 import { finishFinanceTask } from "./finance-timing";
-import type { ExpenseProjectSelect } from "./expense-project-select";
+import { ExpenseProjectSelect as ProjectSelect } from "./expense-project-select";
 import type { ExpenseResolutionListItem } from "./expense-resolution-list";
 import { cardMethods } from "./expense-tax";
 
@@ -32,7 +32,6 @@ import type { EvidenceOcrJobProgress } from "./expense-evidence";
 import type { ExpenseResolutionImportResult } from "./expense-resolution-import";
 import type { ExecutionMethod, ExpenseBurdenType, ExpenseInputMethod, ExpenseTiming, ResolutionMode } from "./expense-resolution-domain";
 import {
-  AccountAllocationEditor,
   accountTitleOptions,
   BudgetProfilesContext,
   BudgetRow,
@@ -40,7 +39,6 @@ import {
   ExpenseResolutionBasicEditFields,
   FormSection,
   QuestionChoiceGroup,
-  SingleExpenseItemsEditor,
   TextareaInput,
   TextInput,
 } from "./expense-resolution-fields";
@@ -88,6 +86,7 @@ const DraftDocument = lazy(() => import("./expense-resolution-paper-fields").the
 const BudgetInspector = lazy(() => import("./expense-budget-inspector").then(module => ({ default: module.ExpenseBudgetInspector })));
 
 const BudgetPanel = lazy(() => import("./resolution-budget-panel"));
+const ExpenseQuickEntry = lazy(() => import("./expense-quick-entry").then(module => ({ default: module.ExpenseQuickEntry })));
 const BatchExpenseItemsSection = lazy(() => import("./expense-batch-item-editor"));
 
 export function ExpenseResolutionCreateModal({
@@ -95,7 +94,6 @@ export function ExpenseResolutionCreateModal({
   editingId,
   refreshProfiles,
   onSaveForFunding,
-  ProjectSelect,
   bankTransactionCandidates,
   cardTransactionCandidates,
   approvalDocuments,
@@ -182,7 +180,6 @@ export function ExpenseResolutionCreateModal({
   budgetSnapshot: BudgetSnapshot;
   hasOfficialBudget: boolean;
   automaticBudget?: { form: ResolutionFormState; snapshot: BudgetSnapshot };
-  ProjectSelect: typeof ExpenseProjectSelect;
   budgetLinkPanel?: ReactNode;
   debitPreview?: ReactNode;
   formState: ResolutionFormState;
@@ -241,11 +238,12 @@ export function ExpenseResolutionCreateModal({
   const budgetShortage = automaticBudgetShortage || (formState.resolutionType === "SINGLE" && hasOfficialBudget &&
     !formState.approvalDocumentId && (reviewBudget.annualRemainingAmount ?? 0) < 0);
   const needsBudgetLink = Boolean(budgetLinkPanel && !hasOfficialBudget && !formState.budgetOverReason.trim() && !automaticBudget);
+  const bankEdit = isEditing && formState.expenseKind === "BANK_POST_APPROVAL" && formState.resolutionType === "SINGLE";
   const approvalBlockReason = !canRequestApproval
     ? "연결된 작성자가 승인요청할 수 있습니다. 수정사항은 저장할 수 있습니다."
     : budgetShortage ? "예상 잔액이 부족합니다. 예산항목과 집행금액을 확인해 주세요."
     : needsBudgetLink ? "승인요청 전에 공식 예산을 연결하거나 예산 외 집행 사유를 입력해 주세요."
-    : sourceApprovalError || (sourceReview ? budgetError : undefined);
+    : sourceApprovalError || (bankEdit ? assistant.validation : undefined) || ((sourceReview || bankEdit) ? budgetError : undefined);
   const today = seoulToday();
   const isBankPostApproval = formState.expenseKind === "BANK_POST_APPROVAL";
   const route = isBankPostApproval ? resolveBankPostApprovalRoute(formState.approvalRoute, formState.author) : formState.approvalRoute;
@@ -457,8 +455,8 @@ export function ExpenseResolutionCreateModal({
     setCurrentStep(stepOneLabels.includes(label) ? 1 : 2);
   };
   const stepOneLabels = ["건명 입력", "프로젝트 선택", "지급계좌 확인", "실제 출금일", "통장 출금거래 연결", "기안 근거 확인", "집행방식", "비용부담 유형", "원 사전결의 연결"];
-  const annualBudget = budgetSnapshot.annualRemainingAmount !== undefined;
-  const projectedBudgetRemaining = budgetSnapshot.annualRemainingAmount ?? budgetSnapshot.remainingBudgetAmount;
+  const annualBudget = reviewBudget.annualRemainingAmount !== undefined;
+  const projectedBudgetRemaining = reviewBudget.annualRemainingAmount ?? reviewBudget.remainingBudgetAmount;
   const evidenceCount = formState.evidenceFiles.length;
   const hasEvidenceReason = ["ALTERNATIVE", "DEFICIENT", "NONE"].includes(formState.evidenceStatus) && Boolean(formState.missingEvidenceReason.trim());
   const reviewItems = [
@@ -474,7 +472,7 @@ export function ExpenseResolutionCreateModal({
     ...(isBankPostApproval ? [{ complete: Boolean(formState.postApprovalReason.trim()), label: "사후결의 사유" }] : []),
     ...(sourceReview ? [{ complete: !/기안/.test(sourceApprovalError), label: "기안 근거 확인" }] : []),
     {
-      complete: isBankPostApproval && !isBatch
+      complete: automaticBudget ? !automaticBudgetShortage : isBankPostApproval && !isBatch
         ? Boolean(budgetSnapshot.budgetId ? projectedBudgetRemaining >= 0 : formState.budgetOverReason.trim())
         : Boolean(formState.budgetItem) && (projectedBudgetRemaining >= 0 || (!budgetSnapshot.budgetId && Boolean(formState.budgetOverReason.trim()))),
       label: "예산 확인",
@@ -510,6 +508,9 @@ export function ExpenseResolutionCreateModal({
   const incompleteReviewItems = reviewItems.filter((item) => !item.complete);
   const firstSourceRepair = incompleteReviewItems.find(item => item.label !== "예산 확인");
   const sourceRepair = needsBudgetLink || budgetShortage ? { label: "예산 귀속 확인", open: openBudgetFields }
+    : /사후결의 사유/.test(approvalBlockReason ?? "") ? { label: "사후결의 사유 입력", open: () => moveToReviewField("사후결의 사유") }
+    : /기안 생략 사유/.test(approvalBlockReason ?? "") ? { label: "기안 생략 사유 입력", open: () => moveToReviewField("기안 근거 확인") }
+    : /증빙/.test(approvalBlockReason ?? "") ? { label: "증빙 보완", open: () => moveToReviewField(`${formState.evidenceType} 첨부`) }
     : firstSourceRepair ? {
       label: firstSourceRepair.label.endsWith(" 첨부") ? "증빙 보완" : "보완하기",
       open: () => moveToReviewField(firstSourceRepair.label),
@@ -517,8 +518,8 @@ export function ExpenseResolutionCreateModal({
   const budgetInspector = (compact: boolean) => (
     <Suspense fallback={<p role="status">예산을 불러오는 중…</p>}>
       <BudgetInspector compact={compact} heading={compact ? "예산 판단" : "예산 현황"}
-        budget={compact ? reviewBudget : budgetSnapshot} budgetDataError={budgetError}
-        budgetItem={(compact && automaticBudget?.form.budgetItem) || formState.budgetItem} budgetOverReason={formState.budgetOverReason}
+        budget={reviewBudget} budgetDataError={budgetError}
+        budgetItem={automaticBudget?.form.budgetItem || formState.budgetItem} budgetOverReason={formState.budgetOverReason}
         approvalDocumentId={selectedApprovalDocument?.id} approvalDocumentNo={selectedApprovalDocument?.documentNo} linkedApproval={selectedApprovalDocument} />
     </Suspense>
   );
@@ -731,10 +732,21 @@ export function ExpenseResolutionCreateModal({
             options={assistant.options} restore={assistant.replace} quick={quick} busy={isSaving} />
           {!quick && (formState.projectName !== assistant.rawForm.projectName || formState.approvalSkipReason !== assistant.rawForm.approvalSkipReason) &&
             <p className="mt-1 text-xs font-medium text-emerald-800">운영비 자동 설정 · {[formState.projectName, formState.approvalSkipReason].filter(Boolean).join(" · ")} <button className="underline" type="button" onClick={() => moveToField(1, "expense-project-name")}>변경</button></p>}
+          {!quick && bankEdit && !busy && !budgetError && !isApprovalReview && (
+            <div role="status" className={`mt-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${approvalBlockReason ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
+              <strong>{approvalBlockReason ? "확인 필요" : "상신 가능"}</strong>
+              <span>{approvalBlockReason || [quickForm.accountAllocations[0]?.accountTitle, quickForm.operationExpenseDetail,
+                formatExpenseResolutionAmount(totalAmount), automaticBudget && "공식 예산 자동 연결 예정"].filter(Boolean).join(" · ")}</span>
+              {approvalBlockReason && canRequestApproval && (/계정 연결/.test(approvalBlockReason)
+                ? <a className="underline" href="/finance/expense-authorizations" target="_blank" rel="noreferrer">결재 계정 확인</a>
+                : sourceRepair && <Button onClick={sourceRepair.open} size="sm" variant="outline" type="button">{sourceRepair.label}</Button>)}
+              {budgetShortage && <a className="underline" href="/basic-info/approval" target="_blank" rel="noreferrer">예산 조정</a>}
+            </div>
+          )}
           {isApprovalReview && approvalBlockReason && !sourceReview ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900">
               <p id="expense-approval-block" role="status">{approvalBlockReason}</p>
-              {canRequestApproval && (needsBudgetLink || automaticBudgetShortage) ? <Button onClick={openBudgetFields} size="sm" type="button" variant="outline">예산 귀속 확인</Button> : null}
+              {canRequestApproval && sourceRepair ? <Button onClick={sourceRepair.open} size="sm" type="button" variant="outline">{sourceRepair.label}</Button> : null}
             </div>
           ) : null}
           {recognizing ? <p role="status">증빙에서 거래 정보를 읽는 중…</p> : null}
@@ -797,7 +809,8 @@ export function ExpenseResolutionCreateModal({
           </section>
           <section aria-label="지출결의 입력" className={`@container min-h-0 min-w-0 flex-1 flex-col lg:flex lg:border-l ${showMobilePaper || (showLedger && mobileBudget) ? "hidden" : "flex"}`}>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {quick ? <ExpenseQuickEntry form={quickForm} options={assistant.options} busy={busy} locked={assistant.locked}
+        {quick ? <Suspense fallback={<p role="status" className="p-4">간편 작성 화면을 불러오는 중…</p>}>
+          <ExpenseQuickEntry form={quickForm} options={assistant.options} busy={busy} locked={assistant.locked}
           automatic={quickForm.projectName !== assistant.rawForm.projectName || quickForm.approvalSkipReason !== assistant.rawForm.approvalSkipReason}
           favoriteKey={assistant.favoriteKey} replace={next => assistant.replace({
             ...next,
@@ -815,7 +828,8 @@ export function ExpenseResolutionCreateModal({
           onAttach={files => void onUploadEvidenceFiles(files)} onRemove={onRemoveEvidenceFile} onOpen={onOpenEvidenceOriginal}
           uploadError={evidenceUploadError} amount={totalAmount} budget={reviewBudget} official={official} error={quickError}
           approvalLine={selectedApprovalRoute?.approvalLine.map(s => s.approver).join(" → ") || "결재선 확인"}
-          openGeneral={() => { setQuick(false); setCurrentStep(1); }} /> : <>
+          openGeneral={() => { setQuick(false); setCurrentStep(1); }} />
+        </Suspense> : <>
         {isEditing ? (
           <>
             <div aria-label="상세 수정" className="sticky top-0 z-10 flex flex-wrap gap-1 border-b bg-white p-2" role="group">
@@ -1341,15 +1355,15 @@ export function ExpenseResolutionCreateModal({
                   {!isBatch ? <p className={Math.abs(allocationDifference) <= 0.5 ? "font-bold text-[var(--color-green-ink)]" : "font-bold text-[var(--color-tangerine)]"}>{Math.abs(allocationDifference) <= 0.5 ? "✓ 계정과목 분할합계 = 총지급액" : `! 계정과목 분할금액을 ${formatExpenseResolutionAmount(Math.abs(allocationDifference))} ${allocationDifference > 0 ? "늘려" : "줄여"}주세요.`}</p> : null}
                   {formState.expenseTiming === "SETTLEMENT" ? <p className="font-bold text-[var(--color-deep-cobalt)]">선지급액 - 실제 사용액 = {formatExpenseResolutionAmount(settlementDifference)}</p> : null}
                 </div>
-                {!budgetLinkPanel && isBankPostApproval && !isBatch && !budgetSnapshot.budgetId ? (
+                {!budgetLinkPanel && isBankPostApproval && !isBatch && !reviewBudget.budgetId ? (
                   <p className="mt-3 text-sm font-semibold text-amber-900">공식 예산 세부항목과 귀속월을 연결해줘. 예산 외 지출이라면 집행 사유를 입력해줘.</p>
                 ) : null}
                 {!budgetLinkPanel && annualBudget && projectedBudgetRemaining < 0 ? (
                   <p className="text-sm font-semibold text-[var(--color-tangerine)]">연간 승인예산이 {formatExpenseResolutionAmount(-projectedBudgetRemaining)} 부족해. 예산 조정이 반영되면 다시 확인해줘.</p>
                 ) : null}
-                {!budgetLinkPanel && ((!annualBudget && projectedBudgetRemaining < 0) || (isBankPostApproval && !isBatch && !budgetSnapshot.budgetId)) ? (
+                {!budgetLinkPanel && ((!annualBudget && projectedBudgetRemaining < 0) || (isBankPostApproval && !isBatch && !reviewBudget.budgetId)) ? (
                   <div className="mt-3">
-                    <TextareaInput label={isBankPostApproval && !budgetSnapshot.budgetId ? "예산 외 집행 사유" : "예산초과 사유"} onChange={(value) => onChange("budgetOverReason", value)} value={formState.budgetOverReason} />
+                    <TextareaInput label={isBankPostApproval && !reviewBudget.budgetId ? "예산 외 집행 사유" : "예산초과 사유"} onChange={(value) => onChange("budgetOverReason", value)} value={formState.budgetOverReason} />
                   </div>
                 ) : null}
                 {!isEditing ? <div className="mt-3">
@@ -1611,11 +1625,11 @@ export function ExpenseResolutionCreateModal({
 
             {currentStep === 3 ? <><section className="mb-3 rounded-lg bg-white p-3">
               <h3 className="text-base font-bold" id="expense-approval-review-title" tabIndex={-1}>승인 전 확인</h3>
-              {sourceReview && !isBudgetLoading && !isEvidenceUploading ? (
+              {(sourceReview || (bankEdit && !approvalBlockReason)) && !isBudgetLoading && !isEvidenceUploading ? (
                 <div className={approvalBlockReason ? "mt-2 text-sm text-amber-900" : "mt-2 text-sm text-emerald-800"} role="status">
                   <strong>{approvalBlockReason ? "확인 필요" : "상신 가능"}</strong>
                   {approvalBlockReason ? <p>{approvalBlockReason}</p> : null}
-                  {/계정 연결/.test(sourceApprovalError) ? <a className="underline" href="/finance/expense-authorizations" target="_blank" rel="noreferrer">결재 계정 확인</a> : null}
+                  {/계정 연결/.test(sourceApprovalError ?? "") ? <a className="underline" href="/finance/expense-authorizations" target="_blank" rel="noreferrer">결재 계정 확인</a> : null}
                 </div>
               ) : null}
               <div className="mt-2 flex flex-wrap gap-x-3 text-xs font-semibold text-[var(--color-stone)]">

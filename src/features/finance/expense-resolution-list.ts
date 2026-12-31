@@ -27,6 +27,11 @@ export function isExpenseResolutionDocument(resolution: ExpenseResolutionListIte
   return Boolean(resolution && "budgetSnapshot" in resolution);
 }
 
+export function isPendingExpenseVoucher(row: Pick<ExpenseResolutionListItem, "approvalStatus" | "paymentStatus" | "voucherStatus" | "voucherNo" | "workflowTransactionId">) {
+  return row.approvalStatus === "승인완료" && row.paymentStatus === "지급완료"
+    && row.voucherStatus === "전표초안" && Boolean(row.voucherNo) && !row.workflowTransactionId;
+}
+
 export const expenseResolutionListPageSize = 25;
 export const expenseResolutionAttentionOptions = [
   { value: "evidence", label: "증빙 미첨부" },

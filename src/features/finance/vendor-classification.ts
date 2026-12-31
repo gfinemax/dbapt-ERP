@@ -1,5 +1,7 @@
 import { recommendOperatingExpenseDetail } from "./expense-budget-recommendation";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
+import type { ManagedExpenseResolution } from "./expense-resolution-types";
+import type { OperatingExpenseDetail } from "./operating-budget-classification";
 
 export type VendorChoice = {
   detailId: string; budgetId: string; accountTitle: string; budgetItem: string; name: string; code: string;
@@ -14,7 +16,7 @@ export type VendorTarget = {
 };
 export type VendorSelection = VendorTarget & Pick<VendorChoice, "accountTitle" | "detailId" | "budgetId"> & { remember: boolean };
 export type VendorDraft = VendorTarget & {
-  number: string; subject: string; amount: number; account: string; suggestion?: VendorChoice; reason: string;
+  number: string; subject: string; amount: number; account: string; suggestion?: VendorChoice; reason: string; requiresReview?: boolean;
 };
 
 export function vendorKey(name?: string) {
@@ -28,10 +30,56 @@ export function explicitAccount(name?: string | null) {
 export const specialPurpose = /총회|이사회|대의원|회의|업무추진|접대|실태조사|사업부지|조합원 환불|예비비|사업비/;
 
 // The historical account encodes the detail too. Never widen it to all welfare items.
-export function matchesVendorAccount(account: string, choice: VendorChoice) {
+export function matchesVendorAccount(account: string, choice: Pick<VendorChoice, "accountTitle" | "budgetItem" | "code">) {
   return !account || account === choice.accountTitle ||
     (account === "복리후생비(식대)" && choice.accountTitle === "복리후생비" &&
       choice.budgetItem === "복리후생비" && choice.code === "WELFARE-MEAL");
+}
+
+type DraftPurpose = Pick<ManagedExpenseResolution, "subject" | "reason" | "memo" | "projectName" | "singleItems" | "relatedMeeting">;
+
+export function draftPurpose(doc: DraftPurpose) {
+  return [doc.subject, doc.reason, doc.memo, doc.projectName, doc.relatedMeeting?.trim() && "회의",
+    ...(doc.singleItems ?? []).map(item => item.itemName)].join(" ");
+}
+
+export function detailAccount(detail: OperatingExpenseDetail) {
+  return detail.accountTitle || detail.budgetItem.split(">").at(-1)?.trim() || "";
+}
+
+export function matchesDetailAccount(account: string, detail: OperatingExpenseDetail) {
+  return Boolean(account) && matchesVendorAccount(account, { ...detail, accountTitle: detailAccount(detail) });
+}
+
+// Only a confirmed merchant match or an explicit legacy subaccount can replace
+// the draft account. Keywords and other drafts remain review suggestions.
+export function operatingDraftMatch(doc: DraftPurpose & Pick<ManagedExpenseResolution,
+  "accountAllocations" | "expenseType" | "vendorName" | "expenseDetailId" | "operationExpenseDetail" |
+  "budgetItem" | "creationSource" | "resolutionType" | "approvalDocumentId" | "expenseKind">,
+  period: string, details: OperatingExpenseDetail[], context?: VendorContext) {
+  if (doc.expenseKind !== "BANK_POST_APPROVAL" || doc.expenseType !== "운영비" || doc.creationSource !== "DIRECT"
+    || doc.approvalDocumentId || doc.resolutionType !== "SINGLE" || doc.accountAllocations?.length !== 1 || doc.expenseDetailId) return;
+  const allocation = doc.accountAllocations[0];
+  const account = explicitAccount(allocation.accountTitle);
+  const purpose = draftPurpose(doc);
+  const review = { review: true } as const;
+  if (specialPurpose.test(purpose)) return review;
+  const result = context && String(context.year) === period.slice(0, 4) && doc.vendorName?.trim()
+    ? suggestVendor(context, doc.vendorName, purpose, account) : undefined;
+  if (result?.kind === "review") return review;
+  const choice = result?.kind === "rule" || result?.kind === "confirmed" ? result.choice : undefined;
+  if (!choice && account !== "복리후생비(식대)") return;
+  const matches = details.filter(d => d.status === "CONFIRMED" && d.budgetId && (choice
+    ? d.id === choice.detailId && d.budgetId === choice.budgetId && d.budgetItem === choice.budgetItem
+      && d.code === choice.code && (!d.accountTitle || d.accountTitle === choice.accountTitle)
+    : matchesDetailAccount(account, d)));
+  if (matches.length !== 1) return review;
+  const detail = matches[0];
+  const accountTitle = choice?.accountTitle ?? detailAccount(detail);
+  const allowed = ["", "운영비", account, accountTitle, detail.budgetItem, "예산 미편성 > " + allocation.accountTitle?.trim()];
+  if ([doc.budgetItem, allocation.budgetItem].some(item => !allowed.includes(item?.trim() ?? "")) ||
+    !["", account, accountTitle, detail.name].includes(explicitAccount(doc.operationExpenseDetail))) return review;
+  return { review: false, detail, accountTitle } as const;
 }
 
 export function suggestVendor(context: VendorContext, vendor: string, purpose: string, account = "") {

@@ -6,6 +6,8 @@ import { getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError, type Expen
 import { normalizeFinanceMonth } from "./expense-resolution-list";
 import { refreshOpenExpenseResolutionBudgetSnapshots } from "./expense-resolution-budget-refresh";
 import { listOperatingExpenseDetails } from "./operating-budget-repository";
+import { operatingDraftMatch } from "./vendor-classification";
+import { loadVendorContext } from "./vendor-context.server";
 import type { BudgetProfile, ManagedExpenseResolution } from "./expense-resolution-types";
 
 export { getExpenseResolutionBudgetLinkError } from "./expense-resolution-budget-link";
@@ -54,9 +56,11 @@ export async function prepareAutomaticExpenseBudgetLink(
   resolution: ManagedExpenseResolution,
   organizationId: string,
   loadedProfiles?: Record<string, BudgetProfile>,
+  actorId?: string,
 ) {
   if (resolution.approvalStatus !== "작성중" || resolution.resolutionType !== "SINGLE"
-    || resolution.budgetId || (resolution.accountAllocations?.length ?? 0) > 1
+    || resolution.budgetId || resolution.correctedAccountSubjectId || resolution.approvalPolicy?.kind === "HISTORICAL"
+    || (resolution.accountAllocations?.length ?? 0) > 1
     || !getExpenseResolutionBudgetLinkError(resolution, undefined)) return undefined;
 
   const period = normalizeFinanceMonth(resolution.budgetMonth?.slice(0, 7))
@@ -74,10 +78,17 @@ export async function prepareAutomaticExpenseBudgetLink(
     reason: resolution.reason,
     subject: resolution.subject,
   }, { requireUnambiguous: true });
-  if (!resolution.expenseDetailId && !recommendation?.detailCode) return undefined;
-
-  const details = await listOperatingExpenseDetails(organizationId, Number(period.slice(0, 4)));
-  const matches = details.filter((detail) => resolution.expenseDetailId
+  const vendorDraft = !resolution.expenseDetailId && resolution.expenseKind === "BANK_POST_APPROVAL"
+    && resolution.creationSource === "DIRECT" && resolution.expenseType === "운영비" && !resolution.approvalDocumentId;
+  if (!vendorDraft && !resolution.expenseDetailId && !recommendation?.detailCode) return undefined;
+  const year = Number(period.slice(0, 4));
+  const [details, context] = await Promise.all([
+    listOperatingExpenseDetails(organizationId, year),
+    vendorDraft && actorId && resolution.vendorName?.trim() ? loadVendorContext(organizationId, year, actorId) : undefined,
+  ]);
+  const match = operatingDraftMatch(resolution, period, details, context);
+  if (match?.review) return undefined;
+  const matches = match ? [match.detail] : details.filter((detail) => resolution.expenseDetailId
     ? detail.id === resolution.expenseDetailId
     : detail.code === recommendation?.detailCode);
   const [detail] = matches;
@@ -89,7 +100,9 @@ export async function prepareAutomaticExpenseBudgetLink(
     budgetItem: detail.budgetItem,
     expenseDetailId: detail.id,
     operationExpenseDetail: detail.name,
-    accountAllocations: resolution.accountAllocations?.map((allocation) => ({ ...allocation, budgetItem: detail.budgetItem })),
+    representativeAccountTitle: match?.accountTitle ?? resolution.representativeAccountTitle,
+    accountAllocations: resolution.accountAllocations?.map((allocation) => ({ ...allocation,
+      accountTitle: match?.accountTitle ?? allocation.accountTitle, budgetItem: detail.budgetItem })),
     budgetSnapshot: { ...resolution.budgetSnapshot, budgetPeriod: period },
   };
   const [profiles, reservationCredits] = await Promise.all([
@@ -108,7 +121,7 @@ export async function loadExpenseDetailBudget(resolution: ManagedExpenseResoluti
   const view = await loadExpenseResolutionBudgetView([resolution], actor.organization_id);
   const automatic = resolution.expenseKind === "BANK_POST_APPROVAL" && resolution.approvalPolicy?.kind !== "HISTORICAL"
     && resolution.authorization?.author_user_id === actor.user_id
-    ? await prepareAutomaticExpenseBudgetLink(resolution, actor.organization_id, view.budgetProfiles)
+    ? await prepareAutomaticExpenseBudgetLink(resolution, actor.organization_id, view.budgetProfiles, actor.user_id)
       .catch(() => undefined)
     : undefined;
   return {

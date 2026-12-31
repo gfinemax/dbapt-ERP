@@ -43,7 +43,7 @@ import { loadExpenseResolutionFormOptions } from "@/features/finance/expense-res
 import { createExpenseResolutionInternalId } from "@/features/finance/expense-resolution-form-options";
 import { getExpenseResolutionDetailFromSupabase, getNextExpenseResolutionNoFromSupabase } from "@/features/finance/expense-resolution-repository";
 import { listExpenseBudgetProfiles } from "@/features/finance/budget-profile-repository";
-import { expenseResolutionListPageSize, normalizeFinanceMonth } from "@/features/finance/expense-resolution-list";
+import { expenseResolutionListPageSize, isPendingExpenseVoucher, normalizeFinanceMonth } from "@/features/finance/expense-resolution-list";
 import { buildExpenseResolutionExportCsv } from "@/features/finance/expense-resolution-export";
 import { assertNoOtherBankResolution, readPendingWithdrawals } from "@/features/finance/expense-pending-withdrawals";
 import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCorrectionOptions } from "@/features/finance/expense-resolution-correction";
@@ -888,7 +888,7 @@ async function transitionExpenseApprovalForRecord(
   const settings = batch ? batch.settings : await getExpenseComplianceSettings(actor.organization_id);
   const isFinal = index === current.approvalLine.length - 1;
   const automaticLink = input.command === "REQUEST" && !batch
-    ? await prepareAutomaticExpenseBudgetLink(current, actor.organization_id)
+    ? await prepareAutomaticExpenseBudgetLink(current, actor.organization_id, undefined, actor.user_id)
     : undefined;
   const approvalResolution = automaticLink ?? current;
   const budgetPeriod = approvalResolution.budgetSnapshot?.budgetPeriod;
@@ -902,6 +902,9 @@ async function transitionExpenseApprovalForRecord(
     ? createExpenseBudgetDecisionSnapshot(liveBudgetResolution, budgetLookupStatus)
     : undefined;
   if (input.command === "REQUEST" || input.command === "APPROVE" && isFinal) {
+    if (automaticLink && (automaticLink.budgetSnapshot.annualRemainingAmount ?? automaticLink.budgetSnapshot.remainingBudgetAmount) < 0) {
+      throw new ApprovalWorkflowError("예상 잔액이 부족합니다. 예산 조정 또는 집행금액을 확인해 주세요.");
+    }
     const budgetLinkError = getExpenseResolutionBudgetLinkError(approvalResolution, budgetLookupStatus);
     if (budgetLinkError) throw new ApprovalWorkflowError(budgetLinkError);
     if (input.command === "REQUEST") {
@@ -1190,7 +1193,8 @@ export async function transitionExpenseDisbursementAction(input: DisbursementTra
   if (!inserted) throw new Error("지급 처리 등록 결과를 확인할 수 없습니다.");
 
   try {
-    const current = await getExpenseResolutionSnapshotFromSupabase(input.resolutionId);
+    const { resolution, binding, updatedAt } = await requireExpenseRecord(input.resolutionId, false, actor);
+    const current = { ...resolution, authorization: binding };
     const canRecoverIncompleteDraft = input.command === "VOUCHER_CREATE"
       && input.expectedVoucherStatus == null
       && current.paymentStatus === input.expectedPaymentStatus
@@ -1215,6 +1219,37 @@ export async function transitionExpenseDisbursementAction(input: DisbursementTra
       throw new Error("다른 사용자가 먼저 지급 또는 전표 상태를 변경했습니다. 목록을 새로고침해주세요.");
     }
     if (input.command === "VOUCHER_CONFIRM") {
+      const review = input.expectedVoucherReview;
+      if (!isPendingExpenseVoucher(current) || (review && (review.updatedAt !== updatedAt
+        || review.voucherNo !== current.voucherNo || review.amount !== current.totalPaymentAmount))) {
+        throw new DisbursementWorkflowError("결의서 또는 전표가 변경됐습니다. 목록을 새로고침하고 다시 검토해 주세요.");
+      }
+      if (current.expenseKind === "BANK_POST_APPROVAL") {
+        // The bank workflow owns the per-withdrawal entries, VAT split and audit log.
+        // Rebuilding these via the manual voucher sync would overwrite those entries.
+        const db = supabase.schema("finance");
+        const preview = await db.rpc("expense_vat_preview", { p_org: actor.organization_id, p_id: current.id });
+        if (preview.error || !preview.data?.status) throw new DisbursementWorkflowError("증빙 검증에 실패했습니다. 다시 검토해 주세요.");
+        if (preview.data.status !== "확인완료") {
+          throw new DisbursementWorkflowError(`${preview.data.status} · 부가세 검토·보완에서 확인해 주세요.`);
+        }
+        const { data, error } = await db.rpc("auto_finalize_bank_expense_vouchers", {
+          p_org: actor.organization_id, p_resolution_id: current.id, p_actor: actor.user_id,
+        });
+        if (error) throw new DisbursementWorkflowError("통장 원본과 연결된 전표를 확인해 주세요.");
+        revalidateExpenseDisbursementPaths();
+        revalidatePath("/finance/vat-review");
+        revalidatePath("/finance");
+        if (data?.status !== "전표 생성 완료" || !data.linked_count || data.completed_count !== data.linked_count) {
+          throw new DisbursementWorkflowError(data?.status === "INTEGRATED_ACCOUNTING"
+            ? "통합 연결된 건은 전표관리에서 확인해 주세요."
+            : "연결 전표 중 미확정 건이 있습니다. 출금 계정과목과 예금 계정 연결을 확인해 주세요.");
+        }
+        const saved = await getExpenseResolutionSnapshotFromSupabase(current.id, actor);
+        if (saved.voucherStatus !== "전표확정") throw new DisbursementWorkflowError("전표 확정 결과를 다시 확인해 주세요.");
+        await completeExpenseWorkflowOperation(supabase, inserted.id, saved);
+        return saved;
+      }
       await syncExpenseVoucherRecords(supabase, current, current, "VOUCHER_CREATE");
     }
     const governedCurrent = ["PAYMENT_COMPLETE", "ITEM_PAYMENT_COMPLETE"].includes(input.command) ? await validateDirectExpenseGovernance(current) : current;

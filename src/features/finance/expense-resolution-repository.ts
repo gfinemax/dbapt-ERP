@@ -9,7 +9,7 @@ import type { ExpenseAuthorization } from "./expense-authorization";
 import type { AccountAllocation, BatchExpenseItem, ManagedExpenseResolution, SingleExpenseItem } from "./expense-resolution-types";
 import type { ExpenseEvidenceAttachment } from "./expense-evidence";
 import { normalizeExpenseTiming, normalizeInputMethod, normalizeResolutionMode } from "./expense-resolution-domain";
-import { draftReviewFields, expenseResolutionListFields, getExpenseResolutionSearchPattern, nextFinanceMonth, type DraftReviewFields, type ExpenseResolutionListItem, type ExpenseResolutionListPage, type ExpenseResolutionListRequest } from "./expense-resolution-list";
+import { draftReviewFields, expenseResolutionListFields, getExpenseResolutionSearchPattern, isPendingExpenseVoucher, nextFinanceMonth, type DraftReviewFields, type ExpenseResolutionListItem, type ExpenseResolutionListPage, type ExpenseResolutionListRequest } from "./expense-resolution-list";
 import { hasAccountingPermission, type ReimbursementMember } from "./reimbursement-domain";
 import { expenseResolutionWorkLabel } from "./expense-resolution-insights";
 import { canProcessPayment } from "./expense-payment-status";
@@ -485,13 +485,14 @@ export async function listExpenseResolutionPageFromSupabase(
     : undefined;
   if (actionable) {
     const pageLabels = new Map<string, string>();
+    const workflowIds = new Map<string, string>();
     const candidates: (ExpenseNameRow & { workLabel: string })[] = [];
     total = 0;
     const batchSize = 150;
     for (let from = 0; ; from += batchSize) {
       const { rows } = await readRange<ExpenseResolutionWorkRow & ExpenseNameRow>(from, batchSize);
       const [workflows, approvalHistories] = await Promise.all([
-        getPayableResolutionWorkflows(supabase, actor, rows),
+        getActionableResolutionWorkflows(supabase, actor, rows),
         getLegacyWorkApprovalHistories(supabase, actor, rows),
       ]);
       for (const row of rows) {
@@ -504,6 +505,7 @@ export async function listExpenseResolutionPageFromSupabase(
         };
         const workLabel = expenseResolutionWorkLabel(resolution, actor, row.budgetCheckStatus);
         if (!workLabel) continue;
+        if (resolution.workflowTransactionId) workflowIds.set(row.id, resolution.workflowTransactionId);
         if (nameSort) candidates.push({ ...row, workLabel });
         else if (request.allActionable || (total >= offset && pageLabels.size < request.pageSize)) pageLabels.set(row.id, workLabel);
         total++;
@@ -530,6 +532,7 @@ export async function listExpenseResolutionPageFromSupabase(
     items = [...pageLabels].flatMap(([id, workLabel]) => {
       const row = byId.get(id);
       return row ? [{ ...toExpenseResolutionListItem(row, row.operating_account_2026, row.binding), workLabel,
+        workflowTransactionId: workflowIds.get(id),
         ...(request.allActionable ? {
           workUpdatedAt: row.updated_at,
           workFields: Object.fromEntries(draftReviewFields.map(field => [field, row[field] ?? undefined])) as DraftReviewFields,
@@ -708,18 +711,18 @@ async function hydrateExpenseResolutionRows(
   );
 }
 
-async function getPayableResolutionWorkflows(
+async function getActionableResolutionWorkflows(
   supabase: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
   actor: ReimbursementMember,
   sourceRows: ExpenseResolutionWorkRow[],
 ) {
-  const payableIds = sourceRows.filter(canProcessPayment).map(row => row.id);
-  const { data: workflowData, error: workflowError } = payableIds.length
+  const ids = sourceRows.filter(row => canProcessPayment(row) || isPendingExpenseVoucher(row)).map(row => row.id);
+  const { data: workflowData, error: workflowError } = ids.length
     ? await supabase.schema("finance").from("workflow_transactions")
       .select("id,source_id")
       .eq("organization_id", actor.organization_id)
       .eq("source_kind", "RESOLUTION")
-      .in("source_id", payableIds)
+      .in("source_id", ids)
     : { data: [], error: null };
   if (workflowError) throw new Error(`Failed to list integrated expense links: ${workflowError.message}`);
   return new Map(((workflowData ?? []) as { id: string; source_id: string }[]).map(item => [item.source_id, item.id]));

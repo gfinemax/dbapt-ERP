@@ -1,12 +1,8 @@
-import { specialPurpose, vendorForEntry } from "./vendor-classification";
+import { detailAccount as withdrawalDetailAccount, specialPurpose, vendorForEntry } from "./vendor-classification";
 import { recommendOperatingExpenseDetail } from "./expense-budget-recommendation";
 import type { BankTransactionResolutionCandidate } from "./expense-compliance-repository";
 import type { ExpenseResolutionFormOptions, WithdrawalDraftEdits } from "./expense-resolution-form-options";
-import type { OperatingExpenseDetail } from "./operating-budget-classification";
-
-export function withdrawalDetailAccount(detail: OperatingExpenseDetail) {
-  return detail.accountTitle || detail.budgetItem.split(">").at(-1)?.trim() || "";
-}
+export { withdrawalDetailAccount };
 
 export function resolveWithdrawalDraftClassification(
   source: BankTransactionResolutionCandidate,

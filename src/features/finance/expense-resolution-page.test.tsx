@@ -35,7 +35,7 @@ function batchExpenseItem(itemNo: number, totalAmount: number): BatchExpenseItem
 
 async function getExpenseResolutionForm(name: "간편지출을 정식결의로 전환" | "지출결의서 수정" | "지출결의서 작성") {
   await act(async () => {
-    await import("./expense-resolution-create-modal");
+    await Promise.all([import("./expense-resolution-create-modal"), import("./expense-quick-entry")]);
     if (vi.isFakeTimers()) await vi.runOnlyPendingTimersAsync();
     else await new Promise((resolve) => window.setTimeout(resolve, 0));
   });
@@ -1578,6 +1578,44 @@ describe("ExpenseResolutionPage", () => {
     await waitFor(() => expect(persistResolution).toHaveBeenCalledWith(expect.objectContaining({
       approvalStatus: "작성중", budgetId, budgetItem, budgetMonth: "2026-10-01", expenseDetailId: "supplies-detail",
       accountAllocations: [expect.objectContaining({ accountTitle: "소모품비", budgetItem, amount: "27440", description: "커피 구입" })],
+    })));
+    expect(transitionApproval).not.toHaveBeenCalled();
+  });
+
+  it("previews and saves a legacy restaurant draft against the July welfare budget without submitting it", async () => {
+    vi.useRealTimers();
+    const persistResolution = vi.fn(async draft => draft);
+    const transitionApproval = vi.fn();
+    const accountTitle = "복리후생비(식대)";
+    const budgetItem = "예산 미편성 > " + accountTitle;
+    const resolution = expenseResolutionFixture({
+      id: "restaurant", author: "오학동 사무국장", subject: "옛골식당", vendorName: "옛골식당", actualExpenseDate: "2026-07-31",
+      expenseKind: "BANK_POST_APPROVAL", bankTransactionId: "bank", creationSource: "DIRECT", expenseBurdenType: "ORGANIZATION_PAID",
+      projectName: "사무국 운영관리", approvalSkipReason: "정기·반복 지출", postApprovalReason: "통장 출금 후 확인",
+      reason: "직원 식사", evidenceKind: "BANK_TRANSFER", evidenceStatus: "ALTERNATIVE", missingEvidenceReason: "통장 원본 연결",
+      budgetItem, operationExpenseDetail: accountTitle, representativeAccountTitle: accountTitle, supplyAmount: 448000, totalPaymentAmount: 448000,
+      accountAllocations: [{ id: "meal", accountTitle, budgetItem, amount: "448000", description: "옛골식당" }],
+    });
+    const profile = { ...resolution.budgetSnapshot, budgetId: "welfare", mappingStatus: "CONFIRMED" as const, monthlyBudgetAmount: 650000,
+      currentAnnualBudgetAmount: 7800000, annualUsedAmount: 2768500, annualPendingAmount: 1746300 };
+    const meal = { id: "meal", code: "WELFARE-MEAL", name: "식대·간식비", groupName: "복리후생비", budgetItem: "복리후생비",
+      budgetId: "welfare", status: "CONFIRMED" as const, quickExpenseEligible: false };
+    render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]}
+      persistResolution={persistResolution} transitionApproval={transitionApproval}
+      initialFormOptions={{ approvalDocuments: [], bankTransactions: [], cardTransactions: [], directExpenseSettings: defaultExpenseComplianceSettings,
+        expenseDetails: [meal, { ...meal, id: "drink", code: "WELFARE-DRINK", name: "음료" }] }}
+      initialBudgetProfiles={{ 복리후생비: profile }} />);
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    expect(await editor.findByText(/운영비 › 복리후생비 › 식대·간식비/)).toBeVisible();
+    expect(editor.getByText(/이번 건 반영 후 잔액 2,837,200원/)).toBeVisible();
+    expect(editor.queryByLabelText("예산 외 집행 사유")).toBeNull();
+    expect(editor.getByText("상신 가능")).toBeVisible();
+    expect(persistResolution).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
+    await waitFor(() => expect(persistResolution).toHaveBeenCalledWith(expect.objectContaining({
+      budgetId: "welfare", expenseDetailId: "meal", budgetItem: "복리후생비", budgetMonth: "2026-07-01",
+      representativeAccountTitle: "복리후생비", operationExpenseDetail: "식대·간식비", approvalStatus: "작성중",
+      accountAllocations: [expect.objectContaining({ accountTitle: "복리후생비", amount: "448000" })],
     })));
     expect(transitionApproval).not.toHaveBeenCalled();
   });

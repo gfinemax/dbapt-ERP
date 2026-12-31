@@ -24,6 +24,7 @@ vi.mock("@/features/finance/expense-evidence-openai.server", () => ({ extractExp
 vi.mock("@/features/finance/expense-evidence-compression.server", () => ({ compressExpenseEvidenceFile: vi.fn() }));
 vi.mock("@/features/finance/budget-profile-repository", () => ({ listExpenseBudgetProfiles: mocks.budgets }));
 vi.mock("@/features/finance/operating-budget-repository", () => ({ listOperatingExpenseDetails: mocks.expenseDetails }));
+vi.mock("@/features/finance/vendor-context.server", () => ({ loadVendorContext: async () => undefined }));
 vi.mock("@/app/finance/expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: mocks.prepare }));
 import { createExpenseApprovalPolicy, seoulToday } from "@/features/approval/approval-effective-policy";
 import { buildExpenseApprovalRoute } from "@/features/finance/expense-approval-routing";
@@ -368,6 +369,41 @@ it.each([
     }),
   }), expect.any(String));
   expect(mocks.commit.mock.calls[0][3].after).not.toHaveProperty("authorization");
+});
+
+it.each([true, false])("rechecks annual welfare capacity before linking and submitting a legacy meal (enough=%s)", async enough => {
+  const access = fixture();
+  const accountTitle = "복리후생비(식대)";
+  const budgetItem = "예산 미편성 > " + accountTitle;
+  const resolution = expenseResolutionFixture({
+    id: "r", author: "author", subject: "옛골식당", vendorName: "옛골식당", creationSource: "DIRECT",
+    bankTransactionId: "bank", actualExpenseDate: "2026-07-31", expenseKind: "BANK_POST_APPROVAL",
+    projectName: "사무국 운영관리", approvalSkipReason: "정기·반복 지출", postApprovalReason: "출금 후 확인",
+    budgetItem, operationExpenseDetail: accountTitle, representativeAccountTitle: accountTitle, totalPaymentAmount: 448000,
+    accountAllocations: [{ id: "a", accountTitle, budgetItem, amount: "448000", description: "옛골식당" }],
+    approvalLine: access.resolution.approvalLine.map((step, index) => ({ ...step, order: index + 1, status: "대기" })),
+  });
+  mocks.access.mockResolvedValue({ ...access, actor: { ...access.actor, user_id: "author" }, resolution });
+  mocks.bankSources.mockResolvedValue({ data: [{ id: "bank", raw_payload: { transaction_date: "2026-07-31" },
+    withdrawal_amount: 448000, deposit_amount: 0, transaction_kind: "출금" }] });
+  mocks.expenseDetails.mockResolvedValue([{ id: "meal", budgetId: "welfare", name: "식대·간식비", code: "WELFARE-MEAL",
+    budgetItem: "복리후생비", status: "CONFIRMED" }]);
+  mocks.budgets.mockResolvedValue({ 복리후생비: { ...resolution.budgetSnapshot, budgetId: "welfare", mappingStatus: "CONFIRMED",
+    currentAnnualBudgetAmount: 7800000, annualUsedAmount: enough ? 2768500 : 7600000, monthlyBudgetAmount: 650000 } });
+  mocks.saveDraft.mockImplementation(async draft => ({ ...draft, authorization: { ...access.binding, version: 3 } }));
+  mocks.transition.mockImplementation(({ resolution: current }) => ({ ...current, approvalStatus: "승인대기", history: [{}] }));
+  mocks.commit.mockImplementation(async (_command, _id, _expected, payload) => payload.after);
+  const result = transitionExpenseApprovalAction({ ...request, command: "REQUEST", expectedStatus: "작성중", expectedCurrentApprover: undefined });
+  if (!enough) {
+    await expect(result).rejects.toThrow("예상 잔액이 부족");
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+    return;
+  }
+  await expect(result).resolves.toMatchObject({ approvalStatus: "승인대기", representativeAccountTitle: "복리후생비",
+    expenseDetailId: "meal", budgetId: "welfare", budgetMonth: "2026-07-01" });
+  expect(mocks.saveDraft).toHaveBeenCalledOnce();
+  expect(mocks.commit).toHaveBeenCalledOnce();
 });
 
 it("blocks a new bank post-approval request when only a similar budget name exists", async () => {

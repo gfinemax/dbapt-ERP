@@ -7,6 +7,28 @@ import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { expenseVendorName } from "./expense-resolution-name-sort";
 import { getStoredAccountTitle, getResolutionSubject } from "./expense-resolution-display";
 
+export type ResolutionSelection = { ids: string[]; checked: string[]; disabled: boolean; set: (ids: string[]) => void };
+
+export function StageSelection({ selection, rows, label, title }: {
+  selection: ResolutionSelection;
+  rows: ExpenseResolutionListItem[];
+  label: string;
+  title: string;
+}) {
+  const { ids, checked, disabled, set } = selection;
+  const amount = rows.reduce((sum, row) => sum + (ids.includes(row.id) ? row.totalPaymentAmount : 0), 0);
+  const selectedAmount = rows.reduce((sum, row) => sum + (checked.includes(row.id) ? row.totalPaymentAmount : 0), 0);
+  return <div className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+    <label className="inline-flex items-center gap-2">
+      <input type="checkbox" className="size-4" aria-label={label} checked={ids.length > 0 && checked.length === ids.length}
+        ref={node => { if (node) node.indeterminate = checked.length > 0 && checked.length < ids.length; }}
+        disabled={disabled || !ids.length} onChange={event => set(event.target.checked ? ids : [])} />
+      <span>{title} {ids.length}건 · {formatExpenseResolutionAmount(amount)}</span>
+    </label>
+    {checked.length > 0 && <span>선택 {checked.length}건 · {formatExpenseResolutionAmount(selectedAmount)}</span>}
+  </div>;
+}
+
 const statusClasses: Record<string, string> = {
   작성중: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
   승인대기: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",
@@ -40,10 +62,11 @@ export function Badge({ value }: { value: string }) {
 }
 
 export const ResolutionRows = memo(function ResolutionRows({
-  visibleResolutions, selectedDetailId, actionableScope, viewer, processedScope, decisions, openDetailModal, selection,
+  visibleResolutions, selectedDetailId, actionableScope, viewer, processedScope, decisions, openDetailModal, drafts, vouchers,
 }: {
   visibleResolutions: ExpenseResolutionListItem[];
-  selection?: { draftIds: string[]; checkedIds: string[]; disabled: boolean; toggle: (id: string) => void };
+  drafts?: ResolutionSelection;
+  vouchers?: ResolutionSelection;
   selectedDetailId: string | null;
   actionableScope: boolean;
   viewer?: ReimbursementMember;
@@ -53,6 +76,9 @@ export const ResolutionRows = memo(function ResolutionRows({
 }) {
   return visibleResolutions.map((resolution) => {
     const selected = resolution.id === selectedDetailId;
+    const voucher = vouchers?.ids.includes(resolution.id);
+    const selection = voucher ? vouchers : drafts?.ids.includes(resolution.id) ? drafts : undefined;
+    const checked = selection?.checked.includes(resolution.id);
     const subject = getResolutionSubject(resolution);
     const vendor = expenseVendorName(resolution) || "거래처 미입력";
     const account = resolution.operatingAccount || (resolution.expenseType === "운영비" ? getStoredAccountTitle(resolution) : "");
@@ -64,10 +90,10 @@ export const ResolutionRows = memo(function ResolutionRows({
       : resolution.approvalStatus;
     return (
       <tr className={`relative ${selected ? "bg-[var(--color-morning-tint)]" : "hover:bg-[var(--color-cloud-veil)]"}`} key={resolution.id}>
-        <td className={`border-l-2 px-2 py-2.5 sm:px-3 ${selection ? styles.draftCell : ""} ${selected ? "border-l-[var(--color-deep-cobalt)]" : "border-l-transparent"}`}>
-          {selection?.draftIds.includes(resolution.id) && <input type="checkbox" className="relative z-10 size-4 cursor-pointer"
-            aria-label={`${resolution.resolutionNo} 상신 선택`} disabled={selection.disabled}
-            checked={selection.checkedIds.includes(resolution.id)} onChange={() => selection.toggle(resolution.id)} />}
+        <td className={`border-l-2 px-2 py-2.5 sm:px-3 ${drafts || vouchers ? styles.draftCell : ""} ${selected ? "border-l-[var(--color-deep-cobalt)]" : "border-l-transparent"}`}>
+          {selection && <input type="checkbox" className={`relative z-10 size-4 cursor-pointer ${voucher ? "accent-teal-700" : "accent-blue-800"}`}
+            aria-label={`${resolution.resolutionNo} ${voucher ? "전표 확정" : "상신"} 선택`} disabled={selection.disabled}
+            checked={checked} onChange={() => selection.set(checked ? selection.checked.filter(id => id !== resolution.id) : [...selection.checked, resolution.id])} />}
           <p className="whitespace-nowrap text-xs tabular-nums">{resolution.actualExpenseDate || "—"}</p>
           <p className="truncate text-[11px] text-[var(--color-stone)]" title={resolution.resolutionNo}>{resolution.resolutionNo}</p>
         </td>
@@ -82,7 +108,8 @@ export const ResolutionRows = memo(function ResolutionRows({
               {vendor !== subject && vendor}
             </p>
           ) : null}
-          {work ? <p className="mt-0.5 text-xs font-semibold text-[var(--color-deep-cobalt)]">{work}</p> : null}
+          {voucher ? <p className="mt-0.5 text-xs font-semibold text-teal-800">승인완료 · 전표 확정 대기</p>
+            : work ? <p className="mt-0.5 text-xs font-semibold text-[var(--color-deep-cobalt)]">{selection && "상신 대기 · "}<span>{work}</span></p> : null}
           {decision ? <p className="mt-1 flex flex-wrap gap-x-1 text-xs text-[var(--color-stone)]">
             <strong className="text-[var(--color-midnight-ink)]">{decision.label}</strong>
             <time dateTime={decision.actedAt}>{new Date(decision.actedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short", hourCycle: "h23" })}</time>

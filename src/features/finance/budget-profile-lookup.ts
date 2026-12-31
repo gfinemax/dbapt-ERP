@@ -20,6 +20,9 @@ export function resolveBudgetProfile<T>(
   budgetPeriod: string | undefined,
   budgetProfiles: Record<string, T>,
 ): T | undefined {
+  // The import placeholder is not a budget. Link it through the confirmed
+  // account/detail mapping before using the official budget name.
+  if (/^예산 미편성\s*>/.test(budgetItem.trim())) return undefined;
   if (budgetPeriod) {
     const periodExact = budgetProfiles[budgetProfilePeriodKey(budgetItem, budgetPeriod)];
     if (periodExact) return periodExact;

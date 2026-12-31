@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { budgetProfilePeriodKey, resolveBudgetProfile, resolveBudgetProfileById } from "./budget-profile-lookup";
 
 describe("resolveBudgetProfile", () => {
+  it("does not turn an unassigned account label into a saved budget by substring", () => {
+    expect(resolveBudgetProfile("예산 미편성 > 복리후생비(식대)", "2026-07", { 복리후생비: { budgetId: "w" } })).toBeUndefined();
+  });
   it("connects a detailed operating-expense label to the official budget item", () => {
     const profiles = {
       복리후생비: { amount: 0 },

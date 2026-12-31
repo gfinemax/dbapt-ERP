@@ -1,15 +1,58 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ budgets: vi.fn(), details: vi.fn() }));
+const mocks = vi.hoisted(() => ({ budgets: vi.fn(), details: vi.fn(), vendor: vi.fn() }));
+vi.mock("./vendor-context.server", () => ({ loadVendorContext: mocks.vendor }));
 vi.mock("./budget-profile-repository", () => ({ listExpenseBudgetProfiles: mocks.budgets }));
 vi.mock("./operating-budget-repository", () => ({ listOperatingExpenseDetails: mocks.details }));
 
 import { budgetProfilePeriodKey } from "./budget-profile-lookup";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
-import { createExpenseBudgetDecisionSnapshot, loadExpenseDetailBudget, loadExpenseResolutionBudgetView } from "./expense-resolution-budget-view";
+import { createExpenseBudgetDecisionSnapshot, loadExpenseDetailBudget, loadExpenseResolutionBudgetView, prepareAutomaticExpenseBudgetLink } from "./expense-resolution-budget-view";
+import { createEditFormState } from "./expense-resolution-form";
+import { proposeExpenseBudgetLink } from "./expense-resolution-budget-link";
+import type { VendorContext } from "./vendor-classification";
 
 describe("expense resolution budget view", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it.each(["복리후생비(식대)", "운영비"])("uses the same welfare classification for editing and requesting a draft with %s", async accountTitle => {
+    const vendor = "옛골식당";
+    const budgetItem = accountTitle === "운영비" ? "" : "예산 미편성 > " + accountTitle;
+    const doc = expenseResolutionFixture({
+      subject: vendor, vendorName: vendor, actualExpenseDate: "2026-07-31", bankTransactionId: "bank",
+      expenseKind: "BANK_POST_APPROVAL", creationSource: "DIRECT", totalPaymentAmount: 448000,
+      budgetItem, operationExpenseDetail: accountTitle, representativeAccountTitle: accountTitle,
+      accountAllocations: [{ accountTitle, amount: "448000", id: "a", description: vendor, budgetItem }],
+    });
+    const meal = { code: "WELFARE-MEAL", name: "식대·간식비", budgetId: "w", detailId: "m", budgetItem: "복리후생비", accountTitle: "복리후생비" };
+    const drink = { ...meal, code: "WELFARE-DRINK", name: "음료", detailId: "d" };
+    const context: VendorContext = { year: 2026, choices: [meal, drink], history: [
+      { vendor, kind: "confirmed", accountTitle: "복리후생비(식대)", detailId: "m" },
+    ] };
+    const details = context.choices.map(c => ({ ...c, id: c.detailId, groupName: "복리후생비", status: "CONFIRMED" as const, quickExpenseEligible: false }));
+    const profiles = { 복리후생비: { ...doc.budgetSnapshot, budgetId: "w", mappingStatus: "CONFIRMED" as const,
+      currentAnnualBudgetAmount: 7800000, annualUsedAmount: 2768500, annualReservedAmount: 1746300 } };
+    mocks.vendor.mockResolvedValue(context);
+    mocks.details.mockResolvedValue(details);
+    const predict = (row = doc) => prepareAutomaticExpenseBudgetLink(row, "org", profiles, "writer");
+    const edit = (row = doc) => proposeExpenseBudgetLink(createEditFormState(row), details, profiles, context);
+    const expected = { expenseDetailId: "m", budgetItem: "복리후생비", operationExpenseDetail: "식대·간식비",
+      accountAllocations: [expect.objectContaining({ accountTitle: "복리후생비", budgetItem: "복리후생비" })] };
+    expect(edit()).toMatchObject(expected);
+    expect(await predict()).toMatchObject({ ...expected, representativeAccountTitle: "복리후생비", budgetId: "w", budgetMonth: "2026-07-01",
+      budgetSnapshot: { annualRemainingAmount: 2837200 } });
+    expect(mocks.vendor).toHaveBeenCalledWith("org", 2026, "writer");
+    expect(doc.accountAllocations?.[0].accountTitle).toBe(accountTitle);
+    expect(await predict({ ...doc, correctedAccountSubjectId: "reviewed" })).toBeUndefined();
+    for (const change of [{ subject: "이사회 식대" }, { relatedMeeting: "제12차" }, { budgetOverReason: "별도 확인" }, { budgetItem: "회의비" },
+      { accountAllocations: [...doc.accountAllocations!, ...doc.accountAllocations!] }]) {
+      expect(edit({ ...doc, ...change })).toBeUndefined();
+      expect(await predict({ ...doc, ...change })).toBeUndefined();
+    }
+    context.history.push({ vendor, kind: "confirmed", detailId: "d" });
+    expect(edit()).toBeUndefined();
+    expect(await predict()).toBeUndefined();
+  });
 
   it("previews an unambiguous official budget for the draft author without replacing the stored link", async () => {
     const resolution = expenseResolutionFixture({

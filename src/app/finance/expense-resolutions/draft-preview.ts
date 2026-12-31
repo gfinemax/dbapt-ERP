@@ -1,7 +1,9 @@
 "use server";
 
 import { loadVendorContext } from "@/features/finance/vendor-context.server";
-import { explicitAccount, suggestVendor, specialPurpose, type VendorDraft, type VendorChoice } from "@/features/finance/vendor-classification";
+import { draftPurpose, explicitAccount, suggestVendor, specialPurpose, type VendorDraft, type VendorChoice } from "@/features/finance/vendor-classification";
+import { listExpenseBudgetProfiles } from "@/features/finance/budget-profile-repository";
+import { projectAnnualExpenseBudget } from "@/features/finance/expense-resolution-budget-refresh";
 import { isIsoDay, seoulToday } from "@/features/approval/approval-effective-policy";
 import { revalidatePath } from "next/cache";
 import { bankDraftPreparationSelection, type BankDraftBudgetShortage, type BankDraftPreparationSelection, bankDraftStates, canPrepareBankDraftSubmissions, isOwnBankDraft, type BankDraftPreparationRow } from "@/features/finance/bank-draft-submission";
@@ -41,7 +43,7 @@ export type DraftGroup = {
   range: Range;
   date: string;
   rows: (BankDraftPreparationRow & { amount: number })[];
-  classification?: { choices: VendorChoice[]; drafts: VendorDraft[] };
+  classification?: { choices: VendorChoice[]; drafts: VendorDraft[]; available?: Record<string, number> };
   budgetRows?: BankDraftPreparationRow[];
   supplements: (BankDraftPreparationSelection & { office?: boolean; number: string; subject: string; amount: number })[];
   repairs: { number: string; subject: string; amount: number; plan: RoutePlan }[];
@@ -246,17 +248,29 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
         if (catalog?.choices.length && vendor && ["BUDGET_REVIEW", "CLASSIFICATION_REVIEW"].includes(row.state)
           && draft.creationSource === "DIRECT" && draft.bankTransactionId && !draft.voucherNo && !draft.voucherStatus
           && !draft.workFields?.budgetId && !draft.workFields?.expenseDetailId && draft.resolutionType === "SINGLE") {
-          const purpose = [draft.subject, draft.reason, draft.workFields?.memo, draft.projectName,
-            ...(draft.workFields?.singleItems ?? []).map(i => i.itemName)].join(" ");
+          const purpose = draftPurpose({ ...draft, memo: draft.workFields?.memo ?? "", singleItems: draft.workFields?.singleItems,
+            relatedMeeting: draft.workFields?.relatedMeeting ?? "" });
           const result = suggestVendor(catalog, vendor, purpose, account);
           group.classification ??= { choices: catalog.choices, drafts: [] };
           group.classification.drafts.push({ id: draft.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
             number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount,
-            vendor, account, suggestion: result.choice, reason: result.reason });
+            vendor, account, suggestion: result.choice, reason: result.reason, requiresReview: result.kind === "review" });
           continue;
         }
         skip(draft, bankDraftStates[row.state] ?? "상신 조건 확인 필요", ["BUDGET_REVIEW", "CLASSIFICATION_REVIEW", "ALLOCATION_REVIEW"].includes(row.state));
       }
+    }
+    if (group.classification) {
+      const period = range.through.slice(0, 7);
+      const profiles = await listExpenseBudgetProfiles(actor.organization_id, [period]).catch(() => undefined);
+      const ids = new Set(group.classification.choices.map(choice => choice.budgetId));
+      const available: Record<string, number> = {};
+      for (const profile of Object.values(profiles ?? {})) {
+        if (!profile.budgetId || !ids.has(profile.budgetId) || profile.budgetPeriod !== period) continue;
+        const annual = projectAnnualExpenseBudget(profile, 0);
+        if (annual) available[profile.budgetId] = annual.remaining;
+      }
+      group.classification.available = available;
     }
     group.shortages = (preview.shortages ?? []).filter(item => shortageIds.has(item.budgetId))
       .map(item => item.incidental?.documents.some(doc => !reviewedIds.has(doc.id)) ? { ...item, incidental: undefined } : item);

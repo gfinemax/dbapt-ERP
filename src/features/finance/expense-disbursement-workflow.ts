@@ -4,6 +4,7 @@ import type { ExpenseResolutionHistoryItem, ManagedExpenseResolution, PaymentMet
 export type DisbursementTransitionRequest = Omit<DisbursementTransitionInput, "resolution" | "voucherNo"> & {
   expectedPaymentStatus: PaymentStatus;
   expectedVoucherStatus?: ManagedExpenseResolution["voucherStatus"];
+  expectedVoucherReview?: { updatedAt: string; voucherNo: string; amount: number };
   idempotencyKey: string;
   resolutionId: string;
 };
