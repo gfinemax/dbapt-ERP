@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTrigger } from "@/app/help/trigger";
 import { AccountAllocationEditor, SingleExpenseItemsEditor } from "./expense-allocation-editors";
 import { ExpenseEntryRecovery } from "./expense-entry-recovery";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
@@ -700,6 +701,8 @@ export function ExpenseResolutionCreateModal({
             </>}
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <HelpTrigger context="expense" label={formState.budgetItem && formState.budgetPeriod ? "계정 선택 기준" : "작성 도움말"}
+            item={formState.budgetItem??undefined} year={formState.budgetPeriod?.slice(0,4)}/>
           <a href={`/basic-info/operating-guide?year=${encodeURIComponent(formState.budgetPeriod?.slice(0, 4) ?? "")}&item=${encodeURIComponent(formState.budgetItem ?? "")}`}
             className="rounded-lg border px-3 py-2 text-xs font-semibold text-[#23466e] hover:bg-slate-50"
             target="_blank" rel="noopener noreferrer" title="운영비 사용 매뉴얼을 새 탭에서 열기">운영비 사용 매뉴얼 ↗</a>
@@ -753,12 +756,13 @@ export function ExpenseResolutionCreateModal({
           {isApprovalReview && approvalBlockReason && !sourceReview ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900">
               <p id="expense-approval-block" role="status">{approvalBlockReason}</p>
+              <HelpTrigger context="blocked" label="해결 방법"/>
               {canRequestApproval && sourceRepair ? <Button onClick={sourceRepair.open} size="sm" type="button" variant="outline">{sourceRepair.label}</Button> : null}
             </div>
           ) : null}
           {recognizing ? <p role="status">증빙에서 거래 정보를 읽는 중…</p> : null}
           {isBudgetLoading ? <p role="status">공식 예산을 불러오는 중…</p> : null}
-          {budgetError ? <p role="alert">{budgetError}</p> : null}
+          {budgetError ? <p role="alert">{budgetError} <a className="underline" target="_blank" rel="noopener noreferrer" href="/help?chapter=08-troubleshooting#08-troubleshooting-3">예산 문제 해결 ↗</a></p> : null}
           {saveError ? (
             <div className="mt-2 max-h-[24dvh] overflow-auto rounded-lg bg-[var(--color-sunset-soft)] px-3 py-2 text-sm font-semibold text-[var(--color-tangerine)]" role="alert">
               {relevantFieldErrors.map(([message, step, field]) => (

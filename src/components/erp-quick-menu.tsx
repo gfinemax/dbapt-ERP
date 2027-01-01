@@ -63,6 +63,11 @@ export function ErpQuickMenu({ badges = {}, localOnly = false }: Props) {
     });
     return () => { active = false; };
   }, [localOnly, reload]);
+  useEffect(() => {
+    function refresh() { setReload(previous => previous + 1); }
+    window.addEventListener("erp-help-favorite", refresh);
+    return () => window.removeEventListener("erp-help-favorite", refresh);
+  }, []);
   function closeEditor() {
     setEditing(false);
     editButton.current?.focus();

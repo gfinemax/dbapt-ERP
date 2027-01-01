@@ -1,0 +1,31 @@
+import { expect, it, vi } from "vitest";
+import { chapterLink, chapters, menus, recommendations, search } from "./catalog";
+import { helpMenus } from "./navigation";
+import { chapter } from "./repository";
+
+vi.mock("@/features/finance/expense-authorization",()=>({expenseDb:vi.fn()}));
+
+it("filters privileged links and collapses duplicate routes",()=>{
+  const admin=menus(["ADMIN"]);
+  expect(new Set(admin.map(r=>r.href)).size).toBe(admin.length);
+  expect(admin.every(r=>r.href!=="#")).toBe(true);
+  for (const title of ["결재 설정","시스템 속도","운영비 사용 매뉴얼","전체 거래내역"]) {
+    expect(admin.some(r=>r.title===title)).toBe(true);
+    expect(menus([]).some(r=>r.title===title)).toBe(false);
+  }
+  expect(helpMenus(false,false).some(m=>m.label==="도움말 관리")).toBe(false);
+});
+
+it.each([["커피 쿠폰","운영비 사용 매뉴얼"],["전표 수정","수입·지출 전표관리"],["통장 내역","전체 거래내역"],
+  ["예산 얼마나 남았지","예산집행 현황"],["결재할 것","통합 결재함"],["기안 올리기","새 기안"],["돈 보낼 때","조합 지급대기"]])("finds %s", (q,name)=>{
+    expect(search(menus(["ADMIN"]),q)[0]?.title).toBe(name);
+});
+
+it("resolves every recommended chapter section and rejects arbitrary paths",async()=>{
+  const docs=await Promise.all(chapters.map(chapter));
+  const anchors=docs.flatMap(d=>d.sections.map(s=>s.anchor));
+  for(const [,href] of recommendations(["ADMIN","CLOSE"])) expect(anchors).toContain(href.split("#")[1]);
+  expect(chapterLink(9,4)).toContain("#09-expense-policy-4");
+  expect(docs[3].sections[9].title).toContain("일괄 상신");
+  await expect(chapter("../unlisted")).rejects.toThrow();
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTrigger } from "@/app/help/trigger";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { createBankDraftBudgetAdjustmentAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
@@ -196,6 +197,7 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
       <div className="min-h-0 overflow-y-auto px-5 py-3" inert={Boolean(working)}>
         {!preview && !error && <p role="status">공식 예산과 결재선을 확인하고 있습니다…</p>}
         {error && <p role="alert" className="mb-2 text-red-800">{error}</p>}
+        {reviewing && (error || supplements.length>0 || (preview && !rows.length)) && <HelpTrigger context="blocked" label="상신 문제 해결"/>}
         {reviewing && preview?.groups.map(group => group.classification && <DraftVendorForm
           key={group.classification.drafts.map(row => row.id + row.version).join(",")}
           year={group.range.from.slice(0, 4)} classification={group.classification} onSave={classify => void review({ group, classify })} />)}

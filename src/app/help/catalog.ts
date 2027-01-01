@@ -1,0 +1,120 @@
+import { financeWorkspaceMenus } from "@/features/finance/finance-navigation";
+import { quickMenuEntries } from "@/features/finance/erp-quick-menu-catalog";
+import { canManageAccounting, type ReimbursementPermission } from "@/features/finance/reimbursement-domain";
+import { guidePath } from "./navigation";
+
+export type Result = { title: string; href: string; group: string; keywords?: string; path?: string };
+export const chapters = [
+  "01-quick-start", "02-basic-info", "03-approval", "04-finance", "05-members",
+  "06-hr-reports", "07-roles-status", "08-troubleshooting", "09-expense-policy",
+];
+export const chapterLink = (number: number, section?: number) =>
+  "/help?chapter=" + chapters[number-1] + (section ? "#" + chapters[number-1] + "-" + section : "");
+
+export const terms = [
+  ["기안", "업무를 시작하기 전에 목적과 계획을 문서로 작성해 결재를 요청하는 절차입니다."],
+  ["상신", "작성한 문서를 결재선의 다음 담당자에게 보내는 작업입니다. 저장만 한 초안은 결재함에 나타나지 않습니다."],
+  ["전결", "정해진 업무 범위에서 위임받은 담당자가 최종 결정하는 방식입니다. 실제 문서의 결재선을 확인하세요."],
+  ["사후결의", "이미 지출된 금액의 업무 목적과 증빙을 검토하는 절차입니다. 기존 출금을 연결하고 중복 지급에 주의하세요."],
+  ["전표", "거래를 계정별로 기록하는 회계 문서입니다. 결재 상태와 전표 확정 상태를 각각 확인하세요."],
+  ["대사", "통장·카드 원본 거래와 등록된 거래를 비교하여 중복이나 누락을 확인하는 작업입니다."],
+  ["예산 귀속", "지출을 반영할 예산의 연도, 기간과 항목을 뜻합니다. 작성일과 실제 거래일을 구분하세요."],
+  ["증빙", "지출 사실과 사용 목적을 확인할 영수증, 청구서 등의 자료입니다."],
+  ["반려", "결재자가 사유를 남겨 작성자에게 돌려보낸 상태입니다. 처리이력에서 사유를 확인하세요."],
+  ["환수", "이미 지급된 금액을 돌려받는 절차입니다. 회수할 금액과 실제 입금 내역을 대조하세요."],
+];
+
+export const aliases: Record<string, string> = {
+  "전체 거래내역": "통장내역 통장거래 은행거래 입출금 거래대사",
+  "조합 지급대기": "돈보낼때 돈보내기 이체 송금 지급처리",
+  "증빙자료 관리": "영수증 증빙보완 첨부파일",
+  "통합 결재함": "결재할것 승인할것 승인대기 반려하기 일괄승인",
+  "새 기안": "기안올리기 기안작성 새문서",
+  "지출 등록·신청": "카드사용 법인카드 지출결의서작성 비용청구",
+  "지출결의서 관리": "지출결의 상신 일괄상신 사후결의 재상신 결의서인쇄",
+  "예산집행 현황": "예산잔액 예산얼마나남았지 남은예산 가용예산",
+  "수입·지출 전표관리": "전표수정 전표확정 잘못결재 전표취소 정정",
+  "운영비 사용 매뉴얼": "커피쿠폰 기프티콘 복리후생비 업무추진비 운영비사용목적 계정선택",
+};
+export const canReadExpenses = (p: ReimbursementPermission[]) =>
+  canManageAccounting(p) || p.some(v => ["APPROVE","PAY","EXPENSE_EDIT"].includes(v));
+
+export function menus(p: ReimbursementPermission[]) {
+  const admin = p.includes("ADMIN");
+  const read = canReadExpenses(p);
+  const general = admin || p.includes("APPROVE") || p.includes("PAY");
+  const accounting = canManageAccounting(p);
+  const items: Result[] = [];
+  function add(title: string, href: string, path: string, group = "메뉴 바로가기") {
+    const existing = items.find(m => m.href === href);
+    if (existing) {
+      existing.keywords += " " + title + " " + (aliases[title] ?? "");
+      return;
+    }
+    items.push({ title, href, group, path, keywords: aliases[title] ?? "" });
+  }
+  add("대시보드","/","홈");
+  add("통합 결재함","/approval/inbox","기안·결재");
+  add("내 작성문서","/approval/documents?scope=mine","기안·결재");
+  add("내가 처리한 문서","/approval/documents?scope=processed","기안·결재");
+  add("전체 문서함","/approval/documents","기안·결재");
+  if (general) {
+    add("새 기안","/approval/new","기안·결재 › 새 문서");
+  }
+  add("소액지출 등록·보완","/finance/expenses/small","기안·결재 › 새 문서");
+  if (admin) add("결재 설정","/basic-info/approval","기안·결재");
+  add("조합원 관리","/members","조합원");
+  if (read) {
+    add("운영비 사용 매뉴얼",guidePath,"도움말 › 업무 기준","업무 처리기준");
+    add("사후검토·환수","/finance/expense-followup","회계·자금");
+  }
+  for (const workspace of financeWorkspaceMenus) {
+    for (const {label,href,group} of workspace.items) {
+      if (href === "/approval/inbox") continue;
+      const allowed = admin || (workspace.label === "연동·설정" ? read && group === "데이터 연동"
+        : workspace.section === "관리" || workspace.label === "인사·급여" ? false
+        : href === "/finance/expense-entry" ? true
+        : href.startsWith("/finance/payments") ? accounting || p.includes("PAY")
+        : workspace.label === "거래·대사" || workspace.label === "지출결의" || href === "/finance/evidence" ? read
+        : href.endsWith("tab=budgets") ? read || p.includes("CLOSE")
+        : href === "/finance/month-close" ? p.includes("CLOSE")
+        : accounting);
+      if (allowed) add(label,href,"회계·자금 › " + workspace.label);
+    }
+  }
+  for (const entry of quickMenuEntries) {
+    if (!("href" in entry)) continue;
+    if (items.some(m=>m.href===entry.href) || (read && ["cards","resolution","corporate-use","personal-refund"].includes(entry.id)))
+      add(entry.label,entry.href,"즐겨찾기");
+  }
+  return items;
+}
+
+export const normalize = (value: string) => value.toLowerCase().replace(/[\s·\/,?<>.-]/g,"");
+export function search(items: Result[], query: string) {
+  const q = normalize(query);
+  if (!q) return items.filter(item=>item.group==="메뉴 바로가기");
+  const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  return items.map(item => {
+    const name = normalize(item.title);
+    const other = normalize(item.keywords ?? "");
+    const text = name + other + normalize(item.path ?? "");
+    const score = name === q ? 5 : name.includes(q) ? 4 : other.includes(q) ? 3 :
+      words.length && words.every(w => text.includes(w)) ? 1 : 0;
+    return { item, score };
+  }).filter(r=>r.score).sort((a,b)=>b.score-a.score).map(r=>r.item);
+}
+
+export function recommendations(p: ReimbursementPermission[]) {
+  const links: [string,string][] = [];
+  if (p.includes("EXPENSE_EDIT") || canManageAccounting(p))
+    links.push(["지출결의서 작성·검토",chapterLink(4,2)],["통장 선출금 초안 일괄 상신",chapterLink(4,10)]);
+  if (p.includes("APPROVE") || p.includes("SENIOR") || p.includes("ADMIN"))
+    links.push(["결재와 반려 처리",chapterLink(3,3)],["승인 전 점검",chapterLink(9,16)]);
+  if (p.includes("PAY") || canManageAccounting(p))
+    links.push(["실제 지급",chapterLink(4,7)],["전표·은행거래 대사",chapterLink(4,9)]);
+  if (p.includes("CLOSE")) links.push(["월 마감 점검",chapterLink(4,17)]);
+  if (p.includes("ADMIN")) links.push(["결재·예산 설정",chapterLink(2,3)]);
+  if (!links.length) links.push(["10분 빠른 시작",chapterLink(1,5)],["소액지출 등록과 확인",chapterLink(3,5)]);
+  return links;
+}

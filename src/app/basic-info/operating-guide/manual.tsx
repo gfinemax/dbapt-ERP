@@ -115,12 +115,12 @@ function Article({ row, canEdit }: { row: Entry; canEdit: boolean }) {
   </article>;
 }
 
-export function Manual({ entries, year, years, requested, initialItem, canEdit }: {
-  entries: Entry[]; year: number; years: number[]; requested?: string; initialItem?: string; canEdit: boolean;
+export function Manual({ entries, year, years, requested, initialItem, initialQuery, canEdit }: {
+  entries: Entry[]; year: number; years: number[]; requested?: string; initialItem?: string; initialQuery?: string; canEdit: boolean;
 }) {
   const initial = entries.find(row => row.title === initialItem?.replace(/\s*>\s*/g, ">"));
   const [selected, setSelected] = useState(initial?.id);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery ?? "");
   const [group, setGroup] = useState("");
   const filtered = entries.filter(row => (!group || row.group === group) && matches(row,query));
   const row = filtered.find(r => r.id === selected) ?? filtered[0];
@@ -139,7 +139,7 @@ export function Manual({ entries, year, years, requested, initialItem, canEdit }
         <p className="mt-2 text-sm text-slate-600">대상과 목적을 기준으로 예산항목을 찾으세요. 실제 집행 시 해당 연도의 승인 예산과 조합 규정을 우선 확인하세요.</p>
         {requested && Number(requested) !== year && <p role="alert" className="mt-2 text-sm text-amber-900">요청한 연도의 예산이 없어 {year}년 기준을 참고용으로 표시합니다.</p>}
         {initialItem && !initial && <p className="mt-2 text-sm text-amber-900">선택한 항목과 일치하는 예산이 없습니다. 아래에서 직접 찾아보세요.</p>}
-        <details className="mt-4 border-t pt-3">
+        <details open={!!initialQuery} className="mt-4 border-t pt-3">
           <summary className="cursor-pointer text-sm font-bold text-[#23466e]">커피쿠폰·행사비 비교표와 상신 전 점검 열기</summary>
           <div className="mt-3"><Principles/></div>
         </details>

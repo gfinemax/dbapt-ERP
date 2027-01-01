@@ -1,5 +1,7 @@
 "use client";
 
+import { HelpTrigger } from "@/app/help/trigger";
+import { helpMenus } from "@/app/help/navigation";
 import { ApprovalNavigation } from "./approval-navigation";
 
 import {
@@ -17,7 +19,6 @@ import {
   Home,
   Map,
   ReceiptText,
-  Search,
   Settings,
   Users,
   Wallet,
@@ -46,6 +47,7 @@ const primaryNavigation = [
   { label: "문서/공지", icon: FileText, href: "#" },
   { label: "연동", icon: CreditCard, href: "#" },
   { label: "설정", icon: Settings, href: "#" },
+  { label: "도움말", icon: BookOpen, href: "/help" },
 ];
 
 type DetailMenuItem = {
@@ -102,6 +104,7 @@ function normalizeActiveLabel(activeLabel: string) {
 }
 
 type ErpShellProps = {
+  helpAccess?: { operating: boolean; admin: boolean };
   approvalCount?: React.ReactNode;
   activeDetailLabel?: string;
   activeLabel?: string;
@@ -158,14 +161,16 @@ function WorkspaceNavigation({ badges, menus, selectedWorkspaceLabel, selectedMe
   );
 }
 
-export function ErpShell({ approvalCount, activeDetailLabel, activeLabel = "대시보드", activeWorkspaceLabel, children, fitDesktopViewport, userLabel = "로그인 필요", logoutAction }: ErpShellProps) {
+export function ErpShell({ helpAccess, approvalCount, activeDetailLabel, activeLabel = "대시보드", activeWorkspaceLabel, children, fitDesktopViewport, userLabel = "로그인 필요", logoutAction }: ErpShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const sidebarToggleLabel = isSidebarOpen ? "사이드바 닫기" : "사이드바 열기";
   const SidebarToggleIcon = isSidebarOpen ? ChevronLeft : ChevronRight;
   const selectedMenu = normalizeActiveLabel(activeLabel);
   const financeBadges = useFinanceBadges(selectedMenu === "회계·자금" ? selectedMenu : null);
-  const currentWorkspaceMenus = workspaceMenus[selectedMenu] ?? [];
+  const currentWorkspaceMenus: WorkspaceMenu[] = selectedMenu === "도움말"
+    ? [{ label: "도움말", href: "/help", items: helpMenus(!!helpAccess?.operating, !!helpAccess?.admin) }]
+    : workspaceMenus[selectedMenu] ?? [];
   const normalizedActiveDetailLabel = selectedMenu === "회계·자금" && activeDetailLabel
     ? normalizeFinanceDetailLabel(activeDetailLabel)
     : activeDetailLabel;
@@ -241,7 +246,7 @@ export function ErpShell({ approvalCount, activeDetailLabel, activeLabel = "대�
         {isDetailMode && hasDetailMenus ? (
           <div className="mb-6 flex items-center gap-3 px-2">
             <div className="flex size-10 items-center justify-center rounded-xl bg-[var(--color-pressed-charcoal)] text-white">
-              <ReceiptText className="size-5" />
+              {selectedMenu === "도움말" ? <BookOpen className="size-5"/> : <ReceiptText className="size-5" />}
             </div>
             <div>
               <p className="text-sm font-semibold">{selectedMenu}</p>
@@ -302,17 +307,11 @@ export function ErpShell({ approvalCount, activeDetailLabel, activeLabel = "대�
               <div className="hidden rounded-full border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] px-3 py-1.5 text-sm font-semibold sm:block">
                 대방동 지역주택조합
               </div>
-              <div className="flex min-w-0 items-center gap-2 rounded-full border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] px-3 py-2 text-sm text-[var(--color-fog)]">
-                <Search className="size-4 shrink-0" />
-                <span className="truncate">조합원, 필지, 문서 검색</span>
-              </div>
+              <HelpTrigger search/>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <a className="hidden items-center gap-1.5 rounded-full border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] px-3 py-2 text-sm font-semibold text-[var(--color-stone)] lg:flex" href="#">
-                <BookOpen className="size-4" />
-                도움말
-              </a>
+              <HelpTrigger/>
               <button
                 aria-label="알림"
                 className="flex size-9 items-center justify-center rounded-full border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] text-[var(--color-stone)]"
@@ -322,7 +321,7 @@ export function ErpShell({ approvalCount, activeDetailLabel, activeLabel = "대�
               </button>
               {userLabel !== "로그인 필요" && (
                 <>
-                  <div className="rounded-full bg-[var(--color-pressed-charcoal)] px-4 py-2 text-sm font-semibold text-white">
+                  <div title={userLabel} className="max-w-20 truncate rounded-full bg-[var(--color-pressed-charcoal)] px-2 py-2 text-sm font-semibold text-white sm:max-w-48 sm:px-4">
                     {userLabel}
                   </div>
                   <LogoutButton fallbackAction={logoutAction} />

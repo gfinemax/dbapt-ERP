@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { helpMenus } from "@/app/help/navigation";
 import { financeWorkspaceMenus } from "@/features/finance/finance-navigation";
 import { Manual } from "./manual";
 import { catalog, fieldKeys } from "./catalog";
@@ -18,7 +19,8 @@ describe("운영비 사용 매뉴얼", () => {
   it("covers each operating budget with complete writing guidance and a navigation route", () => {
     expect(rows).toHaveLength(22);
     expect(rows.every(row => fieldKeys.every(key => row.initial[key].trim().length > 0))).toBe(true);
-    expect(financeWorkspaceMenus.find(m => m.label === "기준정보")?.items).toContainEqual({
+    expect(financeWorkspaceMenus.find(m => m.label === "기준정보")?.items.map(item=>item.href)).not.toContain("/basic-info/operating-guide");
+    expect(helpMenus(true,false)).toContainEqual({
       label: "운영비 사용 매뉴얼", href: "/basic-info/operating-guide",
     });
     expect(rows.filter(row => matches(row, "커피 쿠폰")).map(row => row.title)).toEqual(["복리후생비", "업무추진비", "기타운영비"]);

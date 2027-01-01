@@ -1,0 +1,31 @@
+.copy {font-size:.94rem; line-height:1.85; overflow-wrap:anywhere; color:#334155}
+.copy h3,.copy h4,.copy h5 {font-weight:700; color:#152e47; margin:1.35rem 0 .45rem}
+.copy h3 {font-size:1.12rem}
+.copy ul,.copy ol {padding-left:1.4rem; margin:.6rem 0; list-style:disc}
+.copy ol {list-style:decimal}
+.copy p {margin:.6rem 0}
+.copy table {width:100%; font-size:.875rem}
+.copy th,.copy td {text-align:left; padding:.55rem; border:1px solid #dbe3eb}
+.copy th {background:#f1f5f9}
+.copy a {color:#23466e; text-decoration:underline}
+.copy code {font:inherit; background:#f1f5f9; padding:.12rem .25rem}
+.copy section:target h3,.root dl div:target dt {color:#125bb2; text-decoration:underline}
+@media print {
+  :global(body):has(.root) *:has(.root) {
+    display:block!important;
+    height:auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+    padding:0!important;
+    margin:0!important;
+    background:white!important;
+  }
+  :global(body):has(.root) *:has(.root) > :not(:has(.root)):not(.root),
+  :global(body):has(.root) > :not(:has(.root)):not(.root),
+  .root :global(.print\:hidden) {display:none!important}
+  .root article {padding:0; border:none}
+  .root article:first-of-type {break-before:auto}
+  .copy {font-size:10pt}
+  .copy tr {break-inside:avoid}
+  .copy h3,.copy h4 {break-after:avoid}
+}
