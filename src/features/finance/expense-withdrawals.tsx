@@ -1,5 +1,6 @@
 "use client";
 
+import { accountBudget, detailsForPeriod } from "./expense-account-budget";
 import { finishFinanceTask } from "./finance-timing";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -11,7 +12,8 @@ import { resolveWithdrawalDraftClassification, withdrawalDetailAccount } from ".
 
 type Withdrawal = Pending["rows"][number];
 type DraftRow = { source: Withdrawal; edits: WithdrawalDraftEdits; saved?: ManagedExpenseResolution; error?: string };
-type DraftOptions = Pick<ExpenseResolutionFormOptions, "expenseDetails" | "primaryAccounts" | "vendorContext" | "recentWithdrawalClassifications">;
+
+type DraftOptions = Pick<ExpenseResolutionFormOptions, "accountBudgetLinks" | "expenseDetails" | "primaryAccounts" | "vendorContext" | "recentWithdrawalClassifications">;
 const emptyDraftOptions: DraftOptions = { expenseDetails: [] };
 
 const pageSize = 25;
@@ -160,8 +162,10 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
           <tbody>{review.map((row, index) => {
             const { source, saved } = row;
             const classification = resolveWithdrawalDraftClassification(source, row.edits, options);
-            const budgetChoices = details.filter(detail =>
-              !classification.accountTitle || withdrawalDetailAccount(detail) === classification.accountTitle || detail.id === classification.detail?.id);
+            const period = source.sourceTransactionDate || source.transactedAt;
+            const linked = row.edits.accountTitle && !classification.detail ? accountBudget(row.edits.accountTitle, period, options) : undefined;
+            const budgetChoices = detailsForPeriod(details, period).filter(detail =>
+              !classification.accountTitle || options.accountBudgetLinks?.some(l => l.accountTitle === classification.accountTitle && l.budgetId === detail.budgetId) || withdrawalDetailAccount(detail) === classification.accountTitle || detail.id === classification.detail?.id);
             return <tr key={source.id} className="border-b border-[var(--color-soft-border)]">
               <td className="w-40 whitespace-nowrap px-4 py-3 tabular-nums">{source.sourceTransactionDate ?? source.transactedAt.slice(0, 10)}
                 <p className="text-xs text-[var(--color-stone)]">{source.accountLabel}</p>
@@ -178,7 +182,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
                   disabled={Boolean(active) || optionsLoading || optionsFailed}
                   onChange={event => {
                     const accountTitle = event.target.value;
-                    updateEdits(row, { accountTitle, detailId: classification.accountTitle === accountTitle ? classification.detail?.id ?? "" : "" });
+                    updateEdits(row, { accountTitle, detailId: accountBudget(accountTitle, period, options)?.detail?.id ?? "" });
                   }}>
                   <option value="">미지정</option>
                   {classification.accountTitle && !accounts.includes(classification.accountTitle) && <option>{classification.accountTitle}</option>}
@@ -190,14 +194,14 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
                   disabled={Boolean(active) || optionsLoading || optionsFailed}
                   onChange={event => {
                     const detail = details.find(item => item.id === event.target.value);
-                    updateEdits(row, { detailId: detail?.id ?? "", accountTitle: detail ? withdrawalDetailAccount(detail) : classification.accountTitle });
+                    updateEdits(row, { detailId: detail?.id ?? "", accountTitle: detail && !options.accountBudgetLinks?.some(l => l.accountTitle === classification.accountTitle && l.budgetId === detail.budgetId) ? withdrawalDetailAccount(detail) : classification.accountTitle });
                   }}>
-                  <option value="">미지정</option>
+                  <option value="">{linked ? linked.budgetItem + " · 세부항목 선택" : "미지정"}</option>
                   {budgetChoices.map(detail => <option key={detail.id} value={detail.id}>{detail.name} · {detail.budgetItem}</option>)}
                 </select>}
                 {!saved && classification.label && <p className="mt-1 text-xs text-blue-900">{classification.label}</p>}
                 {!saved && classification.recent && <p className="mt-1 text-xs text-[var(--color-stone)]">최근 승인된 거래처 기준</p>}
-                {!(saved ? saved.budgetId : classification.detail?.budgetId) && <p className="mt-1 text-xs font-semibold text-amber-800">예산 확인 필요</p>}
+                {!(saved ? saved.budgetId : classification.detail?.budgetId ?? linked?.budgetId) && <p className="mt-1 text-xs font-semibold text-amber-800">예산 확인 필요</p>}
               </td>
               <td className="whitespace-nowrap text-right font-bold tabular-nums">{formatAmount(source.withdrawalAmount)}</td>
               <td className="w-48 px-4 py-2">

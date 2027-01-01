@@ -1349,7 +1349,7 @@ export function ExpenseResolutionCreateModal({
                       </select>
                     </label>}
                     <SingleExpenseItemsEditor items={formState.singleItems} onAdd={onAddSingleItem} onChange={onSingleItemChange} onDelete={onDeleteSingleItem} />
-                    <AccountAllocationEditor chartAccounts={accountNames} allocations={formState.accountAllocations} allocationTotal={accountAllocationTotal} budgetRecommendation={formState.budgetRecommendation} onAdd={onAddAccountAllocation} onChange={onAccountAllocationChange} onDelete={onDeleteAccountAllocation} totalAmount={totalAmount} />
+                    <AccountAllocationEditor loading={isBudgetLoading} chartAccounts={accountNames} allocations={formState.accountAllocations} allocationTotal={accountAllocationTotal} budgetRecommendation={formState.budgetRecommendation} onAdd={onAddAccountAllocation} onChange={onAccountAllocationChange} onDelete={onDeleteAccountAllocation} totalAmount={totalAmount} />
                   </div>
                 ) : null}
 
@@ -1389,6 +1389,7 @@ export function ExpenseResolutionCreateModal({
             {currentStep === 2 && isBatch ? (
               <Suspense fallback={<p role="status">세부 내역 조회 중…</p>}>
               <BatchExpenseItemsSection
+                loading={isBudgetLoading}
                 onReady={batchFocus}
                 accounts={allAccounts}
                 batchSummary={batchSummary}

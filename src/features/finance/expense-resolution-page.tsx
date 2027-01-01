@@ -30,6 +30,7 @@ import {
 } from "./expense-evidence";
 import { uploadExpenseEvidenceViaRoute, unwrapEvidenceUploadResult, getEvidenceUploadErrorMessage } from "./expense-resolution-attachments";
 import { getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError, expenseBudgetLinkMessage, proposeExpenseBudgetLink } from "./expense-resolution-budget-link";
+import { accountBudget, changeAllocationAccount, detailsForPeriod, profilesForPeriod } from "./expense-account-budget";
 import { projectAnnualExpenseBudget } from "./expense-resolution-budget-refresh";
 import {
   summarizeSingleExpenseItems,
@@ -399,7 +400,7 @@ export function ExpenseResolutionPage({
     ? initialEditCandidate
     : undefined;
   const initialEditDenied = Boolean(initialEditCandidate && !initialEditResolution);
-  const [formOptions, setFormOptions] = useState<ExpenseResolutionFormOptions>(() => initialFormOptions ?? {
+  const [allFormOptions, setFormOptions] = useState<ExpenseResolutionFormOptions>(() => initialFormOptions ?? {
     approvalDocuments: initialApprovalDocuments,
     bankTransactions: initialBankTransactions,
     cardTransactions: initialCardTransactions,
@@ -411,7 +412,7 @@ export function ExpenseResolutionPage({
   const formOptionsRequest = useRef<Promise<ExpenseResolutionFormOptions> | null>(null);
   const bulkOptions = useRef<Promise<ExpenseResolutionFormOptions> | null>(null);
   const bulkBudgets = useRef(new Map<string, Promise<Record<string, BudgetProfile>>>());
-  const initialBankDraft = formOptions.bankTransactions.find((item) => item.id === initialBankTransactionId && !item.linkedResolutionId);
+  const initialBankDraft = allFormOptions.bankTransactions.find((item) => item.id === initialBankTransactionId && !item.linkedResolutionId);
   const [isLocalStorageHydrated, setIsLocalStorageHydrated] = useState(false);
   const [saveError, setSaveError] = useState("");
   const savingResolution = useRef(false);
@@ -425,7 +426,7 @@ export function ExpenseResolutionPage({
   const [evidenceOcrProgress, setEvidenceOcrProgress] = useState<Record<string, EvidenceOcrJobProgress>>({});
   const [activeTab, setActiveTab] = useState<ResolutionTabKey>(initialListPage?.scope ?? "all");
   const [localSubmittedOnly, setLocalSubmittedOnly] = useState(false);
-  const withdrawals = usePendingWithdrawals(loadPendingWithdrawals, formOptions.bankTransactions, initialWithdrawalsOpen);
+  const withdrawals = usePendingWithdrawals(loadPendingWithdrawals, allFormOptions.bankTransactions, initialWithdrawalsOpen);
   const [savingWithdrawals, setSavingWithdrawals] = useState(false);
   const listScope = withdrawals.open ? "withdrawals" : initialListPage ? initialListPage.scope ?? "all" : activeTab;
   const mineScope = listScope === "mine";
@@ -469,7 +470,7 @@ export function ExpenseResolutionPage({
   const [quick, setQuick] = useState(initialEntryStart === "simple");
   const [entrySource, setEntrySource] = useState(initialBankDraft?.id ?? "");
   const [rawForm, setFormState] = useState<ResolutionFormState>(() => {
-    const nextResolutionNo = initialNextResolutionNo ?? formOptions.nextResolutionNo;
+    const nextResolutionNo = initialNextResolutionNo ?? allFormOptions.nextResolutionNo;
     if (initialEditResolution) return createEditFormState(initialEditResolution);
     if (initialBankDraft) return createBankTransactionDraftFormState(initialBankDraft, getNextResolutionNoForLoadedPage(resolutions, nextResolutionNo), currentUserName);
     if (initialQuickExpense) return createQuickExpenseConversionFormState(initialQuickExpense, getNextResolutionNoForLoadedPage(resolutions, nextResolutionNo), currentUserName);
@@ -501,10 +502,14 @@ export function ExpenseResolutionPage({
 
   const formEditingResolution = findDocument(editingResolutionId);
   const formBudgetPeriod = normalizeFinanceMonth(rawForm.budgetPeriod);
+  const formOptions = useMemo(() => ({
+    ...allFormOptions, expenseDetails: detailsForPeriod(allFormOptions.expenseDetails, formBudgetPeriod),
+  }), [allFormOptions, formBudgetPeriod]);
   const hasInitialFormBudget = Boolean(formBudgetPeriod && Object.values(initialBudgetProfiles).some((profile) => profile.budgetPeriod === formBudgetPeriod));
   const activeFormBudget = formBudget?.period === formBudgetPeriod ? formBudget : undefined;
   const isFormBudgetLoading = Boolean(loadBudgetProfiles && isFormOpen && !hasInitialFormBudget && !activeFormBudget);
-  const budgetProfiles = activeFormBudget?.profiles ?? initialBudgetProfiles;
+  const budgetProfiles = isFormOpen ? profilesForPeriod(activeFormBudget?.profiles ?? initialBudgetProfiles, formBudgetPeriod)
+    : initialBudgetProfiles;
 
   useEffect(() => {
     if (!loadBudgetProfiles || !isFormOpen || hasInitialFormBudget) return;
@@ -516,8 +521,17 @@ export function ExpenseResolutionPage({
     return () => { current = false; };
   }, [loadBudgetProfiles, isFormOpen, formBudgetPeriod, hasInitialFormBudget]);
 
+  // Repair a previously saved blank link only in the draft editor, never on read.
+  const savedAccount = rawForm.accountAllocations[0]?.accountTitle;
+  const editableForm = isFormOpen && formEditingResolution?.approvalStatus === "작성중"
+    && !formEditingResolution.budgetId && !formEditingResolution.budgetItem && !formEditingResolution.correctedAccountSubjectId
+    && !rawForm.approvalDocumentId && rawForm.approvalRecordKind !== "HISTORICAL" && !rawForm.budgetOverReason.trim()
+    && !rawForm.budgetItem && !rawForm.expenseDetailId && rawForm.resolutionType === "SINGLE"
+    && rawForm.accountAllocations.length === 1 && savedAccount && savedAccount === rawForm.operationExpenseDetail
+    && formOptions.accountBudgetLinks?.some(link => link.accountTitle === savedAccount)
+    ? changeAllocationAccount(rawForm, 0, savedAccount, formOptions, budgetProfiles) : rawForm;
   const formState = isFormOpen && !isFormBudgetLoading && !activeFormBudget?.error
-    ? withOperatingDefaults(rawForm, formOptions, budgetProfiles, formEditingResolution) : rawForm;
+    ? withOperatingDefaults(editableForm, formOptions, budgetProfiles, formEditingResolution) : rawForm;
   const preferenceKey = `expense-entry:v1:${viewer?.organization_id ?? "local"}:${viewer?.user_id ?? currentUserName}`;
   const pendingKey = preferenceKey + ":budget-review";
   const [pendingIds, setPendingIds] = useState<string[]>([]);
@@ -1216,14 +1230,17 @@ export function ExpenseResolutionPage({
       batchItems: reindexBatchItems(
         current.batchItems.map((item) => {
           if (item.itemNo !== itemNo) return item;
-          const profile = key === "budgetItem" ? resolveBudgetProfile(value, current.budgetPeriod, budgetProfiles) : undefined;
+          const budgetItem = key === "accountTitle" ? accountBudget(value, current.budgetPeriod, formOptions, budgetProfiles)?.budgetItem ?? ""
+            : key === "budgetItem" ? value : item.budgetItem;
+          const changed = key === "budgetItem" || key === "accountTitle";
+          const profile = changed ? resolveBudgetProfile(budgetItem, current.budgetPeriod, budgetProfiles) : undefined;
           const annual = profile && projectAnnualExpenseBudget(profile, 0);
           return calculateBatchExpenseItem({
                 ...item,
-                [key]: value,
-                allocatedBudget: annual && profile ? profile.currentAnnualBudgetAmount : profile?.monthlyBudgetAmount ?? item.allocatedBudget,
+                [key]: value, budgetItem,
+                allocatedBudget: annual && profile ? profile.currentAnnualBudgetAmount : profile?.monthlyBudgetAmount ?? (changed ? 0 : item.allocatedBudget),
                 executedAmount: annual && profile ? profile.currentAnnualBudgetAmount - annual.remaining
-                  : profile ? profile.usedAmount + (profile.reservedAmount ?? (profile.pendingApprovalAmount + profile.paymentWaitingAmount)) : item.executedAmount,
+                  : profile ? profile.usedAmount + (profile.reservedAmount ?? (profile.pendingApprovalAmount + profile.paymentWaitingAmount)) : changed ? 0 : item.executedAmount,
               });
         }),
       ),
@@ -1283,23 +1300,18 @@ export function ExpenseResolutionPage({
     if (key === "accountTitle" || key === "budgetItem") expenseDetailSelectionRef.current = "MANUAL";
     setFormState((current) => {
       const targetIndex = current.accountAllocations.findIndex((allocation) => allocation.id === id);
-      const accountAllocations = current.accountAllocations.map((allocation) => {
-        if (allocation.id !== id) return allocation;
-        if (key === "accountTitle") {
-          const keepsBudgetItem = allocation.budgetItem === value || allocation.budgetItem.startsWith(`${value} >`);
-          return { ...allocation, accountTitle: value, budgetItem: keepsBudgetItem ? allocation.budgetItem : "" };
-        }
-        return { ...allocation, [key]: value };
-      });
+      if (key === "accountTitle") return changeAllocationAccount(current, targetIndex, value, formOptions, budgetProfiles);
+      const accountAllocations = current.accountAllocations.map(allocation =>
+        allocation.id === id ? { ...allocation, [key]: value } : allocation);
       const primaryAllocation = accountAllocations[0];
-      const budgetItem = targetIndex === 0 && (key === "budgetItem" || key === "accountTitle") ? primaryAllocation.budgetItem : current.budgetItem;
+      const budgetItem = targetIndex === 0 && key === "budgetItem" ? primaryAllocation.budgetItem : current.budgetItem;
       return {
         ...current,
         subject: key === "description" ? subjectAfterAllocationEdit(current, accountAllocations) : current.subject,
         ...(budgetItem !== current.budgetItem ? getExpenseDetailForBudgetSelection(budgetItem, current.expenseDetailId, formOptions.expenseDetails) : {}),
         accountAllocations,
         budgetItem,
-        budgetRecommendation: key === "budgetItem" || key === "accountTitle" ? null : current.budgetRecommendation,
+        budgetRecommendation: key === "budgetItem" ? null : current.budgetRecommendation,
       };
     });
   }
@@ -1783,7 +1795,7 @@ export function ExpenseResolutionPage({
   }
 
   async function loadWithdrawalDraftOptions() {
-    if (!loadFormOptions) return formOptions;
+    if (!loadFormOptions) return allFormOptions;
     return bulkOptions.current ??= loadFormOptions(undefined, "bulk").catch(error => {
       bulkOptions.current = null;
       throw error;
@@ -1795,17 +1807,20 @@ export function ExpenseResolutionPage({
     const nextNo = getNextResolutionNoForLoadedPage([...resolutions, ...saved], initialNextResolutionNo ?? options.nextResolutionNo);
     const { detail, accountTitle } = resolveWithdrawalDraftClassification(source, edits, options);
     const base = createBankTransactionDraftFormState(source, nextNo, currentUserName);
+    const linked = !detail && edits.accountTitle ? accountBudget(accountTitle, base.budgetPeriod, options) : undefined;
+    const budgetId = detail?.budgetId ?? linked?.budgetId;
+    const budgetItem = detail?.budgetItem ?? linked?.budgetItem ?? "";
     const form = {
       ...base,
       subject: edits.subject.trim(),
       expenseDetailId: detail?.id ?? "",
-      operationExpenseDetail: detail?.name ?? "",
-      budgetItem: detail?.budgetItem ?? "",
-      accountAllocations: base.accountAllocations.map(allocation => ({ ...allocation, accountTitle, budgetItem: detail?.budgetItem ?? "" })),
+      operationExpenseDetail: detail?.name ?? budgetItem,
+      budgetItem,
+      accountAllocations: base.accountAllocations.map(allocation => ({ ...allocation, accountTitle, budgetItem })),
     };
     const month = normalizeFinanceMonth(form.budgetPeriod);
     let profiles = budgetProfiles;
-    if (loadBudgetProfiles && detail?.budgetId && month) {
+    if (loadBudgetProfiles && budgetId && month) {
       const request = bulkBudgets.current.get(month) ?? loadBudgetProfiles(month);
       bulkBudgets.current.set(month, request);
       profiles = await request.catch(() => {
@@ -1813,7 +1828,7 @@ export function ExpenseResolutionPage({
         throw new Error("공식 예산을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
       });
     }
-    const profile = month && resolveBudgetProfileById(detail?.budgetId, month, profiles);
+    const profile = month && resolveBudgetProfileById(budgetId, month, profiles);
     const selectedProfiles = profile && profile.mappingStatus !== "POLICY_REVIEW"
       && (profile.monthlyBudgetAmount > 0 || profile.currentAnnualBudgetAmount > 0)
       ? { [budgetProfilePeriodKey(form.budgetItem, month)]: profile }
@@ -2510,7 +2525,7 @@ export function ExpenseResolutionPage({
               </div>
               <Suspense fallback={<p role="status" className="p-6">출금내역을 준비하는 중…</p>}>
               <ExpenseWithdrawals pending={withdrawals} busy={isFormOptionsLoading || isListNavigationPending}
-              draftOptions={formOptions} loadDraftOptions={loadFormOptions ? loadWithdrawalDraftOptions : undefined}
+              draftOptions={allFormOptions} loadDraftOptions={loadFormOptions ? loadWithdrawalDraftOptions : undefined}
               onDraft={openCreateModal} onStart={() => { startFinanceTask("drafts"); setSavingWithdrawals(true); }}
               onSave={saveSelectedWithdrawal} onFinish={finishWithdrawalDrafts} />
               </Suspense>

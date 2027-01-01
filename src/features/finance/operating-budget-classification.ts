@@ -1,6 +1,7 @@
 export type BudgetMappingStatus = "CONFIRMED" | "POLICY_REVIEW";
 
 export type OperatingExpenseDetail = {
+  fiscalYear?: number;
   accountTitle?: string;
   budgetId?: string;
   budgetItem: string;

@@ -1489,6 +1489,36 @@ describe("ExpenseResolutionPage", () => {
     expect(persistResolution.mock.calls[0][0]).toMatchObject({ representativeAccountTitle: "업무추진비", accountAllocations: [expect.objectContaining({ accountTitle: "업무추진비", budgetItem: "업무추진비" })] });
   });
 
+  it("repairs a saved blank account budget on edit and persists the dated allocation without a second selection", async () => {
+    vi.useRealTimers();
+    const persistResolution = vi.fn(async row => row);
+    const accountTitle = "업무추진비";
+    const resolution = expenseResolutionFixture({
+      author: "오학동 사무국장", subject: "행사 쿠폰", totalPaymentAmount: 47000, supplyAmount: 47000,
+      representativeAccountTitle: accountTitle, operationExpenseDetail: accountTitle, budgetItem: "",
+      budgetId: undefined, expenseDetailId: undefined, creationSource: "DIRECT",
+      accountAllocations: [{id:"row", accountTitle, budgetItem:"", amount:"47000",description:"쿠폰"}],
+    });
+    resolution.budgetSnapshot = {...resolution.budgetSnapshot,budgetPeriod:"2026-11"};
+    const profile = {...resolution.budgetSnapshot,budgetId:"promotion",mappingStatus:"CONFIRMED" as const,monthlyBudgetAmount:100000};
+    const expenseDetails = [{fiscalYear:2026, id:"promotion-detail",budgetId:"promotion",budgetItem:accountTitle,name:accountTitle,
+      groupName:accountTitle,code:"BUSINESS-PROMOTION",quickExpenseEligible:false,status:"CONFIRMED" as const}];
+    render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution}
+      initialFormOptions={{expenseDetails,accountBudgetLinks:[{accountTitle,budgetId:"promotion"}],
+        approvalDocuments:[],bankTransactions:[],cardTransactions:[],directExpenseSettings:defaultExpenseComplianceSettings}}
+      initialBudgetProfiles={{[budgetProfilePeriodKey(accountTitle,"2026-11")]:profile,
+        [accountTitle]:{...profile,budgetId:"next",budgetPeriod:"2027-01"}}}/>);
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    fireEvent.click(editor.getByRole("button",{name:"금액·계정·예산"}));
+    expect(editor.getByLabelText("분할 예산항목 1")).toHaveValue(accountTitle);
+    expect(persistResolution).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button",{name:"수정사항 저장"}));
+    await waitFor(()=>expect(persistResolution).toHaveBeenCalledWith(expect.objectContaining({
+      budgetItem:accountTitle,budgetId:"promotion",budgetMonth:"2026-11-01",expenseDetailId:"promotion-detail",
+      accountAllocations:[expect.objectContaining({accountTitle,budgetItem:accountTitle,amount:"47000",description:"쿠폰"})],
+    })));
+  });
+
   it("uses the saved budget in the summary when the legacy operating detail differs", () => {
     expect(getExpenseInfoSummary({
       ...createFormState("지결-2026-0251", "2026-10-29"),
@@ -1525,7 +1555,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(editor.getByRole("button", { name: "금액·계정·예산" }));
     expect(editor.getByText("일반운영비 > 소모품비 · 2026년 10월 예산")).toBeInTheDocument();
     fireEvent.change(editor.getByLabelText("분할 계정과목 1"), { target: { value: "업무추진비" } });
-    fireEvent.change(editor.getByLabelText("분할 예산항목 1"), { target: { value: "업무추진비" } });
+    expect(editor.getByLabelText("분할 예산항목 1")).toHaveValue("업무추진비");
     expect(editor.getByText("업무추진비 · 2026년 10월 예산")).toBeInTheDocument();
     const budgetSummary = (await editor.findByRole("heading", { name: "예산 현황" })).closest("section")!;
     expect(within(budgetSummary).getByText("연간 승인예산")).toBeInTheDocument();
@@ -2632,7 +2662,7 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(screen.getByText("선택 초안 자동작성"));
     await waitFor(() => expect(screen.getByLabelText("초안 계정과목 1")).toHaveValue("사무용품비"));
     fireEvent.change(screen.getByLabelText("초안 계정과목 1"), { target: { value: "소모품비" } });
-    fireEvent.change(screen.getByLabelText("초안 예산 세부항목 1"), { target: { value: "supplies" } });
+    expect(screen.getByLabelText("초안 예산 세부항목 1")).toHaveValue("supplies");
     fireEvent.click(screen.getByText("10건 일괄 임시저장"));
     expect(await screen.findByText("첫 결의서 검토")).toBeInTheDocument();
     expect(loadBudgetProfiles).toHaveBeenCalledExactlyOnceWith("2026-12");

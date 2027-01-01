@@ -5,7 +5,7 @@ import { defaultExpenseComplianceSettings } from "./expense-compliance";
 import { getExpenseComplianceSettings, listUnresolvedWithdrawalTransactions } from "./expense-compliance-repository";
 import { listUnresolvedCorporateCardTransactions } from "./corporate-card-transaction-repository";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
-import { accountChoices, expenseChoices } from "@/features/basic-info/reference-cache";
+import { accountChoices, resolutionChoices } from "@/features/basic-info/reference-cache";
 import { expenseDb, requireExpenseActor } from "./expense-authorization";
 import { getNextExpenseResolutionNoFromSupabase } from "./expense-resolution-repository";
 import { readPendingWithdrawals } from "./expense-pending-withdrawals";
@@ -22,6 +22,23 @@ async function recentClassifications(organizationId: string) {
   }] : []);
 }
 
+async function resolutionAccounts(org: string) {
+  const [subjects, links, expenseDetails] = await Promise.all([
+    accountChoices(org),
+    expenseDb().schema("finance").from("account_subject_budget_links")
+      .select("account_subject_id,budget_id").eq("organization_id", org).eq("status", "ACTIVE"),
+    resolutionChoices(org),
+  ]);
+  if (links.error) throw new Error("계정별 예산 연결을 불러오지 못했습니다.");
+  const accounts = subjects?.filter(s => s.isActive && s.subjectType === "지출" && s.normalBalance === "차변") ?? [];
+  const byId = new Map(accounts.map(s => [s.id, s.name]));
+  const accountBudgetLinks = links.data.flatMap(row => {
+    const accountTitle = byId.get(row.account_subject_id);
+    return accountTitle ? [{ accountTitle, budgetId: row.budget_id }] : [];
+  });
+  return { expenseDetails, primaryAccounts: accounts.filter(s => s.isPrimary).map(s => s.name), accountBudgetLinks };
+}
+
 export async function loadExpenseResolutionFormOptions(
   bankTransactionId?: string,
   linkedIds?: string[] | Promise<string[]> | "bulk",
@@ -31,13 +48,12 @@ export async function loadExpenseResolutionFormOptions(
   const organizationId = actor.organization_id;
   const vendorContext = loadVendorContext(organizationId, Number(seoulToday().slice(0, 4)), actor.user_id).catch(() => undefined);
   if (linkedIds === "bulk") {
-    const [settings, expenseDetails, subjects, recent] = await Promise.all([
-      getExpenseComplianceSettings(organizationId), expenseChoices(organizationId), accountChoices(organizationId),
+    const [settings, accounts, recent] = await Promise.all([
+      getExpenseComplianceSettings(organizationId), resolutionAccounts(organizationId),
       recentClassifications(organizationId),
     ]);
     return {
-      approvalDocuments: [], bankTransactions: [], cardTransactions: [], expenseDetails,
-      primaryAccounts: subjects?.filter(subject => subject.isActive && subject.isPrimary && subject.subjectType === "지출" && subject.normalBalance === "차변").map(subject => subject.name),
+      approvalDocuments: [], bankTransactions: [], cardTransactions: [], ...accounts,
       recentWithdrawalClassifications: recent, vendorContext: await vendorContext,
       directExpenseSettings: settings ?? defaultExpenseComplianceSettings,
     };
@@ -45,14 +61,13 @@ export async function loadExpenseResolutionFormOptions(
   const candidates = Promise.resolve(linkedIds).then(ids => ids?.length
     ? listUnresolvedWithdrawalTransactions(organizationId, ids.length, ids)
     : listUnresolvedWithdrawalTransactions(organizationId, 500));
-  const [approvalDocuments, directExpenseSettings, bankTransactions, cardTransactions, expenseDetails, nextResolutionNo, subjects, selected, recentWithdrawalClassifications] = await Promise.all([
+  const [approvalDocuments, directExpenseSettings, bankTransactions, cardTransactions, accounts, nextResolutionNo, selected, recentWithdrawalClassifications] = await Promise.all([
     listApprovedApprovalDocumentCandidates(organizationId, 50),
     getExpenseComplianceSettings(organizationId),
     candidates,
     listUnresolvedCorporateCardTransactions(organizationId, 50),
-    expenseChoices(organizationId),
+    resolutionAccounts(organizationId),
     linkedIds ? undefined : getNextExpenseResolutionNoFromSupabase(actor),
-    accountChoices(organizationId),
     bankTransactionId ? readPendingWithdrawals(organizationId, true, bankTransactionId) : undefined,
     recentClassifications(organizationId).catch(() => []),
   ]);
@@ -64,8 +79,7 @@ export async function loadExpenseResolutionFormOptions(
       : bankTransactions,
     cardTransactions,
     directExpenseSettings: directExpenseSettings ?? defaultExpenseComplianceSettings,
-    expenseDetails,
-    primaryAccounts: subjects?.filter(s => s.isActive && s.isPrimary && s.subjectType === "지출" && s.normalBalance === "차변").map(s => s.name),
+    ...accounts,
     nextResolutionNo, recentWithdrawalClassifications, vendorContext: await vendorContext,
   };
 }

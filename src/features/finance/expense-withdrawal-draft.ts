@@ -1,3 +1,4 @@
+import { detailsForPeriod } from "./expense-account-budget";
 import { detailAccount as withdrawalDetailAccount, specialPurpose, vendorForEntry } from "./vendor-classification";
 import { recommendOperatingExpenseDetail } from "./expense-budget-recommendation";
 import type { BankTransactionResolutionCandidate } from "./expense-compliance-repository";
@@ -9,7 +10,7 @@ export function resolveWithdrawalDraftClassification(
   edits: WithdrawalDraftEdits,
   options: Pick<ExpenseResolutionFormOptions, "expenseDetails" | "vendorContext" | "recentWithdrawalClassifications">,
 ) {
-  const details = options.expenseDetails.filter(detail => detail.status === "CONFIRMED");
+  const details = detailsForPeriod(options.expenseDetails, source.sourceTransactionDate || source.transactedAt).filter(detail => detail.status === "CONFIRMED");
   if (edits.detailId !== undefined || edits.accountTitle !== undefined) {
     const detail = details.find(detail => detail.id === edits.detailId);
     return { detail, accountTitle: edits.accountTitle ?? (detail ? withdrawalDetailAccount(detail) : ""), recent: false };
@@ -17,7 +18,7 @@ export function resolveWithdrawalDraftClassification(
 
   const vendor = (source.counterparty?.trim() || source.description)?.normalize("NFKC").trim().toLocaleLowerCase("ko-KR");
   const purpose = [edits.subject, source.description].join(" ");
-  const match = vendorForEntry(options, vendor ?? "", purpose, source.sourceTransactionDate || source.transactedAt);
+  const match = vendorForEntry({ ...options, expenseDetails: details }, vendor ?? "", purpose, source.sourceTransactionDate || source.transactedAt);
   if (match?.detail && match.choice) {
     return { detail: match.detail, accountTitle: match.choice.accountTitle, recent: false, label: match.reason };
   }

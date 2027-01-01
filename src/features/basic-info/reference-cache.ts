@@ -44,6 +44,10 @@ export function partnerNames(organizationId: string) {
 const details = referenceLoader("expense-choices", 600, (organizationId: string, year: number) =>
   listOperatingExpenseDetails(organizationId, year));
 
+// A withdrawal or a draft can belong to an earlier fiscal year.
+export const resolutionChoices = referenceLoader("expense-choices", 600, (organizationId: string) =>
+  listOperatingExpenseDetails(organizationId, null));
+
 export function expenseChoices(organizationId: string) {
   const year = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
   return details(organizationId, Number(year));

@@ -45,7 +45,7 @@ export const procedures: Procedure[] = [
   ["/finance/bank-unmatched",4,9,"미매칭 거래의 날짜, 적요, 금액을 확인합니다.","후보 원본과 비교하고 일치하는 거래만 연결합니다."],
   ["/finance/bank-account-links",4,9,"ERP 계좌와 연동 계좌를 대조합니다.","등록된 연결과 사용 상태를 확인합니다."],
   ["/finance/bank-auto-matching",4,9,"연동할 원장과 대상 계좌를 선택합니다.","자동 매칭 결과에서 중복 및 미연결 항목을 확인합니다."],
-  ["/finance/expense-resolutions",4,2,"지출 원본과 거래일, 금액을 대조합니다.","목적과 예산, 증빙을 확인한 뒤 저장하고 상신합니다.","지출결의서 작성"],
+  ["/finance/expense-resolutions",4,2,"지출 원본과 거래일, 금액을 대조합니다.","계정과목을 고르면 해당 월의 예산이 자동 연결됩니다. 연결 결과와 증빙을 확인한 뒤 저장하고 상신합니다.","지출결의서 작성"],
   ["/finance/expense-resolutions?scope=actionable",4,10,"처리할 초안과 보완 사유를 확인합니다.","재검증 후 상신 대상을 선택하고 결과를 확인합니다."],
   ["/finance/expense-resolutions/bank-draft-manifest",4,11,"통장 선출금 대상 기간과 거래를 확인합니다.","예정표의 금액을 원본과 비교합니다.","지출결의 작성 예정표"],
   ["/finance/expense-entry",9,2,"누가 먼저 지출했는지에 따라 처리 경로를 선택합니다.","영수증과 거래 원본을 확인하고 신청합니다."],
