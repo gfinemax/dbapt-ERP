@@ -15,7 +15,7 @@ import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import { expenseApprovalRouteRefreshMessage } from "./expense-approval-routing";
 import type { ApprovalTransitionRequest, ApprovalTransitionResult, ApprovalWorkflowCommand } from "./expense-approval-workflow";
 import { calculateBatchEvidenceSettlement } from "./expense-batch-settlement";
-import { recommendOperatingExpenseDetail, recommendExpenseBudget } from "./expense-budget-recommendation";
+import { recommendOperatingExpenseDetail } from "./expense-budget-recommendation";
 import { defaultExpenseComplianceSettings, type ExpenseComplianceSettings } from "./expense-compliance";
 import type { BankTransactionResolutionCandidate, ExpenseFactConfirmationInput, ExpenseFactConfirmation } from "./expense-compliance-repository";
 import type { DisbursementTransitionRequest, DisbursementTransitionResult } from "./expense-disbursement-workflow";
@@ -26,7 +26,6 @@ import {
   type ExpenseEvidenceUploadResult,
   normalizeVendorName,
   hasExtractedEvidenceData,
-  normalizeEvidenceVendorFields,
 } from "./expense-evidence";
 import { uploadExpenseEvidenceViaRoute, unwrapEvidenceUploadResult, getEvidenceUploadErrorMessage } from "./expense-resolution-attachments";
 import { getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError, expenseBudgetLinkMessage, proposeExpenseBudgetLink } from "./expense-resolution-budget-link";
@@ -48,8 +47,6 @@ import {
   toNumber,
   mapEvidenceTypeToComplianceKind,
   getDefaultEvidenceStatus,
-  createBatchExpenseItemFromEvidence,
-  buildSingleExpenseItemsFromOcr,
   getCurrentDateTime,
 } from "./expense-resolution-calculations";
 import { type ExpenseCorrectionInput, type ExpenseCorrectionOptions, canCorrectExpense } from "./expense-resolution-correction";
@@ -1480,6 +1477,7 @@ export function ExpenseResolutionPage({
     let cursor = 0;
     const errors: string[] = [];
     try {
+      const applyEvidenceOcrToFormState = await loadOcrApplicator();
       async function worker() {
         while (cursor < files.length) {
           const file = files[cursor++];
@@ -1508,6 +1506,9 @@ export function ExpenseResolutionPage({
       }
       await Promise.all(Array.from({ length: Math.min(3, files.length) }, () => worker()));
       if (errors.length) setEvidenceUploadError(`${uploadedCount}개 업로드 완료, ${errors.length}개 실패 · ${errors.join(" / ")}`);
+      return uploadedCount;
+    } catch (error) {
+      setEvidenceUploadError(getEvidenceUploadErrorMessage(error));
       return uploadedCount;
     } finally {
       setIsEvidenceUploading(false);
@@ -1540,8 +1541,13 @@ export function ExpenseResolutionPage({
 
   async function applyEvidenceOcr(id: string) {
     const evidence = formState.evidenceFiles.find((file) => file.id === id);
-    setFormState((current) => applyEvidenceOcrToFormState(current, id));
-    if (evidence) await registerOcrBusinessPartner(evidence);
+    try {
+      const applyEvidenceOcrToFormState = await loadOcrApplicator();
+      setFormState((current) => applyEvidenceOcrToFormState(current, id));
+      if (evidence) await registerOcrBusinessPartner(evidence);
+    } catch (error) {
+      setEvidenceUploadError(getEvidenceUploadErrorMessage(error));
+    }
   }
 
   async function registerOcrBusinessPartner(evidence: ExpenseEvidenceAttachment) {
@@ -1593,112 +1599,14 @@ export function ExpenseResolutionPage({
     }
   }
 
-  function applyEvidenceOcrToFormState(current: ResolutionFormState, id: string): ResolutionFormState {
-    const evidence = current.evidenceFiles.find((file) => file.id === id);
-    if (!evidence) return current;
-    const ocr = normalizeEvidenceVendorFields(evidence.ocrData);
-    const detectedEvidenceType = ocr.normalizedEvidenceType ?? evidence.evidenceType ?? current.evidenceType;
-    const evidenceKind = current.evidenceKind === "NONE" || quick ? mapEvidenceTypeToComplianceKind(detectedEvidenceType) : current.evidenceKind;
-    const evidenceStatus = current.evidenceStatus === "NONE" || quick ? getDefaultEvidenceStatus(evidenceKind) : current.evidenceStatus;
-    const ocrItemNames = ocr.items?.map((item) => item.itemName).filter(Boolean) ?? [];
-    const budgetRecommendation = recommendExpenseBudget({
-      itemName: ocrItemNames.join(" ") || ocr.itemName,
-      reason: current.reason,
-      vendorBusinessCategory: ocr.issuerBusinessCategory,
-      vendorBusinessType: ocr.issuerBusinessType,
-      vendorName: ocr.issuer,
+  async function loadOcrApplicator() {
+    const { applyEvidenceOcrToFormState } = await import("./expense-ocr-form");
+    return (current: ResolutionFormState, id: string) => applyEvidenceOcrToFormState(current, id, {
+      quick,
+      expenseDetails: formOptions.expenseDetails,
+      bankTransactions: formBankTransactionCandidates,
+      automatic: expenseDetailSelectionRef.current === "AUTO",
     });
-    const expenseDetailRecommendation = recommendOperatingExpenseDetail(formOptions.expenseDetails, {
-      evidenceText: ocr.recognizedText,
-      itemName: ocrItemNames.join(" ") || ocr.itemName,
-      reason: current.reason,
-      subject: current.subject,
-      vendorBusinessCategory: ocr.issuerBusinessCategory,
-      vendorBusinessType: ocr.issuerBusinessType,
-      vendorName: ocr.issuer,
-    });
-    const next = {
-      ...current,
-      bankPaymentLabel: current.bankPaymentLabel || (/현금카드|캐시카드/.test(ocr.cardMethod ?? "")
-        ? "캐시카드(즉시출금)" : ocr.cardMethod === "체크카드" ? "체크카드(즉시출금)" : undefined),
-      budgetItem: expenseDetailSelectionRef.current === "AUTO" ? expenseDetailRecommendation?.detail.budgetItem ?? budgetRecommendation?.budgetItem ?? current.budgetItem : current.budgetItem,
-      budgetRecommendation: expenseDetailSelectionRef.current === "AUTO" ? expenseDetailRecommendation?.recommendation ?? budgetRecommendation : current.budgetRecommendation,
-      budgetPeriod: ocr.documentDate?.slice(0, 7) ?? current.budgetPeriod,
-      accountingDate: quick && ocr.documentDate ? ocr.documentDate : current.accountingDate,
-      plannedPaymentDate: ocr.documentDate ?? current.plannedPaymentDate,
-      evidenceKind,
-      evidenceStatus,
-      missingEvidenceReason: evidenceStatus === "DEFICIENT" || evidenceStatus === "NONE" ? current.missingEvidenceReason : "",
-      evidenceFiles: current.evidenceFiles.map((file) => file.id === id ? { ...file, ocrStatus: "CONFIRMED" as const } : file),
-      vendorName: ocr.issuer ? normalizeVendorName(ocr.issuer) : current.vendorName,
-      evidenceType: transactionEvidenceTypeOptions.includes(ocr.normalizedEvidenceType as EvidenceType)
-        ? ocr.normalizedEvidenceType as EvidenceType
-        : current.evidenceType,
-      vendorAddress: ocr.issuerAddress ?? current.vendorAddress,
-      vendorBusinessCategory: ocr.issuerBusinessCategory ?? current.vendorBusinessCategory,
-      vendorBusinessNumber: ocr.issuerBusinessNumber ?? current.vendorBusinessNumber,
-      vendorBusinessType: ocr.issuerBusinessType ?? current.vendorBusinessType,
-      vendorContact: ocr.issuerContact ?? current.vendorContact,
-      vendorRepresentative: ocr.issuerRepresentative ?? current.vendorRepresentative,
-      expenseDetailId: expenseDetailSelectionRef.current === "AUTO" ? expenseDetailRecommendation?.detail.id ?? current.expenseDetailId : current.expenseDetailId,
-      operationExpenseDetail: expenseDetailSelectionRef.current === "AUTO" ? expenseDetailRecommendation?.detail.name ?? current.operationExpenseDetail : current.operationExpenseDetail,
-      accountAllocations: expenseDetailSelectionRef.current === "AUTO" && budgetRecommendation && current.accountAllocations.length === 1
-        ? current.accountAllocations.map((allocation) => ({
-            ...allocation,
-            accountTitle: expenseDetailRecommendation?.detail.accountTitle ?? budgetRecommendation.accountTitle,
-            budgetItem: budgetRecommendation.budgetItem,
-            description: ocr.itemName ?? allocation.description,
-          }))
-        : current.accountAllocations,
-    };
-    if (current.resolutionType === "BATCH") {
-      const existingItems = current.batchItems.filter((item) => item.evidenceId !== id);
-      const batchItems = reindexBatchItems([...existingItems, createBatchExpenseItemFromEvidence(evidence, existingItems.length + 1, current.reason)]);
-      const settlement = calculateBatchEvidenceSettlement({ advancePaidAmount: toNumber(current.advancePaidAmount), evidenceFiles: next.evidenceFiles });
-      return {
-        ...next,
-        actualUsedAmount: current.expenseTiming === "SETTLEMENT" ? String(settlement.confirmedReceiptTotal) : current.actualUsedAmount,
-        batchItems,
-        settlementDifferenceAction: settlement.action === "REFUND_REQUIRED" ? "환급필요" : settlement.action === "ADDITIONAL_PAYMENT" ? "추가지급" : "차액없음",
-      };
-    }
-    if (!current.singleItems.length) return next;
-
-    const linkedTotal = current.bankTransactions.reduce((sum,entry)=>sum+entry.amount,0)
-      || formBankTransactionCandidates.find(bank=>bank.id===current.bankTransactionId)?.withdrawalAmount;
-    if (linkedTotal && (ocr.totalAmount !== linkedTotal || current.bankTransactions.length > 1)) return next;
-    const items = buildSingleExpenseItemsFromOcr(ocr, current.singleItems);
-    const summary = summarizeSingleExpenseItems(items);
-    const recommendedAllocations = items.map((item) => ({
-      item,
-      recommendation: recommendExpenseBudget({
-        itemName: item.itemName,
-        reason: current.reason,
-        vendorBusinessCategory: ocr.issuerBusinessCategory,
-        vendorBusinessType: ocr.issuerBusinessType,
-        vendorName: ocr.issuer,
-      }),
-    })).filter((entry) => entry.recommendation);
-    const allocationGroups = new Map<string, AccountAllocation>();
-    for (const { item, recommendation } of recommendedAllocations) {
-      if (!recommendation) continue;
-      const existing = allocationGroups.get(recommendation.budgetItem);
-      allocationGroups.set(recommendation.budgetItem, existing
-        ? { ...existing, amount: String(toNumber(existing.amount) + item.totalAmount), description: `${existing.description}, ${item.itemName}` }
-        : createAccountAllocation({ accountTitle: recommendation.accountTitle, amount: String(item.totalAmount), budgetItem: recommendation.budgetItem, description: item.itemName }));
-    }
-    const allocations = allocationGroups.size && expenseDetailSelectionRef.current !== "MANUAL"
-      ? Array.from(allocationGroups.values())
-      : next.accountAllocations.length === 1
-        ? next.accountAllocations.map((allocation) => ({ ...allocation, amount: String(summary.totalAmount) }))
-        : next.accountAllocations;
-    return {
-      ...next,
-      accountAllocations: allocations,
-      singleItems: summary.items,
-      supplyAmount: String(summary.supplyAmount),
-      vat: String(summary.vatAmount),
-    };
   }
 
   useEffect(() => {
@@ -1713,6 +1621,8 @@ export function ExpenseResolutionPage({
           if (cancelled) return;
           setEvidenceOcrProgress((current) => ({ ...current, [id]: progress }));
           if (progress.status === "COMPLETED") {
+            const applyEvidenceOcrToFormState = await loadOcrApplicator();
+            if (cancelled) return;
             setFormState((current) => {
               const hasResult = hasExtractedEvidenceData(progress.resultData);
               const classifiedType = evidenceTypeOptions.includes(progress.resultData.normalizedEvidenceType as EvidenceType)

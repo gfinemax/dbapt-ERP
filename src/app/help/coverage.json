@@ -5,7 +5,7 @@
   "features": {
     "/": {
       "title": "대시보드",
-      "source": "09f51ee0eba409d7e46c",
+      "source": "750885282db96e858f0a",
       "help": "c95221036c32e7fac20b",
       "date": "2027-01-01",
       "pending": false,
@@ -37,7 +37,7 @@
     },
     "/approval/inbox": {
       "title": "통합 결재함",
-      "source": "4b4fb30c161398c7e5ea",
+      "source": "bece8f75901b4df22dd5",
       "help": "9da5887a756ccc339755",
       "date": "2027-01-01",
       "pending": false,
@@ -333,7 +333,7 @@
     },
     "/finance/expense-resolutions": {
       "title": "지출결의서 작성",
-      "source": "40b00d27353e88fd700f",
+      "source": "33d1d30c982599477feb",
       "help": "bc18ba1d1c495e388465",
       "date": "2027-01-01",
       "pending": false,
@@ -341,7 +341,7 @@
     },
     "/finance/expense-resolutions?scope=actionable": {
       "title": "지출결의서 관리",
-      "source": "40b00d27353e88fd700f",
+      "source": "33d1d30c982599477feb",
       "help": "b763adea36c74ef085f8",
       "date": "2027-01-01",
       "pending": false,
