@@ -258,10 +258,7 @@ const ExpenseResolutionDetailModal = dynamic(
   },
 );
 
-const ExpenseFactConfirmationModal = dynamic(
-  () => import("./expense-resolution-detail-modal").then((module) => module.ExpenseFactConfirmationModal),
-  { ssr: false },
-);
+const ExpenseFactConfirmationModal = lazy(() => import("./expense-fact-confirmation-modal"));
 
 function downloadTextFile({ content, fileName, mimeType }: { content: string; fileName: string; mimeType: string }) {
   const blob = new Blob(["\ufeff", content], { type: mimeType });
@@ -2723,9 +2720,8 @@ export function ExpenseResolutionPage({
       {editor}
 
 
-      {factConfirmationTarget ? <ExpenseFactConfirmationModal actorLabel={currentUserName} deleteConfirmation={deleteFactConfirmation} detailItem={factConfirmationTarget.detailItem} listConfirmations={listFactConfirmations} onClose={() => setFactConfirmationTarget(null)} onSave={saveFactConfirmation} onUploadSupportingFile={uploadFactSupportingFile} resolution={factConfirmationTarget.resolution} /> : null}
-
       <Suspense fallback={<p role="status" className="fixed inset-0 z-[70] grid place-items-center bg-white/80">처리 창을 준비하는 중…</p>}>
+        {factConfirmationTarget ? <ExpenseFactConfirmationModal actorLabel={currentUserName} deleteConfirmation={deleteFactConfirmation} detailItem={factConfirmationTarget.detailItem} listConfirmations={listFactConfirmations} onClose={() => setFactConfirmationTarget(null)} onSave={saveFactConfirmation} onUploadSupportingFile={uploadFactSupportingFile} resolution={factConfirmationTarget.resolution} /> : null}
         {paymentTarget ? (
           <PaymentProcessModal
             form={paymentForm}

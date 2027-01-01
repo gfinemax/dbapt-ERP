@@ -429,6 +429,24 @@ describe("ExpenseResolutionPage", () => {
     expect(card.getByText(/미상신 초안으로/)).toBeVisible();
   });
 
+  it("loads the fact confirmation editor on demand and returns to the same project expense", async () => {
+    vi.useRealTimers();
+    const resolution = expenseResolutionFixture({ projectName: "2026년 임시총회", actualExpenseDate: "2026-12-18",
+      subject: "우편료", vendorName: "우체국", resolutionType: "SINGLE" });
+    render(<ExpenseResolutionPage initialResolutions={[resolution]} />);
+    fireEvent.click(screen.getByRole("button", { name: /상세보기$/ }));
+    const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
+    fireEvent.click(detail.getByRole("button", { name: "요약" }));
+    expect(screen.queryByRole("region", { name: "지출사실확인서" })).toBeNull();
+    const open = detail.getByRole("button", { name: "지출사실확인서 작성" });
+    fireEvent.click(open);
+    const editor = within(await screen.findByRole("region", { name: "지출사실확인서" }));
+    expect(editor.getByDisplayValue("우체국")).toBeVisible();
+    fireEvent.click(editor.getByRole("button", { name: "닫기" }));
+    expect(screen.queryByRole("region", { name: "지출사실확인서" })).toBeNull();
+    expect(open).toBeVisible();
+  });
+
   it("shows the saved project separately from the subject on a pending single withdrawal and its original", async () => {
     vi.useRealTimers();
     const subject = "2026년 임시총회 회신봉투 등기우편료";
