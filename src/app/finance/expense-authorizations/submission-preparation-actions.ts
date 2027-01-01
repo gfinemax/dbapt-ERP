@@ -34,12 +34,19 @@ export async function prepareBankDraftSubmissionsAction(
     revalidatePath("/finance/expense-resolutions");
   }
   const preparation = data as BankDraftPreparation;
-  // Per-resolution saves only consume the state and version, never the table's display title.
-  if (only) return preparation;
-  if (actor.organization_id === businessBudgetOrganization && actor.permissions.includes("ADMIN")
+  if (!only && actor.organization_id === businessBudgetOrganization && actor.permissions.includes("ADMIN")
     && range.from >= "2026-01-01" && range.through <= "2026-12-31" && preparation.shortages?.length) {
     preparation.shortages = includeIncidentalFunding(preparation, await loadIncidentalFunding(actor.organization_id));
   }
+  // Keep the raw shortage state for funding calculations. Only the fresh database
+  // preview can certify that a linked withdrawal may proceed to review.
+  for (const row of preparation.rows) {
+    if (row.state === "BUDGET_SHORTAGE" && row.budget && row.budget.remaining < 0
+      && (row.shortageSubmissionState === "PREPARE" || row.shortageSubmissionState === "READY")) {
+      row.state = row.shortageSubmissionState;
+    }
+  }
+  if (only) return preparation;
   const prompts = await loadExpenseReviewTitles(expenseDb(), actor.organization_id, preparation.rows.map(row => row.id));
   return { ...preparation, rows: preparation.rows.map(row => ({ ...row, subject: prompts.get(row.id) ?? row.subject })) };
 }

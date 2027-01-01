@@ -62,6 +62,7 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
   const total = selected.reduce((sum, row) => sum + row.amount, 0);
   const results = new Map(outcomes.map(result => [result.id, result]));
   const succeeded = outcomes.filter(result => result.submitted).length;
+  const needsAdjustment = selected.filter(row => row.shortageSubmissionState && (phase !== "done" || results.get(row.id)?.submitted));
   const reviewing = phase === "review";
   const sending = phase === "sending";
 
@@ -127,7 +128,7 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
         const { group, input } = command;
         const saved = await createBankDraftBudgetAdjustmentAction(group.range, input, group.outside);
         if ("error" in saved) return setError(saved.error);
-        onPending?.((group.budgetRows ?? []).filter(row => row.budget?.id === input.budgetId && row.state === "BUDGET_SHORTAGE").map(row => row.id));
+        onPending?.((group.budgetRows ?? []).filter(row => row.budget?.id === input.budgetId && (row.state === "BUDGET_SHORTAGE" || row.shortageSubmissionState)).map(row => row.id));
         message = `예산변경 초안 ${saved.adjustmentNo} 저장 완료. 예산변경 결재 후 다시 검증해 주세요.`;
       }
       // A budget link may remove the document from the original attention filter.
@@ -186,6 +187,11 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
             <span>{sending ? "진행" : "결과 확인"} {outcomes.length}/{selected.length}건</span>
           </>}
         </div>}
+        {needsAdjustment.length > 0 && <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <strong>예산 부족 · {needsAdjustment.length}건 · {formatExpenseResolutionAmount(needsAdjustment.reduce((sum, row) => sum + row.amount, 0))}</strong>
+          <p>이미 출금되어 예산에 반영된 문서입니다. 최종결재 전에 예산을 조정해 주세요.{" "}
+            <a href="/basic-info/approval#budget-adjustments" target="_blank" rel="noreferrer" className="font-bold underline">예산변경 열기</a></p>
+        </div>}
         {reviewing && cleanupCount > 0 && <p className="mt-2 font-semibold text-blue-900">
           결재선 정리 {routeCount}건 · 예산 매칭 {choiceCount}건
         </p>}
@@ -221,7 +227,7 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
         })}
         <ul className="divide-y">{(reviewing ? rows : selected).map(row => {
           const result = results.get(row.id);
-          const label = reviewing ? bankDraftStates[row.state] : result?.submitted ? "상신 완료"
+          const label = reviewing ? row.shortageSubmissionState ? "상신 가능 · 최종결재 전 예산 조정" : bankDraftStates[row.state] : result?.submitted ? "상신 완료"
             : result ? result.message : sending ? "처리 대기" : "결과 미확인";
           return <li key={row.id} className="flex items-start gap-3 py-3">
             {reviewing && <input type="checkbox" className="mt-1 size-4 shrink-0" aria-label={`${row.number} 상신 포함`}
@@ -232,7 +238,8 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
                 <span className="tabular-nums">{formatExpenseResolutionAmount(row.amount)}</span>
               </div>
               <p className="mt-0.5 text-xs text-slate-600">{row.number} · {row.date}{row.budget && ` · ${row.budget.name} (${row.budget.month.slice(0, 7)})`}</p>
-              <p className={`mt-1 text-xs font-semibold ${result?.submitted || reviewing ? "text-emerald-800" : sending && !result ? "text-slate-500" : "text-red-800"}`}>{label}</p>
+              <p className={`mt-1 text-xs font-semibold ${row.shortageSubmissionState && reviewing ? "text-amber-800" : result?.submitted || reviewing ? "text-emerald-800" : sending && !result ? "text-slate-500" : "text-red-800"}`}>{label}</p>
+              {row.shortageSubmissionState && result?.submitted && <p className="text-amber-800">예산 조정 필요</p>}
               {result && !result.submitted && <a href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })}
                 className="text-blue-800 underline" target="_blank" rel="noopener noreferrer">결의서 수정</a>}
             </div>

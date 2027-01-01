@@ -249,7 +249,13 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
         && plan.updatedAt === row.updatedAt && plan.version === row.version && plan.referenceDate === preview.date) {
         group.repairs.push({ number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount, plan });
       } else if (row.state === "PREPARE" || row.state === "READY") {
-        if (row.budget) (group.budgetRows ??= []).push(row);
+        if (row.budget) {
+          (group.budgetRows ??= []).push(row);
+          if (row.shortageSubmissionState) {
+            shortageIds.add(row.budget.id);
+            reviewedIds.add(row.id);
+          }
+        }
         const check = reviewFields(draft, settings, row.budget);
         if (check.supplement) {
           group.supplements.push({ ...(check.office ? { office: true } : {}), id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,

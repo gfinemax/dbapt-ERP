@@ -30,6 +30,8 @@ export type BankDraftPreparationRow = {
   date: string;
   subject: string | null;
   state: keyof typeof bankDraftStates;
+  /** Returned only for verified withdrawals already counted in this budget. */
+  shortageSubmissionState?: "PREPARE" | "READY" | null;
   version: number;
   updatedAt: string;
   budget?: BankDraftBudget | null;

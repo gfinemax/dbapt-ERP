@@ -101,6 +101,76 @@ begin
 end $$;
 `.replace(/@(\d)/g, "00000000-0000-0000-0000-00000000000$1"));
     console.log("PASS paid expenses, reservations, card settlement, rejection and recovery");
+
+    // Use the real annual ledger, payment matching, preparation and capacity trigger.
+    // Only route lookup and the chart of accounts are fixture data.
+    await db.exec(`
+alter table finance.expense_resolutions add column expense_detail_id uuid;
+alter table finance.expense_resolution_bank_transactions add column amount numeric, add column transaction_date date;
+alter table finance.reimbursement_members add column active boolean default true;
+alter table approval.budgets add column budget_code text;
+create table finance.expense_detail_items(id uuid,budget_id uuid,is_active boolean,status text);
+create table finance.expense_account_allocations(id text,resolution_id text,account_title text,amount numeric);
+create table finance.expense_compliance_settings(organization_id uuid,allow_no_evidence_approval boolean,no_evidence_approver_role text);
+create table approval.budget_adjustments(id uuid,organization_id uuid,target_budget_id uuid,adjustment_no text,status text,effective_month date,updated_at timestamptz);
+create function finance.expense_review_budget_month(finance.expense_resolutions) returns date language sql as 'select $1.budget_month';
+create function finance.expense_review_classification_choices(finance.expense_resolutions)
+  returns table(account_name text,budget_id uuid,budget_name text,detail_id uuid,detail_name text,account_id uuid)
+  language sql as $$select '업무추진비',$1.budget_id,'업무추진비',$1.expense_detail_id,'행사비',null::uuid$$;
+create function finance.prepare_bank_draft_submissions(uuid,uuid,date,date,jsonb default null)
+  returns jsonb language sql as $$select jsonb_build_object('date','2026-11-30','rows',
+    jsonb_build_array(jsonb_build_object('id','paid','version',1,'updatedAt','v1','state','READY')))$$;
+`);
+    await db.exec(excerpt("20261214075339", "create function finance.assert_annual_budget_capacity", "create function finance.expense_draft_annual_reservation_credits"));
+    await db.exec(excerpt("20261214075339", "create or replace function finance.bank_draft_budget_preview", "end $$;") + "end $$;");
+    await db.exec(excerpt("20261201234037", "create function finance.prepare_bank_draft_budget_workflow", "end $$;") + "end $$;");
+    await db.exec(migration("20261230131426"));
+    await db.exec(migration("20270101071546"));
+    await db.exec(`
+create trigger annual_budget_resolution_capacity after insert or update of approval_status,budget_id,budget_month,total_payment_amount,approval_document_id
+  on finance.expense_resolutions for each row execute function finance.guard_annual_resolution_budget();
+do $$
+declare
+  org uuid := gen_random_uuid(); writer uuid := gen_random_uuid(); budget uuid := gen_random_uuid();
+  detail uuid := gen_random_uuid(); bank uuid := gen_random_uuid(); day date := '2026-11-06'; preview jsonb;
+begin
+  insert into core.organizations values(org);
+  insert into finance.reimbursement_members values(org,writer,'오학동','{ADMIN}',true),
+    (org,gen_random_uuid(),'장현제','{APPROVE}',true),(org,gen_random_uuid(),'안동연','{APPROVE}',true);
+  insert into approval.budgets values(budget,org,2026,'업무추진비',10000,1000,'CONFIRMED',0,'','TEST');
+  insert into finance.expense_detail_items values(detail,budget,true,'CONFIRMED');
+  insert into finance.bank_transactions(id,organization_id,transacted_at,withdrawal_amount,deposit_amount)
+    values(bank,org,'2026-11-06 12:00+09',47000,0);
+  insert into finance.expense_resolutions(id,organization_id,total_payment_amount,actual_expense_date,expense_kind,bank_transaction_id,
+    resolution_data,approval_status,budget_month,budget_id,expense_detail_id,payment_status)
+    values('paid',org,47000,day,'BANK_POST_APPROVAL',bank,
+    '{"resolutionType":"SINGLE","approvalRoute":"SECRETARY_CHAIR","accountAllocations":[{"id":"a","amount":47000,"accountTitle":"업무추진비"}]}',
+    '작성중','2026-11-01',budget,detail,'지급전');
+  insert into finance.expense_authorization_bindings values(org,'paid',writer,'[]');
+  insert into finance.expense_account_allocations values('a','paid','업무추진비',47000);
+  preview:=finance.prepare_bank_draft_budget_workflow(org,writer,day,day,null,null,'{}');
+  assert preview#>>'{rows,0,state}'='BUDGET_SHORTAGE' and preview#>>'{rows,0,shortageSubmissionState}'='READY',preview::text;
+  assert (preview#>>'{shortages,0,annualShortage}')::numeric=37000;
+  update finance.bank_transactions set withdrawal_amount=46000 where id=bank;
+  preview:=finance.bank_draft_budget_preview(org,writer,day,day,null,'{}');
+  assert preview#>>'{rows,0,state}'='BANK_REVIEW' and preview#>>'{rows,0,shortageSubmissionState}' is null;
+  begin
+    update finance.expense_resolutions set approval_status='승인대기' where id='paid';
+    raise exception 'Mismatched withdrawal entered review';
+  exception when others then if sqlerrm not like '연간 승인예산이 %부족합니다%' then raise; end if; end;
+  update finance.bank_transactions set withdrawal_amount=47000 where id=bank;
+  update finance.expense_resolutions set approval_status='승인대기' where id='paid';
+  assert (select sum(amount)=47000 from finance.annual_budget_entries(org)),'duplicate pending charge';
+  assert (select reason='예산 초과' from finance.expense_review_checks(org,array['paid']));
+  begin
+    update finance.expense_resolutions set approval_status='승인완료' where id='paid';
+    raise exception 'Final approval succeeded before adjustment';
+  exception when others then if sqlerrm not like '연간 승인예산이 %부족합니다%' then raise; end if; end;
+  update approval.budgets set approved_amount=47000 where id=budget;
+  update finance.expense_resolutions set approval_status='승인완료' where id='paid';
+  assert (select sum(amount)=47000 from finance.annual_budget_entries(org)),'duplicate after adjustment';
+end $$;`);
+    console.log("PASS bank shortage review, source mismatch, single charge, final hold and release");
   } finally {
     await db.close();
   }

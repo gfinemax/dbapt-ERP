@@ -110,6 +110,7 @@ export function ExpenseResolutionCreateModal({
   batchSummary,
   budgetSnapshot,
   hasOfficialBudget,
+  savedBankBudget,
   automaticBudget,
   budgetLinkPanel,
   debitPreview,
@@ -181,6 +182,7 @@ export function ExpenseResolutionCreateModal({
   batchSummary: ReturnType<typeof summarizeBatchItems>;
   budgetSnapshot: BudgetSnapshot;
   hasOfficialBudget: boolean;
+  savedBankBudget?: boolean;
   automaticBudget?: { form: ResolutionFormState; snapshot: BudgetSnapshot };
   budgetLinkPanel?: ReactNode;
   debitPreview?: ReactNode;
@@ -242,11 +244,13 @@ export function ExpenseResolutionCreateModal({
     !formState.approvalDocumentId && (reviewBudget.annualRemainingAmount ?? 0) < 0);
   const needsBudgetLink = Boolean(budgetLinkPanel && !hasOfficialBudget && !formState.budgetOverReason.trim() && !automaticBudget);
   const bankEdit = isEditing && formState.expenseKind === "BANK_POST_APPROVAL" && formState.resolutionType === "SINGLE";
+  const deferShortage = budgetShortage && savedBankBudget;
   const approvalBlockReason = !canRequestApproval
     ? "연결된 작성자가 승인요청할 수 있습니다. 수정사항은 저장할 수 있습니다."
-    : budgetShortage ? "예상 잔액이 부족합니다. 예산항목과 집행금액을 확인해 주세요."
+    : budgetShortage && !deferShortage ? "예상 잔액이 부족합니다. 예산항목과 집행금액을 확인해 주세요."
     : needsBudgetLink ? "승인요청 전에 공식 예산을 연결하거나 예산 외 집행 사유를 입력해 주세요."
     : sourceApprovalError || (bankEdit ? assistant.validation : undefined) || ((sourceReview || bankEdit) ? budgetError : undefined);
+  const reviewStatus = approvalBlockReason ? "확인 필요" : deferShortage ? "상신 가능 · 최종결재 전 예산 조정" : "상신 가능";
   const today = seoulToday();
   const isBankPostApproval = formState.expenseKind === "BANK_POST_APPROVAL";
   const staff = formState.approvalRecordKind !== "HISTORICAL" && writerRoute
@@ -478,7 +482,7 @@ export function ExpenseResolutionCreateModal({
     ...(sourceReview ? [{ complete: !/기안/.test(sourceApprovalError), label: "기안 근거 확인" }] : []),
     {
       complete: automaticBudget ? !automaticBudgetShortage : isBankPostApproval && !isBatch
-        ? Boolean(budgetSnapshot.budgetId ? projectedBudgetRemaining >= 0 : formState.budgetOverReason.trim())
+        ? Boolean(budgetSnapshot.budgetId ? deferShortage || projectedBudgetRemaining >= 0 : formState.budgetOverReason.trim())
         : Boolean(formState.budgetItem) && (projectedBudgetRemaining >= 0 || (!budgetSnapshot.budgetId && Boolean(formState.budgetOverReason.trim()))),
       label: "예산 확인",
     },
@@ -512,7 +516,7 @@ export function ExpenseResolutionCreateModal({
   ];
   const incompleteReviewItems = reviewItems.filter((item) => !item.complete);
   const firstSourceRepair = incompleteReviewItems.find(item => item.label !== "예산 확인");
-  const sourceRepair = needsBudgetLink || budgetShortage ? { label: needsBudgetLink ? "예산 귀속 확인" : "예산 부족 확인", open: openBudgetFields }
+  const sourceRepair = needsBudgetLink || (budgetShortage && !deferShortage) ? { label: needsBudgetLink ? "예산 귀속 확인" : "예산 부족 확인", open: openBudgetFields }
     : /사후결의 사유/.test(approvalBlockReason ?? "") ? { label: "사후결의 사유 입력", open: () => moveToReviewField("사후결의 사유") }
     : /기안 생략 사유/.test(approvalBlockReason ?? "") ? { label: "기안 생략 사유 입력", open: () => moveToReviewField("기안 근거 확인") }
     : /증빙/.test(approvalBlockReason ?? "") ? { label: "증빙 보완", open: () => moveToReviewField(`${formState.evidenceType} 첨부`) }
@@ -744,13 +748,13 @@ export function ExpenseResolutionCreateModal({
             <p className="mt-1 text-xs font-medium text-emerald-800">운영비 자동 설정 · {[formState.projectName, formState.approvalSkipReason].filter(Boolean).join(" · ")} <button className="underline" type="button" onClick={() => moveToField(1, "expense-project-name")}>변경</button></p>}
           {!quick && bankEdit && !busy && !budgetError && !isApprovalReview && (
             <div role="status" className={`mt-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${approvalBlockReason ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
-              <strong>{approvalBlockReason ? "확인 필요" : "상신 가능"}</strong>
+              <strong>{reviewStatus}</strong>
               <span>{approvalBlockReason || [quickForm.accountAllocations[0]?.accountTitle, quickForm.operationExpenseDetail,
                 formatExpenseResolutionAmount(totalAmount), automaticBudget && "공식 예산 자동 연결 예정"].filter(Boolean).join(" · ")}</span>
               {approvalBlockReason && canRequestApproval && (/계정 연결/.test(approvalBlockReason)
                 ? <a className="underline" href="/finance/expense-authorizations" target="_blank" rel="noreferrer">결재 계정 확인</a>
                 : sourceRepair && <Button onClick={sourceRepair.open} size="sm" variant="outline" type="button">{sourceRepair.label}</Button>)}
-              {budgetShortage && <a className="underline" href="/basic-info/approval" target="_blank" rel="noreferrer">예산 조정</a>}
+              {budgetShortage && <a className="underline" href="/basic-info/approval#budget-adjustments" target="_blank" rel="noreferrer">예산 조정</a>}
             </div>
           )}
           {isApprovalReview && approvalBlockReason && !sourceReview ? (
@@ -1639,7 +1643,7 @@ export function ExpenseResolutionCreateModal({
               <h3 className="text-base font-bold" id="expense-approval-review-title" tabIndex={-1}>승인 전 확인</h3>
               {(sourceReview || (bankEdit && !approvalBlockReason)) && !isBudgetLoading && !isEvidenceUploading ? (
                 <div className={approvalBlockReason ? "mt-2 text-sm text-amber-900" : "mt-2 text-sm text-emerald-800"} role="status">
-                  <strong>{approvalBlockReason ? "확인 필요" : "상신 가능"}</strong>
+                  <strong>{reviewStatus}</strong>
                   {approvalBlockReason ? <p>{approvalBlockReason}</p> : null}
                   {/계정 연결/.test(sourceApprovalError ?? "") ? <a className="underline" href="/finance/expense-authorizations" target="_blank" rel="noreferrer">결재 계정 확인</a> : null}
                 </div>

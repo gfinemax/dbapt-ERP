@@ -58,3 +58,15 @@ it("never substitutes a generic supplement if the funding request is invalid or 
   expect(await createBankDraftBudgetAdjustmentAction(range, input)).toEqual({ error: "부족액 변경" });
   expect(rpc).toHaveBeenCalledTimes(1);
 });
+
+
+it("uses only server-verified paid shortage states during preparation and single-record rechecks", async () => {
+  const row = { ...document, state: "BUDGET_SHORTAGE", budget: { id: "b", remaining: -1000 } };
+  rpc.mockResolvedValueOnce({ data: { rows: [
+    { ...row, shortageSubmissionState: "PREPARE" }, { ...row, id: "unverified" },
+    { ...row, id: "closed", state: "MONTH_REVIEW", shortageSubmissionState: "READY" },
+  ] } }).mockResolvedValueOnce({ data: { rows: [{ ...row, shortageSubmissionState: "READY" }] } });
+  expect((await prepareBankDraftSubmissionsAction(range)).rows.map(r => r.state)).toEqual(["PREPARE","BUDGET_SHORTAGE","MONTH_REVIEW"]);
+  const ready = await prepareBankDraftSubmissionsAction(range, undefined, document.id);
+  expect(ready.rows[0]).toMatchObject({ state: "READY", shortageSubmissionState: "READY", budget: { remaining: -1000 } });
+});

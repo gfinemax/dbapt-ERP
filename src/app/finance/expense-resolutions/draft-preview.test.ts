@@ -214,3 +214,16 @@ it("returns safe messages for rejected supplements without claiming a transport 
   expect(await save()).toMatchObject({ error: expect.stringContaining("관리자") });
   await expect(save()).rejects.toThrow("다시 검증");
 });
+
+
+it("keeps the adjustment options for paid shortages and checks ownership and versions before submission", async () => {
+  const budget = { id: "b", name: "업무추진비", month: "2025-10-01", remaining: -1000 };
+  const shortage = { budgetId: "b", annualShortage: 1000 };
+  prepare.mockResolvedValueOnce({ date, prepared: 0, shortages: [shortage], rows: ["0","2","4"].map(id => ({
+    id, state: "PREPARE", shortageSubmissionState: "PREPARE", budget, version: 3, date, updatedAt: id === "4" ? "changed" : updatedAt,
+  })) });
+  const result = await previewActionableDrafts({ search, filters: {}, selectedIds: ["0","2","4"] });
+  expect(result.groups[0].rows.map(row => row.id)).toEqual(["0"]);
+  expect(result.groups[0].shortages).toEqual([shortage]);
+  expect(result.skipped.map(row => row.id)).toEqual(["2","4"]);
+});

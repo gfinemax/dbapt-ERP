@@ -202,6 +202,26 @@ it("reviews 12 checked drafts once and submits only the 10 eligible drafts after
   expect(submit.mock.calls.flatMap(([, requests]) => requests.map(({ id }: { id: string }) => id))).toEqual(ready.map(r => r.id));
 });
 
+it("includes both paid 47,000 won drafts and shows the shared annual shortage once, separately from submission amount", async () => {
+  const budget = { id: "business", name: "업무추진비", month: "2026-11-01", remaining: -1790590 };
+  const rows = [another, except].map(row => ({ ...row, amount: 47000, budget, shortageSubmissionState: "READY" }));
+  const shortage = { budgetId: budget.id, budgetName: budget.name, month: budget.month, amount: 1790590, additional: 0, annualShortage: 1790590, sources: [] };
+  preview.mockResolvedValueOnce({ completed: [], skipped: [], scopeIds: rows.map(row => row.id), scopeAmount: 94000,
+    groups: [{ date, range, repairs: [], outside: [], rows, shortages: [shortage, { ...shortage, month: "2026-12-01" }] }] });
+  submit.mockResolvedValueOnce(rows.map(({ id }) => ({ id, submitted: true })));
+  await reviewPage(rows);
+  const dialog = within(await screen.findByRole("dialog", { name: "상신 전 검토" }));
+  expect(await dialog.findByText("상신 가능 2건 · 94,000원")).toBeVisible();
+  expect(dialog.getByText("예산 부족 · 2건 · 94,000원")).toBeVisible();
+  expect(dialog.getByText(/연간 예산 부족 1,790,590원/)).toBeVisible();
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "2건 상신 실행" }));
+  expect(await dialog.findByText("상신 완료 2건")).toBeVisible();
+  expect(dialog.getByRole("link", { name: "예산변경 열기" })).toHaveAttribute("href", "/basic-info/approval#budget-adjustments");
+  expect(adjust).not.toHaveBeenCalled();
+  expect(submit).toHaveBeenCalledOnce();
+});
+
 it("keeps the page selection when all-page matches are stale", async () => {
   openList();
   selectAll.mockResolvedValueOnce([{ id: "unrelated", totalPaymentAmount: 47000 }]);

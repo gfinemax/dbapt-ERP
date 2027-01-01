@@ -2343,6 +2343,11 @@ export function ExpenseResolutionPage({
       batchSummary={formBatchSummary}
       budgetSnapshot={formBudgetSnapshot}
       hasOfficialBudget={hasOfficialFormBudget}
+      savedBankBudget={Boolean(hasOfficialFormBudget && !suggestedBudget && !quick && bankIds.size && !formState.approvalDocumentId
+        && formState.expenseKind === "BANK_POST_APPROVAL" && formState.resolutionType === "SINGLE"
+        && formEditingResolution?.budgetId && formEditingResolution.budgetId === formBudgetSnapshot.budgetId
+        && formEditingResolution.expenseDetailId && formEditingResolution.expenseDetailId === formState.expenseDetailId
+        && formEditingResolution.approvalStatus === "작성중" && formEditingResolution.expenseKind === "BANK_POST_APPROVAL")}
       automaticBudget={suggestedBudgetForm && suggestedBudget ? { form: suggestedBudgetForm, snapshot: suggestedBudget } : undefined}
       debitPreview={formState.expenseKind === "BANK_POST_APPROVAL" && formState.resolutionType === "SINGLE"
         && bankIds.size === 1 && (!editingResolutionId || formEditingResolution)
@@ -2426,6 +2431,8 @@ export function ExpenseResolutionPage({
   const selectedBudgetError = selectedBudget ? selectedBudget.budgetError : budgetDataError;
   const automaticDetailBudget = selectedBudget?.automaticBudget;
   const submissionBudget = automaticDetailBudget ?? (selectedDetail?.budgetId ? selectedDetail.budgetSnapshot : undefined);
+  const paidDraft = selectedDetail?.expenseKind === "BANK_POST_APPROVAL" && selectedDetail.budgetId
+    && selectedDetail.expenseDetailId && !selectedDetail.approvalDocumentId && linkedBankIds(selectedDetail).length > 0;
   const draftSubmission = selectedDetail?.approvalStatus === "작성중" && selectedDetail.resolutionType === "SINGLE"
     && (selectedDetail.expenseKind === "BANK_POST_APPROVAL" || linkedBankIds(selectedDetail).length > 0)
     ? {
@@ -2433,7 +2440,7 @@ export function ExpenseResolutionPage({
       blockReason: selectedBudgetError
         || (!automaticDetailBudget && selectedBudgetLinkProblem ? "공식 예산 귀속을 확인해 주세요." : undefined)
         || ((submissionBudget?.annualRemainingAmount ?? submissionBudget?.remainingBudgetAmount ?? 0) < 0
-          && !selectedDetail.budgetOverReason?.trim() ? "예산 예상 잔액이 부족합니다." : undefined)
+          && !paidDraft && !selectedDetail.budgetOverReason?.trim() ? "예산 예상 잔액이 부족합니다." : undefined)
         || (!linkedBankIds(selectedDetail).length ? "통장 출금거래를 연결해 주세요." : undefined)
         || validateSavedExpenseResolution(selectedDetail).errors[0]
         || (selectedDetail.expenseKind === "BANK_POST_APPROVAL" && !selectedDetail.postApprovalReason?.trim() ? "사후결의 사유를 입력해 주세요." : undefined)
@@ -2441,7 +2448,7 @@ export function ExpenseResolutionPage({
     } : undefined;
   const reviewBudget = selectedDetail?.resolutionType === "SINGLE" && canEditResolution(selectedDetail) && (
     (!automaticDetailBudget && Boolean(selectedBudgetLinkProblem))
-    || (listScope === "actionable" && !automaticDetailBudget && selectedDetail.approvalStatus === "작성중" && matchesExpenseResolutionAttention(selectedDetail, "budget"))
+    || (!paidDraft && listScope === "actionable" && !automaticDetailBudget && selectedDetail.approvalStatus === "작성중" && matchesExpenseResolutionAttention(selectedDetail, "budget"))
   );
   const saveSelectedCorrection = canAmendSelectedReview ? amendAccountingReview : correctApprovedResolution;
   const editSelectedResolution = selectedDetail && canEditResolution(selectedDetail)

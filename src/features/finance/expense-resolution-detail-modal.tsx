@@ -626,6 +626,12 @@ export function ExpenseResolutionDetailWorkspace({
         </section>
 
         {review?.voucherBelow && review.voucher}
+        {bankPost && budget.budgetCheckStatus === "예산초과" && resolution.approvalStatus === "승인대기" && (
+          <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-950">
+            최종결재 전 예산 조정 필요{" "}
+            <a className="underline" target="_blank" rel="noreferrer" href="/basic-info/approval#budget-adjustments">예산변경 열기</a>
+          </p>
+        )}
         <ExpenseBudgetInspector compact={Boolean(review)} approvalDocumentId={resolution.approvalDocumentId} approvalDocumentNo={resolution.approvalDocumentNo} budget={budget} budgetDataError={budgetDataError} budgetItem={resolution.budgetItem} budgetOverReason={resolution.budgetOverReason} linkedApproval={linkedApproval} submittedBudget={submittedBudget} />
 
         <details open={!review} className="mt-4 border-t border-[var(--color-soft-border)] pt-4">
@@ -826,7 +832,8 @@ export function ExpenseResolutionDetailModal({
     : !authorization.routeCurrent || approvalLineNeedsReview ? expenseApprovalRouteRefreshMessage
     : !authorization.ready ? "작성자·결재선 계정 연결을 확인해 주세요."
     : draftSubmission?.blockReason;
-  const submissionNote = submissionBlock || (draftSubmission?.automaticBudgetItem && `상신 시 예산 자동 연결 · ${draftSubmission.automaticBudgetItem}`);
+  const submissionNote = submissionBlock || (draftSubmission && resolution.budgetId && budgetStatus === "예산초과"
+    ? "예산 부족 · 상신 후 최종결재 전 조정" : undefined) || (draftSubmission?.automaticBudgetItem && `상신 시 예산 자동 연결 · ${draftSubmission.automaticBudgetItem}`);
   const isDraft = resolution.approvalStatus === "작성중";
   const canOpenDraftEditor = Boolean(workspace && onEdit && (isDraft || resolution.approvalStatus === "반려"));
   const accountSetup = isDraft && canRequestApproval && !authorization.ready && authorization.routeCurrent && !approvalLineNeedsReview

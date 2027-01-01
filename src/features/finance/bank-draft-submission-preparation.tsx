@@ -164,7 +164,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
 
   return <section aria-labelledby="bank-draft-preparation-title" className="mb-6 rounded-2xl border bg-white p-5">
     <h2 id="bank-draft-preparation-title" className="text-lg font-bold">통장 선출금 초안 상신 준비</h2>
-    <p className="mt-2 text-sm">공식 예산과 결재선을 준비하고, 예산이 부족하면 같은 항목·귀속월의 조정안을 만들 수 있어.</p>
+    <p className="mt-2 text-sm">공식 예산에 이미 반영된 선출금 건은 예산이 부족해도 상신할 수 있습니다. 최종결재 전에 예산을 조정해 주세요.</p>
     <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); run("preview"); }}>
       <label className="grid gap-1 text-sm">실제 지출일 시작<input className="rounded-lg border p-2" type="date" required value={range.from} disabled={pending} onChange={event => changeRange("from", event.target.value)} /></label>
       <label className="grid gap-1 text-sm">실제 지출일 종료<input className="rounded-lg border p-2" type="date" required value={range.through} disabled={pending} onChange={event => changeRange("through", event.target.value)} /></label>
@@ -193,7 +193,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
     {shortages.length > 0 ? <section className="mt-4" aria-labelledby="bank-draft-budget-shortages">
       <h3 id="bank-draft-budget-shortages" className="font-bold">예산 조정 필요</h3>
       <ul className="mt-2 grid gap-2">{shortages.map(shortage => <BudgetShortageForm key={`${shortage.budgetId}:${shortage.month}`} shortage={shortage}
-        rows={result?.rows.filter(row => row.state === "BUDGET_SHORTAGE" && row.budget?.id === shortage.budgetId) ?? []}
+        rows={result?.rows.filter(row => (row.state === "BUDGET_SHORTAGE" || row.shortageSubmissionState) && row.budget?.id === shortage.budgetId) ?? []}
         busy={pending} onToggle={toggleBudgetDraft} onCreate={createAdjustment} />)}</ul>
     </section> : null}
     {excludedRows.length > 0 ? <section className="mt-4" aria-labelledby="bank-draft-budget-excluded">
@@ -215,7 +215,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
             {row.state === "PREPARE" || row.state === "READY" ? <input type="checkbox" className="mr-2" aria-label={`${row.number} 상신 대상 선택`} disabled={pending} checked={!excluded.includes(row.id)} onChange={event => setExcluded(previous => event.target.checked ? previous.filter(id => id !== row.id) : [...previous, row.id])} /> : null}
             <Link className="underline" href={expenseResolutionHref({ resolutionId: row.id })}>{row.number} {row.subject}</Link>
           </td>
-          <td>{row.date}</td><td>{states[row.state]}</td>
+          <td>{row.date}</td><td>{states[row.state]}{row.shortageSubmissionState && " · 최종결재 전 예산 조정"}</td>
           <td>{row.budget ? <>{row.budget.name} · {row.budget.month.slice(0, 7)}<br />연간 예상 잔액 {money(row.budget.remaining)}</> : needsBudgetReview(row) ? <Link aria-label={`${row.number} 공식 예산 수정 (새 탭)`} className="font-semibold text-blue-700 underline" href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })} prefetch={false} rel="noopener noreferrer" target="_blank">예산 수정</Link> : null}</td>
         </tr>)}
       </tbody></table>

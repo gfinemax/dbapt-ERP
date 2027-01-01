@@ -12,6 +12,9 @@ export function DraftReviewPanel({ preview, excluded, toggle, onDefer, onAdjust 
 }) {
   const repairs = preview.groups.flatMap(group => group.repairs);
   const shortages = preview.groups.flatMap(group => group.shortages.map(item => ({ group, item })));
+  // Monthly adjustment options can share the same annual deficit.
+  const annualDeficits = new Map(shortages.map(({ item }) => [item.budgetId, item.annualShortage]));
+  const annualShortage = Array.from(annualDeficits.values()).reduce((sum, amount) => sum + amount, 0);
   const reasons = new Map<string, DraftPreview["skipped"]>();
   for (const row of preview.skipped) {
     if (!reasons.has(row.reason)) reasons.set(row.reason, []);
@@ -50,11 +53,11 @@ export function DraftReviewPanel({ preview, excluded, toggle, onDefer, onAdjust 
       </ul>
     </details>}
     {shortages.length > 0 && <details className="rounded-lg border border-amber-200 p-3">
-      <summary className="cursor-pointer font-semibold text-amber-950">연간 예산 부족 {money(shortages.reduce((sum, { item }) => sum + item.annualShortage, 0))} · 조정안 검토</summary>
-      <p className="mt-2 text-xs">일부 초안을 제외해 잔액을 다시 계산하거나 예비비 사용·타 예산 전용·사업비 부대비용을 검토하세요. 예산변경은 승인 후 다시 검증해야 반영됩니다.</p>
+      <summary className="cursor-pointer font-semibold text-amber-950">연간 예산 부족 {money(annualShortage)} · 조정안 검토</summary>
+      <p className="mt-2 text-xs">이미 출금된 금액은 상신 대상에서 빼도 예산에 반영됩니다. 예산변경이 승인되면 잔액을 다시 확인하세요.</p>
       <ul className="mt-2 space-y-2">{shortages.map(({ group, item }) =>
-        <BudgetShortageForm key={item.budgetId} shortage={item} busy={false} onToggle={onDefer}
-          rows={group.budgetRows?.filter(row => row.state === "BUDGET_SHORTAGE" && row.budget?.id === item.budgetId)}
+        <BudgetShortageForm key={`${item.budgetId}:${item.month}`} shortage={item} busy={false} onToggle={onDefer}
+          rows={group.budgetRows?.filter(row => (row.state === "BUDGET_SHORTAGE" || row.shortageSubmissionState) && row.budget?.id === item.budgetId)}
           onCreate={preview.canAdjust ? input => onAdjust(group, input) : undefined} />)}
       </ul>
     </details>}
