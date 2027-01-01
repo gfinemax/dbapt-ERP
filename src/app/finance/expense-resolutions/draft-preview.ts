@@ -10,7 +10,7 @@ import { revalidatePath } from "next/cache";
 import { bankDraftPreparationSelection, type BankDraftBudgetShortage, type BankDraftPreparationSelection, bankDraftStates, canPrepareBankDraftSubmissions, isOwnBankDraft, type BankDraftPreparationRow } from "@/features/finance/bank-draft-submission";
 import { expenseDb, requireExpenseActor } from "@/features/finance/expense-authorization";
 import { financeFailure } from "@/features/finance/finance-access-error";
-import { parseBankDraftSupplement, type BankDraftSupplement } from "@/features/finance/bank-draft-supplement";
+import { parseBankDraftSupplement, salaryReasons, type BankDraftSupplement } from "@/features/finance/bank-draft-supplement";
 import { validateSavedExpenseResolution } from "@/features/finance/expense-resolution-domain";
 import { evaluateDirectExpensePolicy } from "@/features/finance/direct-expense-policy";
 import { validateExpenseCompliance, type ExpenseComplianceSettings } from "@/features/finance/expense-compliance";
@@ -47,7 +47,10 @@ export type DraftGroup = {
   rows: (BankDraftPreparationRow & { amount: number })[];
   classification?: { choices: VendorChoice[]; drafts: VendorDraft[]; available?: Record<string, number> };
   budgetRows?: BankDraftPreparationRow[];
-  supplements: (BankDraftPreparationSelection & { office?: boolean; project?: string; number: string; subject: string; amount: number })[];
+  supplements: (BankDraftPreparationSelection & {
+    office?: boolean; project?: string; number: string; subject: string; amount: number;
+    salary?: { hasSkip: boolean; hasPost: boolean };
+  })[];
   repairs: { number: string; subject: string; amount: number; plan: RoutePlan }[];
   shortages: BankDraftBudgetShortage[];
   outside: string[];
@@ -62,9 +65,9 @@ export type DraftPreview = {
   groupRecurring?: boolean;
 };
 
-function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianceSettings | null, budget: BankDraftPreparationRow["budget"]) {
-  if (!row.workFields) return { errors: ["필수 항목을 다시 확인해 주세요."] };
-  const doc = { ...row, ...row.workFields };
+type ReviewDocument = ExpenseResolutionListItem & NonNullable<ExpenseResolutionListItem["workFields"]>;
+
+function checkDocument(doc: ReviewDocument, settings: ExpenseComplianceSettings | null, budget: BankDraftPreparationRow["budget"]) {
   const errors = validateSavedExpenseResolution(doc).errors;
   let office = false;
   if (doc.creationSource === "DIRECT") {
@@ -80,15 +83,40 @@ function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianc
     evidenceKind: doc.evidenceKind ?? "NONE", evidenceStatus: doc.evidenceStatus ?? "NONE",
     missingEvidenceReason: doc.missingEvidenceReason, settings: settings ?? undefined,
   }).errors);
-  // Only the four missing fields on an unmodified single-withdrawal draft can be filled together.
-  const supplement = doc.creationSource === "DIRECT" && doc.resolutionType === "SINGLE"
+  return { errors: [...new Set(errors)], office };
+}
+
+function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianceSettings | null, budget: BankDraftPreparationRow["budget"]) {
+  if (!row.workFields) return { errors: ["필수 항목을 다시 확인해 주세요."] };
+  const doc = { ...row, ...row.workFields };
+  const check = checkDocument(doc, settings, budget);
+  const bankDraft = doc.creationSource === "DIRECT" && doc.resolutionType === "SINGLE"
     && doc.expenseBurdenType === "ORGANIZATION_PAID" && doc.bankTransactionId
     && doc.evidenceKind === "BANK_TRANSFER" && doc.evidenceStatus === "GENERAL"
     && doc.evidenceAttached === false && !doc.evidenceFiles?.length
-    && !doc.missingEvidenceReason?.trim() && !doc.projectName?.trim()
-    && !doc.approvalSkipReason?.trim() && !doc.postApprovalReason?.trim()
-    && errors.length === 4;
-  return { errors: [...new Set(errors)], supplement, office };
+    && !doc.missingEvidenceReason?.trim();
+  if (!bankDraft) return check;
+
+  const account = doc.accountAllocations?.[0];
+  const projectName = standardProject("일반운영", doc.actualExpenseDate?.slice(0, 4));
+  const salary = check.office && budget && (!doc.projectName?.trim() || doc.projectName === projectName)
+    && doc.accountAllocations?.length === 1 && account?.accountTitle === "급여" && account.salaryRecipientName?.trim()
+    && !account.salaryRecipientDeferred && doc.representativeAccountTitle === "급여"
+    && !!doc.budgetId && doc.budgetId === budget.id && !!doc.expenseDetailId && doc.expenseDetailId === budget.detailId
+    && doc.budgetItem === budget.name && account.budgetItem === budget.name && /^인건비>급여>(조합장|상근임원|직원)$/.test(budget.name);
+  const hasSkip = !!doc.approvalSkipReason?.trim();
+  const hasPost = !!doc.postApprovalReason?.trim();
+  if (!salary && (doc.projectName?.trim() || hasSkip || hasPost || account?.accountTitle === "급여" || doc.representativeAccountTitle === "급여")) return check;
+
+  // Validate the proposed result as a document, without saving or masking other blockers.
+  const proposed = checkDocument({
+    ...doc, projectName: doc.projectName || projectName, evidenceStatus: "ALTERNATIVE",
+    approvalSkipReason: hasSkip ? doc.approvalSkipReason : salaryReasons.approvalSkipReason,
+    postApprovalReason: hasPost ? doc.postApprovalReason : salaryReasons.postApprovalReason,
+    missingEvidenceReason: salaryReasons.missingEvidenceReason,
+  }, settings, budget);
+  if (proposed.errors.length) return { ...check, errors: [...new Set([...check.errors, ...proposed.errors])] };
+  return { ...check, supplement: true, salary: salary ? { hasSkip, hasPost } : undefined };
 }
 
 export async function supplementActionableDrafts(range: Range, expected: BankDraftPreparationSelection[], outside: string[], fields: BankDraftSupplement) {
@@ -264,8 +292,9 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
           }
         }
         const check = reviewFields(draft, settings, row.budget);
-        if (check.supplement) {
-          group.supplements.push({ project: expenseProject(draft), ...(check.office ? { office: true } : {}), id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
+        if ("supplement" in check) {
+          group.supplements.push({ project: expenseProject(draft), ...(check.office ? { office: true } : {}), salary: check.salary,
+            id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
             number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount });
         } else if (check.errors.length) {
           skipped.push({ id: draft.id, amount: draft.totalPaymentAmount, number: draft.resolutionNo, subject: getResolutionSubject(draft),

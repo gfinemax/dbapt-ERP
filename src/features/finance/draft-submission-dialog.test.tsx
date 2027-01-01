@@ -295,6 +295,46 @@ it("reviews all pages, prepares only confirmed IDs, and shows partial failures b
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
 });
 
+it("prefills only the reviewed salary drafts and rechecks edits without submitting", async () => {
+  const salary = { hasSkip: false, hasPost: false };
+  const rows = [another, except].map(row => ({ ...row, salary, referenceDate: date }));
+  const group = { range, date, repairs: [], shortages: [], outside: [], rows: [] };
+  const base = { completed: [], scopeIds: [another.id, except.id, first.id], scopeAmount: 5000, skipped: [] };
+  preview.mockResolvedValueOnce({ ...base, groups: [{ ...group, supplements: [...rows, { ...first, referenceDate: date }] }] })
+    .mockResolvedValueOnce({ ...base, groups: [{ ...group, rows: [another, except], supplements: [{ ...first, referenceDate: date }] }] });
+  supplement.mockResolvedValueOnce(2);
+  await reviewPage([another, except, first]);
+  const payroll = within((await screen.findByText("급여 사유 자동 입력 · 2건")).closest("details")!);
+  expect(payroll.getByLabelText("급여 보완 대상 전체 선택")).toBeChecked();
+  expect(screen.getByLabelText("지결-2 보완 선택")).not.toBeChecked();
+  expect(payroll.getByLabelText("프로젝트/사업과제")).toHaveAttribute("readonly");
+  expect(payroll.getByLabelText("기안 생략 사유")).toHaveValue("정기·반복 지출");
+  expect(payroll.getByLabelText<HTMLTextAreaElement>("사후결의 사유").value).toContain("급여");
+  expect(payroll.getByLabelText<HTMLTextAreaElement>("증빙 미첨부 사유").value).toContain("통장 출금내역");
+  expect(supplement).not.toHaveBeenCalled();
+  fireEvent.change(payroll.getByLabelText("사후결의 사유"), { target: { value: "정기 급여 이체 후 결의" } });
+  fireEvent.click(payroll.getByRole("button", { name: "보완 저장 및 재검증" }));
+  expect(await screen.findByRole("button", { name: "2건 상신 실행" })).toBeEnabled();
+  expect(supplement).toHaveBeenCalledExactlyOnceWith(range, rows.map(({ id, version, updatedAt, referenceDate }) => ({
+    id, version, updatedAt, referenceDate,
+  })), [], expect.objectContaining({ projectName: "2026년 일반운영", postApprovalReason: "정기 급여 이체 후 결의" }));
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it("respects disabled autofill and keeps previously entered payroll reasons", async () => {
+  const supplements = [{ ...another, referenceDate: date, salary: { hasSkip: true, hasPost: true } }];
+  preview.mockResolvedValueOnce({ completed: [], scopeIds: [another.id], scopeAmount: 2000, skipped: [],
+    groups: [{ range, date, repairs: [], shortages: [], outside: [], rows: [], fillReasons: false, supplements }] });
+  await reviewPage([another]);
+  const all = await screen.findByLabelText("급여 보완 대상 전체 선택");
+  expect(all).not.toBeChecked();
+  fireEvent.click(all);
+  expect(screen.getByText("기안 생략 사유 · 기존 입력 유지")).toBeVisible();
+  expect(screen.getByText("사후결의 사유 · 기존 입력 유지")).toBeVisible();
+  expect(screen.getByLabelText("증빙 미첨부 사유")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "보완 저장 및 재검증" })).toBeDisabled();
+});
+
 it("defaults the office and reason only for eligible routine drafts", async () => {
   const supplements = [another, except].map((row, index) => ({ ...row, referenceDate: date, office: index === 0 }));
   preview.mockResolvedValueOnce({ scopeIds: [another.id, except.id], scopeAmount: 4000, completed: [], skipped: [],

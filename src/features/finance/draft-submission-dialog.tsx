@@ -71,7 +71,11 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
   const routeCount = repairs.filter(row => row.plan.repairRoute).length;
   const choiceCount = repairs.filter(row => row.plan.choice).length;
   const cleanupCount = repairs.length;
-  const supplements = preview?.groups.filter(group => group.supplements?.length) ?? [];
+  // Never apply the payroll explanation to a regular withdrawal in the same year.
+  const supplements = preview?.groups.flatMap(group => group.supplements?.length
+    ? [true, false].map(salary => ({ ...group, supplements: group.supplements.filter(row => !!row.salary === salary) }))
+      .filter(batch => batch.supplements.length)
+    : []) ?? [];
   const vendorCount = preview?.groups.reduce((sum, g) => sum + (g.classification?.drafts.length ?? 0), 0) ?? 0;
   const supplementCount = supplements.reduce((sum, group) => sum + group.supplements.length, 0);
   const blocked = (preview?.skipped.filter(row => !deferred.includes(row.id)).length ?? 0) + supplementCount + vendorCount + repairs.length;
@@ -232,7 +236,7 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
         {preview && reviewing && <DraftReviewPanel preview={preview} excluded={excluded} toggle={toggle}
           onDefer={(id, defer) => void review({ defer: defer ? [...deferred, id] : deferred.filter(value => value !== id) })}
           onAdjust={(group, input) => void review({ group, input })} />}
-        {preview && !rows.length && <p className="py-2">{cleanupCount ? "자동 정리 후 상신할 수 있는 문서를 다시 확인합니다." : "현재 바로 상신할 수 있는 문서가 없습니다."}</p>}
+        {preview && !rows.length && !supplementCount && <p className="py-2">{cleanupCount ? "자동 정리 후 상신할 수 있는 문서를 다시 확인합니다." : "현재 바로 상신할 수 있는 문서가 없습니다."}</p>}
         {reviewing && rows.length > 0 && <h3 className="mt-3 font-bold">상신할 문서 확인</h3>}
         {reviewing && [...recurring].map(([key, items]) => {
           if (items.length < 2) return null;

@@ -87,6 +87,34 @@ it("keeps incomplete READY documents out of submission and returns only blank wi
   }
 });
 
+it("offers payroll reasons for verified withdrawals with a saved project but keeps other blockers out", async () => {
+  const original = drafts.slice(5, 12);
+  const budget = { id: "pay", detailId: "detail", month: "2025-10", name: "인건비>급여>직원", remaining: 4800000 };
+  const account = { id: "line", amount: "3000", description: "", accountTitle: "급여", salaryRecipientName: "홍길동", budgetItem: budget.name };
+  const base = { projectName: "2025년 일반운영", subject: "홍길동 급여", budgetId: budget.id, expenseDetailId: budget.detailId,
+    approvalSkipReason: "", postApprovalReason: "", missingEvidenceReason: undefined, evidenceStatus: "GENERAL" as const,
+    representativeAccountTitle: "급여", budgetItem: budget.name, accountAllocations: [account] };
+  const adjustments = [
+    {}, { postApprovalReason: "기존 사유", approvalSkipReason: "정기·반복 지출" },
+    { projectName: "2025년 정기총회" }, { accountAllocations: [{ ...account, salaryRecipientName: "" }] },
+    { expenseDetailId: "other" }, { subject: "" }, { relatedMeeting: "의결 건" },
+  ];
+  const selectedIds = original.map(d => d.id);
+  prepare.mockResolvedValue({ date, rows: selectedIds.map(id => ({ id, date, version: 3, updatedAt, budget, state: "READY" })) });
+  try {
+    original.forEach((draft, i) => { drafts[5 + i] = { ...draft, ...base, ...adjustments[i] }; });
+    const result = await previewActionableDrafts({ search: { sort: search.sort, query: "", month: "" }, filters: {}, selectedIds });
+    expect(result.groups[0].rows).toEqual([]);
+    expect(result.groups[0].supplements).toMatchObject([
+      { id: "5", salary: { hasSkip: false, hasPost: false } }, { id: "6", salary: { hasSkip: true, hasPost: true } },
+    ]);
+    expect(result.skipped.map(row => row.id)).toEqual(["7", "8", "9", "10", "11"]);
+    expect(rpc.mock.calls.map(call => call[0])).not.toContain("supplement_bank_drafts");
+  } finally {
+    drafts.splice(5, original.length, ...original);
+  }
+});
+
 it("distinguishes a missing session before sending any supplement to the database", async () => {
   actor.mockRejectedValueOnce(new FinanceAccessError("AUTH_REQUIRED", "로그인 필요"));
   expect(await supplementActionableDrafts(range, [route], [], fields)).toBe("AUTH_REQUIRED");
