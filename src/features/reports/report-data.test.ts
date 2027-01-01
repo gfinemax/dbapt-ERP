@@ -8,7 +8,6 @@ import {
   getQuarterlyGenerationDate,
   getReportSummary,
   getScheduledReportRuns,
-  operatingBudget,
   quarterlyPerformanceReport,
   reportFontFamily,
   statutoryFundReportDocuments,
@@ -31,15 +30,13 @@ describe("report data", () => {
     expect(quarterlyPerformanceReport.sections[4].rows).toHaveLength(105);
   });
 
-  it("summarizes the cash flow and budget reference amounts", () => {
+  it("summarizes the cash flow reference amounts", () => {
     expect(cashFlowStatement.month).toBe("2026년 3월");
     expect(cashFlowStatement.detailRows.at(-1)).toEqual(["합  계", "", "8,266,110", ""]);
-    expect(operatingBudget.rows[0]).toEqual(["인건비", "급여", "조합장", "4,000,000", "51,600,000", "51,600,000", "조합장 급여"]);
     expect(getReportSummary()).toEqual({
       memberTotal: "116명",
       cashFlowClosingBalance: "4,490,000원",
       monthlyOperatingExpense: "8,266,110원",
-      annualBudget: "181,354,968원",
     });
     expect(formatKrw(8266110)).toBe("8,266,110원");
   });

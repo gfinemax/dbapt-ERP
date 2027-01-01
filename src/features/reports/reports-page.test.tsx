@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ReportsPage } from "./reports-page";
+import { laborBudget } from "./labor-budget";
 
 describe("ReportsPage", () => {
   it("renders ERP bank and collection values when the server supplies live report data", () => {
@@ -86,8 +87,19 @@ describe("ReportsPage", () => {
     expect(screen.getByText("전월말 현금예금 잔액")).toBeInTheDocument();
   });
 
-  it("renders the annual operating budget reference", () => {
+  it("does not substitute a sample for a missing proposal", () => {
     render(<ReportsPage initialSection="budget" />);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText("예산표 내보내기")).toBeNull();
+  });
+
+  it("renders the registered annual operating budget and separates first and second half amounts", () => {
+    const plan = laborBudget(Object.entries({
+      CHAIR: 51600000, EXEC: 42000000, STAFF: 34800000, BONUS: 41600004, RETIREMENT: 9800004, STATUTORY: 11154960,
+    }).map(([code, amount]) => ({ code: "LABOR-" + code, section: "인건비", amount })), "PENDING");
+    const budget = { ...plan, canReadReports: true, canManage: true };
+    const { rerender } = render(<ReportsPage initialSection="budget" budget={budget} />);
 
     expect(screen.getByText("회계·자금 > 보고서·공시 > 운영비 예산")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "2026년 운영비 예산(안)" })).toBeInTheDocument();
@@ -97,5 +109,15 @@ describe("ReportsPage", () => {
     const budgetTable = screen.getByRole("table", { name: "운영비 예산표" });
     expect(within(budgetTable).getByRole("columnheader", { name: "월 예산" })).toHaveClass("text-center");
     expect(within(budgetTable).getByText("조합장 급여")).toBeInTheDocument();
+    expect(screen.getByText("총회 의결 대기")).toBeInTheDocument();
+    expect(screen.getByText("15,312,914원")).toBeInTheDocument();
+    expect(screen.getByText("16,512,914원")).toBeInTheDocument();
+    expect(screen.getByText("190,954,968원")).toBeInTheDocument();
+    expect(within(budgetTable).getByText("사무직원 급여 (1~6월 230만원, 7월부터 350만원)")).toBeInTheDocument();
+    expect(within(budgetTable).getByText("연 4회 지급 (급여 변경분 반영)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "운영비 예산안 의결 관리" })).toHaveAttribute("href", "/basic-info/operating-2026");
+    rerender(<ReportsPage initialSection="budget" budget={{ ...budget, canReadReports: false, canManage: false }} />);
+    expect(screen.queryByText("운영비 예산안 의결 관리")).toBeNull();
+    expect(screen.queryByText("사업비 예산 보기")).toBeNull();
   });
 });

@@ -38,6 +38,7 @@ export const aliases: Record<string, string> = {
   "지출결의서 관리": "지출결의 상신 일괄상신 사후결의 재상신 결의서인쇄 결재진행 결재완료 결재상태",
   "지출결의 전표 검증": "전표초안 증빙미첨부 미확정사유 계정확인필요 부가세검토필요 전표자동확정",
   "사업비 예산": "사업비 부대비용 정기총회 임시총회 총회비 프로젝트별 집행현황 목표예산 정산보고서 미분류 일괄분류 외부 배정 조정이력",
+  "운영비 예산": "인건비 예산안 급여 사무장 사무직원 상여금 보험료 퇴직예치금 월별 편성액",
   "예산집행 현황": "예산잔액 예산얼마나남았지 남은예산 가용예산",
   "수입·지출 전표관리": "전표수정 전표확정 잘못결재 전표취소 정정",
   "운영비 사용 매뉴얼": "커피쿠폰 기프티콘 운영비사용목적 계정선택",
@@ -84,6 +85,7 @@ export function menus(p: ReimbursementPermission[]) {
         : href.startsWith("/finance/payments") ? accounting || p.includes("PAY")
         : workspace.label === "거래·대사" || workspace.label === "지출결의" || href === "/finance/evidence" ? read
         : href.endsWith("tab=budgets") ? read || p.includes("CLOSE")
+        : href === "/finance/reports?section=budget" ? accounting || p.some(role=>["APPROVE","SENIOR","CLOSE","PAY"].includes(role))
         : href === "/finance/reports/business-budget" ? p.some(role=>["APPROVE","SENIOR","CLOSE","PAY"].includes(role))
         : href === "/finance/month-close" ? p.includes("CLOSE")
         : accounting);

@@ -101,8 +101,8 @@
     },
     "/basic-info/operating-2026": {
       "title": "운영비 예산 및 계정 전환",
-      "source": "ef6e153ec857a1a64753",
-      "help": "c34cf9339601fc0ed8d1",
+      "source": "98156429121546e42ba5",
+      "help": "fde687ba6470ea9800ca",
       "date": "2027-01-01",
       "pending": false,
       "heading": "튜토리얼 2: 계정과목 준비"
@@ -517,72 +517,72 @@
     },
     "/finance/reports": {
       "title": "보고서 현황",
-      "source": "c47e39744eaaa93fc685",
-      "help": "4aff7d729a593c0fb784",
+      "source": "63295a6ee413a6485700",
+      "help": "1baebde21898fb5b7092",
       "date": "2027-01-01",
       "pending": false,
       "heading": "보고서"
     },
     "/finance/reports?section=performance": {
       "title": "사업실적보고서",
-      "source": "c47e39744eaaa93fc685",
-      "help": "dce5c51498b679f4a95e",
+      "source": "63295a6ee413a6485700",
+      "help": "f6c95a96442ca577ea22",
       "date": "2027-01-01",
       "pending": false,
       "heading": "보고서"
     },
     "/finance/reports?section=cash-flow": {
       "title": "자금 입출금 명세서",
-      "source": "c47e39744eaaa93fc685",
-      "help": "18aae2c467d6a4ce2254",
+      "source": "63295a6ee413a6485700",
+      "help": "7e5a636b224619a719b3",
       "date": "2027-01-01",
       "pending": false,
       "heading": "보고서"
     },
     "/finance/reports?section=budget": {
       "title": "운영비 예산",
-      "source": "c47e39744eaaa93fc685",
-      "help": "5c5c75917ca97b3189da",
+      "source": "63295a6ee413a6485700",
+      "help": "e2af26d581a61fd4cb19",
       "date": "2027-01-01",
       "pending": false,
-      "heading": "4. 예산 처리기준"
+      "heading": "보고서"
     },
     "/finance/reports/business-budget": {
       "title": "사업비 예산",
-      "source": "4986ab3b2f5f018e4b32",
-      "help": "44c48de467240b2609b5",
+      "source": "9c2463197d9b9030f5ef",
+      "help": "1f9215b0c0b2bd6ea609",
       "date": "2027-01-01",
       "pending": false,
       "heading": "보고서"
     },
     "/finance/reports/business-budget?tab=projects": {
       "title": "부대비용 프로젝트별 관리",
-      "source": "4986ab3b2f5f018e4b32",
-      "help": "eee8ef7bae6891498c83",
+      "source": "9c2463197d9b9030f5ef",
+      "help": "e029e0a8d1143406ea87",
       "date": "2027-01-01",
       "pending": false,
       "heading": "보고서"
     },
     "/finance/reports/business-budget?tab=expenses": {
       "title": "사업비 지출 상세내역",
-      "source": "4986ab3b2f5f018e4b32",
-      "help": "31bf1cd6e0f02acb0fed",
+      "source": "9c2463197d9b9030f5ef",
+      "help": "aa0e5cddce686fb3ef94",
       "date": "2027-01-01",
       "pending": false,
       "heading": "보고서"
     },
     "/finance/reports/business-budget?tab=original": {
       "title": "사업비 예산 원본",
-      "source": "4986ab3b2f5f018e4b32",
-      "help": "c60fa17a61f3709ca9f5",
+      "source": "9c2463197d9b9030f5ef",
+      "help": "909c0dffcc3d15aeae6e",
       "date": "2027-01-01",
       "pending": false,
       "heading": "보고서"
     },
     "/finance/reports/business-budget?tab=history": {
       "title": "사업비 배정·조정 이력",
-      "source": "4986ab3b2f5f018e4b32",
-      "help": "67536e01756592f1aefd",
+      "source": "9c2463197d9b9030f5ef",
+      "help": "e843a70dcc282f14c909",
       "date": "2027-01-01",
       "pending": false,
       "heading": "보고서"
@@ -741,6 +741,68 @@
     }
   },
   "changes": [
+    {
+      "date": "2027-01-01",
+      "id": "62791afb04dbddfc7db1",
+      "items": [
+        {
+          "href": "/basic-info/operating-2026",
+          "title": "운영비 예산 및 계정 전환",
+          "action": "안내 변경"
+        }
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "id": "8ffd06429a87a0958c92",
+      "items": [
+        {
+          "href": "/finance/reports",
+          "title": "보고서 현황",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/reports?section=performance",
+          "title": "사업실적보고서",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/reports?section=cash-flow",
+          "title": "자금 입출금 명세서",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/reports?section=budget",
+          "title": "운영비 예산",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/reports/business-budget",
+          "title": "사업비 예산",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/reports/business-budget?tab=projects",
+          "title": "부대비용 프로젝트별 관리",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/reports/business-budget?tab=expenses",
+          "title": "사업비 지출 상세내역",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/reports/business-budget?tab=original",
+          "title": "사업비 예산 원본",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/reports/business-budget?tab=history",
+          "title": "사업비 배정·조정 이력",
+          "action": "안내 변경"
+        }
+      ]
+    },
     {
       "date": "2027-01-01",
       "id": "4311d464acddf6f57387",

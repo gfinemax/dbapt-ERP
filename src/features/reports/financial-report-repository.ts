@@ -2,6 +2,8 @@ import { requireReimbursementIdentity } from "@/features/finance/reimbursement-a
 import { FinanceAccessError } from "@/features/finance/finance-access-error";
 import { hasReimbursementPermission, type ReimbursementPermission } from "@/features/finance/reimbursement-domain";
 import { reimbursementDb } from "@/features/finance/reimbursement-repository";
+import { businessBudgetOrganization } from "@/features/finance/incidental-funding";
+import { laborBudget } from "./labor-budget";
 
 export type LiveFinancialReport = {
   generated_at: string;
@@ -24,12 +26,30 @@ export type FinancialReportWorkspace = { live: LiveFinancialReport; history: Fin
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+function hasReportAccess(member: Awaited<ReturnType<typeof requireReimbursementIdentity>>) {
+  return ["ADMIN","CLOSE","PAY","APPROVE","SENIOR"].some((permission) =>
+    hasReimbursementPermission(member, permission as ReimbursementPermission));
+}
 export async function requireFinancialReportActor() {
   const member = await requireReimbursementIdentity();
-  const allowed = ["ADMIN","CLOSE","PAY","APPROVE","SENIOR"].some((permission) =>
-    hasReimbursementPermission(member, permission as ReimbursementPermission));
-  if (!member.active || !allowed) throw new FinanceAccessError("FORBIDDEN", "보고서 조회 권한이 필요합니다.");
+  if (!member.active || !hasReportAccess(member)) throw new FinanceAccessError("FORBIDDEN", "보고서 조회 권한이 필요합니다.");
   return member;
+}
+export async function loadLaborBudget() {
+  const member = await requireReimbursementIdentity();
+  const canReadReports = hasReportAccess(member);
+  if (!member.active || member.organization_id !== businessBudgetOrganization ||
+      (!canReadReports && !hasReimbursementPermission(member, "ACCOUNTING"))) {
+    throw new FinanceAccessError("FORBIDDEN", "이 조합의 운영비 예산을 조회할 권한이 없습니다.");
+  }
+  const { data, error } = await reimbursementDb().schema("finance").from("operating_decision_2026")
+    .select("proposal,status").eq("organization_id", member.organization_id).maybeSingle();
+  if (error || !data) throw new Error("2026년 운영비 변경안을 불러오지 못했습니다.");
+  return {
+    ...laborBudget(data.proposal, data.status),
+    canReadReports,
+    canManage: hasReimbursementPermission(member, "ADMIN"),
+  };
 }
 export async function loadFinancialReportWorkspace(): Promise<FinancialReportWorkspace> {
   const member = await requireFinancialReportActor();

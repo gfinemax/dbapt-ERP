@@ -16,6 +16,14 @@ it("filters privileged links and collapses duplicate routes",()=>{
   expect(helpMenus(false,false).some(m=>m.label==="도움말 관리")).toBe(false);
 });
 
+it.each(["인건비 예산안", "사무직원", "퇴직예치금"])("finds the operating budget by %s for budget readers", query => {
+  const href = "/finance/reports?section=budget";
+  for (const role of ["ADMIN", "ACCOUNTING", "APPROVE", "SENIOR", "CLOSE", "PAY"] as const) {
+    expect(search(menus([role]), query).some(item => item.href === href)).toBe(true);
+  }
+  expect(menus(["EXPENSE_EDIT"]).some(item => item.href === href)).toBe(false);
+});
+
 it.each(["정기총회", "임시총회", "목표예산", "정산보고서"])("finds business budget management by %s with report access", query => {
   for (const role of ["ADMIN", "APPROVE", "SENIOR", "CLOSE", "PAY"] as const) {
     expect(search(menus([role]), query).some(item => item.href === "/finance/reports/business-budget")).toBe(true);

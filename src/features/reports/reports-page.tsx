@@ -13,7 +13,6 @@ import {
   cashFlowStatement,
   generatedReportRuns,
   getReportSummary,
-  operatingBudget,
   quarterlyPerformanceReport,
   reportAutomationRules,
   reportFontFamily,
@@ -25,6 +24,10 @@ import {
 } from "./report-data";
 import type { FinancialReportRun, FinancialReportWorkspace } from "./financial-report-repository";
 
+import { budgetNote, laborWorkbook, type LaborBudget } from "./labor-budget";
+
+type BudgetReport = LaborBudget & { canReadReports: boolean; canManage: boolean };
+
 const detailLabels: Record<ReportSection, string> = {
   overview: "보고서 현황",
   performance: "사업실적보고서",
@@ -32,8 +35,8 @@ const detailLabels: Record<ReportSection, string> = {
   budget: "운영비 예산",
 };
 
-export function ReportsPage({ initialSection = "overview", workspace, loadError }: {
-  initialSection?: ReportSection; workspace?: FinancialReportWorkspace; loadError?: string;
+export function ReportsPage({ initialSection = "overview", workspace, loadError, budget }: {
+  initialSection?: ReportSection; budget?: BudgetReport; workspace?: FinancialReportWorkspace; loadError?: string;
 }) {
   const activeDetailLabel = detailLabels[initialSection];
 
@@ -45,7 +48,7 @@ export function ReportsPage({ initialSection = "overview", workspace, loadError 
         ) : initialSection === "cash-flow" ? (
           <CashFlowSection workspace={workspace} />
         ) : initialSection === "budget" ? (
-          <BudgetSection />
+          <BudgetSection budget={budget} />
         ) : (
           <ReportOverviewSection workspace={workspace} loadError={loadError} />
         )}
@@ -247,42 +250,99 @@ function CashFlowSection({ workspace }: { workspace?: FinancialReportWorkspace }
   );
 }
 
-function BudgetSection() {
-  const summary = getReportSummary();
+function BudgetSection({ budget }: { budget?: BudgetReport }) {
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState(false);
+  if (!budget) return <p role="alert">인건비 예산안을 확인할 수 없습니다.</p>;
+  const { lines, total } = budget;
+  async function download(plan: BudgetReport) {
+    setExporting(true);
+    setError(false);
+    try {
+      const { default: write } = await import("write-excel-file/browser");
+      await write(laborWorkbook(plan), { fontFamily: "맑은 고딕", fontSize: 10 }).toFile("2026년 인건비 예산안.xlsx");
+    } catch {
+      setError(true);
+    } finally {
+      setExporting(false);
+    }
+  }
 
+  const table = "w-full min-w-[760px] border-collapse text-center text-sm tabular-nums [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-slate-200 [&_thead]:bg-slate-100 [&_tfoot]:bg-blue-50 [&_tfoot]:font-bold";
   return (
     <>
       <ReportHero
         actions={
           <>
-            <Link className={buttonVariants({ className: "rounded-full", size: "lg", variant: "outline" })} href="/finance/reports/business-budget">
+            {budget.canReadReports && <Link className={buttonVariants({ className: "rounded-full", size: "lg", variant: "outline" })} href="/finance/reports/business-budget">
               사업비 예산 보기
-            </Link>
-            <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" size="lg">
+            </Link>}
+            <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]"
+              size="lg" disabled={exporting} onClick={() => download(budget)}>
               <FileSpreadsheet className="size-4" />
-              예산표 내보내기
+              {exporting ? "내보내는 중" : "예산표 내보내기"}
             </Button>
           </>
         }
-        badge="연간 기준"
-        description={`${operatingBudget.currentPeriod} ${operatingBudget.previousPeriod}`}
+        badge={budget.status}
+        description="총회에 제출한 인건비 변경안입니다. 집행 한도는 의결 결과가 가결로 등록되면 변경됩니다."
         route="회계·자금 > 보고서·공시 > 운영비 예산"
-        subtitle={operatingBudget.unit}
-        title={operatingBudget.title}
+        subtitle="(당기 : 2026/01/01 ~ 2026/12/31)"
+        title="2026년 운영비 예산(안)"
       />
-
+      {error && <p role="alert">예산표를 저장하지 못했습니다. 다시 시도해 주세요.</p>}
       <section className="grid gap-4 lg:grid-cols-3">
-        <SummaryTile label="2026년 연간예산" value={summary.annualBudget} />
-        <SummaryTile label="월 운영비 집행" value={summary.monthlyOperatingExpense} />
-        <SummaryTile label="기준" value="운영비 예산(안)" />
+        <SummaryTile label="상반기 월 예산 · 1~6월" value={formatMoney(total.first)} />
+        <SummaryTile label="하반기 월 예산 · 7~12월" value={formatMoney(total.second)} />
+        <SummaryTile label="인건비 연간예산" value={formatMoney(total.annual)} />
       </section>
-
-      <section className="rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
-        <p className="text-sm font-semibold text-[var(--color-stone)]">{operatingBudget.currentPeriod}</p>
-        <p className="mt-1 text-sm text-[var(--color-stone)]">{operatingBudget.previousPeriod}</p>
-        <div className="mt-4">
-          <SimpleTable ariaLabel="운영비 예산표" rows={[operatingBudget.headers, ...operatingBudget.rows]} />
+      <section className="min-w-0 rounded-2xl border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">인건비 예산안</h2>
+          <span className="text-sm text-slate-600">단위 원 · 월 예산은 하반기 기준</span>
         </div>
+        <div className="overflow-x-auto">
+          <table aria-label="운영비 예산표" className={table + " [&_td]:border-x [&_td]:border-slate-200"}>
+            <thead><tr>
+              <th>항</th><th colSpan={2}>목/세목</th><th className="text-center">월 예산</th>
+              <th>연간예산</th><th>내역 및 산출근거</th>
+            </tr></thead>
+            <tbody>
+              {lines.map((line, i) => (
+                <tr key={line.code}>
+                  {i === 0 && <td rowSpan={lines.length} className="align-top font-bold">인건비</td>}
+                  {i === 0 && <td rowSpan={3} className="align-top">급여</td>}
+                  <td colSpan={i < 3 ? 1 : 2}>{line.name}</td>
+                  <td className="text-right">{line.second.toLocaleString("ko-KR")}</td>
+                  <td className="text-right font-semibold">{line.annual.toLocaleString("ko-KR")}</td>
+                  <td className="max-w-64 text-balance break-keep">{line.basis}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr>
+              <th colSpan={3} scope="row">소계</th>
+              <td className="text-right">{total.second.toLocaleString("ko-KR")}</td>
+              <td className="text-right">{total.annual.toLocaleString("ko-KR")}</td><td />
+            </tr></tfoot>
+          </table>
+        </div>
+        <p className="mt-3 text-sm leading-6 text-slate-600">{budgetNote}</p>
+        <details className="mt-5 border-t pt-4">
+          <summary className="cursor-pointer font-semibold">반기별 월 예산과 전년 대비 증감 보기</summary>
+          <div className="mt-3 overflow-x-auto">
+            <table className={table} aria-label="인건비 예산 비교">
+              <thead><tr>{["목/세목", "1~6월 월 예산", "7~12월 월 예산", "2025년 연간예산", "2026년 연간예산", "연간 증감"].map(title => <th key={title}>{title}</th>)}</tr></thead>
+              <tbody>{[...lines, { ...total, name: "소계" }].map(row => (
+                <tr key={row.name} className="last:bg-blue-50 last:font-bold">
+                  <th scope="row">{row.name}</th>
+                  {[row.first, row.second, row.previous, row.annual, row.annual - row.previous].map((value, i) =>
+                    <td className="text-right" key={i}>{value.toLocaleString("ko-KR")}</td>)}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </details>
+        {budget.canManage && <Link className="mt-4 inline-block text-sm font-semibold text-blue-800 underline underline-offset-4" href="/basic-info/operating-2026">운영비 예산안 의결 관리</Link>}
       </section>
     </>
   );

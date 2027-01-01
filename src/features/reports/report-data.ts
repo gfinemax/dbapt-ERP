@@ -485,23 +485,6 @@ export const statutoryFundReportDocuments: StatutoryFundReportDocument[] = [
   },
 ];
 
-export const operatingBudget = {
-  title: "2026년 운영비 예산(안)",
-  currentPeriod: "(당기 : 2026/01/01 ~ 2026/12/31)",
-  previousPeriod: "(전기 : 2025/01/01 ~ 2025/12/31)",
-  unit: "(단위: 원, VAT포함)",
-  headers: ["항목", "목", "세목", "월 예산", "2025년(전기) 연간예산", "2026년(당기) 연간예산", "내역 및 산출근거"],
-  rows: [
-    ["인건비", "급여", "조합장", "4,000,000", "51,600,000", "51,600,000", "조합장 급여"],
-    ["", "", "사무장", "3,500,000", "42,000,000", "42,000,000", "사무장 급여"],
-    ["", "", "사무직원", "2,300,000", "27,600,000", "27,600,000", "사무직원 급여"],
-    ["", "상여금", "", "3,266,667", "39,200,004", "39,200,004", "연 4회 지급"],
-    ["", "보험료", "", "929,580", "11,154,960", "11,154,960", "조합부담 4대 보험료"],
-    ["", "퇴직예치금", "", "816,667", "9,800,004", "9,800,004", "조합장, 직원 퇴직금 (상근자 1년이상)"],
-    ["", "소 계", "", "", "181,354,968", "181,354,968", ""],
-  ],
-};
-
 export function formatKrw(amount: number) {
   return `${amount.toLocaleString("ko-KR")}원`;
 }
@@ -550,6 +533,5 @@ export function getReportSummary() {
     memberTotal: "116명",
     cashFlowClosingBalance: formatKrw(4490000),
     monthlyOperatingExpense: formatKrw(8266110),
-    annualBudget: formatKrw(181354968),
   };
 }

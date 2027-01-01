@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { submitTransition } from "./actions";
 import { groupChart, lineKey, money, suggestedLine, type ChartLine, type Command, type Overview, type Resolution } from "./model";
 
@@ -47,6 +48,7 @@ export function TransitionPanel({ overview, rows }: { overview: Overview; rows: 
           <div key={label} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-600">{label}</p><b className="text-xl tabular-nums">{money(n)}</b></div>)}
       </div>
       <p className="text-sm leading-6">직원 급여는 1~6월 월 230만 원, 7~12월 월 350만 원으로 연 720만 원 증액합니다. 상여금 증액 240만 원은 월평균 20만 원씩 예산에 배분합니다. 실제 지급 내역은 유지합니다.</p>
+      {status && <Link className="inline-block text-sm font-bold text-blue-800 underline underline-offset-4" href="/finance/reports?section=budget">인건비 예산안 및 월별 편성액 보기</Link>}
       {mismatch && <p role="alert" className="text-red-800">기존 확정 예산과 변경안의 기준이 다릅니다. 2026년 예산 버전과 항목별 금액을 확인해 주세요.</p>}
       <details>
         <summary className="cursor-pointer font-semibold text-blue-800">계정과목 17개 · 예산 항목 23개 비교</summary>
