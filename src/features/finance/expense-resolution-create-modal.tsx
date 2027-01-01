@@ -512,7 +512,7 @@ export function ExpenseResolutionCreateModal({
   ];
   const incompleteReviewItems = reviewItems.filter((item) => !item.complete);
   const firstSourceRepair = incompleteReviewItems.find(item => item.label !== "예산 확인");
-  const sourceRepair = needsBudgetLink || budgetShortage ? { label: "예산 귀속 확인", open: openBudgetFields }
+  const sourceRepair = needsBudgetLink || budgetShortage ? { label: needsBudgetLink ? "예산 귀속 확인" : "예산 부족 확인", open: openBudgetFields }
     : /사후결의 사유/.test(approvalBlockReason ?? "") ? { label: "사후결의 사유 입력", open: () => moveToReviewField("사후결의 사유") }
     : /기안 생략 사유/.test(approvalBlockReason ?? "") ? { label: "기안 생략 사유 입력", open: () => moveToReviewField("기안 근거 확인") }
     : /증빙/.test(approvalBlockReason ?? "") ? { label: "증빙 보완", open: () => moveToReviewField(`${formState.evidenceType} 첨부`) }

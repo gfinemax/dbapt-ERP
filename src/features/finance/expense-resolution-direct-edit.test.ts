@@ -46,12 +46,17 @@ it.each(["same", "outside"])("starts target and page reads together and merges t
   expect(page?.pagination.total).toBe(1);
 });
 
-it("narrows actionable candidates by identity and checks the actual approval step before returning them", async () => {
+it.each([
+  [undefined, "예산항목 선택 필요", "예산 귀속 확인"],
+  ["linked", "예산초과", "예산 부족"],
+  ["linked", "정상", "초안 확인·상신"],
+] as const)("checks actionable candidates by identity, approval step and budget (%s, %s)", async (budgetId, budgetCheckStatus, label) => {
   const viewer = { user_id: "viewer", organization_id: "org", active: true, display_name: "담당자", permissions: ["APPROVE" as const] };
   const binding = { author_user_id: "author", steps: [{ order: 2, approver_user_id: viewer.user_id }], version: 1 };
   const rows = [
     {
-      ...expenseResolutionFixture({ id: "own-draft", approvalStatus: "작성중" }),
+      ...expenseResolutionFixture({ id: "own-draft", approvalStatus: "작성중", budgetId }),
+      budgetSnapshot: undefined, budgetCheckStatus,
       binding: { ...binding, author_user_id: viewer.user_id },
     },
     {
@@ -82,7 +87,7 @@ it("narrows actionable candidates by identity and checks the actual approval ste
     global: { fetch: fetchPage },
   }));
   const page = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({ scope: "actionable" }), viewer);
-  expect(page?.items.map(row => [row.id, row.workLabel])).toEqual([["own-draft", "예산 귀속 확인"]]);
+  expect(page?.items.map(row => [row.id, row.workLabel])).toEqual([["own-draft", label]]);
   expect(page?.pagination.total).toBe(1);
   expect(fetchPage).toHaveBeenCalledTimes(2);
 });

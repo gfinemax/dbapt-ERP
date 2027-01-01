@@ -831,7 +831,8 @@ export function ExpenseResolutionDetailModal({
   const canOpenDraftEditor = Boolean(workspace && onEdit && (isDraft || resolution.approvalStatus === "반려"));
   const accountSetup = isDraft && canRequestApproval && !authorization.ready && authorization.routeCurrent && !approvalLineNeedsReview
     ? <Link className="font-semibold underline" href={`/finance/expense-authorizations?id=${encodeURIComponent(resolution.id)}`}>계정 연결 화면 열기</Link> : null;
-  const draftPrerequisite = onReviewBudget ? <Button onClick={() => { setIsDocumentOpen(false); onReviewBudget(); }} type="button" variant="outline">예산 귀속 확인</Button>
+  const budgetShortage = resolution.budgetId && budgetStatus === "예산초과";
+  const draftPrerequisite = onReviewBudget ? <Button onClick={() => { setIsDocumentOpen(false); onReviewBudget(); }} type="button" variant="outline">{budgetShortage ? "예산 부족 확인" : "예산 귀속 확인"}</Button>
     : isDraft ? accountLinkAction ?? accountSetup : null;
   const approvalDecision = resolution.approvalStatus === "승인대기" && canApprove ? (
     <div className="ml-auto flex flex-wrap items-center justify-end gap-2" role="group" aria-label="결재 처리">
@@ -1359,7 +1360,8 @@ export function ExpenseResolutionDetailModal({
         </div> : null}
       </section>
       {isDocumentOpen && <DocumentViewer resolution={resolution} onClose={() => setIsDocumentOpen(false)} error={actionError}
-        reviewNote={onReviewBudget ? "결의서 내용을 먼저 확인·수정할 수 있습니다. 승인요청 전 예산 귀속을 확인하세요."
+        reviewNote={onReviewBudget && budgetShortage ? "연결된 예산의 예상 잔액이 부족합니다. 상신 전에 예산과 집행금액을 확인하세요."
+          : onReviewBudget ? "결의서 내용을 먼저 확인·수정할 수 있습니다. 승인요청 전 예산 귀속을 확인하세요."
           : isDraft ? "승인요청 전에 지출 내용과 증빙, 예산, 결재선을 확인하세요." : undefined}
         onEditSection={onEdit && ["작성중", "반려"].includes(resolution.approvalStatus) ? section => { setIsDocumentOpen(false); onEdit(section); } : undefined}
         action={draftPrerequisite ?? (isDraft && canRequest

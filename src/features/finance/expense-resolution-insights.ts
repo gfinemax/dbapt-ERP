@@ -19,7 +19,9 @@ export function expenseResolutionWorkLabel(
   const ownDocument = resolution.authorization?.author_user_id === viewer.user_id;
   if (resolution.approvalStatus === "반려" && (ownDocument || managesAccounting)) return "반려 후 수정";
   if (resolution.approvalStatus === "작성중") {
-    if ((ownDocument || managesAccounting) && needsBudgetAttention(resolution, budgetCheckStatus)) return "예산 귀속 확인";
+    if ((ownDocument || managesAccounting) && needsBudgetAttention(resolution, budgetCheckStatus)) {
+      return resolution.budgetId && budgetCheckStatus === "예산초과" ? "예산 부족" : "예산 귀속 확인";
+    }
     if (ownDocument) return "초안 확인·상신";
   }
   if (!resolution.workflowTransactionId && canProcessPayment(resolution) && hasAccountingPermission(viewer, "PAY")) return "지급 처리";

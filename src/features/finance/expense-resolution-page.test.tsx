@@ -549,6 +549,26 @@ describe("ExpenseResolutionPage", () => {
     expect(editor.getByLabelText("건명 (필수)")).toHaveValue("수정 중인 결의 제목");
   });
 
+  it("distinguishes a linked annual shortage from an unassigned budget in the queue and detail", async () => {
+    vi.useRealTimers();
+    const draft = expenseResolutionFixture({
+      expenseKind: "BANK_POST_APPROVAL", subject: "업무추진비 잔액 확인", budgetItem: "업무추진비",
+      budgetId: "linked", budgetMonth: "2026-07-01", totalPaymentAmount: 47_000,
+      budgetSnapshot: { ...expenseResolutionFixture().budgetSnapshot, budgetId: "linked", budgetCheckStatus: "예산초과",
+        currentAnnualBudgetAmount: 120_000, annualUsedAmount: 100_000, annualRemainingAmount: -27_000 },
+    });
+    render(<ExpenseResolutionPage initialResolutions={[draft]} initialBudgetProfiles={{ 업무추진비: draft.budgetSnapshot }}
+      viewer={{ active: true, display_name: "회계 담당자", organization_id: "org", permissions: ["ACCOUNTING"], user_id: "accountant" }} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "처리할 일" }));
+    expect(within(screen.getByRole("table", { name: "지출결의서 목록" })).getByText("예산 부족")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /업무추진비 잔액 확인 상세보기$/ }));
+    const task = within(await screen.findByRole("region", { name: "지금 할 일" }));
+    expect(task.getByRole("button", { name: "예산 부족 확인" })).toBeEnabled();
+    expect(screen.queryByText("예산 귀속 확인")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "상신하기" })).toBeDisabled();
+  });
+
   it("uses the same budget task in the work list and its draft detail", async () => {
     vi.useRealTimers();
     const resolution = expenseResolutionFixture({ id: "budget-queue", subject: "예산 확인 대상", expenseKind: "BANK_POST_APPROVAL" });
@@ -2471,6 +2491,7 @@ describe("ExpenseResolutionPage", () => {
     expect(persist).not.toHaveBeenCalled();
     expect(transition).not.toHaveBeenCalled();
     if (budgetCase === "shortage") {
+      expect(editor.getByRole("button", { name: "예산 부족 확인" })).toBeEnabled();
       expect(editor.getByText("-30,000원")).toBeInTheDocument();
       expect(editor.getByRole("button", { name: "상신하기" })).toBeDisabled();
       return;
