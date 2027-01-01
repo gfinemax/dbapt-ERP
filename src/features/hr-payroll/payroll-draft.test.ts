@@ -22,7 +22,7 @@ beforeEach(()=>{
   mocks.save.mockImplementation(draft=>draft);
   mocks.latest.mockResolvedValue(data);
   mocks.options.mockResolvedValue({approvalDocuments:[],bankTransactions:[],cardTransactions:[],expenseDetails:[detail],
-    directExpenseSettings:defaultExpenseComplianceSettings,accountBudgetLinks:[{budgetId:"b",accountTitle}]});
+    directExpenseSettings:defaultExpenseComplianceSettings,accountBudgetLinks:[{budgetId:"b",accountTitle},{budgetId:"b",accountTitle:"급여"}]});
   mocks.details.mockResolvedValue([detail]);
   mocks.pending.mockResolvedValue({rows:[{id:source.id,description:source.description,sourceTransactionDate:source.date,transactedAt:source.date,withdrawalAmount:source.amount}]});
   mocks.profiles.mockResolvedValue({staff:{budgetId:"b",budgetPeriod:"2026-07",currentAnnualBudgetAmount:27600000,monthlyBudgetAmount:2300000,
@@ -33,6 +33,7 @@ it("hands a verified single-bank draft to the existing approval workflow without
   const result=await savePayrollDraft(context,2026,data,bank);
   expect(result.ok,result.message).toBe(true);
   expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({approvalStatus:"작성중",budgetId:"b",expenseDetailId:"item",
+    representativeAccountTitle:"급여",accountAllocations:[expect.objectContaining({accountTitle:"급여",salaryRecipientName:fixture.people[0].name})],
     projectName:"2026년 일반운영",budgetMonth:"2026-07-01",bankTransactionId:"bank",totalPaymentAmount:3500000}));
   expect(mocks.save).not.toHaveBeenCalled();
 });

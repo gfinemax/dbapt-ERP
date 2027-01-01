@@ -60,6 +60,7 @@ export async function prepareAutomaticExpenseBudgetLink(
   actorId?: string,
 ) {
   if (resolution.approvalStatus !== "작성중" || resolution.resolutionType !== "SINGLE"
+    || resolution.representativeAccountTitle === "급여" || resolution.accountAllocations?.[0]?.accountTitle === "급여"
     || resolution.budgetId || resolution.correctedAccountSubjectId || resolution.approvalPolicy?.kind === "HISTORICAL"
     || (resolution.accountAllocations?.length ?? 0) > 1
     || !getExpenseResolutionBudgetLinkError(resolution, undefined)) return undefined;

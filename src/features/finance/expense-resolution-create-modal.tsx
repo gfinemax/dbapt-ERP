@@ -90,6 +90,7 @@ const BudgetInspector = lazy(() => import("./expense-budget-inspector").then(mod
 const BudgetPanel = lazy(() => import("./resolution-budget-panel"));
 const ExpenseQuickEntry = lazy(() => import("./expense-quick-entry").then(module => ({ default: module.ExpenseQuickEntry })));
 const BatchExpenseItemsSection = lazy(() => import("./expense-batch-item-editor"));
+const SalaryField = lazy(() => import("./expense-salary-field"));
 
 export function ExpenseResolutionCreateModal({
   assistant,
@@ -113,7 +114,7 @@ export function ExpenseResolutionCreateModal({
   hasOfficialBudget,
   savedBankBudget,
   automaticBudget,
-  budgetLinkPanel,
+  budgetLinkPanel: standardBudgetPanel,
   debitPreview,
   formState,
   settlementCandidates,
@@ -231,6 +232,12 @@ export function ExpenseResolutionCreateModal({
   onAccountAllocationChange: (id: string, key: keyof AccountAllocation, value: string) => void;
 }) {
   const { quick, setQuick } = assistant;
+  const salary = formState.resolutionType === "SINGLE" && formState.accountAllocations.length === 1
+    && formState.accountAllocations[0].accountTitle === "급여" && !formState.approvalDocumentId
+    && formState.approvalRecordKind !== "HISTORICAL";
+  const budgetLinkPanel = salary ? <Suspense fallback={<p>지급 대상자 확인 중…</p>}>
+    <SalaryField form={assistant.rawForm} options={assistant.options} replace={assistant.replace} />
+  </Suspense> : standardBudgetPanel;
   const flushRecovery = useRef<(() => void) | null>(null);
   function onCancel() {
     if (isSaving || isEvidenceUploading) return;
@@ -250,6 +257,7 @@ export function ExpenseResolutionCreateModal({
   const approvalBlockReason = !canRequestApproval
     ? "연결된 작성자가 승인요청할 수 있습니다. 수정사항은 저장할 수 있습니다."
     : budgetShortage && !deferShortage ? "예상 잔액이 부족합니다. 예산항목과 집행금액을 확인해 주세요."
+    : salary && (!formState.accountAllocations[0].salaryRecipientName || !hasOfficialBudget) ? "급여 지급 대상자와 귀속월을 확인해 주세요."
     : needsBudgetLink ? "승인요청 전에 공식 예산을 연결하거나 예산 외 집행 사유를 입력해 주세요."
     : sourceApprovalError || (bankEdit ? assistant.validation : undefined) || ((sourceReview || bankEdit) ? budgetError : undefined);
   const reviewStatus = approvalBlockReason ? "확인 필요" : deferShortage ? "상신 가능 · 최종결재 전 예산 조정" : "상신 가능";
@@ -271,7 +279,8 @@ export function ExpenseResolutionCreateModal({
     ? Array.from(new Set([...detailsByName.keys(), formState.operationExpenseDetail].filter(Boolean)))
     : legacyOperatingExpenseDetailOptions, [detailsByName, formState.operationExpenseDetail]);
   const chartDetails = useMemo(() => expenseDetails.filter(detail => detail.accountTitle), [expenseDetails]);
-  const accountNames = useMemo(() => [...(primaryAccounts ?? []), ...chartDetails.map(d => d.accountTitle!)], [primaryAccounts, chartDetails]);
+  const accountNames = useMemo(() => [...(primaryAccounts ?? []).filter(a => !primaryAccounts?.includes("급여")
+    || !["조합장 급여", "사무장 급여", "사무직원 급여"].includes(a)), ...chartDetails.map(d => d.accountTitle!)], [primaryAccounts, chartDetails]);
   const allAccounts = useMemo(() => Array.from(new Set([...accountNames, ...accountTitleOptions])), [accountNames]);
   const budgetItemOptions = useMemo(() => Array.from(new Set([
     ...Object.keys(budgetProfiles).filter((key) => !isBudgetProfilePeriodKey(key)),
@@ -827,6 +836,7 @@ export function ExpenseResolutionCreateModal({
           <section aria-label="지출결의 입력" className={`@container min-h-0 min-w-0 flex-1 flex-col lg:flex lg:border-l ${showMobilePaper || (showLedger && mobileBudget) ? "hidden" : "flex"}`}>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {quick ? <Suspense fallback={<p role="status" className="p-4">간편 작성 화면을 불러오는 중…</p>}>
+          {salary && budgetLinkPanel}
           <ExpenseQuickEntry form={quickForm} options={assistant.options} busy={busy} locked={assistant.locked}
           automatic={quickForm.projectName !== assistant.rawForm.projectName || quickForm.approvalSkipReason !== assistant.rawForm.approvalSkipReason}
           favoriteKey={assistant.favoriteKey} replace={next => assistant.replace({
@@ -1292,7 +1302,7 @@ export function ExpenseResolutionCreateModal({
                     </label>
                     <label className={expenseLabelClass}>
                       <span>운영비 세부구분</span>
-                      {chartDetails.length ? <select
+                      {salary ? <span>{formState.operationExpenseDetail || "급여"}</span> : chartDetails.length ? <select
                         className="h-10 min-w-0 rounded-md border border-[var(--color-soft-border)] bg-white px-3 text-sm"
                         value={formState.expenseDetailId}
                         onChange={event => {
@@ -1331,6 +1341,7 @@ export function ExpenseResolutionCreateModal({
                       <select
                         className={expenseFieldClass}
                         id="expense-budget-item"
+                        disabled={salary}
                         onChange={(event) => onChange("budgetItem", event.target.value)}
                         value={formState.budgetItem}
                       >

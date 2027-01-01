@@ -161,6 +161,18 @@ it("prepares vendor choices only for unchanged, never submitted drafts in scope"
   expect(result.skipped).toHaveLength(3);
 });
 
+it("does not assign an unknown salary recipient by merchant or amount in bulk review", async () => {
+  const original = drafts[0];
+  drafts[0] = { ...original, budgetId: undefined, representativeAccountTitle: "급여",
+    accountAllocations: [{ id:"a", accountTitle:"급여", amount:"3000", description:"", budgetItem:"" }] };
+  try {
+    const result = await previewActionableDrafts({ search, filters: {}, selectedIds: ["0"] });
+    expect(result.groups).toHaveLength(0);
+    expect(result.skipped[0]).toMatchObject({ editDraft: true, reason: expect.stringContaining("급여 지급 대상자") });
+    expect(prepare).not.toHaveBeenCalled();
+  } finally { drafts[0] = original; }
+});
+
 it("rejects ineligible users before reading any documents", async () => {
   actor.mockResolvedValue({ ...viewer, display_name: "다른 관리자" });
   await expect(previewActionableDrafts({ search, filters: {}, selectedIds: ["0"] })).rejects.toThrow("상신 권한");

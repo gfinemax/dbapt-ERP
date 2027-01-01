@@ -208,6 +208,11 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
     else if (row.approvalStatus !== "작성중") skip(row, row.workLabel ?? row.approvalStatus);
     else if (row.expenseKind !== "BANK_POST_APPROVAL") skip(row, "통장 선출금 외 문서 · 개별 상신");
     else if (!isOwnBankDraft(row, actor.user_id)) skip(row, "다른 작성자의 문서");
+    else if ((row.accountAllocations?.[0]?.accountTitle || row.representativeAccountTitle) === "급여"
+      && !row.accountAllocations?.[0]?.salaryRecipientName && !row.workFields?.budgetId) {
+      skipped.push({ id: row.id, amount: row.totalPaymentAmount, number: row.resolutionNo, subject: getResolutionSubject(row),
+        reason: "수정에서 급여 지급 대상자를 선택해 주세요.", editDraft: true });
+    }
     else if (!date || !isIsoDay(date) || date > today) skip(row, "실제 지출일 확인 필요");
     else {
       const year = date.slice(0, 4);

@@ -28,7 +28,7 @@ export function profilesForPeriod(profiles: Record<string, BudgetProfile>, perio
 }
 
 export function accountBudget(account: string, period: string, options: Options, profiles?: Record<string, BudgetProfile>) {
-  if (!account.trim() || !period) return;
+  if (!account.trim() || !period || account.trim() === "급여") return;
   const details = detailsForPeriod(options.expenseDetails, period);
   const links = new Set(options.accountBudgetLinks?.filter(l => l.accountTitle === account).map(l => l.budgetId));
   const budgets = profiles && Object.entries(profilesForPeriod(profiles, period))
@@ -64,7 +64,7 @@ export function changeAllocationAccount(form: ResolutionFormState, index: number
   const budgetItem = match?.budgetItem ?? (allocation.budgetItem === accountTitle && !Object.keys(profiles).length
     && !options.accountBudgetLinks?.length ? accountTitle : "");
   const accountAllocations = form.accountAllocations.map((row, i) =>
-    i === index ? { ...row, accountTitle, budgetItem } : row);
+    i === index ? { ...row, accountTitle, budgetItem, salaryRecipientName: undefined } : row);
   return {
     ...form, accountAllocations, budgetRecommendation: null,
     ...(index === 0 ? {

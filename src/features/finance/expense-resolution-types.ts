@@ -159,6 +159,7 @@ export type SingleExpenseItem = {
 export type AccountAllocation = {
   id: string;
   accountTitle: string;
+  salaryRecipientName?: string;
   amount: string;
   description: string;
   budgetItem: string;

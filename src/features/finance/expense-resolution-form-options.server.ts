@@ -9,6 +9,7 @@ import { accountChoices, resolutionChoices } from "@/features/basic-info/referen
 import { expenseDb, requireExpenseActor } from "./expense-authorization";
 import { getNextExpenseResolutionNoFromSupabase } from "./expense-resolution-repository";
 import { readPendingWithdrawals } from "./expense-pending-withdrawals";
+import { listSalaryRecipients } from "./expense-salary.server";
 
 async function recentClassifications(organizationId: string) {
   const { data } = await expenseDb().schema("finance").from("expense_resolutions")
@@ -61,7 +62,7 @@ export async function loadExpenseResolutionFormOptions(
   const candidates = Promise.resolve(linkedIds).then(ids => ids?.length
     ? listUnresolvedWithdrawalTransactions(organizationId, ids.length, ids)
     : listUnresolvedWithdrawalTransactions(organizationId, 500));
-  const [approvalDocuments, directExpenseSettings, bankTransactions, cardTransactions, accounts, nextResolutionNo, selected, recentWithdrawalClassifications] = await Promise.all([
+  const [approvalDocuments, directExpenseSettings, bankTransactions, cardTransactions, accounts, nextResolutionNo, selected, recentWithdrawalClassifications, salaryRecipients] = await Promise.all([
     listApprovedApprovalDocumentCandidates(organizationId, 50),
     getExpenseComplianceSettings(organizationId),
     candidates,
@@ -70,6 +71,7 @@ export async function loadExpenseResolutionFormOptions(
     linkedIds ? undefined : getNextExpenseResolutionNoFromSupabase(actor),
     bankTransactionId ? readPendingWithdrawals(organizationId, true, bankTransactionId) : undefined,
     recentClassifications(organizationId).catch(() => []),
+    listSalaryRecipients(actor).catch(() => []),
   ]);
 
   return {
@@ -80,6 +82,6 @@ export async function loadExpenseResolutionFormOptions(
     cardTransactions,
     directExpenseSettings: directExpenseSettings ?? defaultExpenseComplianceSettings,
     ...accounts,
-    nextResolutionNo, recentWithdrawalClassifications, vendorContext: await vendorContext,
+    nextResolutionNo, recentWithdrawalClassifications, salaryRecipients, vendorContext: await vendorContext,
   };
 }

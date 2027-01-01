@@ -31,6 +31,7 @@ import {
 import { uploadExpenseEvidenceViaRoute, unwrapEvidenceUploadResult, getEvidenceUploadErrorMessage } from "./expense-resolution-attachments";
 import { getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError, expenseBudgetLinkMessage, proposeExpenseBudgetLink } from "./expense-resolution-budget-link";
 import { accountBudget, changeAllocationAccount, detailsForPeriod, profilesForPeriod, restoreDraftBudget } from "./expense-account-budget";
+import { selectSalaryRecipient } from "./expense-salary";
 import { projectAnnualExpenseBudget } from "./expense-resolution-budget-refresh";
 import {
   summarizeSingleExpenseItems,
@@ -728,6 +729,7 @@ export function ExpenseResolutionPage({
   }, [isLocalStorageHydrated, resolutions, initialResolutions, persistResolution, dataLoadError]);
 
   function withAutomaticExpenseDetail(formState: ResolutionFormState, formOptions: ExpenseResolutionFormOptions): ResolutionFormState {
+    if (formState.accountAllocations[0]?.accountTitle === "급여") return formState;
     const evidenceText = formState.evidenceFiles.map((file) => [
       file.ocrData.itemName,
       file.ocrData.recognizedText,
@@ -979,6 +981,10 @@ export function ExpenseResolutionPage({
     setFormState((current) => {
       const normalizedValue = key === "vendorName" && typeof value === "string" ? normalizeVendorName(value) : value;
       const nextState = { ...current, [key]: normalizedValue } as ResolutionFormState;
+      const recipient = current.accountAllocations[0]?.salaryRecipientName;
+      if (key === "budgetPeriod" && recipient && value !== current.budgetPeriod) {
+        return selectSalaryRecipient(nextState, formOptions, recipient);
+      }
       if (quick && key === "subject" && typeof value === "string" && current.singleItems.length === 1) {
         const [item] = current.singleItems;
         if (!item.itemName || item.itemName === current.subject) nextState.singleItems = [{ ...item, itemName: value }];
@@ -1200,6 +1206,7 @@ export function ExpenseResolutionPage({
         if (current.accountAllocations.length === 1) {
           nextState.accountAllocations = current.accountAllocations.map((allocation) => ({
             ...allocation,
+            salaryRecipientName: undefined,
             accountTitle: formOptions.expenseDetails.find(d => d.id === current.expenseDetailId && d.budgetItem === value)?.accountTitle
               ?? (value.split(" > ")[0] || allocation.accountTitle),
             budgetItem: value,

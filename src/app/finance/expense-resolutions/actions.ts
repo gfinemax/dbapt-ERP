@@ -52,6 +52,7 @@ import { preserveReviewedAccountId, type ExpenseCorrectionInput, type ExpenseCor
 import { storeReviewReceipt } from "@/features/finance/expense-review-receipt.server";
 
 import { createExpenseBudgetDecisionSnapshot, expenseBudgetReadError, getExpenseResolutionBudgetLinkError, loadExpenseDetailBudget, loadExpenseResolutionBudgetView, prepareAutomaticExpenseBudgetLink } from "@/features/finance/expense-resolution-budget-view";
+import { verifySalaryDraft } from "@/features/finance/expense-salary.server";
 import { bankDraftPreparationSelection, bankDraftSubmissionChunkSize, canPrepareBankDraftSubmissions, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "@/features/finance/bank-draft-submission";
 import { prepareBankDraftSubmissionsAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 
@@ -652,6 +653,7 @@ async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWith
   if (resolution.expenseKind) {
     resolution = { ...resolution, evidenceStatus: normalizeEvidenceStatus(resolution.evidenceKind ?? "NONE", resolution.evidenceStatus ?? "NONE") };
   }
+  resolution = await verifySalaryDraft(actor, resolution);
   if (resolution.resolutionType === "SINGLE" && resolution.budgetId) {
     const budgetView = await loadExpenseResolutionBudgetView([resolution], actor.organization_id);
     if (budgetView.lookupStatuses[resolution.id] !== "LINKED") {
@@ -681,7 +683,7 @@ async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWith
       console.warn("[expense-save] Draft saved; automatic account link failed", error);
     }
   }
-  if (usesBankDraftBudgetPreparation(saved, actor) && !saved.budgetId && saved.authorization?.author_user_id === actor.user_id) {
+  if (saved.representativeAccountTitle !== "급여" && usesBankDraftBudgetPreparation(saved, actor) && !saved.budgetId && saved.authorization?.author_user_id === actor.user_id) {
     try {
       const prepared = await prepareBankDraftBudget(saved, newWithdrawal);
       if (prepared?.state === "READY") {

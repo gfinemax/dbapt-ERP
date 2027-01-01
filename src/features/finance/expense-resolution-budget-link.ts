@@ -42,6 +42,7 @@ export function getExpenseBudgetLinkChoices(form: BudgetSelection, details: Oper
 }
 
 export function proposeExpenseBudgetLink(form: ResolutionFormState, details: OperatingExpenseDetail[], profiles: Record<string, BudgetProfile>, context?: VendorContext) {
+  if (form.accountAllocations[0]?.accountTitle === "급여") return;
   if (form.budgetOverReason.trim() || form.approvalDocumentId || form.approvalRecordKind === "HISTORICAL") return;
   const match = operatingDraftMatch(form, form.budgetPeriod, details, context);
   if (match?.review) return;

@@ -36,7 +36,9 @@ export const ResolutionRows = memo(function ResolutionRows({
     const sameProject = project === subject;
     const vendor = expenseVendorName(resolution) || "거래처 미입력";
     const account = resolution.operatingAccount || (resolution.expenseType === "운영비" ? getStoredAccountTitle(resolution) : "");
-    const accountLabel = ["-", "미분류", "미지정", "운영비"].includes(account) ? "" : account;
+    const salary = resolution.accountAllocations?.[0];
+    const accountLabel = salary?.accountTitle === "급여" && salary.salaryRecipientName
+      ? "급여 · " + salary.budgetItem.split(">").at(-1)?.trim() + " 예산" : ["-", "미분류", "미지정", "운영비"].includes(account) ? "" : account;
     const decision = processedScope ? decisions?.[resolution.id] : undefined;
     const work = actionableScope && (isExpenseResolutionDocument(resolution) ? expenseResolutionWorkLabel(resolution, viewer) : resolution.workLabel);
     const status = resolution.approvalStatus;

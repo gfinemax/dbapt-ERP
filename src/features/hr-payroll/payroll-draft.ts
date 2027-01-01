@@ -30,7 +30,8 @@ export async function savePayrollDraft(context: Awaited<ReturnType<typeof payrol
   ]);
   const profile = resolveBudgetProfileById(budget?.id,period,profiles);
   const matches = details.filter(d => d.budgetId === budget?.id && d.status === "CONFIRMED");
-  const accounts = [...new Set(options.accountBudgetLinks?.filter(a => a.budgetId === budget?.id).map(a => a.accountTitle))];
+  const accounts = [...new Set(options.accountBudgetLinks?.filter(a => a.budgetId === budget?.id
+    && (entry.kind !== "salary" || a.accountTitle === "급여")).map(a => a.accountTitle))];
   if (matches.length !== 1 || accounts.length !== 1 || !profile || profile.mappingStatus === "POLICY_REVIEW")
     return fail("공식 계정과 인건비 예산의 연결 기준을 확인해 주세요.");
   const [detail] = matches, [accountTitle] = accounts;
@@ -58,7 +59,8 @@ export async function savePayrollDraft(context: Awaited<ReturnType<typeof payrol
   form.budgetItem = detail.budgetItem;
   form.expenseDetailId = detail.id;
   form.operationExpenseDetail = detail.name;
-  form.accountAllocations = form.accountAllocations.map(a => ({...a, accountTitle, budgetItem: detail.budgetItem}));
+  form.accountAllocations = form.accountAllocations.map(a => ({...a, accountTitle, budgetItem: detail.budgetItem,
+    salaryRecipientName: entry.kind === "salary" ? person.name : undefined }));
   form.postApprovalReason ||= "급여대장과 조합 계좌의 실제 출금 내역을 대조하여 사후결의";
   form.approvalSkipReason ||= "정기·반복 지출";
   form.memo = [form.memo, form.subject + " · 급여대장 및 통장거래 대조 완료"].filter(Boolean).join("\n");
