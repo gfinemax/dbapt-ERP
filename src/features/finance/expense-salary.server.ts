@@ -1,5 +1,5 @@
 import { expenseDb } from "./expense-authorization";
-import { salaryDetail, type SalaryRecipient } from "./expense-salary";
+import { salaryDetail, salaryName, type SalaryRecipient } from "./expense-salary";
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { listOperatingExpenseDetails } from "./operating-budget-repository";
 import type { ReimbursementMember } from "./reimbursement-domain";
@@ -40,6 +40,8 @@ export async function verifySalaryDraft(actor: ReimbursementMember, doc: Managed
       .eq("id", doc.budgetId).eq("mapping_status", "CONFIRMED").eq("fiscal_year", Number(period.slice(0, 4))).single(),
   ]);
   if (!subject.data || !budget.data) throw error;
+  const named = salaryName(doc.subject, salaryRecipients);
+  if (named && named !== row.salaryRecipientName) throw new Error("건명과 급여 지급 대상자가 다릅니다. 이름을 확인해 주세요.");
   const link = await db.from("account_subject_budget_links").select("budget_id").eq("organization_id", org)
     .eq("account_subject_id", subject.data.id).eq("status", "ACTIVE").eq("budget_id", doc.budgetId).single();
   if (!link.data) throw error;

@@ -49,13 +49,13 @@ export async function loadExpenseResolutionFormOptions(
   const organizationId = actor.organization_id;
   const vendorContext = loadVendorContext(organizationId, Number(seoulToday().slice(0, 4)), actor.user_id).catch(() => undefined);
   if (linkedIds === "bulk") {
-    const [settings, accounts, recent] = await Promise.all([
+    const [settings, accounts, recent, salaryRecipients] = await Promise.all([
       getExpenseComplianceSettings(organizationId), resolutionAccounts(organizationId),
-      recentClassifications(organizationId),
+      recentClassifications(organizationId), listSalaryRecipients(actor).catch(() => []),
     ]);
     return {
       approvalDocuments: [], bankTransactions: [], cardTransactions: [], ...accounts,
-      recentWithdrawalClassifications: recent, vendorContext: await vendorContext,
+      recentWithdrawalClassifications: recent, salaryRecipients, vendorContext: await vendorContext,
       directExpenseSettings: settings ?? defaultExpenseComplianceSettings,
     };
   }

@@ -2,6 +2,8 @@
 
 ## 2027-01-01
 
+- [지출결의서 관리](/finance/expense-resolutions?scope=actionable)에서 건명에 등록된 성명과 ‘급여’를 입력하면 지급 대상자와 직책별 예산을 자동으로 연결한다. 이름을 변경하면 기존 귀속을 다시 확인한다.
+
 - [지출결의서 관리](/finance/expense-resolutions?scope=actionable)에서 **급여 지급 대상자**를 선택하면 계정은 급여로 통일하고 귀속월에 맞는 직책별 예산을 연결한다. [인건비 현황](/hr-payroll)에서 만든 급여 초안에도 같은 기준을 적용한다.
 
 - [지출결의서 관리](/finance/expense-resolutions?scope=actionable)에서 직책별 급여 계정만 저장된 일반운영 초안을 수정할 때 확정된 예산과 세부항목을 자동으로 채운다. 공통 급여는 지급 대상 확인 전까지 유지한다.

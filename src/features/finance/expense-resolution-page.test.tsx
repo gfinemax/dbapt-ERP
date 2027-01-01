@@ -1615,6 +1615,48 @@ describe("ExpenseResolutionPage", () => {
     })));
   });
 
+  it("changes the recipient and budget on a salary subject edit, then saves only on request", async () => {
+    vi.useRealTimers();
+    const persistResolution = vi.fn(async row => row);
+    const resolution = expenseResolutionFixture({
+      author: "오학동 사무국장", subject: "9월급여", totalPaymentAmount: 2000000, supplyAmount: 2000000,
+      actualExpenseDate: "2026-09-23", expenseKind: "BANK_POST_APPROVAL", creationSource: "DIRECT",
+      projectName: "2026년 일반운영", representativeAccountTitle: "급여", operationExpenseDetail: "급여",
+      budgetItem: "예산 미편성 > 급여",
+      accountAllocations: [{id:"row", accountTitle:"급여", budgetItem:"예산 미편성 > 급여", amount:"2000000", description:"9월급여"}],
+    });
+    resolution.budgetSnapshot.budgetPeriod = "2026-09";
+    const expenseDetails = ["STAFF", "EXEC"].map((code, i) => ({
+      id: code + "-id", budgetId: code, budgetItem: "인건비>급여>" + (i ? "상근임원" : "직원"),
+      fiscalYear: 2026, code: "LABOR-" + code + "-SALARY", name: i ? "급여(상근임원)" : "급여(직원)",
+      groupName: "인건비", status: "CONFIRMED" as const, quickExpenseEligible: false,
+    }));
+    const profiles = Object.fromEntries(expenseDetails.map(d => [budgetProfilePeriodKey(d.budgetItem, "2026-09"),
+      { ...resolution.budgetSnapshot, budgetId:d.budgetId, mappingStatus:"CONFIRMED" as const, monthlyBudgetAmount:2300000,
+        currentAnnualBudgetAmount:27600000, annualUsedAmount:0 }]));
+    render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution}
+      initialFormOptions={{ expenseDetails, accountBudgetLinks:expenseDetails.map(d => ({ accountTitle:"급여", budgetId:d.budgetId })),
+        salaryRecipients: ["장현제","오학동"].map((name,i) => ({name, title:i ? "사무국장" : "이사",
+          rates:[{effective:"2026-01-01",code:"LABOR-" + expenseDetails[i].budgetId}]})),
+        approvalDocuments:[], bankTransactions:[], cardTransactions:[], directExpenseSettings:defaultExpenseComplianceSettings }}
+      initialBudgetProfiles={profiles} />);
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    const field = editor.getByLabelText("건명 (필수)");
+    const recipient = await editor.findByLabelText("급여 지급 대상자");
+    fireEvent.change(field, {target:{value:"오학동 급여"}});
+    expect(recipient).toHaveValue("오학동");
+    fireEvent.change(field, {target:{value:"장현재급여"}});
+    expect(recipient).toHaveValue("");
+    fireEvent.change(field, {target:{value:"장현제 급여"}});
+    expect(recipient).toHaveValue("장현제");
+    expect(persistResolution).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", {name:"수정사항 저장"}));
+    await waitFor(() => expect(persistResolution).toHaveBeenCalledWith(expect.objectContaining({
+      budgetId:"STAFF", budgetMonth:"2026-09-01", expenseDetailId:"STAFF-id", subject:"장현제 급여",
+      accountAllocations:[expect.objectContaining({accountTitle:"급여",salaryRecipientName:"장현제",description:"9월급여"})],
+    })));
+  });
+
   it("saves the salary budget and its original withdrawal month when editing a placeholder draft", async () => {
     vi.useRealTimers();
     const persistResolution = vi.fn(async row => row);

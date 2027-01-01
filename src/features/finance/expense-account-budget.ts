@@ -64,7 +64,7 @@ export function changeAllocationAccount(form: ResolutionFormState, index: number
   const budgetItem = match?.budgetItem ?? (allocation.budgetItem === accountTitle && !Object.keys(profiles).length
     && !options.accountBudgetLinks?.length ? accountTitle : "");
   const accountAllocations = form.accountAllocations.map((row, i) =>
-    i === index ? { ...row, accountTitle, budgetItem, salaryRecipientName: undefined } : row);
+    i === index ? { ...row, accountTitle, budgetItem, salaryRecipientName: undefined, salaryRecipientDeferred: undefined } : row);
   return {
     ...form, accountAllocations, budgetRecommendation: null,
     ...(index === 0 ? {

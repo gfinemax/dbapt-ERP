@@ -13,7 +13,7 @@ import { resolveWithdrawalDraftClassification, withdrawalDetailAccount } from ".
 type Withdrawal = Pending["rows"][number];
 type DraftRow = { source: Withdrawal; edits: WithdrawalDraftEdits; saved?: ManagedExpenseResolution; error?: string };
 
-type DraftOptions = Pick<ExpenseResolutionFormOptions, "accountBudgetLinks" | "expenseDetails" | "primaryAccounts" | "vendorContext" | "recentWithdrawalClassifications">;
+type DraftOptions = Pick<ExpenseResolutionFormOptions, "accountBudgetLinks" | "expenseDetails" | "primaryAccounts" | "vendorContext" | "recentWithdrawalClassifications" | "salaryRecipients">;
 const emptyDraftOptions: DraftOptions = { expenseDetails: [] };
 
 const pageSize = 25;
@@ -191,7 +191,7 @@ export function ExpenseWithdrawals({ pending, onDraft, busy, onStart, onSave, on
               </td>
               <td className="w-60 py-2 pr-4">
                 {saved ? saved.budgetItem || "미지정" : <select aria-label={`초안 예산 세부항목 ${index + 1}`} className="w-full rounded-lg border bg-white px-2 py-2" value={classification.detail?.id ?? ""}
-                  disabled={Boolean(active) || optionsLoading || optionsFailed}
+                  disabled={classification.accountTitle === "급여" || Boolean(active) || optionsLoading || optionsFailed}
                   onChange={event => {
                     const detail = details.find(item => item.id === event.target.value);
                     updateEdits(row, { detailId: detail?.id ?? "", accountTitle: detail && !options.accountBudgetLinks?.some(l => l.accountTitle === classification.accountTitle && l.budgetId === detail.budgetId) ? withdrawalDetailAccount(detail) : classification.accountTitle });

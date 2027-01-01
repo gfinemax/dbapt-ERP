@@ -43,6 +43,8 @@ it("checks the effective month and authoritative account instead of trusting the
   });
   await expect(verifySalaryDraft(actor, { ...doc, budgetMonth: "2026-06-01" })).rejects.toThrow("귀속월");
   await expect(verifySalaryDraft(actor, { ...doc, expenseDetailId: "chair" })).rejects.toThrow("귀속월");
+  await expect(verifySalaryDraft(actor, { ...doc, subject:"대상 급여",
+    accountAllocations:[{ ...row, salaryRecipientName:"다른사람" }] })).rejects.toThrow("건명과 급여 지급 대상자");
   await expect(verifySalaryDraft(actor, { ...doc, accountAllocations: [{ ...row, salaryRecipientName: undefined }] })).rejects.toThrow("지급 대상자");
 });
 
