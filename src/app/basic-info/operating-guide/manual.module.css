@@ -1,0 +1,33 @@
+.manual {
+  margin-inline: auto;
+  max-width: 1240px;
+  color: #182e46;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.printOnly { display: none; }
+@media print {
+  :global(body):has(.manual) *:has(.manual),
+  :global(body):has(.manual) {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    width: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: white !important;
+  }
+  :global(body):has(.manual) *:has(.manual) > :not(:has(.manual)):not(.manual),
+  :global(body):has(.manual) > :not(:has(.manual)):not(.manual),
+  .manual > :not(.printOnly) { display: none !important; }
+  .printOnly { display: block; color: black; }
+  .printOnly article:first-of-type { break-before: page; }
+  .printOnly article { break-inside: avoid; padding-bottom: 1.5rem; }
+  .printOnly article h2 { margin-top: 4pt; font-size: 13pt; }
+  .printOnly article dl { margin-top: 5pt; }
+  .printOnly article dl > div { padding: 4pt 0; }
+  .printOnly article dl, .printOnly article > div { font-size: 10pt; line-height: 1.45; }
+  .printOnly article > div { padding: 6pt; margin-top: 4pt; }
+  .printOnly dl > div { display: grid; grid-template-columns: 9rem 1fr; break-inside: avoid; }
+}

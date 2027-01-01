@@ -2472,6 +2472,7 @@ export function ExpenseResolutionPage({
               </summary>
               <div className="absolute right-0 z-20 mt-1 grid w-56 gap-1 rounded-xl border border-[var(--color-soft-border)] bg-white p-2 text-sm shadow-md">
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50 disabled:opacity-50" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={openExcelImportModal} type="button">엑셀 가져오기</button>
+                <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" prefetch={false} href="/basic-info/operating-guide">운영비 사용 매뉴얼</Link>
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50" onClick={() => setIsOperatingBudgetPrintOpen(true)} type="button">운영비 예산표 출력</button>
                 {canManageAccounting(viewer?.permissions) ? <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-authorizations">작성자·결재선 계정 연결</Link> : null}
               </div>

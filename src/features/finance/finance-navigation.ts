@@ -137,6 +137,7 @@ export const financeWorkspaceMenus: FinanceWorkspaceMenu[] = [
       { label: "은행계좌 관리", href: "/basic-info?section=bank-accounts" },
       { label: "법인카드 관리", href: "/basic-info?section=cards" },
       { label: "계정과목 관리", href: "/basic-info?section=account-subjects" },
+      { label: "운영비 사용 매뉴얼", href: "/basic-info/operating-guide" },
     ],
   },
   {

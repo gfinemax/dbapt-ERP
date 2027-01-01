@@ -700,6 +700,9 @@ export function ExpenseResolutionCreateModal({
             </>}
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <a href={`/basic-info/operating-guide?year=${encodeURIComponent(formState.budgetPeriod?.slice(0, 4) ?? "")}&item=${encodeURIComponent(formState.budgetItem ?? "")}`}
+            className="rounded-lg border px-3 py-2 text-xs font-semibold text-[#23466e] hover:bg-slate-50"
+            target="_blank" rel="noopener noreferrer" title="운영비 사용 매뉴얼을 새 탭에서 열기">운영비 사용 매뉴얼 ↗</a>
           {quick ? ledgerId && !preferPaper && <Button size="sm" type="button" variant="outline" onClick={() => {
             setShowMobilePaper(false); setMobileBudget(false); setPreferPaper(true);
           }} className="hidden lg:inline-flex">결의서 미리보기</Button> : isApprovalReview && sourceReview ? (
