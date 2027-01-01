@@ -7,12 +7,14 @@ import { expenseResolutionHref } from "./expense-entry";
 
 const choiceKey = (choice?: VendorChoice) => choice ? JSON.stringify([choice.accountTitle, choice.detailId]) : "";
 
-export function DraftVendorForm({ classification, year, onSave }: {
+export function DraftVendorForm({ classification, year, onSave, blocked }: {
+  blocked?: { id: string }[];
   year: string;
   classification: NonNullable<DraftGroup["classification"]>;
   onSave: (expected: VendorSelection[]) => void;
 }) {
   const { drafts, choices, available } = classification;
+  const conflicts = new Set(blocked?.map(row => row.id));
   const [picks, setPicks] = useState(new Map<string, string>());
   const [checks, setChecks] = useState(new Map<string, boolean>());
   const [remember, setRemember] = useState<string[]>([]);
@@ -28,7 +30,7 @@ export function DraftVendorForm({ classification, year, onSave }: {
     const choice = choices.find(c => choiceKey(c) === pick);
     const items = rows.map(row => {
       const eligible = !!choice && matchesVendorAccount(row.account, choice);
-      const checked = eligible && (checks.get(row.id) ?? (!row.requiresReview && (picks.has(key) || choiceKey(row.suggestion) === pick)));
+      const checked = eligible && !conflicts.has(row.id) && (checks.get(row.id) ?? (!row.requiresReview && (picks.has(key) || choiceKey(row.suggestion) === pick)));
       return { row, eligible, checked };
     });
     return { key, rows, pick, choice, items };
@@ -65,11 +67,11 @@ export function DraftVendorForm({ classification, year, onSave }: {
       <ul className="max-h-48 divide-y overflow-y-auto">
         {items.map(({ row, eligible, checked }) => {
           return <li key={row.id} className="flex items-start gap-2 py-2">
-            <input type="checkbox" aria-label={row.number + " 분류 포함"} disabled={!eligible} checked={checked}
+            <input type="checkbox" aria-label={row.number + " 분류 포함"} disabled={!eligible || conflicts.has(row.id)} checked={checked}
               onChange={e => setChecks(new Map(checks).set(row.id, e.target.checked))} />
             <div className="min-w-0 flex-1">
               <a className="underline" target="_blank" rel="noopener noreferrer" href={expenseResolutionHref({ resolutionId: row.id })}>{row.number} {row.subject}</a>
-              <p className="text-xs text-slate-600">{row.account && row.account + " · "}{!eligible && choice ? "기존 계정 유지" : row.reason}</p>
+              <p className="text-xs text-slate-600">{row.account && row.account + " · "}{conflicts.has(row.id) ? "분류 보류 · 원본 확인 후 다시 검증" : !eligible && choice ? "기존 계정 유지" : row.reason}</p>
             </div>
             <span className="tabular-nums">{money(row.amount)}</span>
           </li>;

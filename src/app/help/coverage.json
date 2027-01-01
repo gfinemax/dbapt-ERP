@@ -5,7 +5,7 @@
   "features": {
     "/": {
       "title": "대시보드",
-      "source": "b52e02a26f0b0a489259",
+      "source": "63c65824f710cb8ea169",
       "help": "c95221036c32e7fac20b",
       "date": "2027-01-01",
       "pending": false,
@@ -37,7 +37,7 @@
     },
     "/approval/inbox": {
       "title": "통합 결재함",
-      "source": "f1082a623cda4d912b3f",
+      "source": "89f5b14931987df3f1e6",
       "help": "9da5887a756ccc339755",
       "date": "2027-01-01",
       "pending": false,
@@ -333,7 +333,7 @@
     },
     "/finance/expense-resolutions": {
       "title": "지출결의서 작성",
-      "source": "086e528a526df82ff28f",
+      "source": "71b385d2ea8223007740",
       "help": "1e60975ef36f7cd9bc13",
       "date": "2027-01-01",
       "pending": false,
@@ -341,8 +341,8 @@
     },
     "/finance/expense-resolutions?scope=actionable": {
       "title": "지출결의서 관리",
-      "source": "086e528a526df82ff28f",
-      "help": "3dc868cb0737fb613db3",
+      "source": "71b385d2ea8223007740",
+      "help": "a071069c696eb4c98110",
       "date": "2027-01-01",
       "pending": false,
       "heading": "처리할 일에서 통장 선출금 초안 일괄 상신"
@@ -741,6 +741,17 @@
     }
   },
   "changes": [
+    {
+      "date": "2027-01-01",
+      "id": "4311d464acddf6f57387",
+      "items": [
+        {
+          "href": "/finance/expense-resolutions?scope=actionable",
+          "title": "지출결의서 관리",
+          "action": "안내 변경"
+        }
+      ]
+    },
     {
       "date": "2027-01-01",
       "id": "234fa278685d8ce1dcee",

@@ -151,6 +151,28 @@ it("reviews three restaurant drafts, preserves unchecked rows, and recalculates 
   expect(submit).not.toHaveBeenCalled();
 });
 
+it("lists a vendor conflict by document, rechecks the same scope and lets the other document proceed", async () => {
+  const choice = { accountTitle: "복리후생비", detailId: "meal", budgetId: "w", name: "식대·간식비", budgetItem: "복리후생비", code: "WELFARE-MEAL" };
+  const drafts = [first, another].map(row => ({ ...row, vendor: "초록애", account: "", suggestion: choice,
+    referenceDate: date, reason: "승인·전표확정 이력" }));
+  const base = { scopeIds: drafts.map(row => row.id), scopeAmount: 3000, skipped: [], completed: [], canAdjust: true };
+  const group = { range, date, repairs: [], rows: [], shortages: [], outside: [] };
+  const next = { ...base, groups: [{ ...group, rows: [{ ...first, state: "READY" }], classification: { choices: [choice], drafts: drafts.slice(1) } }] };
+  preview.mockResolvedValueOnce({ ...base, groups: [{ ...group, classification: { choices: [choice], drafts } }] })
+    .mockResolvedValue(next);
+  classify.mockResolvedValue({ count: 1, issues: [{ id: another.id, reason: "확정 계정 충돌" }], skippedRules: 1 });
+  await reviewPage(drafts);
+  fireEvent.click(await screen.findByText("분류 적용 및 예산 검증"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("지결-3 · 확정 계정 충돌");
+  expect(screen.getByText(/공통 규칙 1건은 변경하지 않았습니다/)).toBeVisible();
+  expect(screen.getByLabelText("지결-3 분류 포함")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "1건 상신 실행" })).toBeEnabled();
+  expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ selectedIds: base.scopeIds }));
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("다시 검증"));
+  await waitFor(() => expect(screen.getByLabelText("지결-3 분류 포함")).toBeEnabled());
+});
+
 it("requires explicit confirmation and only previews checked drafts from the current page", async () => {
   preview.mockResolvedValueOnce({ completed: [], skipped: [], scopeIds: [first.id], scopeAmount: first.amount,
     groups: [{ range, date, repairs: [], shortages: [], outside: [], rows: [first] }] });

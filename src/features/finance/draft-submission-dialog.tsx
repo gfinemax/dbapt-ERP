@@ -33,6 +33,7 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
   const pendingReview = useRef(false);
   const [working, setWorking] = useState("");
   const [notice, setNotice] = useState("");
+  const [issues, setIssues] = useState<{ id: string; number: string; reason: string }[]>([]);
   const [error, setError] = useState<ReactNode>();
   useEffect(() => {
     const element = dialog.current!;
@@ -88,6 +89,7 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
     setError("");
     setNotice("");
     let savedCount = 0;
+    let classified = 0;
     try {
       let nextDeferred = deferred;
       let message = "상신 대상을 다시 검증했습니다.";
@@ -109,8 +111,14 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
         const { group, classify } = command;
         const saved = await classifyVendorDrafts(group.range, classify, group.outside);
         if ("error" in saved) return setError(saved.error);
-        setChanged(true);
-        message = `거래처 분류 ${saved.count}건 저장 완료. 예산과 필수 항목을 확인해 주세요.`;
+        classified = saved.count;
+        if (classified) setChanged(true);
+        const numbers = new Map(group.classification?.drafts.map(row => [row.id, row.number]));
+        const rejected = (saved.issues ?? []).map(item => ({ ...item, number: numbers.get(item.id) || item.id }));
+        setIssues(rejected);
+        if (rejected.length) setExcluded(current => [...new Set([...current, ...rejected.map(row => row.id)])]);
+        message = `거래처 분류 ${classified}건 저장 · 예산 재검증 완료`
+          + (saved.skippedRules ? ` · 공통 규칙 ${saved.skippedRules}건은 변경하지 않았습니다.` : "");
       } else if (command !== "refresh" && "fields" in command) {
         const { group, expected, fields } = command;
         const saved = await supplementActionableDrafts(group.range, expected, group.outside, fields);
@@ -137,11 +145,14 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
         search: { sort: request.search.sort, query: "", month: "" }, filters: {}, selectedIds: preview.scopeIds,
         ...(nextDeferred.length ? { deferredIds: nextDeferred } : {}),
       });
+      if (command === "refresh") setIssues([]);
       setDeferred(nextDeferred);
       setPreview(next);
       setNotice(message);
     } catch {
-      setError(savedCount
+      setError(classified
+        ? `분류 ${classified}건을 저장했지만 예산을 다시 조회하지 못했습니다. 다시 검증을 눌러 주세요.`
+        : savedCount
         ? `필수 항목 ${savedCount}건을 저장했지만 상신 대상을 다시 조회하지 못했습니다. 다시 검증을 눌러 주세요.`
         : "처리 결과를 확인하지 못했습니다. 일부 초안이 변경됐을 수 있습니다. 다시 검증한 뒤 진행해 주세요.");
     } finally {
@@ -205,8 +216,16 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
         {!preview && !error && <p role="status">공식 예산과 결재선을 확인하고 있습니다…</p>}
         {error && <p role="alert" className="mb-2 text-red-800">{error}</p>}
         {reviewing && (error || supplements.length>0 || (preview && !rows.length)) && <HelpTrigger context="blocked" label="상신 문제 해결"/>}
+        {reviewing && issues.length > 0 && <section role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          <strong>분류 보류 {issues.length}건 · 원본에서 확인해 주세요.</strong>
+          <ul className="mt-1 max-h-40 overflow-auto">{issues.map(row => <li key={row.id}>
+            <a className="font-semibold underline" target="_blank" rel="noopener noreferrer"
+              href={expenseResolutionHref({ resolutionId: row.id })}>{row.number}</a> · {row.reason}
+          </li>)}</ul>
+        </section>}
         {reviewing && preview?.groups.map(group => group.classification && <DraftVendorForm
-          key={group.classification.drafts.map(row => row.id + row.version).join(",")}
+          key={group.classification.drafts.map(row => row.id + row.version).join(",") + issues.map(row => row.id).join(",")}
+          blocked={issues}
           year={group.range.from.slice(0, 4)} classification={group.classification} onSave={classify => void review({ group, classify })} />)}
         {reviewing && supplements.map(group => <DraftSupplementForm key={group.supplements.map(row => row.updatedAt + row.id).join(",")}
           group={group} onSave={command => void review(command)} />)}
