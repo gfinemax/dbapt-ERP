@@ -46,7 +46,7 @@ export const procedures: Procedure[] = [
   ["/finance/bank-account-links",4,9,"ERP 계좌와 연동 계좌를 대조합니다.","등록된 연결과 사용 상태를 확인합니다."],
   ["/finance/bank-auto-matching",4,9,"연동할 원장과 대상 계좌를 선택합니다.","자동 매칭 결과에서 중복 및 미연결 항목을 확인합니다."],
   ["/finance/expense-resolutions",4,2,"지출 원본과 거래일, 금액을 대조합니다.","계정과목에 자동 연결된 예산과 증빙을 확인하고 상신합니다. 목록에 결재완료가 표시되면 작성자의 상신 업무가 끝납니다.","지출결의서 작성"],
-  ["/finance/expense-resolutions?scope=actionable",4,10,"예산 귀속 확인은 연결 항목과 귀속월을, 예산 부족은 연결된 예산의 예상 잔액을 확인합니다.","재검증 후 상신 대상을 선택하고 결과를 확인합니다."],
+  ["/finance/expense-resolutions?scope=actionable",4,10,"예산 귀속 확인은 연결 항목과 귀속월을, 예산 부족은 연결된 예산의 예상 잔액을 확인합니다.","초안을 체크하고 N건 상신 검토를 누릅니다. 여러 페이지는 검색 결과 전체 선택으로 포함합니다. 상신 가능 건수와 금액을 확인한 뒤 N건 상신 실행을 누릅니다."],
   ["/finance/expense-resolutions/bank-draft-manifest",4,11,"통장 선출금 대상 기간과 거래를 확인합니다.","예정표의 금액을 원본과 비교합니다.","지출결의 작성 예정표"],
   ["/finance/expense-entry",9,2,"누가 먼저 지출했는지에 따라 처리 경로를 선택합니다.","영수증과 거래 원본을 확인하고 신청합니다."],
   ["/finance/expense-entry?flow=before",4,2,"지급 전 지출할 목적과 예정 금액을 입력합니다.","예산과 결재선을 검토하고 상신합니다."],

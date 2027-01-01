@@ -338,7 +338,7 @@ export async function loadExpenseInboxPage(actor: ReimbursementMember, query: In
 }
 
 export async function listExpenseResolutionPageFromSupabase(
-  request: ExpenseResolutionListRequest & { includeId?: string; allActionable?: boolean },
+  request: ExpenseResolutionListRequest & { includeId?: string; allActionable?: boolean | "selection" },
   verifiedActor?: ReimbursementMember,
 ): Promise<{ items: ExpenseResolutionListItem[]; detail?: ManagedExpenseResolution; pagination: ExpenseResolutionListPage } | null> {
   const actor = verifiedActor ?? await requireExpenseActor();
@@ -523,7 +523,7 @@ export async function listExpenseResolutionPageFromSupabase(
     const reviewSelection = draftReviewFields.map(field => `${field}:resolution_data->${field}`).join(",");
     for (let start = 0; start < ids.length; start += 50) {
       const { data, error } = await supabase.schema(expenseResolutionRepositorySchema).from("expense_resolutions")
-        .select(request.allActionable ? `${listSelection},updated_at,${reviewSelection}` : listSelection)
+        .select(request.allActionable === true ? `${listSelection},updated_at,${reviewSelection}` : listSelection)
         .eq("organization_id", actor.organization_id).eq("binding.organization_id", actor.organization_id)
         .is("deleted_at", null).in("id", ids.slice(start, start + 50)).overrideTypes<(ExpenseResolutionListRow & DraftReviewFields)[], { merge: false }>();
       if (error) throw new Error(`Failed to read expense resolution work page: ${error.message}`);
@@ -533,7 +533,7 @@ export async function listExpenseResolutionPageFromSupabase(
       const row = byId.get(id);
       return row ? [{ ...toExpenseResolutionListItem(row, row.operating_account_2026, row.binding), workLabel,
         workflowTransactionId: workflowIds.get(id),
-        ...(request.allActionable ? {
+        ...(request.allActionable === true ? {
           workUpdatedAt: row.updated_at,
           workFields: Object.fromEntries(draftReviewFields.map(field => [field, row[field] ?? undefined])) as DraftReviewFields,
         } : {}) }] : [];

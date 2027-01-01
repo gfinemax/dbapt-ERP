@@ -9,26 +9,6 @@ import { getStoredAccountTitle, getResolutionSubject } from "./expense-resolutio
 
 export type ResolutionSelection = { ids: string[]; checked: string[]; disabled: boolean; set: (ids: string[]) => void };
 
-export function StageSelection({ selection, rows, label, title }: {
-  selection: ResolutionSelection;
-  rows: ExpenseResolutionListItem[];
-  label: string;
-  title: string;
-}) {
-  const { ids, checked, disabled, set } = selection;
-  const amount = rows.reduce((sum, row) => sum + (ids.includes(row.id) ? row.totalPaymentAmount : 0), 0);
-  const selectedAmount = rows.reduce((sum, row) => sum + (checked.includes(row.id) ? row.totalPaymentAmount : 0), 0);
-  return <div className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-    <label className="inline-flex items-center gap-2">
-      <input type="checkbox" className="size-4" aria-label={label} checked={ids.length > 0 && checked.length === ids.length}
-        ref={node => { if (node) node.indeterminate = checked.length > 0 && checked.length < ids.length; }}
-        disabled={disabled || !ids.length} onChange={event => set(event.target.checked ? ids : [])} />
-      <span>{title} {ids.length}건 · {formatExpenseResolutionAmount(amount)}</span>
-    </label>
-    {checked.length > 0 && <span>선택 {checked.length}건 · {formatExpenseResolutionAmount(selectedAmount)}</span>}
-  </div>;
-}
-
 const statusClasses: Record<string, string> = {
   작성중: "bg-[var(--color-cloud-veil)] text-[var(--color-stone)]",
   승인대기: "bg-[var(--color-butter-soft)] text-[var(--color-mustard)]",

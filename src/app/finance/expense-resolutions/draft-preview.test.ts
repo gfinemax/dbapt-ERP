@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { beforeEach, expect, it, vi } from "vitest";
 import { expenseResolutionFixture } from "@/features/finance/expense-resolution-test-fixture";
 import { FinanceAccessError } from "@/features/finance/finance-access-error";
-import { prepareActionableDrafts, previewActionableDrafts, supplementActionableDrafts } from "./draft-preview";
+import { prepareActionableDrafts, previewActionableDrafts, selectMatchingBankDrafts, supplementActionableDrafts } from "./draft-preview";
 
 const { prepare, db, actor, rpc } = vi.hoisted(() => ({ prepare: vi.fn(), db: vi.fn(), actor: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/features/finance/expense-payment-review.server", () => ({
@@ -52,7 +52,7 @@ beforeEach(() => {
 });
 
 it("applies the actionable query across pages, then intersects the detail filters, ownership and verified versions", async () => {
-  const result = await previewActionableDrafts({ search, filters: { vendor: "쿠팡" } });
+  const result = await previewActionableDrafts({ search, filters: { vendor: "쿠팡" }, selectedIds: drafts.filter(row => row.vendorName === "쿠팡").map(row => row.id) });
   expect(actor).toHaveBeenCalledWith("MANAGE");
   const params = calls[0].searchParams;
   expect(params.get("own.author_user_id")).toBe("eq.author");
@@ -122,9 +122,25 @@ it("accepts new project names within the storage limit and rejects empty or inva
   }));
 });
 
+it("freezes only matching own bank drafts across pages using lightweight rows", async () => {
+  const matches = await selectMatchingBankDrafts({ search, filters: { vendor: "쿠팡" } });
+  expect(matches).toEqual(drafts.filter((_, i) => i !== 1 && i !== 2)
+    .map(({ id, totalPaymentAmount }) => ({ id, totalPaymentAmount })));
+  expect(calls.filter(url => url.searchParams.has("id"))).toHaveLength(2);
+  expect(calls.every(url => !url.searchParams.get("select")?.includes("evidenceFiles"))).toBe(true);
+  expect(prepare).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it("rejects an empty selection before resolving candidates", async () => {
+  await expect(previewActionableDrafts({ search, filters: {}, selectedIds: [] })).rejects.toThrow("선택");
+  expect(db).not.toHaveBeenCalled();
+});
+
 it("never widens a selected set, even if a selected item no longer matches", async () => {
   const result = await previewActionableDrafts({ search, filters: {}, selectedIds: ["52"] });
   expect(result.groups[0].rows.map(row => row.id)).toEqual(["52"]);
+  expect(result.scopeAmount).toBe(3000);
   await expect(previewActionableDrafts({ search, filters: {}, selectedIds: ["missing"] })).rejects.toThrow("선택한 문서");
   expect(prepare).toHaveBeenCalledTimes(1);
 });
@@ -142,7 +158,7 @@ it("prepares vendor choices only for unchanged, never submitted drafts in scope"
 
 it("rejects ineligible users before reading any documents", async () => {
   actor.mockResolvedValue({ ...viewer, display_name: "다른 관리자" });
-  await expect(previewActionableDrafts({ search, filters: {} })).rejects.toThrow("상신 권한");
+  await expect(previewActionableDrafts({ search, filters: {}, selectedIds: ["0"] })).rejects.toThrow("상신 권한");
   expect(db).not.toHaveBeenCalled();
   expect(prepare).not.toHaveBeenCalled();
 });

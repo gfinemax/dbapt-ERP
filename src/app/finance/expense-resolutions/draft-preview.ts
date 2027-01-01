@@ -24,8 +24,7 @@ import { prepareBankDraftSubmissionsAction } from "../expense-authorizations/sub
 export type DraftPreviewRequest = {
   search: Pick<ExpenseResolutionListRequest, "month" | "query" | "sort" | "attention">;
   filters: ExpenseResolutionFilters;
-  selectedIds?: string[];
-  classify?: boolean;
+  selectedIds: string[];
   resume?: boolean;
   deferredIds?: string[];
 };
@@ -54,9 +53,10 @@ export type DraftGroup = {
 };
 export type DraftPreview = {
   groups: DraftGroup[];
-  skipped: { id: string; number: string; subject: string; reason: string; editBudget?: boolean; editDraft?: boolean }[];
+  skipped: { id: string; number: string; subject: string; amount: number; reason: string; editBudget?: boolean; editDraft?: boolean }[];
   completed: { id: string; number: string; subject: string }[];
   scopeIds: string[];
+  scopeAmount: number;
   canAdjust: boolean;
   groupRecurring?: boolean;
 };
@@ -164,17 +164,32 @@ export async function prepareActionableDrafts(range: Range, plans: RoutePlan[], 
   return { cleaned: plans.length, prepared: checked.size };
 }
 
-export async function previewActionableDrafts({ search, filters, selectedIds, resume, deferredIds = [] }: DraftPreviewRequest): Promise<DraftPreview> {
+type DraftSearch = Pick<DraftPreviewRequest, "search" | "filters">;
+
+async function matchingDrafts({ search, filters }: DraftSearch, mode: true | "selection") {
   const actor = await requireExpenseActor("MANAGE");
   if (!canPrepareBankDraftSubmissions(actor)) throw new Error("통장 선출금 초안 상신 권한이 없습니다.");
   const request = parseExpenseResolutionListRequest({
     scope: "actionable", q: search.query, month: search.month, sort: search.sort, attention: search.attention,
   });
-  const list = await listExpenseResolutionPageFromSupabase({ ...request, allActionable: true }, actor);
+  const list = await listExpenseResolutionPageFromSupabase({ ...request, allActionable: mode }, actor);
   if (!list || list.items.length !== list.pagination.total) throw new Error("처리할 일 목록이 변경되었습니다. 다시 조회해 주세요.");
-  const selected = selectedIds ? new Set(selectedIds) : undefined;
-  const rows = filterExpenseResolutions(list.items, filters).filter(row => !selected || selected.has(row.id));
-  if (selected && !resume && rows.length !== selected.size) throw new Error("선택한 문서가 변경되었습니다. 다시 조회해 주세요.");
+  return { actor, matches: filterExpenseResolutions(list.items, filters) };
+}
+
+// Freeze the matching IDs on explicit selection. Do not send draft fields or attachments to the client.
+export async function selectMatchingBankDrafts(request: DraftSearch) {
+  const { actor, matches } = await matchingDrafts(request, "selection");
+  return matches.filter(row => isOwnBankDraft(row, actor.user_id))
+    .map(({ id, totalPaymentAmount }) => ({ id, totalPaymentAmount }));
+}
+
+export async function previewActionableDrafts({ search, filters, selectedIds, resume, deferredIds = [] }: DraftPreviewRequest): Promise<DraftPreview> {
+  if (!Array.isArray(selectedIds) || !selectedIds.length) throw new Error("상신할 문서를 선택해 주세요.");
+  const { actor, matches } = await matchingDrafts({ search, filters }, true);
+  const selected = new Set(selectedIds);
+  const rows = matches.filter(row => selected.has(row.id));
+  if (!resume && rows.length !== selected.size) throw new Error("선택한 문서가 변경되었습니다. 다시 조회해 주세요.");
 
   const deferred = new Set(deferredIds);
   const today = seoulToday();
@@ -183,7 +198,7 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
   const skipped: DraftPreview["skipped"] = [];
   const completed: DraftPreview["completed"] = [];
   function skip(row: ExpenseResolutionListItem, reason: string, editBudget = false) {
-    skipped.push({ id: row.id, number: row.resolutionNo, subject: getResolutionSubject(row), reason, editBudget });
+    skipped.push({ id: row.id, amount: row.totalPaymentAmount, number: row.resolutionNo, subject: getResolutionSubject(row), reason, editBudget });
   }
   for (const row of rows) {
     const date = row.actualExpenseDate;
@@ -240,7 +255,7 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
           group.supplements.push({ ...(check.office ? { office: true } : {}), id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
             number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount });
         } else if (check.errors.length) {
-          skipped.push({ id: draft.id, number: draft.resolutionNo, subject: getResolutionSubject(draft),
+          skipped.push({ id: draft.id, amount: draft.totalPaymentAmount, number: draft.resolutionNo, subject: getResolutionSubject(draft),
             reason: check.errors.join(" "), editDraft: true });
         } else group.rows.push({ ...row, amount: draft.totalPaymentAmount });
       } else {
@@ -282,5 +297,6 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
       .map(item => item.incidental?.documents.some(doc => !reviewedIds.has(doc.id)) ? { ...item, incidental: undefined } : item);
     if (group.classification || group.budgetRows?.length || group.rows.length || group.supplements.length || group.repairs.length || group.shortages.length) groups.push({ ...group, fillReasons: rules.fill_reasons });
   }
-  return { groups, groupRecurring: rules.group_recurring, skipped, completed, scopeIds: rows.map(row => row.id), canAdjust: actor.permissions.includes("ADMIN") };
+  return { groups, groupRecurring: rules.group_recurring, skipped, completed, scopeIds: rows.map(row => row.id),
+    scopeAmount: rows.reduce((sum, row) => sum + row.totalPaymentAmount, 0), canAdjust: actor.permissions.includes("ADMIN") };
 }

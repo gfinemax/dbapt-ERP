@@ -91,7 +91,8 @@ import {
   isExpenseResolutionDocument,
 } from "./expense-resolution-list";
 import { currentUserName, currentUser, transactionEvidenceTypeOptions, evidenceTypeOptions } from "./expense-resolution-options";
-import { ResolutionRows, StageSelection } from "./expense-resolution-rows";
+import type { DraftSelection } from "./draft-selection-bar";
+import { ResolutionRows } from "./expense-resolution-rows";
 import { ExpenseResolutionSplitter } from "./expense-resolution-splitter";
 import styles from "./expense-resolution-workspace.module.css";
 import { prepareResolutionForSave } from "./expense-resolution-save";
@@ -216,6 +217,7 @@ const OperatingBudgetPrintModal = dynamic(
 );
 
 const ExpenseWithdrawals = lazy(() => import("./expense-withdrawals").then(module => ({ default: module.ExpenseWithdrawals })));
+const DraftSelectionBar = lazy(() => import("./draft-selection-bar"));
 const DraftSubmissionDialog = lazy(() => import("./draft-submission-dialog"));
 const ResolutionFilters = lazy(() => import("./expense-resolution-filters").then(module => ({ default: module.ResolutionFilters })));
 const ExpenseAccountSubjectGuide = lazy(() => import("./expense-account-subject-guide").then(module => ({ default: module.ExpenseAccountSubjectGuide })));
@@ -438,7 +440,7 @@ export function ExpenseResolutionPage({
   const [isListNavigationPending, startListNavigation] = useTransition();
   const [filters, setFilters] = useState<ExpenseResolutionFilters>({});
   const [filtersOpened, setFiltersOpened] = useState(false);
-  const [checkedDrafts, setCheckedDrafts] = useState<string[]>([]);
+  const [draftSelection, setDraftSelection] = useState<DraftSelection>({ checked: [] });
   const [draftRequest, setDraftRequest] = useState<DraftPreviewRequest>();
   const [localAttention, setLocalAttention] = useState<ExpenseResolutionAttention>();
   const attention = initialListPage ? initialListPage.attention : localAttention;
@@ -600,16 +602,13 @@ export function ExpenseResolutionPage({
   const showDraftActions = workPage && canPrepareBankDraftSubmissions(viewer);
   const draftIds = showDraftActions && viewer
     ? visibleResolutions.filter(row => isOwnBankDraft(row, viewer.user_id)).map(row => row.id) : [];
-  const checkedIds = draftIds.filter(id => checkedDrafts.includes(id));
+  const checkedIds = draftIds.filter(id => draftSelection.checked.includes(id));
   const unappliedSearch = searchQuery.trim() !== initialListPage?.query;
   const draftBusy = isListNavigationPending || Boolean(draftRequest) || isSavingResolution || unappliedSearch;
-  const drafts = showDraftActions ? { ids: draftIds, checked: checkedIds, disabled: draftBusy, set: setCheckedDrafts } : undefined;
-
-  function reviewDrafts(selectedIds?: string[], classify = false) {
-    if (!initialListPage || !showDraftActions || draftBusy) return;
-    const { query, month, sort, attention } = initialListPage;
-    setDraftRequest({ search: { query, month, sort, attention }, filters, selectedIds, ...(classify ? { classify: true } : {}) });
-  }
+  const drafts = showDraftActions ? {
+    ids: draftIds, checked: checkedIds, disabled: draftBusy,
+    set: (checked: string[]) => setDraftSelection({ ...draftSelection, checked }),
+  } : undefined;
 
   function closeDraftReview(submitted: boolean) {
     setDraftRequest(undefined);
@@ -618,7 +617,7 @@ export function ExpenseResolutionPage({
     bulkBudgets.current.clear();
     formOptionsRequest.current = null;
     if (loadFormOptions) setFormOptionsLoaded(false);
-    setCheckedDrafts([]);
+    setDraftSelection({ checked: [] });
     closeDetailModal();
     notifyExpenseApprovalChanged();
     if (initialListPage && initialListPage.page > initialListPage.totalPages) navigateList(1);
@@ -2557,7 +2556,7 @@ export function ExpenseResolutionPage({
                 <details className="w-full" onToggle={event => { if (event.currentTarget.open) setFiltersOpened(true); }}>
                   <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-bold [&::-webkit-details-marker]:hidden"><SlidersHorizontal aria-hidden="true" className="size-3.5" /> 상세필터{activeFilterCount ? ` ${activeFilterCount}` : ""}</summary>
                   {filtersOpened && <Suspense fallback={<p role="status">상세필터를 여는 중…</p>}>
-                    <ResolutionFilters filters={filters} onChange={next => { setFilters(next); setCheckedDrafts([]); }} legacySmallExpenseCount={legacySmallExpenseCount} />
+                    <ResolutionFilters filters={filters} onChange={next => { setFilters(next); setDraftSelection({ checked: [] }); }} legacySmallExpenseCount={legacySmallExpenseCount} />
                   </Suspense>}
                   <label className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
                     추가 보기
@@ -2576,18 +2575,15 @@ export function ExpenseResolutionPage({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-stone)]">
                 <p aria-live="polite">{formatFinanceMonth(monthFilter)} · {activeTabItem.label} {initialListPage?.total ?? visibleResolutions.length}건{initialListPage ? ` · ${initialListPage.page}/${initialListPage.totalPages} 페이지` : ""}</p>
                 <button className="inline-flex items-center gap-1 font-semibold hover:underline" onClick={exportVisibleExpenseResolutions} type="button"><FileSpreadsheet aria-hidden="true" className="size-3.5" /> {initialListPage ? "현재 페이지 엑셀" : "엑셀"}</button>
-                {initialListPage && ((activeTab !== listScope) || activeFilterCount > 0) ? <p className="w-full">{showDraftActions ? "목록은 현재 페이지에, 전체 상신은 모든 페이지에 상세필터를 적용합니다." : "상태와 상세필터는 현재 페이지에 적용돼."}</p> : null}
+                {initialListPage && ((activeTab !== listScope) || activeFilterCount > 0) ? <p className="w-full">{showDraftActions ? "검색 결과 전체 선택에도 상세필터를 적용합니다." : "상태와 상세필터는 현재 페이지에 적용돼."}</p> : null}
                 {monthFilter ? <p className="w-full">실제 지출일이 없는 결의서는 월 검색에서 제외돼.</p> : null}
               </div>
             </div>
             {drafts && initialListPage && <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-blue-50/60 px-3 py-2 text-xs font-semibold text-blue-950">
-              <StageSelection selection={drafts} rows={visibleResolutions} label="현재 페이지 선택" title="상신 대기" />
-              <Button size="sm" type="button" variant="outline" disabled={draftBusy || !initialListPage.total}
-                onClick={() => reviewDrafts(checkedIds.length ? checkedIds : undefined, true)}>{checkedIds.length ? "선택" : "전체"} 자동 분류·예산 검증</Button>
-              <Button size="sm" type="button" variant="outline" disabled={draftBusy || !checkedIds.length}
-                onClick={() => reviewDrafts(checkedIds)}>선택 상신{checkedIds.length ? ` ${checkedIds.length}건` : ""}</Button>
-              <Button size="sm" type="button" disabled={draftBusy || !initialListPage.total}
-                onClick={() => reviewDrafts()}>전체 상신</Button>
+              <Suspense fallback={<span role="status">상신 대상을 불러오는 중…</span>}>
+                <DraftSelectionBar key={JSON.stringify(filters)} selection={drafts} rows={visibleResolutions} page={initialListPage}
+                  filters={filters} value={draftSelection} update={setDraftSelection} onReview={setDraftRequest} />
+              </Suspense>
               {pendingIds.length > 0 && <div className="flex w-full flex-wrap items-center gap-2 text-blue-900">
                 <button type="button" className="underline" disabled={draftBusy} onClick={() => setDraftRequest({
                   search: { sort: initialListPage.sort, query: "", month: "" }, filters: {}, selectedIds: pendingIds, resume: true,

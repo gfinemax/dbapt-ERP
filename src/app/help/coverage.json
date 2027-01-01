@@ -5,7 +5,7 @@
   "features": {
     "/": {
       "title": "대시보드",
-      "source": "3e04320af3110afce1ac",
+      "source": "ae499bcbe788aad4defd",
       "help": "c95221036c32e7fac20b",
       "date": "2027-01-01",
       "pending": false,
@@ -37,7 +37,7 @@
     },
     "/approval/inbox": {
       "title": "통합 결재함",
-      "source": "a210a5ac4d2d091b1cbf",
+      "source": "998bd874cc69bfad67a9",
       "help": "9da5887a756ccc339755",
       "date": "2027-01-01",
       "pending": false,
@@ -333,7 +333,7 @@
     },
     "/finance/expense-resolutions": {
       "title": "지출결의서 작성",
-      "source": "969d5db7ab9cc0db4ebf",
+      "source": "8a3a6362ad6f55861473",
       "help": "57a07bea2c1d1cf561c5",
       "date": "2027-01-01",
       "pending": false,
@@ -341,8 +341,8 @@
     },
     "/finance/expense-resolutions?scope=actionable": {
       "title": "지출결의서 관리",
-      "source": "969d5db7ab9cc0db4ebf",
-      "help": "c6148a5e776b9259ebe6",
+      "source": "8a3a6362ad6f55861473",
+      "help": "003868e4a779e2251ba3",
       "date": "2027-01-01",
       "pending": false,
       "heading": "처리할 일에서 통장 선출금 초안 일괄 상신"
@@ -357,7 +357,7 @@
     },
     "/finance/expense-entry": {
       "title": "지출 등록·신청",
-      "source": "68ed2205af6a3e3b232d",
+      "source": "1e91ed89f4cabaf3bf96",
       "help": "0a229ef372e678440904",
       "date": "2027-01-01",
       "pending": false,
@@ -365,7 +365,7 @@
     },
     "/finance/expense-entry?flow=before": {
       "title": "지출결의 작성",
-      "source": "68ed2205af6a3e3b232d",
+      "source": "1e91ed89f4cabaf3bf96",
       "help": "b9723abbc80dafbba639",
       "date": "2027-01-01",
       "pending": false,
@@ -373,7 +373,7 @@
     },
     "/finance/expense-entry?flow=organization&method=corporate-card": {
       "title": "법인카드 간편처리",
-      "source": "68ed2205af6a3e3b232d",
+      "source": "1e91ed89f4cabaf3bf96",
       "help": "9d68ca596bc32f308f5a",
       "date": "2027-01-01",
       "pending": false,
@@ -381,7 +381,7 @@
     },
     "/finance/expense-entry?flow=personal": {
       "title": "개인 선지출 정산",
-      "source": "68ed2205af6a3e3b232d",
+      "source": "1e91ed89f4cabaf3bf96",
       "help": "a7d05ac5fe62c0aa66ae",
       "date": "2027-01-01",
       "pending": false,
@@ -389,7 +389,7 @@
     },
     "/finance/expenses": {
       "title": "지출 원본",
-      "source": "ff109dc997eaba8779ca",
+      "source": "286e2f75f337a509ce87",
       "help": "f69acc7f4dc0c9fc376d",
       "date": "2027-01-01",
       "pending": false,
@@ -413,7 +413,7 @@
     },
     "/finance/quick-expenses": {
       "title": "간편지출",
-      "source": "947f34fc9ab81468282a",
+      "source": "cd27d39cf4fb9479bd69",
       "help": "9fbbcc1ac0b674a5a3be",
       "date": "2027-01-01",
       "pending": false,
@@ -421,7 +421,7 @@
     },
     "/finance/quick-expenses?method=corporate-card": {
       "title": "법인카드 내역 연결",
-      "source": "947f34fc9ab81468282a",
+      "source": "cd27d39cf4fb9479bd69",
       "help": "2d5378f23e9699b8830b",
       "date": "2027-01-01",
       "pending": false,
@@ -437,7 +437,7 @@
     },
     "/finance/expense-authorizations": {
       "title": "지출결의 계정 연결",
-      "source": "2d7ee6f9c4c9178d3b58",
+      "source": "0b9d405fd5f1215cf6e4",
       "help": "938688e96d50c12a06ec",
       "date": "2027-01-01",
       "pending": false,
@@ -469,7 +469,7 @@
     },
     "/finance/vat-review": {
       "title": "부가세 검토·보완",
-      "source": "bc37dc26c0a25b6c5754",
+      "source": "3fcab7a8f3a84f56b393",
       "help": "911cdc2cad77c13bd6c5",
       "date": "2027-01-01",
       "pending": false,
@@ -557,7 +557,7 @@
     },
     "/finance/expense-settings": {
       "title": "지출 처리 기준",
-      "source": "c88d846b27f0979baa55",
+      "source": "2f7b2f4116a84548b68d",
       "help": "b0c1de97b0d9024e9cbc",
       "date": "2027-01-01",
       "pending": false,
@@ -709,6 +709,17 @@
     }
   },
   "changes": [
+    {
+      "date": "2027-01-01",
+      "id": "c0fe15a393291f94007a",
+      "items": [
+        {
+          "href": "/finance/expense-resolutions?scope=actionable",
+          "title": "지출결의서 관리",
+          "action": "안내 변경"
+        }
+      ]
+    },
     {
       "date": "2027-01-01",
       "id": "c88362b39955d35a4630",

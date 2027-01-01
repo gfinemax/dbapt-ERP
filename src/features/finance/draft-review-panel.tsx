@@ -59,9 +59,9 @@ export function DraftReviewPanel({ preview, excluded, toggle, onDefer, onAdjust 
       </ul>
     </details>}
     {Array.from(reasons, ([reason, docs]) => <details key={reason} className="rounded-lg bg-amber-50 px-3 py-2 text-amber-950">
-      <summary className="cursor-pointer font-semibold"><span>{reason}</span> · {docs.length}건</summary>
+      <summary className="cursor-pointer font-semibold"><span>{reason}</span> · {docs.length}건 · {money(docs.reduce((sum, row) => sum + row.amount, 0))}</summary>
       <ul className="divide-y divide-amber-200">{docs.map(row => <li key={row.id} className="py-2">
-        <a href={expenseResolutionHref({ resolutionId: row.id })} className="underline" target="_blank" rel="noopener noreferrer">{row.number} {row.subject}</a>
+        <a href={expenseResolutionHref({ resolutionId: row.id })} className="underline" target="_blank" rel="noopener noreferrer">{row.number} {row.subject}</a> · {money(row.amount)}
         {(row.editBudget || row.editDraft) && <a href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })}
           className="ml-3 font-bold text-blue-800 underline" target="_blank" rel="noopener noreferrer">{row.editBudget ? "예산 수정" : "결의서 수정"}</a>}
       </li>)}</ul>
