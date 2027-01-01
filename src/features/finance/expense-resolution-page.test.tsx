@@ -289,7 +289,7 @@ describe("ExpenseResolutionPage", () => {
     expect(screen.getByText("등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "전체 결의서" })).toBeInTheDocument();
     expect(within(listTable).getAllByRole("columnheader")).toHaveLength(4);
-    expect(within(listTable).getByRole("columnheader", { name: "상태" })).toBeInTheDocument();
+    expect(within(listTable).getByRole("columnheader", { name: "결재상태" })).toBeInTheDocument();
     expect(within(listTable).queryByRole("columnheader", { name: "예산상태" })).not.toBeInTheDocument();
     expect(within(listTable).queryByRole("columnheader", { name: "증빙 0건" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "작성 양식" })).not.toBeInTheDocument();
@@ -598,6 +598,27 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(header.getByRole("button", { name: "예산 귀속 확인" }));
     await waitFor(() => expect(editor.getByRole("region", { name: "공식 예산 연결" })).toHaveFocus());
     expect(header.getByRole("button", { name: "승인요청 검토" })).toBeEnabled();
+  });
+
+  it.each(["EXPENSE_EDIT", "ACCOUNTING"] as const)("keeps approval completion separate from voucher review for %s", async permission => {
+    vi.useRealTimers();
+    const draft = expenseResolutionFixture({ id: "paid", approvalStatus: "승인완료", expenseKind: "BANK_POST_APPROVAL",
+      paymentStatus: "지급완료", voucherStatus: "전표초안", voucherNo: "V1", subject: "식비", totalPaymentAmount: 4000 });
+    render(<ExpenseResolutionPage initialResolutions={[draft]}
+      initialListPage={{ month: "", page: 1, pageSize: 25, query: "", sort: "updated_desc", total: 1, totalPages: 1,
+        accountingLabels: { paid: "증빙 확인 필요" } }}
+      viewer={{ active: true, display_name: "담당자", organization_id: "org", permissions: [permission], user_id: "user" }} />);
+    const table = within(screen.getByRole("table", { name: "지출결의서 목록" }));
+    expect(table.getByText("결재완료")).toBeVisible();
+    expect(table.queryByText("전표초안")).toBeNull();
+    if (permission === "ACCOUNTING") {
+      expect(table.getByText("증빙 확인 필요")).toBeVisible();
+      fireEvent.click(table.getByRole("button", { name: /식비 상세보기$/ }));
+      expect(await screen.findByRole("link", { name: "회계 검토" })).toHaveAttribute("href", "/finance/expense-vouchers?q=TEST-0001");
+    } else {
+      expect(table.queryByText("증빙 확인 필요")).toBeNull();
+      expect(screen.queryByText("장부 반영 대기")).toBeNull();
+    }
   });
 
   it("shows a confirmed voucher beside accounting status and outside the approval route", async () => {
@@ -1182,7 +1203,7 @@ describe("ExpenseResolutionPage", () => {
     const list = within(screen.getByRole("table", { name: "지출결의서 목록" }));
     expect(list.getByText("회계검토 승인")).toBeInTheDocument();
     expect(list.getByText(/08:01/)).toBeInTheDocument();
-    expect(list.getByText("승인대기")).toBeInTheDocument();
+    expect(list.getByText("결재진행")).toBeInTheDocument();
     expect(list.getByText("안동연 최종결재")).toBeInTheDocument();
     expect(list.queryByText(linked.resolutionNo)).not.toBeInTheDocument();
     const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));

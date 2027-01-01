@@ -81,6 +81,7 @@ export type ExpenseResolutionListRequest = {
 
 export type ExpenseResolutionListPage = ExpenseResolutionListRequest & {
   detailOutsidePageId?: string;
+  accountingLabels?: Record<string, string>;
   myDecisions?: Record<string, { label: string; actedAt: string }>;
   total: number;
   totalPages: number;

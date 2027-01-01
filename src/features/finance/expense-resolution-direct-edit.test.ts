@@ -202,3 +202,27 @@ it.each(["actionable", "mine"] as const)("sorts all matching %s rows before taki
   expect(page?.items.map(row => row.id)).toEqual(["r3", "r10"]);
   expect(page?.pagination).toMatchObject({ total: 4, totalPages: 2, page: 2, sort: request.sort });
 });
+
+
+it.each(["ACCOUNTING", "EXPENSE_EDIT", "ADMIN"] as const)("only checks outstanding paid items for the accounting list (%s)", async permission => {
+  const checks: string[][] = [];
+  const paid = expenseResolutionFixture({ approvalStatus: "승인완료", paymentStatus: "지급완료", voucherStatus: "전표초안" });
+  db.mockReturnValue(createClient("https://local.invalid", "test", {
+    auth: { persistSession: false, autoRefreshToken: false, storageKey: permission },
+    global: { fetch: async (input, init) => {
+      if (String(input).endsWith("/rpc/expense_voucher_queue")) {
+        checks.push(JSON.parse(String(init?.body)).p_ids);
+        return Response.json([{ id: "a", reason: "증빙 미첨부" }, { id: "b", reason: "차변 계정 확인 필요" }]);
+      }
+      return Response.json([{ ...paid, id: "a" }, { ...paid, id: "b" }, { ...paid, id: "c", voucherStatus: "전표확정" },
+        { ...paid, id: "d", approvalStatus: "작성중" }], { headers: { "content-range": "0-3/4" } });
+    } },
+  }));
+  const actor = { active: true, user_id: "user", display_name: "담당자", organization_id: "org", permissions: [permission] };
+  const page = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({}), actor);
+  const mine = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({ scope: "mine" }), actor);
+  expect(mine?.pagination.accountingLabels).toBeUndefined();
+  expect(checks).toEqual(permission === "EXPENSE_EDIT" ? [] : [["a", "b"]]);
+  expect(page?.pagination.accountingLabels).toEqual(permission === "EXPENSE_EDIT" ? undefined
+    : { a: "증빙 확인 필요", b: "계정 확인 필요" });
+});

@@ -70,7 +70,8 @@
   .list th:first-child { width: 102px; }
   .list th:nth-child(3) { width: 26%; }
   .list td:nth-child(3) { font-size: 12px; }
-  .list th:last-child { width: 68px; }
+  .list th:last-child { width: 76px; }
+  .list td:last-child { padding-inline: 2px; }
 }
 
 @media (min-width: 640px) {
@@ -101,10 +102,22 @@
 .tabs > button[aria-pressed=true] { color: #23466e; box-shadow: inset 0 -3px #23466e; }
 .tabs > button:disabled { cursor: default; opacity: .55; }
 
+.followUp {
+  margin-top: 4px;
+  white-space: normal;
+  word-break: keep-all;
+  color: #924b10;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+}
+.followUp[data-status="전표확정"] { color: #17614e; }
+.followUp[data-status="전표취소"] { color: #a43639; }
 .status {
   display: inline-flex;
+  white-space: nowrap;
   border-radius: 6px;
-  padding: 4px 9px;
+  padding: 4px 6px;
   color: #23466e;
   background: #edf2f8;
   font-size: 12px;

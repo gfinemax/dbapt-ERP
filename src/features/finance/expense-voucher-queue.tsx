@@ -7,6 +7,7 @@ import { retryExpenseVoucher, type VoucherQueueRow } from "@/app/finance/expense
 import { Button } from "@/components/ui/button";
 import { expenseResolutionHref } from "./expense-entry";
 import { expenseResolutionListPageSize as pageSize } from "./expense-resolution-list";
+import { voucherReviewCategory } from "./expense-voucher-reason";
 import VoucherConfirmationDialog from "./voucher-confirmation-dialog";
 
 const money = (amount: number) => amount.toLocaleString("ko-KR") + "원";
@@ -21,15 +22,48 @@ function matches(row: VoucherQueueRow, filter: Filter) {
   return true;
 }
 
-export function ExpenseVoucherQueue({ rows, actor }: { rows: VoucherQueueRow[]; actor: string }) {
+export function ExpenseVoucherQueue({ rows, actor, initialQuery = "", preferenceKey }: {
+  rows: VoucherQueueRow[]; actor: string; initialQuery?: string; preferenceKey?: string;
+}) {
   const router = useRouter();
   const [busy, start] = useTransition();
-  const [filter, setFilter] = useState<Filter>(() => rows.some(row => matches(row,"확인 필요")) ? "확인 필요" : "전체");
-  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>(() => !initialQuery && rows.some(row => matches(row,"확인 필요")) ? "확인 필요" : "전체");
+  const [query, setQuery] = useState(initialQuery);
+  const [category, setCategory] = useState("");
+  const [limit, setLimit] = useState("");
+  function selectCategory(value: string) {
+    setCategory(value);
+    setPage(1);
+    if (value === "증빙 미첨부" && preferenceKey) {
+      try {
+        const stored = localStorage.getItem(preferenceKey) ?? "";
+        setLimit(/^\d{0,12}$/.test(stored) ? stored : "");
+      } catch { /* Browser storage may be disabled. */ }
+    }
+  }
+  function changeLimit(value: string) {
+    const amount = value.replaceAll(",", "").trim();
+    if (!/^\d{0,12}$/.test(amount)) return;
+    setLimit(amount);
+    setPage(1);
+    if (preferenceKey) {
+      try { localStorage.setItem(preferenceKey, amount); } catch { /* Keep the current review usable. */ }
+    }
+  }
   const [page, setPage] = useState(1);
   const [review, setReview] = useState<VoucherQueueRow[]>();
   const searched = rows.filter(row => [row.subject,row.resolutionNo,row.voucherNo,row.reason].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  const result = searched.filter(row => matches(row,filter));
+  const exceptions = searched.filter(row => matches(row,"확인 필요"));
+  const counts = new Map<string, number>();
+  for (const row of exceptions) {
+    const label = voucherReviewCategory(row.reason);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  if (category && !counts.has(category)) counts.set(category, 0);
+  const result = filter === "확인 필요" ? exceptions.filter(row =>
+    (!category || voucherReviewCategory(row.reason) === category)
+    && (category !== "증빙 미첨부" || !limit || row.totalPaymentAmount <= Number(limit))
+  ) : searched.filter(row => matches(row,filter));
   const pages = Math.max(1, Math.ceil(result.length / pageSize));
   const current = Math.min(pages, page);
   const visible = result.slice((current-1)*pageSize,current*pageSize);
@@ -45,13 +79,29 @@ export function ExpenseVoucherQueue({ rows, actor }: { rows: VoucherQueueRow[]; 
     <section className="overflow-hidden rounded-2xl border bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
         <div className="flex flex-wrap gap-1">{filters.map(value =>
-          <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(1); }}
+          <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); selectCategory(""); }}
             className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-slate-100 aria-pressed:bg-slate-900 aria-pressed:text-white">
             {value} {searched.filter(row => matches(row,value)).length}
           </button>)}</div>
         <input type="search" aria-label="전표 검색" className="rounded-lg border px-3 py-2 text-sm" value={query}
           onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="결의서·전표번호·내용·사유" />
       </div>
+      {filter === "확인 필요" && <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3 text-sm">
+        <label className="flex items-center gap-2 font-semibold">미확정 사유
+          <select className="rounded-lg border bg-white px-2 py-2" value={category} onChange={event => selectCategory(event.target.value)}>
+            <option value="">전체 사유 ({exceptions.length})</option>
+            {Array.from(counts, ([name, count]) => <option key={name} value={name}>{name} ({count})</option>)}
+          </select>
+        </label>
+        {category === "증빙 미첨부" && <>
+          <label className="flex items-center gap-2 font-semibold">건당
+            <input aria-label="증빙 미첨부 건당 상한액" className="w-32 rounded-lg border px-2 py-2 text-right"
+              inputMode="numeric" placeholder="제한 없음" value={limit} onChange={event => changeLimit(event.target.value)} />원 이하
+          </label>
+          {limit && <button type="button" className="text-blue-800 underline" onClick={() => changeLimit("")}>금액 초기화</button>}
+          <p className="w-full text-xs text-slate-600">조회 금액은 이 브라우저에 계정별로 저장됩니다. 소액도 전표 확정 전에 증빙을 확인하세요.</p>
+        </>}
+      </div>}
       <div className="flex flex-wrap items-center gap-2 bg-slate-50 px-4 py-3 text-sm">
         <strong className="mr-auto tabular-nums" role="status">{result.length}건 · {money(result.reduce((sum,row) => sum+row.totalPaymentAmount,0))}</strong>
         <Button disabled={busy} onClick={refresh} variant="outline" size="sm">{busy ? "검증 중…" : "다시 검증"}</Button>
@@ -67,7 +117,7 @@ export function ExpenseVoucherQueue({ rows, actor }: { rows: VoucherQueueRow[]; 
           {row.voucherNo && <Link className="mt-1 block text-xs underline" href={"/finance?resolutionId=" + encodeURIComponent(row.id)}>{row.voucherNo}</Link>}</div>
         <div className="flex justify-end gap-2">
           {matches(row,"확정 가능") ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setReview([row])}>확정 검토</Button>
-            : matches(row,"확인 필요") && row.expenseKind === "BANK_POST_APPROVAL" &&
+            : matches(row,"확인 필요") && row.expenseKind === "BANK_POST_APPROVAL" && /증빙|부가세|공급가액|신고/.test(row.reason ?? "") &&
               <Link className="font-semibold text-blue-800 underline" href={"/finance/vat-review?q="+encodeURIComponent(row.resolutionNo)}>증빙·부가세 검토</Link>}
           {row.voucherStatus === "전표확정" && <Link className="font-semibold text-blue-800 underline"
             href={"/finance/expense-vouchers/memo?id="+encodeURIComponent(row.id)}>적요·이력</Link>}

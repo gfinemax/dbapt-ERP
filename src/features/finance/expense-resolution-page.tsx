@@ -585,6 +585,7 @@ export function ExpenseResolutionPage({
     ? getBudgetLinkProblem(selectedDetail) || (saveError.includes(expenseBudgetLinkMessage) ? expenseBudgetLinkMessage : undefined)
     : undefined;
   const processedScope = listScope === "processed";
+  const accountingView = viewer?.active && canManageAccounting(viewer.permissions) && !mineScope && !processedScope && listScope !== "actionable";
   const activeTabItem = tabItems.find(item => item.key === activeTab) ?? tabItems[0];
   const filteredResolutions = useExpenseResolutionList({
     resolutions, activeTab, viewer, initialListPage, initialResolutions, offPageResolutionId,
@@ -2489,6 +2490,7 @@ export function ExpenseResolutionPage({
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50 disabled:opacity-50" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={openExcelImportModal} type="button">엑셀 가져오기</button>
                 <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" prefetch={false} href="/basic-info/operating-guide">운영비 사용 매뉴얼</Link>
                 <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50" onClick={() => setIsOperatingBudgetPrintOpen(true)} type="button">운영비 예산표 출력</button>
+                {viewer?.active && canManageAccounting(viewer.permissions) && <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" prefetch={false} href="/finance/expense-vouchers">지출결의 전표 검증</Link>}
                 {canManageAccounting(viewer?.permissions) ? <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-authorizations">작성자·결재선 계정 연결</Link> : null}
               </div>
             </details>
@@ -2533,7 +2535,7 @@ export function ExpenseResolutionPage({
             <div className="max-h-[55%] shrink-0 space-y-2.5 overflow-y-auto px-3 py-3">
               <div role="group" aria-label="확인할 결의서" className="flex flex-wrap gap-1.5 [&_button]:px-2 [&_button]:text-xs">
                 <Button aria-pressed={mineScope} disabled={isListNavigationPending} onClick={() => changeListScope(mineScope ? "all" : "mine")} size="sm" type="button" variant={mineScope ? "default" : "outline"}>내 작성문서</Button>
-                {expenseResolutionAttentionOptions.map(({ value, label }) => (
+                {expenseResolutionAttentionOptions.map(({ value, label }) => value === "accounting" && !canManageAccounting(viewer?.permissions) && attention !== value ? null : (
                   <Button key={value} aria-pressed={attention === value} disabled={isListNavigationPending}
                     onClick={() => toggleAttention(value)} size="sm" type="button" variant={attention === value ? "default" : "outline"}>
                     {label}
@@ -2607,14 +2609,14 @@ export function ExpenseResolutionPage({
                         {nameSortButton("subject", "건명")}<span aria-hidden="true">/</span>{nameSortButton("vendor", "거래처")}
                       </div>
                     </th>
-                    <th className="w-[24%] px-2 py-2.5 text-right sm:px-3" scope="col">금액</th>
-                    <th className="w-[20%] px-2 py-2.5 text-center sm:px-3" scope="col">{processedScope ? "현재 문서 상태" : "상태"}</th>
+                    <th className="w-[24%] px-2 py-2.5 text-right sm:px-3" scope="col">{accountingView ? "금액 · 회계" : "금액"}</th>
+                    <th className="w-[20%] px-1 py-2.5 text-center" scope="col">결재상태</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-soft-border)]">
                   {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{listScope === "actionable" ? "현재 조건에 해당하는 처리할 일이 없습니다." : processedScope ? "조건에 맞는 내 승인·반려 이력이 없어." : mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
                   <ResolutionRows visibleResolutions={visibleResolutions} selectedDetailId={selectedDetailId}
-                    drafts={drafts}
+                    drafts={drafts} accounting={accountingView ? initialListPage?.accountingLabels ?? {} : undefined}
                     actionableScope={listScope === "actionable"} viewer={viewer} processedScope={processedScope} decisions={initialListPage?.myDecisions} openDetailModal={openListDetail} />
                 </tbody>
               </table>
@@ -2653,9 +2655,8 @@ export function ExpenseResolutionPage({
           onOpenEvidence={createEvidenceDownloadUrl ? openDetailEvidence : undefined}
           canRequestApproval={!viewer || (viewer.active && selectedDetail.authorization?.author_user_id === viewer.user_id)}
           actionError={saveError || undefined}
-          accountingHref={canManageAccounting(viewer?.permissions) ? selectedDetail.expenseKind === "BANK_POST_APPROVAL"
-            ? `/finance/vat-review?q=${encodeURIComponent(selectedDetail.resolutionNo)}`
-            : selectedDetail.workflowTransactionId ? "/finance" : undefined : undefined}
+          accountingHref={canManageAccounting(viewer?.permissions) ? selectedDetail.workflowTransactionId ? "/finance"
+            : `/finance/expense-vouchers?q=${encodeURIComponent(selectedDetail.resolutionNo)}` : undefined}
           actionSuccess={actionSuccess?.id === selectedDetail.id ? actionSuccess : undefined}
           accountLinkAction={autoLinkAccounts && !getExpenseAuthorizationReadiness(selectedDetail).ready && canAutoLinkExpenseAccounts(selectedDetail, viewer) ? (
             <Button className="rounded-full" disabled={Boolean(linkingAccountId)} onClick={() => { void linkExpenseAccounts(selectedDetail); }} type="button">

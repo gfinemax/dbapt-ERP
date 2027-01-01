@@ -12,6 +12,7 @@ import { normalizeExpenseTiming, normalizeInputMethod, normalizeResolutionMode }
 import { draftReviewFields, expenseResolutionListFields, getExpenseResolutionSearchPattern, isPendingExpenseVoucher, nextFinanceMonth, type DraftReviewFields, type ExpenseResolutionListItem, type ExpenseResolutionListPage, type ExpenseResolutionListRequest } from "./expense-resolution-list";
 import { hasAccountingPermission, type ReimbursementMember } from "./reimbursement-domain";
 import { expenseResolutionWorkLabel } from "./expense-resolution-insights";
+import { voucherReviewCategory } from "./expense-voucher-reason";
 import { canProcessPayment } from "./expense-payment-status";
 
 export const expenseResolutionRepositorySchema = "finance";
@@ -575,6 +576,23 @@ export async function listExpenseResolutionPageFromSupabase(
       }
     }
   }
+  // Only the accounting view needs the live check. A failed check must not block browsing.
+  let accountingLabels: Record<string, string> | undefined;
+  if (managesAccounting && !request.scope) {
+    const ids = items.filter(row => row.approvalStatus === "승인완료" && row.paymentStatus === "지급완료"
+      && row.voucherStatus !== "전표확정" && row.voucherStatus !== "전표취소").map(row => row.id);
+    if (ids.length) {
+      const { data, error } = await supabase.schema("finance").rpc("expense_voucher_queue", {
+        p_org: actor.organization_id, p_actor: actor.user_id, p_ids: ids,
+      });
+      if (!error && Array.isArray(data)) {
+        accountingLabels = Object.fromEntries(data.filter(row => ids.includes(row.id)).map(row => [
+          row.id, row.voucherStatus === "전표확정" ? "전표확정"
+            : row.reason === "증빙 미첨부" ? "증빙 확인 필요" : voucherReviewCategory(row.reason),
+        ]));
+      }
+    }
+  }
   let detailOutsidePageId: string | undefined;
   const detail = await detailRequest;
   if (detail) {
@@ -598,6 +616,7 @@ export async function listExpenseResolutionPageFromSupabase(
       ...(submittedOnly ? { submittedOnly } : {}),
       ...(request.attention ? { attention: request.attention } : {}),
       ...(detailOutsidePageId ? { detailOutsidePageId } : {}),
+      ...(accountingLabels ? { accountingLabels } : {}),
       ...(myDecisions ? { myDecisions } : {}),
       total,
       totalPages: Math.max(1, Math.ceil(total / request.pageSize)),

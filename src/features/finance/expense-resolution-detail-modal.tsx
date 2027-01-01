@@ -853,7 +853,7 @@ export function ExpenseResolutionDetailModal({
     } else if (approvalDecision) workspaceAction = approvalDecision;
     else if (onProcessPayment && canProcessPayment(resolution)) workspaceAction = <Button onClick={handlePayment} type="button">지급처리</Button>;
     else if (resolution.approvalStatus === "승인완료" && resolution.paymentStatus === "지급완료" && resolution.voucherStatus !== "전표확정") {
-      if (accountingHref) workspaceAction = <Link className="font-semibold underline" href={linkedVoucherHref && !bankPost ? linkedVoucherHref : accountingHref}>회계 검토</Link>;
+      if (accountingHref) workspaceAction = <Link className="font-semibold underline" href={accountingHref}>회계 검토</Link>;
       else if (canConfirmVoucher) workspaceAction = <Button onClick={onConfirmVoucher} type="button">전표확정</Button>;
       else if (canCreateVoucher) workspaceAction = <Button onClick={onCreateVoucher} type="button">전표초안 생성</Button>;
     }

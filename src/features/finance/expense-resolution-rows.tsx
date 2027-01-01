@@ -62,7 +62,7 @@ export function Badge({ value }: { value: string }) {
 }
 
 export const ResolutionRows = memo(function ResolutionRows({
-  visibleResolutions, selectedDetailId, actionableScope, viewer, processedScope, decisions, openDetailModal, drafts,
+  visibleResolutions, selectedDetailId, actionableScope, viewer, processedScope, decisions, accounting, openDetailModal, drafts,
 }: {
   visibleResolutions: ExpenseResolutionListItem[];
   drafts?: ResolutionSelection;
@@ -70,6 +70,7 @@ export const ResolutionRows = memo(function ResolutionRows({
   actionableScope: boolean;
   viewer?: ReimbursementMember;
   processedScope: boolean;
+  accounting?: ExpenseResolutionListPage["accountingLabels"];
   decisions?: ExpenseResolutionListPage["myDecisions"];
   openDetailModal: (id: string) => Promise<void>;
 }) {
@@ -83,9 +84,12 @@ export const ResolutionRows = memo(function ResolutionRows({
     const accountLabel = ["-", "미분류", "미지정", "운영비"].includes(account) ? "" : account;
     const decision = processedScope ? decisions?.[resolution.id] : undefined;
     const work = actionableScope && (isExpenseResolutionDocument(resolution) ? expenseResolutionWorkLabel(resolution, viewer) : resolution.workLabel);
-    const status = !processedScope && resolution.approvalStatus === "승인완료"
-      ? resolution.voucherStatus ?? (resolution.paymentStatus === "지급전" ? "승인완료" : resolution.paymentStatus)
-      : resolution.approvalStatus;
+    const status = resolution.approvalStatus;
+    const paid = resolution.paymentStatus === "지급완료";
+    const followUp = status !== "승인완료" ? undefined
+      : !paid ? (resolution.paymentStatus !== "지급전" && resolution.paymentStatus)
+      : accounting && (resolution.voucherStatus === "전표확정" || resolution.voucherStatus === "전표취소"
+        ? resolution.voucherStatus : accounting[resolution.id] ?? "회계 검토");
     return (
       <tr className={`relative ${selected ? "bg-[var(--color-morning-tint)]" : "hover:bg-[var(--color-cloud-veil)]"}`} key={resolution.id}>
         <td className={`border-l-2 px-2 py-2.5 sm:px-3 ${drafts ? styles.draftCell : ""} ${selected ? "border-l-[var(--color-deep-cobalt)]" : "border-l-transparent"}`}>
@@ -112,9 +116,11 @@ export const ResolutionRows = memo(function ResolutionRows({
             <time dateTime={decision.actedAt}>{new Date(decision.actedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short", hourCycle: "h23" })}</time>
           </p> : null}
         </td>
-        <td className="whitespace-nowrap px-2 py-2.5 text-right text-xs font-bold tabular-nums sm:px-3 sm:text-sm">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</td>
+        <td className="whitespace-nowrap px-2 py-2.5 text-right text-xs font-bold tabular-nums sm:px-3 sm:text-sm">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}
+          {followUp && <p className={styles.followUp} data-status={followUp}>{followUp}</p>}
+        </td>
         <td className="px-1 py-2.5 text-center">
-          <span className={styles.status} data-status={status}>{status}</span>
+          <span className={styles.status} data-status={status}>{status === "승인완료" ? "결재완료" : status === "승인대기" ? "결재진행" : status}</span>
           {resolution.expenseKind === "BANK_POST_APPROVAL" && resolution.approvalStatus !== "승인완료" &&
             <p className="mt-1 text-xs text-slate-600">{resolution.approvalStatus === "반려" ? "사후검토 필요" : "선출금"}</p>}
           {processedScope && resolution.approvalStatus === "승인대기" && resolution.currentApprover ? <p className="mt-1 text-xs text-[var(--color-stone)]">{resolution.currentApprover}</p> : null}

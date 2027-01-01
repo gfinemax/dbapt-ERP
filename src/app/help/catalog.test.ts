@@ -16,6 +16,11 @@ it("filters privileged links and collapses duplicate routes",()=>{
   expect(helpMenus(false,false).some(m=>m.label==="도움말 관리")).toBe(false);
 });
 
+it.each(["전표초안", "증빙 미첨부", "미확정 사유"])("finds voucher checks for accounting only by %s", query => {
+  expect(search(menus(["ACCOUNTING"]), query)[0]?.href).toBe("/finance/expense-vouchers");
+  expect(search(menus(["EXPENSE_EDIT"]), query).some(item => item.href === "/finance/expense-vouchers")).toBe(false);
+});
+
 it.each([["커피 쿠폰","운영비 사용 매뉴얼"],["전표 수정","수입·지출 전표관리"],["통장 내역","전체 거래내역"],
   ["예산 얼마나 남았지","예산집행 현황"],["결재할 것","통합 결재함"],["기안 올리기","새 기안"],["돈 보낼 때","조합 지급대기"]])("finds %s", (q,name)=>{
     expect(search(menus(["ADMIN"]),q)[0]?.title).toBe(name);
