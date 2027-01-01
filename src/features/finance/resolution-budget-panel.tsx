@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { loadResolutionLedger, requestResolutionFunding } from "@/app/finance/expense-resolutions/budget-ledger";
 import { projectLedger, won, type Ledger, type UsageDetail } from "./resolution-budget";
+import { projectBudgetLabel } from "./expense-project";
+import ProjectFundingStatus from "./project-funding-status";
 import LedgerView, { LedgerDialog } from "./resolution-ledger-dialog";
 import UsageEditor from "./resolution-usage-editor";
 import type { ResolutionFormState } from "./expense-resolution-types";
@@ -36,6 +38,12 @@ export default function ResolutionBudgetPanel({id,budget,amount,form,busy,save,c
   if (!ledger) return <div role="status" className="rounded-lg bg-slate-50 p-3 text-sm">{error || "연간 예산 조회 중…"}
     {error && <button type="button" onClick={reload} className={button}>다시 조회</button>}</div>;
 
+  const source = projectBudgetLabel(form);
+  if (source) return <>
+    <ProjectFundingStatus label={source} />
+    <UsageEditor name={ledger.name} staff={ledger.staff} items={form.usageDetails??[]} date={form.actualExpenseDate||form.plannedPaymentDate}
+      amount={amount} change={change}/>
+  </>;
   const p = projectLedger(ledger,amount,id,form.approvalDocumentId,candidates);
   const unlinked = ledger.rows.filter(r=>r.state==="UNLINKED" && r.id!==id);
   const month = form.budgetPeriod+"-01";

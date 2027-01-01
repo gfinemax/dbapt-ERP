@@ -23,7 +23,7 @@ export function LedgerDialog({ title, close, children, returnLabel = "작성 화
 
 type Summary = Awaited<ReturnType<typeof loadSavedBudgetSummary>>;
 
-function BudgetTotals({ data, project }: { data: Summary; project: boolean }) {
+function BudgetTotals({ data }: { data: Summary }) {
   const tone = data.status === "부족" ? "text-red-700" : data.status === "주의" ? "text-amber-800" : "text-emerald-800";
   return <>
     <h4 className="mt-1 font-semibold text-slate-700">{data.year}년 · {data.name}</h4>
@@ -50,18 +50,11 @@ function BudgetTotals({ data, project }: { data: Summary; project: boolean }) {
         : "이 결의서는 해당 항목의 집계 내역에 없습니다."}
       {data.unlinkedCount > 0 && " 귀속 미확정 " + data.unlinkedCount + "건은 제외했습니다."}
     </p>
-    {project && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs">
-      <span>프로젝트 기준 · 사업비 부대비용
-        {data.funding && <>　의결 한도 {won(data.funding.ceiling)} · {data.funding.available === null
-          ? "기존 배정액 미확인으로 잔액 산정 전" : "확인액 기준 잔액 " + won(data.funding.available)}</>}
-      </span>
-      <a href="/finance/reports/business-budget" target="_blank" rel="noreferrer" className="font-bold text-blue-900 underline">배정 현황 보기</a>
-    </div>}
   </>;
 }
 
-export function SavedBudgetSummary({ budget, vendor, id, project }: {
-  budget: string; vendor: string; id: string; project: boolean;
+export function SavedBudgetSummary({ budget, vendor, id }: {
+  budget: string; vendor: string; id: string;
 }) {
   const [data, setData] = useState<Summary>();
   const [error, setError] = useState(false);
@@ -69,23 +62,23 @@ export function SavedBudgetSummary({ budget, vendor, id, project }: {
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
-      void loadSavedBudgetSummary(budget, id, project).then(
+      void loadSavedBudgetSummary(budget, id).then(
         result => { if (active) setData(result); },
         () => { if (active) setError(true); },
       );
     }, 120);
     return () => { active = false; clearTimeout(timer); };
-  }, [budget, id, project, revision]);
+  }, [budget, id, revision]);
   return <section aria-label="예산 집행 현황" className="@container mt-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm tabular-nums">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-bold">{project ? "운영비 예산 집행 현황" : "예산 집행 현황"}</h3>
+      <h3 className="font-bold">예산 집행 현황</h3>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="text-xs text-blue-900 underline" disabled={!data && !error}
           onClick={() => { setError(false); setData(undefined); setRevision(n => n + 1); }}>다시 조회</button>
         <SavedLedger budget={budget} vendor={vendor} />
       </div>
     </div>
-    {data ? <BudgetTotals data={data} project={project} /> : error
+    {data ? <BudgetTotals data={data} /> : error
       ? <p role="alert" className="mt-2 text-amber-900">예산을 불러오지 못했습니다. 다시 조회해 주세요.</p>
       : <p role="status" className="mt-2 text-slate-600">예산과 집행 금액을 조회하고 있습니다.</p>}
   </section>;

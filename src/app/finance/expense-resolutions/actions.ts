@@ -1,6 +1,8 @@
 "use server";
 
 import { measureServerRead } from "@/lib/measure-server-read";
+import { checkProjectApprovals, businessBudgetOrganization } from "@/features/finance/incidental-funding";
+import { projectBudgetLabel } from "@/features/finance/expense-project";
 
 import { assertExpenseActorPeriod, assertExpenseApprovalPeriod, getLegacyPendingExpenseApprovalRoute, pendingExpenseApprovalRefreshMessage, prepareExpenseApprovalDraft } from "@/features/finance/expense-approval-period";
 import { expenseApprovalRouteRefreshMessage, hasExpenseApprovalRouteDrift } from "@/features/finance/expense-approval-routing";
@@ -896,6 +898,10 @@ async function transitionExpenseApprovalForRecord(
   }
   const settings = batch ? batch.settings : await getExpenseComplianceSettings(actor.organization_id);
   const isFinal = index === current.approvalLine.length - 1;
+  if (isFinal && input.command === "APPROVE") {
+    const issue = await checkProjectApprovals(actor.organization_id)(current);
+    if (issue) throw new ApprovalWorkflowError(issue);
+  }
   const automaticLink = input.command === "REQUEST" && !batch
     ? await prepareAutomaticExpenseBudgetLink(current, actor.organization_id, undefined, actor.user_id)
     : undefined;
@@ -911,7 +917,8 @@ async function transitionExpenseApprovalForRecord(
     ? createExpenseBudgetDecisionSnapshot(liveBudgetResolution, budgetLookupStatus)
     : undefined;
   if (input.command === "REQUEST" || input.command === "APPROVE" && isFinal) {
-    if (automaticLink && (automaticLink.budgetSnapshot.annualRemainingAmount ?? automaticLink.budgetSnapshot.remainingBudgetAmount) < 0) {
+    if (automaticLink && !(actor.organization_id === businessBudgetOrganization && projectBudgetLabel(automaticLink))
+      && (automaticLink.budgetSnapshot.annualRemainingAmount ?? automaticLink.budgetSnapshot.remainingBudgetAmount) < 0) {
       throw new ApprovalWorkflowError("예상 잔액이 부족합니다. 예산 조정 또는 집행금액을 확인해 주세요.");
     }
     const budgetLinkError = getExpenseResolutionBudgetLinkError(approvalResolution, budgetLookupStatus);
@@ -1060,6 +1067,7 @@ export async function transitionExpenseApprovalBatchAction(input: BatchApprovalT
   const batchComment = `업무 기준일 ${input.referenceDate} · ${reason} · 실제 승인시각 별도 기록`;
 
   const commands = [] as Array<{ id: string; expected: ManagedExpenseResolution; payload: Record<string, unknown> }>;
+  const projectCheck = checkProjectApprovals(actor.organization_id);
   for (let itemIndex = 0; itemIndex < input.items.length; itemIndex += 1) {
     const request = input.items[itemIndex];
     const { resolution: current, binding } = accesses[itemIndex];
@@ -1084,6 +1092,8 @@ export async function transitionExpenseApprovalBatchAction(input: BatchApprovalT
     if (activeIndex < 0 || assigned?.approver_user_id !== actor.user_id) throw new ApprovalWorkflowError(`${current.resolutionNo}: 현재 순서에 연결된 결재자만 처리할 수 있습니다.`);
     const isFinal = activeIndex === current.approvalLine.length - 1;
     if (isFinal) {
+      const issue = await projectCheck(current);
+      if (issue) throw new ApprovalWorkflowError(`${current.resolutionNo}: ${issue}`);
       const budgetLinkError = getExpenseResolutionBudgetLinkError(current, budgetLookupStatus);
       if (budgetLinkError) throw new ApprovalWorkflowError(`${current.resolutionNo}: ${budgetLinkError}`);
       if (current.expenseBurdenType === "CORPORATE_CARD" && current.cardSettlementMode === "BANK_DIRECT") {

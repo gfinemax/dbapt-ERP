@@ -1,4 +1,4 @@
-import { expenseProject } from "./expense-project";
+import { expenseProject, projectBudgetLabel } from "./expense-project";
 import { canProcessPayment } from "./expense-payment-status";
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { isExpenseResolutionDocument, type ExpenseResolutionAttention, type ExpenseResolutionListItem } from "./expense-resolution-list";
@@ -67,8 +67,8 @@ function needsAccountingAttention(resolution: Pick<ExpenseResolutionListItem, "a
   return resolution.approvalStatus === "승인완료" && resolution.paymentStatus === "지급완료" && resolution.voucherStatus !== "전표확정";
 }
 
-function needsBudgetAttention(resolution: Pick<ExpenseResolutionListItem, "expenseKind" | "approvalStatus"> & Partial<Pick<ManagedExpenseResolution, "budgetId" | "budgetOverReason">>, status?: string) {
-  if (resolution.budgetOverReason?.trim()) return false;
+function needsBudgetAttention(resolution: Pick<ExpenseResolutionListItem, "expenseKind" | "approvalStatus"> & Partial<Pick<ManagedExpenseResolution, "budgetId" | "budgetOverReason" | "projectName" | "actualExpenseDate">>, status?: string) {
+  if (resolution.budgetOverReason?.trim() || (resolution.budgetId && status === "예산초과" && projectBudgetLabel(resolution))) return false;
   return status === "예산항목 선택 필요" || status === "예산초과"
     || (resolution.expenseKind === "BANK_POST_APPROVAL" && ["작성중", "반려"].includes(resolution.approvalStatus)
       && !resolution.budgetId);

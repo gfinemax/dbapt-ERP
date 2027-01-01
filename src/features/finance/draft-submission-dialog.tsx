@@ -11,7 +11,7 @@ import { DraftReviewPanel } from "./draft-review-panel";
 import { DraftSupplementForm, type SupplementRequest } from "./draft-supplement-form";
 import type { AdjustmentInput } from "./bank-draft-shortage-form";
 import { prepareActionableDrafts, previewActionableDrafts, supplementActionableDrafts, type DraftGroup, type DraftPreview, type DraftPreviewRequest } from "@/app/finance/expense-resolutions/draft-preview";
-import { bankDraftStates, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
+import { draftBudgetLabel, bankDraftStates, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
 import { expenseResolutionHref } from "./expense-entry";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { submitBankDrafts } from "./submit-bank-drafts";
@@ -54,7 +54,7 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
   if (preview?.groupRecurring) for (const row of rows) {
     const account = row.reviewDetail?.accountTitle;
     if (!account || !row.date || !row.budget?.id) continue;
-    const key = [row.date.slice(0, 7), account, row.budget.name].join(" · ");
+    const key = [row.date.slice(0, 7), account, draftBudgetLabel(row.budget)].join(" · ");
     const group = recurring.get(key) ?? [];
     group.push(row);
     recurring.set(key, group);
@@ -237,7 +237,7 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
                 <a href={expenseResolutionHref({ resolutionId: row.id })} target="_blank" rel="noopener noreferrer" className="break-all hover:underline">{row.subject || row.number}</a>
                 <span className="tabular-nums">{formatExpenseResolutionAmount(row.amount)}</span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-600">{row.number} · {row.date}{row.budget && ` · ${row.budget.name} (${row.budget.month.slice(0, 7)})`}</p>
+              <p className="mt-0.5 text-xs text-slate-600">{row.number} · {row.date}{row.budget && ` · ${draftBudgetLabel(row.budget)} (${row.budget.month.slice(0, 7)})`}</p>
               <p className={`mt-1 text-xs font-semibold ${row.shortageSubmissionState && reviewing ? "text-amber-800" : result?.submitted || reviewing ? "text-emerald-800" : sending && !result ? "text-slate-500" : "text-red-800"}`}>{label}</p>
               {row.shortageSubmissionState && result?.submitted && <p className="text-amber-800">예산 조정 필요</p>}
               {result && !result.submitted && <a href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })}

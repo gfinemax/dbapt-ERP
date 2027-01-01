@@ -538,10 +538,10 @@ export function ExpenseResolutionPrintPreviewModal({
                 <PrintCell label="결의서번호" value={resolution.resolutionNo} />
                 <PrintCell end label="작성일" value={resolution.createdAt} />
                 {isBatchResolution || projectName ? <PrintCell label="프로젝트명" value={projectName || <span className={warningTextClass}>프로젝트 미입력</span>} wide={!projectBudget} /> : null}
-                {projectBudget && <PrintCell end label="예산집행" value={projectBudget} />}
+                {projectBudget && <PrintCell end label="프로젝트 재원" value={projectBudget} />}
                 <PrintCell label="건명" value={renderCell("subject", subject)} wide />
                 <PrintCell label="거래처" value={renderCell("vendor", <span className={vendorMissing ? warningTextClass : ""}>{resolution.vendorName || "거래처 미입력"}</span>)} />
-                <PrintCell end label="예산항목" value={renderCell("budget", budgetLabel || (renderDraftCell ? "예산항목 선택" : "-"))} />
+                <PrintCell end label={projectBudget ? "계정 분류" : "예산항목"} value={renderCell("budget", budgetLabel || (renderDraftCell ? "예산항목 선택" : "-"))} />
                 <PrintCell label="작성자" value={getExpensePrintPersonName(resolution.author)} />
                 <PrintCell end label="지출일" value={renderCell("date", expenseDate || "-")} />
                 {resolution.expenseKind === "PERSONAL_REIMBURSEMENT" ? <PrintCell label="정산정보" value={`${resolution.settlementRecipient ?? resolution.advancePayer ?? "-"} · ${resolution.settlementStatus}`} wide /> : null}

@@ -1,5 +1,6 @@
 import { businessBudgetOrganization, loadIncidentalFunding } from "@/features/finance/incidental-funding";
 import Link from "next/link";
+import { FundingConfirmation } from "./confirmation";
 import { ErpShell } from "@/components/erp-shell";
 import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
 import { FinanceAccessError } from "@/features/finance/finance-access-error";
@@ -82,18 +83,26 @@ export default async function BusinessBudgetPage() {
           </div>
         </section>
         <section aria-label="부대비용 배정 현황" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
-          <h2 className="text-lg font-bold">부대비용 · 지출결의 부족분 배정 현황</h2>
+          <h2 className="text-lg font-bold">부대비용 · 프로젝트 및 운영비 보충 현황</h2>
           {funding ? <dl className="mt-3 grid gap-3 text-sm tabular-nums sm:grid-cols-2 lg:grid-cols-4">
-            <div><dt>기존 배정·사용 확인액</dt><dd>{funding.external === null ? "미확인" : `${format(funding.external)}원`}</dd></div>
+            <div><dt>ERP 외 배정·사용 확인액</dt><dd>{funding.external === null ? "미확인" : `${format(funding.external)}원`}</dd></div>
             <div><dt>ERP 승인액</dt><dd>{format(funding.approved)}원</dd></div>
             <div><dt>작성·승인 대기 예약액</dt><dd>{format(funding.pending)}원</dd></div>
             <div><dt>확인액 기준 예상 잔액</dt><dd className="font-bold text-blue-950">{funding.external === null ? "산정 전" :
               `${format(funding.ceiling - funding.external - funding.approved - funding.pending)}원`}</dd></div>
           </dl> : <p className="mt-2 text-sm">현재 배정 현황을 확인할 수 없습니다.</p>}
-          <p className="mt-3 text-sm text-slate-600">기존 배정·사용액은 진행 중이거나 승인된 신청에서 확인한 최대 금액입니다. 미확정 임시총회 예상액은 제외합니다.</p>
+          <p className="mt-3 text-sm text-slate-600">ERP 승인액과 예약액에는 프로젝트 직접 사용분과 운영비 보충 신청분이 각각 한 번씩 포함됩니다.</p>
+          {funding && funding.revision !== undefined && <>
+            <p className="mt-3 font-bold">프로젝트 직접 사용 {funding.projectCount}건 · 승인 {format(funding.projectApproved ?? 0)}원 · 대기 {format(funding.projectPending ?? 0)}원</p>
+            <p className="mt-1 text-sm">토지·금융·건축 등 별도 항목 확인 {funding.reviewCount}건은 부대비용에서 제외합니다.</p>
+            {funding.external == null
+              ? <p className="mt-2 text-sm font-semibold text-amber-800">ERP 외 배정·사용액 확인 전에는 부대비용 지출의 최종결재가 보류됩니다.</p>
+              : <p className="mt-2 text-sm">최근 확인 {new Date(funding.confirmedAt!).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} · {funding.revision}차</p>}
+            {member.permissions.includes("ADMIN") && <FundingConfirmation revision={funding.revision} floor={funding.externalFloor ?? 0} />}
+          </>}
         </section>
         <footer className="flex flex-wrap items-center justify-between gap-3 px-1 text-sm text-slate-600">
-          <p>사업비 총액은 운영비와 구분하며, 부대비용 사용이 승인된 부족분만 해당 운영비 항목의 한도에 반영합니다.</p>
+          <p>일반운영 외 프로젝트는 사업비로 집계합니다. 운영비 부족분 보충은 별도 승인이 필요합니다.</p>
           <Link className="font-semibold text-blue-800 underline" href="/finance/reports?section=budget">운영비 예산 보기</Link>
         </footer>
       </article>

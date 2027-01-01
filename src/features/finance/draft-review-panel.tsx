@@ -1,5 +1,6 @@
 import type { DraftGroup, DraftPreview } from "@/app/finance/expense-resolutions/draft-preview";
 import { BudgetReviewDraft, BudgetShortageForm, type AdjustmentInput } from "./bank-draft-shortage-form";
+import { draftBudgetLabel } from "./bank-draft-submission";
 import { expenseResolutionHref } from "./expense-entry";
 import { formatExpenseResolutionAmount as money } from "./expense-resolution-data";
 
@@ -24,14 +25,15 @@ export function DraftReviewPanel({ preview, excluded, toggle, onDefer, onAdjust 
     {preview.groups.map(group => {
       const rows = group.budgetRows ?? [];
       const budgets = new Map(rows.filter(row => row.budget && row.state !== "BUDGET_EXCLUDED")
-        .map(row => [row.budget!.id, row.budget!]));
+        .map(row => [row.budget!.projectFund || row.budget!.id, row.budget!]));
       return <div key={group.range.from} className="space-y-2">
         {Array.from(budgets.values(), budget => {
-          const included = rows.filter(r => r.budget?.id === budget.id && r.state !== "BUDGET_EXCLUDED");
-          return <div className="rounded-md bg-slate-50 p-3" key={budget.id}>
-            <b>{budget.month.slice(0, 4)}년 {budget.name} · {included.length}건 · {money(included.reduce((sum, r) => sum + (r.reviewDetail?.amount ?? 0), 0))}</b>
-            <p className={budget.remaining < 0 ? "font-bold text-red-800" : "text-emerald-800"}>
-              {budget.remaining < 0 ? "연간 부족액 " : "반영 후 연간 잔액 "}{money(Math.abs(budget.remaining))}</p>
+          const key = budget.projectFund || budget.id;
+          const included = rows.filter(r => (r.budget?.projectFund || r.budget?.id) === key && r.state !== "BUDGET_EXCLUDED");
+          return <div className="rounded-md bg-slate-50 p-3" key={key}>
+            <b>{budget.month.slice(0, 4)}년 {draftBudgetLabel(budget)} · {included.length}건 · {money(included.reduce((sum, r) => sum + (r.reviewDetail?.amount ?? 0), 0))}</b>
+            {!budget.projectFund && <p className={budget.remaining < 0 ? "font-bold text-red-800" : "text-emerald-800"}>
+              {budget.remaining < 0 ? "연간 부족액 " : "반영 후 연간 잔액 "}{money(Math.abs(budget.remaining))}</p>}
           </div>;
         })}
         <ul>{rows.filter(row => row.state === "BUDGET_EXCLUDED").map(row =>

@@ -3,8 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { expenseDb, requireExpenseActor } from "@/features/finance/expense-authorization";
 import { expenseStaff } from "@/features/finance/resolution-usage.server";
-import { businessBudgetOrganization, loadIncidentalFunding } from "@/features/finance/incidental-funding";
+import { businessBudgetOrganization, loadIncidentalFunding, projectApprovalIssue } from "@/features/finance/incidental-funding";
 import { projectLedger, type Ledger } from "@/features/finance/resolution-budget";
+
+export async function loadProjectFundingStatus() {
+  const actor = await requireExpenseActor();
+  const data = await loadIncidentalFunding(actor.organization_id);
+  return {
+    issue: projectApprovalIssue(data),
+    available: actor.permissions.includes("ADMIN") && data?.external != null
+      ? data.ceiling - data.approved - data.pending - data.external : null,
+  };
+}
 
 async function readLedger(org: string, budgetId: string): Promise<Omit<Ledger, "staff" | "funding">> {
   const { data, error } = await expenseDb().schema("finance").rpc("resolution_budget_ledger", {
@@ -31,12 +41,11 @@ export async function loadResolutionLedger(budgetId: string): Promise<Ledger> {
 
 // The saved ledger already includes the selected resolution in its actual state.
 // Only send totals on selection. Detailed entries and participants are loaded on demand.
-export async function loadSavedBudgetSummary(budgetId: string, resolutionId: string, project: boolean) {
+export async function loadSavedBudgetSummary(budgetId: string, resolutionId: string) {
   const actor = await requireExpenseActor();
   const ledger = await readLedger(actor.organization_id, budgetId);
   const totals = projectLedger(ledger, 0);
   const current = ledger.rows.find(row => row.kind === "RESOLUTION" && row.id === resolutionId);
-  const funding = project ? await readFunding(actor, ledger.year) : undefined;
   return {
     year: ledger.year, name: ledger.name, limit: ledger.limit,
     used: totals.used, pending: totals.pending, available: totals.available,
@@ -44,10 +53,6 @@ export async function loadSavedBudgetSummary(budgetId: string, resolutionId: str
     draftCount: totals.drafts.length, additional: totals.additional,
     unlinkedCount: ledger.rows.filter(row => row.state === "UNLINKED").length,
     currentState: current?.state,
-    funding: funding && {
-      ceiling: funding.ceiling,
-      available: funding.external == null ? null : funding.ceiling - funding.approved - funding.pending - funding.external,
-    },
   };
 }
 

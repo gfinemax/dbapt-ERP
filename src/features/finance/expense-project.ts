@@ -1,4 +1,4 @@
-type ProjectSource = {
+export type ProjectSource = {
   projectName?: string;
   expenseType?: string;
   actualExpenseDate?: string;
@@ -6,6 +6,9 @@ type ProjectSource = {
   createdAt?: string;
   subject?: string;
   reason?: string;
+  budgetMonth?: string;
+  budgetItem?: string;
+  representativeAccountTitle?: string;
 };
 
 const annual = ["일반운영", "정기총회", "임시총회", "이사회"];
@@ -48,4 +51,19 @@ export function expenseProject(row: ProjectSource) {
   if (events.length === 1 && !purpose.includes("비정기총회")) return year + "년 " + events[0];
   if (/총회|이사회|대의원|회의|실태조사|사업부지|조합원 환불|사업비/.test(purpose)) return "";
   return year + "년 일반운영";
+}
+
+// The source of funds is independent of the expense account and of any approval exemption.
+export function projectFundingSource(row: ProjectSource) {
+  if (projectYear(row) !== "2026" || (row.budgetMonth && !row.budgetMonth.startsWith("2026-"))) return;
+  const project = expenseProject(row);
+  if (!project) return;
+  return project === "2026년 일반운영" ? "운영비" : "사업비";
+}
+
+export function projectBudgetLabel(row: ProjectSource) {
+  if (projectFundingSource(row) !== "사업비") return;
+  const purpose = [row.projectName, row.subject, row.reason, row.budgetItem, row.representativeAccountTitle].join(" ");
+  return /사업부지|토지|부지\s*매입|금융\s*(비용|수수료)|대출\s*(이자|수수료)|이자비용|지급이자|차입금|건축비|공사비|시공비/.test(purpose)
+    ? "사업비 항목 확인 필요" : "사업비 › 부대비용";
 }

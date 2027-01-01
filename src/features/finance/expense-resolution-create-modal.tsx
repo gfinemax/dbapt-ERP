@@ -6,7 +6,7 @@ import { ExpenseEntryRecovery } from "./expense-entry-recovery";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
 import { finishFinanceTask } from "./finance-timing";
 import { ExpenseProjectSelect as ProjectSelect } from "./expense-project-select";
-import { projectYear } from "./expense-project";
+import { projectBudgetLabel, projectYear } from "./expense-project";
 import type { ExpenseResolutionListItem } from "./expense-resolution-list";
 import { cardMethods } from "./expense-tax";
 
@@ -240,8 +240,9 @@ export function ExpenseResolutionCreateModal({
   const budgetProfiles = useContext(BudgetProfilesContext);
   const reviewBudget = automaticBudget?.snapshot ?? budgetSnapshot;
   const sourceReview = sourceApprovalError !== undefined;
-  const automaticBudgetShortage = Boolean(automaticBudget && (reviewBudget.annualRemainingAmount ?? reviewBudget.remainingBudgetAmount) < 0);
-  const budgetShortage = automaticBudgetShortage || (formState.resolutionType === "SINGLE" && hasOfficialBudget &&
+  const projectBudget = projectBudgetLabel(automaticBudget?.form ?? formState);
+  const automaticBudgetShortage = Boolean(!projectBudget && automaticBudget && (reviewBudget.annualRemainingAmount ?? reviewBudget.remainingBudgetAmount) < 0);
+  const budgetShortage = automaticBudgetShortage || (!projectBudget && formState.resolutionType === "SINGLE" && hasOfficialBudget &&
     !formState.approvalDocumentId && (reviewBudget.annualRemainingAmount ?? 0) < 0);
   const needsBudgetLink = Boolean(budgetLinkPanel && !hasOfficialBudget && !formState.budgetOverReason.trim() && !automaticBudget);
   const bankEdit = isEditing && formState.expenseKind === "BANK_POST_APPROVAL" && formState.resolutionType === "SINGLE";
@@ -483,8 +484,8 @@ export function ExpenseResolutionCreateModal({
     ...(sourceReview ? [{ complete: !/기안/.test(sourceApprovalError), label: "기안 근거 확인" }] : []),
     {
       complete: automaticBudget ? !automaticBudgetShortage : isBankPostApproval && !isBatch
-        ? Boolean(budgetSnapshot.budgetId ? deferShortage || projectedBudgetRemaining >= 0 : formState.budgetOverReason.trim())
-        : Boolean(formState.budgetItem) && (projectedBudgetRemaining >= 0 || (!budgetSnapshot.budgetId && Boolean(formState.budgetOverReason.trim()))),
+        ? Boolean(budgetSnapshot.budgetId ? projectBudget || deferShortage || projectedBudgetRemaining >= 0 : formState.budgetOverReason.trim())
+        : Boolean(formState.budgetItem) && (Boolean(projectBudget) || projectedBudgetRemaining >= 0 || (!budgetSnapshot.budgetId && Boolean(formState.budgetOverReason.trim()))),
       label: "예산 확인",
     },
     { complete: Boolean(formState.reason.trim()), label: "지출사유 입력" },
@@ -557,7 +558,7 @@ export function ExpenseResolutionCreateModal({
   const quickDetail = expenseDetails.find(detail => detail.id === quickForm.expenseDetailId);
   const quickError = budgetError || (isBudgetLoading ? "예산 조회 중…" : "") ||
     (!canRequestApproval ? approvalBlockReason : "") ||
-    (official && (reviewBudget.annualRemainingAmount ?? reviewBudget.remainingBudgetAmount) < 0 ? "예산 잔액이 부족합니다." : "") ||
+    (official && !projectBudget && (reviewBudget.annualRemainingAmount ?? reviewBudget.remainingBudgetAmount) < 0 ? "예산 잔액이 부족합니다." : "") ||
     (duplicateEvidenceIds.size ? "중복된 증빙을 확인해 주세요." : "") ||
     (quickForm.accountAllocations.length !== 1 ? "분할 계정은 일반 작성에서 확인하세요." : "") ||
     (recognizing ? "증빙 인식 중…" : "") ||
@@ -1374,10 +1375,10 @@ export function ExpenseResolutionCreateModal({
                 {!budgetLinkPanel && isBankPostApproval && !isBatch && !reviewBudget.budgetId ? (
                   <p className="mt-3 text-sm font-semibold text-amber-900">공식 예산 세부항목과 귀속월을 연결해줘. 예산 외 지출이라면 집행 사유를 입력해줘.</p>
                 ) : null}
-                {!budgetLinkPanel && annualBudget && projectedBudgetRemaining < 0 ? (
+                {!budgetLinkPanel && !projectBudget && annualBudget && projectedBudgetRemaining < 0 ? (
                   <p className="text-sm font-semibold text-[var(--color-tangerine)]">연간 승인예산이 {formatExpenseResolutionAmount(-projectedBudgetRemaining)} 부족해. 예산 조정이 반영되면 다시 확인해줘.</p>
                 ) : null}
-                {!budgetLinkPanel && ((!annualBudget && projectedBudgetRemaining < 0) || (isBankPostApproval && !isBatch && !reviewBudget.budgetId)) ? (
+                {!budgetLinkPanel && ((!projectBudget && !annualBudget && projectedBudgetRemaining < 0) || (isBankPostApproval && !isBatch && !reviewBudget.budgetId)) ? (
                   <div className="mt-3">
                     <TextareaInput label={isBankPostApproval && !reviewBudget.budgetId ? "예산 외 집행 사유" : "예산초과 사유"} onChange={(value) => onChange("budgetOverReason", value)} value={formState.budgetOverReason} />
                   </div>

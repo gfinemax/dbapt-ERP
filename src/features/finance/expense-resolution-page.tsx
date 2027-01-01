@@ -2499,15 +2499,15 @@ export function ExpenseResolutionPage({
           <div className="flex flex-wrap items-center gap-2" inert={savingWithdrawals}>
             {reviewAvailable && <Link className="rounded-md px-3 py-2 text-sm font-semibold text-[#23466e] hover:bg-blue-50" href="/finance/expense-followup" prefetch={false}>사후검토·환수</Link>}
             <details className="group relative">
-              <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <summary className={styles.moreButton}>
                 더보기 <ChevronDown aria-hidden="true" className="size-4" />
               </summary>
-              <div className="absolute right-0 z-20 mt-1 grid w-56 gap-1 rounded-xl border border-[var(--color-soft-border)] bg-white p-2 text-sm shadow-md">
-                <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50 disabled:opacity-50" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={openExcelImportModal} type="button">엑셀 가져오기</button>
-                <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" prefetch={false} href="/basic-info/operating-guide">운영비 사용 매뉴얼</Link>
-                <button className="rounded-md px-3 py-2 text-left font-semibold hover:bg-blue-50" onClick={() => setIsOperatingBudgetPrintOpen(true)} type="button">운영비 예산표 출력</button>
-                {viewer?.active && canManageAccounting(viewer.permissions) && <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" prefetch={false} href="/finance/expense-vouchers">지출결의 전표 검증</Link>}
-                {canManageAccounting(viewer?.permissions) ? <Link className="rounded-md px-3 py-2 font-semibold hover:bg-blue-50" href="/finance/expense-authorizations">작성자·결재선 계정 연결</Link> : null}
+              <div className={styles.moreMenu}>
+                <button disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={openExcelImportModal} type="button">엑셀 가져오기</button>
+                <Link prefetch={false} href="/basic-info/operating-guide">운영비 사용 매뉴얼</Link>
+                <button onClick={() => setIsOperatingBudgetPrintOpen(true)} type="button">운영비 예산표 출력</button>
+                {viewer?.active && canManageAccounting(viewer.permissions) && <Link prefetch={false} href="/finance/expense-vouchers">지출결의 전표 검증</Link>}
+                {canManageAccounting(viewer?.permissions) ? <Link href="/finance/expense-authorizations">작성자·결재선 계정 연결</Link> : null}
               </div>
             </details>
             <Button variant="outline" className="h-9 rounded-lg" title="일반·프로젝트 일괄 작성" disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={() => void openCreateModal()}>
@@ -2576,7 +2576,7 @@ export function ExpenseResolutionPage({
               </form>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <details className="w-full" onToggle={event => { if (event.currentTarget.open) setFiltersOpened(true); }}>
-                  <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-bold [&::-webkit-details-marker]:hidden"><SlidersHorizontal aria-hidden="true" className="size-3.5" /> 상세필터{activeFilterCount ? ` ${activeFilterCount}` : ""}</summary>
+                  <summary className={styles.filterButton}><SlidersHorizontal aria-hidden="true" className="size-3.5" /> 상세필터{activeFilterCount ? ` ${activeFilterCount}` : ""}</summary>
                   {filtersOpened && <Suspense fallback={<p role="status">상세필터를 여는 중…</p>}>
                     <ResolutionFilters filters={filters} onChange={next => { setFilters(next); setDraftSelection({ checked: [] }); }} legacySmallExpenseCount={legacySmallExpenseCount} />
                   </Suspense>}

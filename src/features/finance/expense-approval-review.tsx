@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, ArrowUpRight, Check, CircleAlert, CircleCheck, ChevronDown, ExternalLink, LoaderCircle, Pencil, Undo2, Maximize2, Minimize2, Printer, X } from "lucide-react";
+import { projectBudgetLabel } from "./expense-project";
 import { useRouter } from "next/navigation";
 import { Suspense, use, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -69,7 +70,7 @@ function DecisionStatus({ resolution, budgetDataError }: Pick<ReviewProps, "reso
   const files = resolution.evidenceFiles ?? [];
   const receipts = receiptCount(files);
   const budget = resolution.budgetSnapshot.budgetCheckStatus;
-  const budgetWarning = budgetDataError ? "예산 조회 실패" : budget !== "정상" && (budget === "주의" ? "예산 주의" : budget);
+  const budgetWarning = projectBudgetLabel(resolution) ? undefined : budgetDataError ? "예산 조회 실패" : budget !== "정상" && (budget === "주의" ? "예산 주의" : budget);
 
   return <div className={styles.statuses}>
     {linked > 0 && <span className={styles.connected}><CircleCheck aria-hidden size={15} />통장거래 {linked}건 연결</span>}

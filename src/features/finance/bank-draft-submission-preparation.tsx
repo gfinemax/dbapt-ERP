@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { createBankDraftBudgetAdjustmentAction, prepareBankDraftSubmissionsAction } from "@/app/finance/expense-authorizations/submission-preparation-actions";
 import { submitBankDrafts } from "./submit-bank-drafts";
 import { bankDraftPreparationSelection, bankDraftStates as states, type BankDraftPreparation, type BankDraftPreparationRow, type BankDraftPreparationSelection, type BankDraftSubmissionOutcome } from "./bank-draft-submission";
+import { draftBudgetLabel } from "./bank-draft-submission";
 import { expenseResolutionHref } from "./expense-entry";
 
 export type { BankDraftPreparation, BankDraftPreparationRow } from "./bank-draft-submission";
@@ -216,7 +217,7 @@ export function BankDraftSubmissionPreparation({ initialRange, initialResult }: 
             <Link className="underline" href={expenseResolutionHref({ resolutionId: row.id })}>{row.number} {row.subject}</Link>
           </td>
           <td>{row.date}</td><td>{states[row.state]}{row.shortageSubmissionState && " · 최종결재 전 예산 조정"}</td>
-          <td>{row.budget ? <>{row.budget.name} · {row.budget.month.slice(0, 7)}<br />연간 예상 잔액 {money(row.budget.remaining)}</> : needsBudgetReview(row) ? <Link aria-label={`${row.number} 공식 예산 수정 (새 탭)`} className="font-semibold text-blue-700 underline" href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })} prefetch={false} rel="noopener noreferrer" target="_blank">예산 수정</Link> : null}</td>
+          <td>{row.budget?.projectFund ? draftBudgetLabel(row.budget) : row.budget ? <>{row.budget.name} · {row.budget.month.slice(0, 7)}<br />연간 예상 잔액 {money(row.budget.remaining)}</> : needsBudgetReview(row) ? <Link aria-label={`${row.number} 공식 예산 수정 (새 탭)`} className="font-semibold text-blue-700 underline" href={expenseResolutionHref({ resolutionId: row.id, mode: "edit" })} prefetch={false} rel="noopener noreferrer" target="_blank">예산 수정</Link> : null}</td>
         </tr>)}
       </tbody></table>
     </details> : null}

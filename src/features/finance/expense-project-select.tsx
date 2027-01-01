@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { listExpenseProjectNames } from "@/app/finance/expense-resolutions/project-names";
 import { normalizeExpenseProjectName, projectNameOptions } from "./expense-resolution-options";
-import { standardProject } from "./expense-project";
+import { projectFundingSource, standardProject } from "./expense-project";
 
 export function ExpenseProjectSelect({ id, className, placeholder, value, onChange, year }: {
   year: string;
@@ -23,6 +23,7 @@ export function ExpenseProjectSelect({ id, className, placeholder, value, onChan
   }, []);
 
   const options = new Set([...projectNameOptions(year), ...saved ?? []]);
+  const source = year === "2026" && value.trim() && projectFundingSource({ projectName: value, createdAt: year });
   if (value && !adding) options.add(value);
   // A blank space cannot be a normalized project name.
   const create = " ";
@@ -55,6 +56,7 @@ export function ExpenseProjectSelect({ id, className, placeholder, value, onChan
         event.target.value = standardProject(name, year) || name;
         onChange(event.target.value);
       }} />}
+    {source && <p className="mt-1 text-xs font-semibold text-slate-700" aria-live="polite">프로젝트 재원 · {source}</p>}
     {editing && <p className="mt-1 text-xs font-normal text-slate-600">저장하는 결의서에만 적용됩니다.</p>}
   </div>;
 }

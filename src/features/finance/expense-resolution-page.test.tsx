@@ -18,7 +18,7 @@ import { ExpenseResolutionPrintPreviewModal, paginateExpensePrintRowHeights } fr
 import type { QuickExpenseConversionDraft } from "./quick-expense-conversion-repository";
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
-const budgets = vi.hoisted(() => ({ loadSavedBudgetSummary: vi.fn(), loadResolutionLedger: vi.fn() }));
+const budgets = vi.hoisted(() => ({ loadSavedBudgetSummary: vi.fn(), loadProjectFundingStatus: vi.fn(), loadResolutionLedger: vi.fn() }));
 vi.mock("@/app/finance/expense-resolutions/budget-ledger", () => budgets);
 vi.mock("@/app/finance/expense-resolutions/project-names", () => ({ listExpenseProjectNames: async () => [] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: navigation.push }) }));
@@ -231,6 +231,7 @@ describe("ExpenseResolutionPage", () => {
     })).toBe("업무식대\n조합계좌 출금 원본 연결");
   });
   beforeEach(() => {
+    budgets.loadProjectFundingStatus.mockReset().mockResolvedValue({ issue: undefined, available: null });
     budgets.loadSavedBudgetSummary.mockReset().mockResolvedValue({
       year: 2026, name: "테스트 예산", limit: 1000000, used: 0, pending: 0, available: 1000000,
       projected: 1000000, draftCount: 0, unlinkedCount: 0, status: "정상", rate: 0,
@@ -431,11 +432,7 @@ describe("ExpenseResolutionPage", () => {
   it("shows the saved project separately from the subject on a pending single withdrawal and its original", async () => {
     vi.useRealTimers();
     const subject = "2026년 임시총회 회신봉투 등기우편료";
-    budgets.loadSavedBudgetSummary.mockResolvedValueOnce({
-      name: "일반운영비>도서인쇄비", year: 2026, limit: 2400000, used: 114460, pending: 813180, available: 1472360,
-      currentState: "PENDING", draftCount: 19, additional: 612350, projected: 860010, rate: 64.2, status: "정상",
-      funding: { ceiling: 1000000000, available: null },
-    });
+    budgets.loadProjectFundingStatus.mockResolvedValueOnce({ issue: "ERP 외 사용액 확인 전 최종결재 보류", available: null });
     const resolution = expenseResolutionFixture({ resolutionType: "SINGLE", expenseKind: "BANK_POST_APPROVAL",
       subject, projectName: "2026 임시총회", vendorName: "우체국", approvalStatus: "승인대기",
       budgetId: "print", totalPaymentAmount: 275400,
@@ -444,20 +441,17 @@ describe("ExpenseResolutionPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /등기우편료 상세보기$/ }));
     const detail = within(await screen.findByRole("region", { name: "지출결의서 상세" }));
     expect(detail.getByText("프로젝트명").nextElementSibling).toHaveTextContent("2026년 임시총회");
-    expect(detail.getByText("예산집행").nextElementSibling).toHaveTextContent("사업비 › 부대비용 (프로젝트 기준)");
-    expect(detail.getByText("예산귀속").nextElementSibling).toHaveTextContent("일반운영비>도서인쇄비");
+    expect(detail.getByText("프로젝트 재원").nextElementSibling).toHaveTextContent("사업비 › 부대비용");
+    expect(detail.getByText("계정 분류").nextElementSibling).toHaveTextContent("일반운영비>도서인쇄비");
     const card = within(await detail.findByRole("region", { name: "예산 집행 현황" }));
-    expect(await card.findByText("1,472,360원")).toBeVisible();
-    expect(card.getByText("860,010원")).toBeVisible();
-    expect(card.getByText(/결재 대기액에 포함/)).toBeVisible();
-    expect(card.getByText(/잔액 산정 전/)).toBeVisible();
-    expect(budgets.loadSavedBudgetSummary).toHaveBeenCalledWith("print", resolution.id, true);
-    expect(card.getByRole("button", {name: "예산 집행 내역 보기"})).toBeVisible();
+    expect(await card.findByText(/최종결재 보류/)).toBeVisible();
+    expect(budgets.loadSavedBudgetSummary).not.toHaveBeenCalled();
+    expect(card.getByRole("link", {name: "사업비 예산 보기"})).toBeVisible();
     fireEvent.click(detail.getByRole("button", { name: "결의서 원본" }));
     const original = within(await screen.findByRole("dialog", { name: subject }));
     expect(original.getByText("프로젝트명").nextElementSibling).toHaveTextContent("2026년 임시총회");
-    expect(original.getByText("예산집행").nextElementSibling).toHaveTextContent("사업비 › 부대비용");
-    expect(original.getByText("예산항목").nextElementSibling).toHaveTextContent("일반운영비>도서인쇄비");
+    expect(original.getByText("프로젝트 재원").nextElementSibling).toHaveTextContent("사업비 › 부대비용");
+    expect(original.getByText("계정 분류").nextElementSibling).toHaveTextContent("일반운영비>도서인쇄비");
     expect(original.getByText("건명").parentElement).toHaveTextContent(subject);
   });
 

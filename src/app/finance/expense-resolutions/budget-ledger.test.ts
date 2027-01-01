@@ -50,10 +50,10 @@ it("summarizes the saved budget without deducting the selected pending expense t
       { kind: "RESOLUTION", id: "draft", state: "DRAFT", amount: 612350 },
       { kind: "RESOLUTION", id: "candidate", state: "UNLINKED", amount: 3000 },
     ],
-  }}).mockResolvedValueOnce({data: {ceiling: 1000000000, external: null, pending: 0, approved: 0}});
-  const result = await loadSavedBudgetSummary("budget", "current", true);
+  }});
+  const result = await loadSavedBudgetSummary("budget", "current");
   expect(result).toMatchObject({currentState: "PENDING", available: 1472360, pending: 813180, used: 114460,
-    projected: 860010, unlinkedCount: 1, draftCount: 1, funding: {available: null}});
+    projected: 860010, unlinkedCount: 1, draftCount: 1});
   expect(result).not.toHaveProperty("rows");
   expect(result).not.toHaveProperty("staff");
 });
@@ -63,7 +63,7 @@ it("keeps a saved draft in the projection exactly once and applies its reservati
     {kind: "RESERVATION", state: "RESERVED", linked: "approval", amount: 200},
     {kind: "RESOLUTION", id: "draft", state: "DRAFT", linked: "approval", amount: 300},
   ]}});
-  expect(await loadSavedBudgetSummary("budget", "draft", false)).toMatchObject({
+  expect(await loadSavedBudgetSummary("budget", "draft")).toMatchObject({
     currentState: "DRAFT", available: 800, additional: 100, projected: 700,
   });
   expect(db.rpc).toHaveBeenCalledTimes(1);

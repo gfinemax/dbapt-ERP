@@ -69,7 +69,7 @@ function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianc
   let office = false;
   if (doc.creationSource === "DIRECT") {
     const policy = evaluateDirectExpensePolicy({ ...doc, budgetItem: budget?.name || doc.budgetItem, amount: doc.totalPaymentAmount, source: "DIRECT" }, settings ?? undefined);
-    office = policy.decision === "ALLOWED" && doc.expenseType === "운영비" && !!budget && budget.remaining >= 0
+    office = policy.decision === "ALLOWED" && doc.expenseType === "운영비" && !!budget && !budget.projectFund && budget.remaining >= 0
       && !specialPurpose.test([doc.subject, doc.reason, doc.memo, doc.operationExpenseDetail, budget.name].join(" "));
     if (policy.decision === "REQUIRED") errors.push("승인된 기안을 연결해야 합니다.", ...policy.reasons);
     if (!doc.approvalSkipReason?.trim()) errors.push("기안 생략 사유가 필요합니다.");

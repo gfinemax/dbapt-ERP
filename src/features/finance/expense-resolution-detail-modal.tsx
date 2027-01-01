@@ -56,6 +56,7 @@ const DocumentViewer = dynamic(
 );
 
 const SavedLedger = lazy(() => import("./resolution-ledger-dialog").then(m=>({default:m.SavedLedger})));
+const ProjectFundingStatus = lazy(() => import("./project-funding-status"));
 const SavedBudgetSummary = lazy(() => import("./resolution-ledger-dialog").then(m => ({ default: m.SavedBudgetSummary })));
 
 const ExpenseBudgetInspector = dynamic(
@@ -379,10 +380,10 @@ export function ExpenseResolutionDetailWorkspace({
           {activeView === "overview" && review?.zoom}
         </nav>
         {workspace && (activeView === "overview" || activeView === "document") && (
-          resolution.budgetId ? (
+          projectBudget ? <Suspense fallback={null}><ProjectFundingStatus key={resolution.id} label={projectBudget} /></Suspense> : resolution.budgetId ? (
             <Suspense fallback={<p role="status" className="mt-3 text-sm">예산 집행 현황을 불러오는 중…</p>}>
-              <SavedBudgetSummary key={[resolution.id, resolution.budgetId, resolution.approvalStatus, resolution.totalPaymentAmount, projectBudget].join(":")}
-                budget={resolution.budgetId} id={resolution.id} vendor={resolution.vendorName} project={Boolean(projectBudget)} />
+              <SavedBudgetSummary key={[resolution.id, resolution.budgetId, resolution.approvalStatus, resolution.totalPaymentAmount].join(":")}
+                budget={resolution.budgetId} id={resolution.id} vendor={resolution.vendorName} />
             </Suspense>
           ) : (
             <p className="mt-3 rounded-lg border bg-white px-4 py-3 text-sm">
@@ -415,8 +416,8 @@ export function ExpenseResolutionDetailWorkspace({
               {([
                 ["프로젝트명", expenseProject(resolution) || "확인 필요"],
                 ...(projectBudget ? [
-                  ["예산집행", projectBudget],
-                  ["예산귀속", resolution.budgetItem || "미지정"],
+                  ["프로젝트 재원", projectBudget],
+                  ["계정 분류", resolution.budgetItem || "미지정"],
                 ] satisfies [string, ReactNode][] : []),
                 ["업무목적", resolution.reason || "미입력"],
                 ["계정과목", accountValue],
@@ -455,7 +456,7 @@ export function ExpenseResolutionDetailWorkspace({
               <p className="font-semibold text-[var(--color-stone)]">{isMultipleExpense ? `${itemCount}개 지출을 하나의 결의서로 검토합니다.` : "한 건의 핵심 지출정보를 우선 표시합니다."}</p>
             </div>}
 
-            {activeView === "overview" ? (
+            {activeView === "overview" && !projectBudget ? (
               <dl className="mt-3 grid grid-cols-2 overflow-hidden rounded-xl border border-blue-100 bg-blue-50/80 text-sm sm:grid-cols-3 lg:grid-cols-5">
                 <CompactMetric label="지출" value={`${itemCount}건`} />
                 <CompactMetric label={annualBudget ? "연간 승인예산" : "월 예산"} value={budgetDataError ? "확인" : budgetLinked ? formatExpenseResolutionAmount(annualBudget ? budget.currentAnnualBudgetAmount : budget.monthlyBudgetAmount) : "연결 필요"} />
@@ -485,7 +486,7 @@ export function ExpenseResolutionDetailWorkspace({
                         <th className="w-16 px-2 py-2 text-center">상태</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[var(--color-soft-border)]">
+                    <tbody className={styles.detailRows}>
                       {expenseItems.map((item) => {
                         const expanded = expandedItemId === item.id;
                         return (
@@ -527,7 +528,7 @@ export function ExpenseResolutionDetailWorkspace({
                   <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                     <InlineFact label="지출내용" value={getResolutionSubject(resolution)} />
                     <InlineFact label="프로젝트명" value={expenseProject(resolution) || "확인 필요"} />
-                    {projectBudget && <InlineFact label="예산집행" value={projectBudget} />}
+                    {projectBudget && <InlineFact label="프로젝트 재원" value={projectBudget} />}
                     <InlineFact label="계정과목" value={accountValue} />
                     <InlineFact label="예산귀속" value={resolution.budgetItem || "미지정"} />
                     <InlineFact label="공급가액 / 부가세" value={`${formatExpenseResolutionAmount(resolution.supplyAmount)} / ${formatExpenseResolutionAmount(resolution.vat)}`} />
@@ -627,13 +628,13 @@ export function ExpenseResolutionDetailWorkspace({
         </section>
 
         {review?.voucherBelow && review.voucher}
-        {bankPost && budget.budgetCheckStatus === "예산초과" && resolution.approvalStatus === "승인대기" && (
+        {!projectBudget && bankPost && budget.budgetCheckStatus === "예산초과" && resolution.approvalStatus === "승인대기" && (
           <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-950">
             최종결재 전 예산 조정 필요{" "}
             <a className="underline" target="_blank" rel="noreferrer" href="/basic-info/approval#budget-adjustments">예산변경 열기</a>
           </p>
         )}
-        <ExpenseBudgetInspector compact={Boolean(review)} approvalDocumentId={resolution.approvalDocumentId} approvalDocumentNo={resolution.approvalDocumentNo} budget={budget} budgetDataError={budgetDataError} budgetItem={resolution.budgetItem} budgetOverReason={resolution.budgetOverReason} linkedApproval={linkedApproval} submittedBudget={submittedBudget} />
+        {projectBudget ? (!workspace && <Suspense fallback={null}><ProjectFundingStatus key={resolution.id} label={projectBudget} /></Suspense>) : <ExpenseBudgetInspector compact={Boolean(review)} approvalDocumentId={resolution.approvalDocumentId} approvalDocumentNo={resolution.approvalDocumentNo} budget={budget} budgetDataError={budgetDataError} budgetItem={resolution.budgetItem} budgetOverReason={resolution.budgetOverReason} linkedApproval={linkedApproval} submittedBudget={submittedBudget} />}
 
         <details open={!review} className="mt-4 border-t border-[var(--color-soft-border)] pt-4">
           <summary className="cursor-pointer text-sm font-bold">{bankPost ? "출금 · 증빙" : "지급 · 증빙"}</summary>
@@ -757,7 +758,7 @@ export function ExpenseResolutionDetailModal({
   workspace?: boolean;
 }) {
   const evidenceRows = getEvidenceRows(resolution);
-  const budgetStatus = resolution.budgetSnapshot.budgetCheckStatus;
+  const budgetStatus = resolution.budgetId && projectBudgetLabel(resolution) ? undefined : resolution.budgetSnapshot.budgetCheckStatus;
   const warnings = [
     !evidenceRows.length && "증빙 미첨부",
     budgetDataError ? "예산 조회 실패" : budgetStatus !== "정상" && (budgetStatus === "주의" ? "예산 주의" : budgetStatus),
@@ -824,7 +825,7 @@ export function ExpenseResolutionDetailModal({
   }
 
   function renderEditAction(label: string) {
-    if (editHref) return <a className="inline-flex h-10 items-center justify-center rounded-full border border-[var(--color-soft-border)] bg-white px-4 text-sm font-semibold" href={editHref}>{label}</a>;
+    if (editHref) return <a className={styles.detailLink} href={editHref}>{label}</a>;
     return onEdit ? <Button aria-busy={isEditLoading || undefined} className="rounded-full" disabled={isEditLoading} id={workspace ? "expense-resolution-edit-action" : undefined} onClick={() => onEdit()} size={workspace ? "sm" : undefined} variant="outline">{isEditLoading ? "수정 준비 중…" : label}</Button> : null;
   }
 
@@ -1013,7 +1014,7 @@ export function ExpenseResolutionDetailModal({
               <DetailSection title="세부 지출내역" wide>
                 <div className="overflow-x-auto rounded-lg border border-[var(--color-soft-border)] bg-white md:col-span-2">
                   <table className="w-full min-w-[1320px] text-left text-sm">
-                    <thead className="bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
+                    <thead className={styles.detailTableHead}>
                       <tr>
                         {["순번", "거래일", "실제 지출자", "거래처", "지출항목명", "업무목적", "계정항목", "예산항목", "공급가액", "부가세", "합계", "예산상태", "지급상태", "증빙", "사실확인서", "전표번호"].map((column) => (
                           <th className="px-3 py-2" key={column}>
@@ -1022,11 +1023,11 @@ export function ExpenseResolutionDetailModal({
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[var(--color-soft-border)]">
+                    <tbody className={styles.detailRows}>
                       {resolution.expenseItems.map((item) => (
                         <tr className={item.budgetStatus === "OVER_BUDGET" ? "bg-[var(--color-sunset-soft)]/25" : "bg-white"} key={item.id}>
                           <td className="px-3 py-3 font-bold">{item.itemNo}</td>
-                          <td className="px-3 py-3 text-[var(--color-stone)]">{item.expenseDate || "-"}</td>
+                          <td className={styles.detailCell}>{item.expenseDate || "-"}</td>
                           <td className="px-3 py-3">{item.actualSpender || resolution.author}</td>
                           <td className="px-3 py-3 font-semibold">{item.vendorName || "거래처 미입력"}</td>
                           <td className="px-3 py-3">{item.itemTitle}</td>
@@ -1128,9 +1129,9 @@ export function ExpenseResolutionDetailModal({
           </DetailSection>
 
           <DetailSection title="출력보관" wide>
-            <div className="overflow-hidden rounded-lg border border-[var(--color-soft-border)] bg-white">
+            <div className={styles.detailBox}>
               <table className="w-full min-w-[820px] text-left text-sm">
-                <thead className="bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
+                <thead className={styles.detailTableHead}>
                   <tr>
                     <th className="px-3 py-2">출력번호</th>
                     <th className="px-3 py-2">출력일시</th>
@@ -1140,16 +1141,16 @@ export function ExpenseResolutionDetailModal({
                     <th className="px-3 py-2">보관위치</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--color-soft-border)]">
+                <tbody className={styles.detailRows}>
                   {resolution.printRecords.length > 0 ? (
                     resolution.printRecords.map((record) => (
                       <tr key={record.id}>
                         <td className="px-3 py-3 font-semibold text-[var(--color-deep-cobalt)]">{record.printNo}</td>
-                        <td className="px-3 py-3 text-[var(--color-stone)]">{record.printedAt}</td>
+                        <td className={styles.detailCell}>{record.printedAt}</td>
                         <td className="px-3 py-3">{record.printedBy}</td>
                         <td className="px-3 py-3">{record.printPurpose}</td>
                         <td className="px-3 py-3">{record.copyKind}</td>
-                        <td className="px-3 py-3 text-[var(--color-stone)]">{record.storageLocation ?? "보관위치 미등록"}</td>
+                        <td className={styles.detailCell}>{record.storageLocation ?? "보관위치 미등록"}</td>
                       </tr>
                     ))
                   ) : (
@@ -1165,9 +1166,9 @@ export function ExpenseResolutionDetailModal({
           </DetailSection>
 
           <DetailSection title="결재선" wide>
-            <div className="overflow-hidden rounded-lg border border-[var(--color-soft-border)] bg-white">
+            <div className={styles.detailBox}>
               <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className="bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
+                <thead className={styles.detailTableHead}>
                   <tr>
                     <th className="px-3 py-2">순서</th>
                     <th className="px-3 py-2">결재자</th>
@@ -1177,7 +1178,7 @@ export function ExpenseResolutionDetailModal({
                     <th className="px-3 py-2">의견</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--color-soft-border)]">
+                <tbody className={styles.detailRows}>
                   {approvalLine.map((step) => (
                     <tr key={step.order}>
                       <td className="px-3 py-3">{step.order}차</td>
@@ -1186,8 +1187,8 @@ export function ExpenseResolutionDetailModal({
                       <td className="px-3 py-3">
                         <Badge value={step.status} />
                       </td>
-                      <td className="px-3 py-3 text-[var(--color-stone)]">{step.processedAt ?? "-"}</td>
-                      <td className="px-3 py-3 text-[var(--color-stone)]">
+                      <td className={styles.detailCell}>{step.processedAt ?? "-"}</td>
+                      <td className={styles.detailCell}>
                         {step.status === "반려" ? (resolution.rejectionReason ?? "반려") : step.status === "승인완료" ? "승인" : "-"}
                       </td>
                     </tr>
@@ -1198,9 +1199,9 @@ export function ExpenseResolutionDetailModal({
           </DetailSection>
 
           <DetailSection title="증빙자료" wide>
-            <div className="overflow-hidden rounded-lg border border-[var(--color-soft-border)] bg-white">
+            <div className={styles.detailBox}>
               <table className="w-full min-w-[820px] text-left text-sm">
-                <thead className="bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
+                <thead className={styles.detailTableHead}>
                   <tr>
                     <th className="px-3 py-2">증빙유형</th>
                     <th className="px-3 py-2">파일명</th>
@@ -1210,14 +1211,14 @@ export function ExpenseResolutionDetailModal({
                     <th className="px-3 py-2">보기</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--color-soft-border)]">
+                <tbody className={styles.detailRows}>
                   {evidenceRows.map((evidence) => (
                     <tr key={`${evidence.evidenceType}-${evidence.fileName}`}>
                       <td className="px-3 py-3 font-semibold">{evidence.evidenceType}</td>
-                      <td className="px-3 py-3 text-[var(--color-stone)]">{evidence.fileName}</td>
+                      <td className={styles.detailCell}>{evidence.fileName}</td>
                       <td className="px-3 py-3">{evidence.issuer}</td>
                       <td className="px-3 py-3 text-right font-semibold">{formatExpenseResolutionAmount(evidence.amount)}</td>
-                      <td className="px-3 py-3 text-[var(--color-stone)]">{evidence.attachedAt}</td>
+                      <td className={styles.detailCell}>{evidence.attachedAt}</td>
                       <td className="px-3 py-3">
                         <button className="rounded-full border border-[var(--color-soft-border)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--color-deep-cobalt)]" type="button">
                           보기
@@ -1297,7 +1298,7 @@ export function ExpenseResolutionDetailModal({
                 role="menu"
               >
                 <button
-                  className="block w-full px-4 py-2.5 text-left font-semibold text-[var(--color-midnight-ink)] hover:bg-[var(--color-cloud-veil)]"
+                  className={styles.detailAction}
                   onClick={handlePrintPreview}
                   role="menuitem"
                   type="button"
@@ -1305,7 +1306,7 @@ export function ExpenseResolutionDetailModal({
                   A4 출력 미리보기
                 </button>
                 <button
-                  className="block w-full px-4 py-2.5 text-left font-semibold text-[var(--color-midnight-ink)] hover:bg-[var(--color-cloud-veil)]"
+                  className={styles.detailAction}
                   onClick={handlePrintArchive}
                   role="menuitem"
                   type="button"
@@ -1357,7 +1358,7 @@ export function ExpenseResolutionDetailModal({
             </Button>
           ) : null}
           {!workspace && resolution.voucherStatus === "전표확정" ? (
-            <>{voucherHref ? <a className="inline-flex h-10 items-center justify-center rounded-full border border-[var(--color-soft-border)] bg-white px-4 text-sm font-semibold" href={voucherHref}>전표보기</a> : null}{onCancelVoucher ? <Button className="rounded-full text-red-700" onClick={onCancelVoucher} variant="outline">전표취소</Button> : null}</>
+            <>{voucherHref ? <a className={styles.detailLink} href={voucherHref}>전표보기</a> : null}{onCancelVoucher ? <Button className="rounded-full text-red-700" onClick={onCancelVoucher} variant="outline">전표취소</Button> : null}</>
           ) : null}
           {resolution.approvalStatus === "반려" && (editHref || onEdit) ? (
             renderEditAction("수정 후 재요청")

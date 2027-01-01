@@ -1,3 +1,4 @@
+import { projectBudgetLabel } from "./expense-project";
 import { getCurrentDateIso } from "./expense-resolution-calculations";
 import { resolveBudgetProfile } from "./budget-profile-lookup";
 import { canShowExpenseApprovalParticipant, getExpenseApprovalPreviewRoute } from "./expense-approval-period";
@@ -717,7 +718,7 @@ export function getPrintValidationWarnings(resolution: ManagedExpenseResolution)
     warnings.push("예산항목이 선택되지 않았습니다. 예산항목을 확인해주세요.");
   }
 
-  if ((resolution.budgetSnapshot.annualRemainingAmount ?? resolution.budgetSnapshot.remainingBudgetAmount) < 0 && !resolution.budgetOverReason.trim()) {
+  if (!projectBudgetLabel(resolution) && (resolution.budgetSnapshot.annualRemainingAmount ?? resolution.budgetSnapshot.remainingBudgetAmount) < 0 && !resolution.budgetOverReason.trim()) {
     warnings.push("예산을 초과한 지출결의입니다. 초과사유를 입력한 후 보관용 출력하는 것을 권장합니다.");
   }
 

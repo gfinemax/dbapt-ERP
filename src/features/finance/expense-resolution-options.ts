@@ -1,4 +1,4 @@
-import type { ManagedExpenseResolution, PaymentTarget, EvidenceType } from "./expense-resolution-types";
+import type { PaymentTarget, EvidenceType } from "./expense-resolution-types";
 
 export const currentUser = {
   name: "오학동",
@@ -55,15 +55,7 @@ export function normalizeExpenseProjectName(input: string) {
 
 const businessBudgetBasis = "2026년 정기총회 의결 사업비 예산 집행";
 
-// Display the project's budget category separately from the posted operating budget.
-export function projectBudgetLabel(row: Pick<ManagedExpenseResolution,
-  "projectName" | "approvalSkipReason" | "budgetMonth" | "actualExpenseDate"
->) {
-  return row.approvalSkipReason === businessBudgetBasis
-    && /^2026년?\s*임시총회$/.test(row.projectName?.trim() ?? "")
-    && (row.budgetMonth || row.actualExpenseDate)?.startsWith("2026-")
-    ? "사업비 › 부대비용 (프로젝트 기준)" : undefined;
-}
+export { projectBudgetLabel } from "./expense-project";
 
 export const approvalSkipReasons = [
   "승인 예산 내 일상 지출",

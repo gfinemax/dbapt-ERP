@@ -254,10 +254,14 @@ describe("expense resolution list display", () => {
   });
 });
 
-it("limits the incidental category to the 2026 special assembly with its saved budget basis", () => {
+it("routes by project independently of the approval exemption", () => {
   const row = { projectName: "2026년 임시총회", actualExpenseDate: "2026-12-15", approvalSkipReason: "2026년 정기총회 의결 사업비 예산 집행" };
   expect(projectBudgetLabel(row)).toContain("사업비 › 부대비용");
-  expect(projectBudgetLabel({ ...row, projectName: "2026년 정기총회" })).toBeUndefined();
-  expect(projectBudgetLabel({ ...row, approvalSkipReason: "정기·반복 지출" })).toBeUndefined();
+  expect(projectBudgetLabel({ ...row, projectName: "2026년 정기총회" })).toBe("사업비 › 부대비용");
+  expect(projectBudgetLabel({ ...row, projectName: "사업부지 매입" })).toBe("사업비 항목 확인 필요");
+  expect(projectBudgetLabel({ ...row, subject: "대출 이자 지급" })).toBe("사업비 항목 확인 필요");
+  expect(projectBudgetLabel({ ...row, projectName: "2026 임시총회" })).toBe("사업비 › 부대비용");
+  expect(projectBudgetLabel({ ...row, projectName: "사무국 운영관리" })).toBeUndefined();
+  expect(projectBudgetLabel({ ...row, projectName: "" })).toBeUndefined();
   expect(projectBudgetLabel({ ...row, budgetMonth: "2027-01-01" })).toBeUndefined();
 });

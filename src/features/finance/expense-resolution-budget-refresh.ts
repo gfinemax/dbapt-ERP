@@ -1,4 +1,5 @@
 import type { BudgetProfile, ManagedExpenseResolution } from "./expense-resolution-types";
+import { projectBudgetLabel } from "./expense-project";
 import { resolveBudgetProfileById } from "./budget-profile-lookup";
 
 export function projectAnnualExpenseBudget(profile: BudgetProfile, additionalAmount: number) {
@@ -23,7 +24,8 @@ export function refreshOpenExpenseResolutionBudgetSnapshots(
     if (resolution.approvalStatus === "승인완료") return resolution;
     const profile = resolveBudgetProfileById(resolution.budgetId, stored.budgetPeriod, budgetProfiles);
     if (!profile || (profile.monthlyBudgetAmount <= 0 && profile.currentAnnualBudgetAmount <= 0)) return resolution;
-    const currentIncluded = Boolean(
+    const project = projectBudgetLabel(resolution);
+    const currentIncluded = Boolean(project) || Boolean(
       profile.budgetId
       && resolution.budgetId === profile.budgetId
       && resolution.budgetMonth === `${stored.budgetPeriod}-01`
@@ -37,7 +39,7 @@ export function refreshOpenExpenseResolutionBudgetSnapshots(
     const pending = resolution.approvalStatus === "승인대기";
     const draft = resolution.approvalStatus === "작성중";
     const reservationCredit = reservationCredits[`${resolution.approvalDocumentId}:${profile.budgetId}`] ?? 0;
-    const additional = (draft && !profile.paidResolutionIds?.includes(resolution.id)) || (pending && !currentIncluded)
+    const additional = !project && ((draft && !profile.paidResolutionIds?.includes(resolution.id)) || (pending && !currentIncluded))
       ? Math.max(0, resolution.totalPaymentAmount - reservationCredit)
       : 0;
     const annual = projectAnnualExpenseBudget(profile, additional);
@@ -52,7 +54,7 @@ export function refreshOpenExpenseResolutionBudgetSnapshots(
         budgetCheckStatus: (annual?.remaining ?? remainingBudgetAmount) < 0 ? "예산초과" : budgetUsageRate >= 80 ? "주의" : "정상",
         budgetPeriod: stored.budgetPeriod,
         budgetUsageRate,
-        currentRequestAmount: resolution.totalPaymentAmount,
+        currentRequestAmount: project ? 0 : resolution.totalPaymentAmount,
         expectedUsedAmount,
         remainingBudgetAmount,
         annualRemainingAmount: annual?.remaining,

@@ -48,11 +48,11 @@ export const ResolutionRows = memo(function ResolutionRows({
     return (
       <tr key={resolution.id}>
         <td className={drafts ? styles.draftCell : undefined}>
-          {selection && <input type="checkbox" className={`relative z-10 size-4 cursor-pointer accent-blue-800`}
+          {selection && <input type="checkbox"
             aria-label={`${resolution.resolutionNo} 상신 선택`} disabled={selection.disabled}
             checked={checked} onChange={() => selection.set(checked ? selection.checked.filter(id => id !== resolution.id) : [...selection.checked, resolution.id])} />}
-          <p className="whitespace-nowrap text-xs tabular-nums">{resolution.actualExpenseDate || "—"}</p>
-          <p className="truncate text-[11px] text-[var(--color-stone)]" title={resolution.resolutionNo}>{resolution.resolutionNo}</p>
+          <p>{resolution.actualExpenseDate || "—"}</p>
+          <p title={resolution.resolutionNo}>{resolution.resolutionNo}</p>
         </td>
         <td>
           <button aria-current={selected || undefined} aria-label={`${resolution.resolutionNo} ${subject} 상세보기`} id={`expense-row-${resolution.id}`} onClick={() => { void openDetailModal(resolution.id); }}
@@ -75,7 +75,7 @@ export const ResolutionRows = memo(function ResolutionRows({
         <td className={styles.projectColumn} title={project || "프로젝트 확인 필요"}>
           {sameProject ? <span aria-label="건명과 동일">—</span> : project || "확인 필요"}
         </td>
-        <td className="whitespace-nowrap text-right text-xs font-bold tabular-nums sm:text-sm">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}
+        <td>{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}
           {followUp && <p className={styles.followUp} data-status={followUp}>{followUp}</p>}
         </td>
         <td className="px-1 py-2.5 text-center">

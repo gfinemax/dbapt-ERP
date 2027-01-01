@@ -65,6 +65,7 @@ export type BankDraftPreparationSelection = {
 };
 
 export type BankDraftBudget = {
+  projectFund?: "INCIDENTAL" | "REVIEW" | null;
   id: string;
   name: string;
   month: string;
@@ -72,7 +73,15 @@ export type BankDraftBudget = {
   remaining: number;
 };
 
-export type IncidentalFunding = { ceiling: number; external: number | null; approved: number; pending: number };
+export function draftBudgetLabel(budget: BankDraftBudget) {
+  return budget.projectFund === "INCIDENTAL" ? "사업비 › 부대비용" : budget.projectFund ? "사업비 항목 확인 필요" : budget.name;
+}
+
+export type IncidentalFunding = {
+  ceiling: number; external: number | null; approved: number; pending: number;
+  projectApproved?: number; projectPending?: number; projectCount?: number; reviewCount?: number;
+  revision?: number; confirmedAt?: string | null; externalFloor?: number;
+};
 export type IncidentalDocument = Pick<BankDraftPreparationRow, "id" | "number" | "updatedAt" | "version"> & { amount: number };
 
 export type AdjustmentInput = {
