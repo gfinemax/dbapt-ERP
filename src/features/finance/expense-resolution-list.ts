@@ -1,7 +1,7 @@
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
 
 export const expenseResolutionListFields = [
-  "id", "resolutionNo", "subject", "actualExpenseDate", "createdAt", "projectName", "author",
+  "id", "resolutionNo", "subject", "actualExpenseDate", "plannedPaymentDate", "createdAt", "projectName", "author",
   "vendorName", "representativeVendorName", "representativeAccountTitle", "operationExpenseDetail",
   "resolutionType", "expenseKind", "expenseType", "reason", "isPostApproval", "accountAllocations",
   "expenseItems", "totalPaymentAmount", "approvalStatus", "paymentStatus", "currentApprover",
@@ -12,7 +12,7 @@ export const expenseResolutionListFields = [
 
 // Only read for server-side submission previews. Never include these in normal list responses.
 export const draftReviewFields = [
-  "singleItems", "plannedPaymentDate", "resolutionMode", "inputMethod", "expenseBurdenType", "paymentAccountNo",
+  "singleItems", "resolutionMode", "inputMethod", "expenseBurdenType", "paymentAccountNo",
   "evidenceFiles", "evidenceAttached", "evidenceKind", "missingEvidenceReason", "postApprovalReason",
   "settlementManager", "originalResolutionId", "advancePaidAmount", "actualUsedAmount", "bankTransactions",
   "approvalLine", "budgetId", "expenseDetailId", "budgetItem", "budgetOverReason", "relatedContract", "relatedMeeting", "memo",
@@ -40,8 +40,8 @@ export const expenseResolutionAttentionOptions = [
 ] as const;
 export type ExpenseResolutionAttention = typeof expenseResolutionAttentionOptions[number]["value"];
 const financeMonthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
-export type ExpenseNameSort = `${"subject" | "vendor"}_${"asc" | "desc"}`;
-export type ExpenseResolutionSort = "updated_desc" | "expense_date_asc" | "expense_date_desc" | "project_asc" | "project_desc" | ExpenseNameSort;
+export type ExpenseNameSort = `${"subject" | "vendor" | "project"}_${"asc" | "desc"}`;
+export type ExpenseResolutionSort = "updated_desc" | "expense_date_asc" | "expense_date_desc" | ExpenseNameSort;
 export const defaultExpenseResolutionSort: ExpenseResolutionSort = "updated_desc";
 const expenseResolutionSorts = new Set<ExpenseResolutionSort>([
   defaultExpenseResolutionSort, "expense_date_asc", "expense_date_desc",

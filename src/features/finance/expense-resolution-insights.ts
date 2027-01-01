@@ -1,3 +1,4 @@
+import { expenseProject } from "./expense-project";
 import { canProcessPayment } from "./expense-payment-status";
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
 import { isExpenseResolutionDocument, type ExpenseResolutionAttention, type ExpenseResolutionListItem } from "./expense-resolution-list";
@@ -80,6 +81,7 @@ export function filterExpenseResolutions<T extends ExpenseResolutionListItem>(re
       resolution.resolutionNo,
       resolution.subject,
       getResolutionSubject(resolution),
+      expenseProject(resolution),
       resolution.projectName,
       resolution.author,
       resolution.currentApprover,

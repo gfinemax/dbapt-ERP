@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { expenseProject } from "./expense-project";
 import styles from "./expense-resolution-workspace.module.css";
 import { isExpenseResolutionDocument, type ExpenseResolutionListItem, type ExpenseResolutionListPage } from "./expense-resolution-list";
 import { expenseResolutionWorkLabel } from "./expense-resolution-insights";
@@ -31,7 +32,7 @@ export const ResolutionRows = memo(function ResolutionRows({
     const selection = drafts?.ids.includes(resolution.id) ? drafts : undefined;
     const checked = selection?.checked.includes(resolution.id);
     const subject = getResolutionSubject(resolution);
-    const project = resolution.projectName?.trim() || "";
+    const project = expenseProject(resolution);
     const sameProject = project === subject;
     const vendor = expenseVendorName(resolution) || "거래처 미입력";
     const account = resolution.operatingAccount || (resolution.expenseType === "운영비" ? getStoredAccountTitle(resolution) : "");
@@ -45,23 +46,23 @@ export const ResolutionRows = memo(function ResolutionRows({
       : accounting && (resolution.voucherStatus === "전표확정" || resolution.voucherStatus === "전표취소"
         ? resolution.voucherStatus : accounting[resolution.id] ?? "회계 검토");
     return (
-      <tr className={`relative ${selected ? "bg-[var(--color-morning-tint)]" : "hover:bg-[var(--color-cloud-veil)]"}`} key={resolution.id}>
-        <td className={`border-l-2 px-2 py-2.5 sm:px-3 ${drafts ? styles.draftCell : ""} ${selected ? "border-l-[var(--color-deep-cobalt)]" : "border-l-transparent"}`}>
+      <tr key={resolution.id}>
+        <td className={drafts ? styles.draftCell : undefined}>
           {selection && <input type="checkbox" className={`relative z-10 size-4 cursor-pointer accent-blue-800`}
             aria-label={`${resolution.resolutionNo} 상신 선택`} disabled={selection.disabled}
             checked={checked} onChange={() => selection.set(checked ? selection.checked.filter(id => id !== resolution.id) : [...selection.checked, resolution.id])} />}
           <p className="whitespace-nowrap text-xs tabular-nums">{resolution.actualExpenseDate || "—"}</p>
           <p className="truncate text-[11px] text-[var(--color-stone)]" title={resolution.resolutionNo}>{resolution.resolutionNo}</p>
         </td>
-        <td className="px-2 py-2.5 sm:px-3">
-          <button aria-current={selected || undefined} aria-label={`${resolution.resolutionNo} ${subject} 상세보기`} className="block w-full cursor-pointer truncate rounded text-left font-bold after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" id={`expense-row-${resolution.id}`} onClick={() => { void openDetailModal(resolution.id); }}
-            title={[subject, !sameProject && (project || "프로젝트 미지정"), vendor !== subject && vendor].filter(Boolean).join(" · ")} type="button">
+        <td>
+          <button aria-current={selected || undefined} aria-label={`${resolution.resolutionNo} ${subject} 상세보기`} id={`expense-row-${resolution.id}`} onClick={() => { void openDetailModal(resolution.id); }}
+            title={[subject, !sameProject && (project || "프로젝트 확인 필요"), vendor !== subject && vendor].filter(Boolean).join(" · ")} type="button">
             {subject}
           </button>
           {vendor !== subject || accountLabel || !sameProject ? (
             <p className={styles.rowMeta} title={[accountLabel, !sameProject && project, vendor !== subject && vendor].filter(Boolean).join(" · ")}>
               {accountLabel && <strong>{accountLabel}</strong>}
-              {!sameProject && <span className={styles.inlineProject}>{project || "프로젝트 미지정"}</span>}
+              {!sameProject && <span className={styles.inlineProject}>{project || "프로젝트 확인 필요"}</span>}
               {vendor !== subject && <span>{vendor}</span>}
             </p>
           ) : null}
@@ -71,10 +72,10 @@ export const ResolutionRows = memo(function ResolutionRows({
             <time dateTime={decision.actedAt}>{new Date(decision.actedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short", hourCycle: "h23" })}</time>
           </p> : null}
         </td>
-        <td className={styles.projectColumn} title={project || "프로젝트 미지정"}>
-          {sameProject ? <span aria-label="건명과 동일">—</span> : project || "미지정"}
+        <td className={styles.projectColumn} title={project || "프로젝트 확인 필요"}>
+          {sameProject ? <span aria-label="건명과 동일">—</span> : project || "확인 필요"}
         </td>
-        <td className="whitespace-nowrap px-2 py-2.5 text-right text-xs font-bold tabular-nums sm:px-3 sm:text-sm">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}
+        <td className="whitespace-nowrap text-right text-xs font-bold tabular-nums sm:text-sm">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}
           {followUp && <p className={styles.followUp} data-status={followUp}>{followUp}</p>}
         </td>
         <td className="px-1 py-2.5 text-center">

@@ -18,6 +18,7 @@ import { getExpenseComplianceSettings } from "@/features/finance/expense-complia
 import { getResolutionSubject } from "@/features/finance/expense-resolution-display";
 import { filterExpenseResolutions, type ExpenseResolutionFilters } from "@/features/finance/expense-resolution-insights";
 import { parseExpenseResolutionListRequest, type ExpenseResolutionListItem, type ExpenseResolutionListRequest } from "@/features/finance/expense-resolution-list";
+import { expenseProject, standardProject } from "@/features/finance/expense-project";
 import { listExpenseResolutionPageFromSupabase } from "@/features/finance/expense-resolution-repository";
 import { prepareBankDraftSubmissionsAction } from "../expense-authorizations/submission-preparation-actions";
 
@@ -46,7 +47,7 @@ export type DraftGroup = {
   rows: (BankDraftPreparationRow & { amount: number })[];
   classification?: { choices: VendorChoice[]; drafts: VendorDraft[]; available?: Record<string, number> };
   budgetRows?: BankDraftPreparationRow[];
-  supplements: (BankDraftPreparationSelection & { office?: boolean; number: string; subject: string; amount: number })[];
+  supplements: (BankDraftPreparationSelection & { office?: boolean; project?: string; number: string; subject: string; amount: number })[];
   repairs: { number: string; subject: string; amount: number; plan: RoutePlan }[];
   shortages: BankDraftBudgetShortage[];
   outside: string[];
@@ -105,7 +106,8 @@ export async function supplementActionableDrafts(range: Range, expected: BankDra
   }
   const { data, error } = await expenseDb().schema("finance").rpc("supplement_bank_drafts", {
     p_org: actor.organization_id, p_actor: actor.user_id, p_from: range.from, p_through: range.through,
-    p_expected: expected, p_excluded: outside, p_fields: values,
+    p_expected: expected, p_excluded: outside,
+    p_fields: { ...values, projectName: standardProject(values.projectName, range.from.slice(0, 4)) || values.projectName },
   });
   // These RPC failures reject the whole request. Do not expose raw database messages.
   if (error?.code === "P0001") {
@@ -258,7 +260,7 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
         }
         const check = reviewFields(draft, settings, row.budget);
         if (check.supplement) {
-          group.supplements.push({ ...(check.office ? { office: true } : {}), id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
+          group.supplements.push({ project: expenseProject(draft), ...(check.office ? { office: true } : {}), id: row.id, version: row.version, updatedAt: row.updatedAt, referenceDate: preview.date,
             number: draft.resolutionNo, subject: getResolutionSubject(draft), amount: draft.totalPaymentAmount });
         } else if (check.errors.length) {
           skipped.push({ id: draft.id, amount: draft.totalPaymentAmount, number: draft.resolutionNo, subject: getResolutionSubject(draft),

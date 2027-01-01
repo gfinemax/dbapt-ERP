@@ -13,9 +13,9 @@ describe("expense OCR form suggestions", () => {
           { itemName: "매장용 다이소로고 타포린백" },
         ],
       },
-      projectOptions: ["사무국 비품 구입", "사무국 운영관리"],
+      projectOptions: ["2026년 일반운영", "2026년 정기총회"],
     })).toEqual({
-      projectName: "사무국 비품 구입",
+      projectName: "2026년 일반운영",
       reason: "조합 운영에 필요한 에끌라깨끗한물티슈150매, 블랙위생백, 매장용 다이소로고 타포린백을(를) (주)아성다이소봉천본점에서 구입함",
       subject: "사무용품 및 소모품 구입",
     });

@@ -27,12 +27,9 @@ export function buildExpenseOcrFormSuggestions(input: {
     ? `${itemNames.slice(0, 3).map(summarizeItemName).join(", ")}${itemNames.length > 3 ? ` 외 ${itemNames.length - 3}종` : ""}`
     : subjectParts.join(" 및 ") || "필요 물품";
   const reason = `조합 운영에 필요한 ${itemSummary}을(를)${ocr.issuer ? ` ${ocr.issuer}에서` : ""} 구입함`;
-  const preferredProject = budgetLeaves.some((item) => /(사무용품|소모품|도서인쇄|사무등록)/.test(item))
-    ? "사무국 비품 구입"
-    : "사무국 운영관리";
 
   return {
-    projectName: input.projectOptions.includes(preferredProject) ? preferredProject : undefined,
+    projectName: input.projectOptions.find(name => /^\d{4}년 일반운영$/.test(name)),
     reason,
     subject: subject?.slice(0, 60),
   };

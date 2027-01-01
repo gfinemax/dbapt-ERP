@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { vendorForEntry } from "./vendor-classification";
 import { applyPurpose, classifyExpense, previousClassifications, purposes } from "./expense-entry-assistant";
 import { ExpenseProjectSelect } from "./expense-project-select";
+import { projectYear, standardProject } from "./expense-project";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
 import type { BudgetSnapshot, ResolutionFormState } from "./expense-resolution-types";
 import { approvalSkipReasons, transactionEvidenceTypeOptions } from "./expense-resolution-options";
@@ -66,10 +67,13 @@ export function ExpensePurposes({ form, options, favoriteKey, replace }: Common)
     </button>}
     {previous.length > 0 && <div className="grid gap-1 rounded-lg bg-blue-50 p-3">
       <b className="text-xs">같은 거래처의 승인 내역에서 분류 가져오기</b>
-      {previous.map(row => <button key={row.id} className="text-left text-sm text-blue-900 underline" type="button"
-        onClick={() => replace({ ...classifyExpense(form, row.detail, row.accountTitle), projectName: row.projectName || form.projectName })}>
-        {[row.detail.name, row.detail.accountTitle || row.accountTitle, row.projectName].filter(Boolean).join(" · ")}
-      </button>)}
+      {previous.map(row => {
+        const project = standardProject(row.projectName || "", projectYear(form)) || row.projectName;
+        return <button key={row.id} className="text-left text-sm text-blue-900 underline" type="button"
+          onClick={() => replace({ ...classifyExpense(form, row.detail, row.accountTitle), projectName: project || form.projectName })}>
+          {[row.detail.name, row.detail.accountTitle || row.accountTitle, project].filter(Boolean).join(" · ")}
+        </button>;
+      })}
     </div>}
   </section>;
 }
@@ -171,7 +175,7 @@ export function ExpenseQuickEntry({ form, options, favoriteKey, replace, onChang
           <option value="">등록된 운영비 항목 선택</option>
           {details.map(d => <option key={d.id} value={d.id}>{d.name} · {withdrawalDetailAccount(d)} · {d.budgetItem}</option>)}
         </select></label>
-        <ExpenseProjectSelect value={form.projectName} className={field} placeholder="프로젝트 선택" onChange={v => onChange("projectName", v)} />
+        <ExpenseProjectSelect year={projectYear(form)} value={form.projectName} className={field} placeholder="프로젝트 선택" onChange={v => onChange("projectName", v)} />
         <label>기안 생략 사유<select className={field} value={form.approvalSkipReason} onChange={e => onChange("approvalSkipReason", e.target.value)}>
           <option value="">근거 선택</option>{approvalSkipReasons.map(r => <option key={r}>{r}</option>)}
         </select></label>

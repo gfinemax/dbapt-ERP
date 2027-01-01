@@ -151,11 +151,11 @@ it("reads approval history only for legacy candidates and keeps an outdated appr
   expect(fetchPage).toHaveBeenCalledTimes(2);
 });
 
-it.each(["총회 & 안내", ""])("filters project '%s' and orders before pagination in one query", async project => {
+it("filters a custom project and orders before pagination in one query", async () => {
+  const project = "총회 & 안내";
   const fetchPage = vi.fn(async (input: RequestInfo | URL) => {
     const params = new URL(String(input)).searchParams;
-    if (project) expect(params.get("project_name")).toBe("eq." + project);
-    else expect(params.get("or")).toContain('project_name.is.null,project_name.eq.""');
+    expect(params.get("project_name")).toBe("eq." + project);
     expect(params.get("order")).toBe("project_name.desc.nullslast,resolution_no.asc,id.asc");
     expect(params.get("offset")).toBe("25");
     expect(params.get("limit")).toBe("25");
@@ -193,6 +193,41 @@ it.each([
     user_id: "user", organization_id: "org", active: true, display_name: "담당자", permissions: ["ADMIN"],
   });
   expect(result?.pagination).toMatchObject({ attention, total: 27, totalPages: 2 });
+});
+
+it.each([
+  { project: "2026년 일반운영", q: "", page: "2", ids: ["legacy"], total: 2 },
+  { project: "", q: "", page: "1", ids: ["unresolved"], total: 1 },
+  { project: undefined, q: "2026년 일반운영", page: "1", ids: ["blank"], total: 2 },
+  { project: undefined, q: "", page: "2", ids: ["blank"], total: 4 },
+])("applies display projects before pagination for $project and $q", async ({ project, q, page, ids, total }) => {
+  const rows = [
+    { id: "legacy", projectName: "사무국 운영관리", resolutionNo: "3" },
+    { id: "previous", projectName: "사무국 운영관리", actualExpenseDate: "2025-10-01", resolutionNo: "1" },
+    { id: "blank", projectName: "", resolutionNo: "2" },
+    { id: "unresolved", projectName: "", subject: "총회 경비", resolutionNo: "4" },
+  ].map(row => expenseResolutionFixture(row));
+  db.mockReturnValue(createClient("https://local.invalid", "test", {
+    auth: { persistSession: false, autoRefreshToken: false, storageKey: "normalized-project" },
+    global: { fetch: async input => {
+      const params = new URL(String(input)).searchParams;
+      expect(params.get("organization_id")).toBe("eq.org");
+      expect(params.get("project_name")).toBeNull();
+      if (project === "") expect(params.get("or")).toContain("project_name.is.null");
+      if (!params.has("id")) {
+        expect(params.get("select")).toContain("plannedPaymentDate");
+        return Response.json(project === "" ? rows.filter(row => !row.projectName) : rows);
+      }
+      expect(params.get("id")).toBe("in.(" + ids.join(",") + ")");
+      return Response.json(rows.filter(row => ids.includes(row.id)));
+    } },
+  }));
+  const request = parseExpenseResolutionListRequest({ project, q, page, sort: "project_asc" });
+  const result = await listExpenseResolutionPageFromSupabase({ ...request, pageSize: 1 }, {
+    user_id: "user", organization_id: "org", active: true, display_name: "담당자", permissions: ["PAY"],
+  });
+  expect(result?.items.map(row => row.id)).toEqual(ids);
+  expect(result?.pagination.total).toBe(total);
 });
 
 it.each(["actionable", "mine"] as const)("sorts all matching %s rows before taking the page and restores order after hydration", async scope => {

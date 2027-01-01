@@ -17,7 +17,7 @@ vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseActor
 vi.mock("../expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare }));
 
 const viewer = { active: true, display_name: "오학동", organization_id: "org", user_id: "author", permissions: ["ADMIN"] };
-const search = { sort: "expense_date_asc" as const, month: "2025-10", query: "쿠팡", attention: "evidence" as const, project: "사무국 운영관리" };
+const search = { sort: "expense_date_asc" as const, month: "2025-10", query: "쿠팡", attention: "evidence" as const, project: "2025년 일반운영" };
 const date = "2025-10-28";
 const updatedAt = "2025-10-29T00:00:00+00:00";
 const binding = { author_user_id: "author", version: 3, steps: [] };
@@ -56,7 +56,8 @@ it("applies the actionable query across pages, then intersects the detail filter
   expect(actor).toHaveBeenCalledWith("MANAGE");
   const params = calls[0].searchParams;
   expect(params.get("own.author_user_id")).toBe("eq.author");
-  expect(params.get("project_name")).toBe("eq.사무국 운영관리");
+  expect(params.get("project_name")).toBeNull();
+  expect(params.get("select")).toContain("projectName:resolution_data->projectName");
   expect(params.getAll("or").join()).toContain("쿠팡");
   expect(params.getAll("or").join()).toContain("evidenceAttached");
   expect(params.getAll("actual_expense_date")).toEqual(["gte.2025-10-01", "lt.2025-11-01"]);
@@ -105,7 +106,8 @@ it("validates supplement input and author before calling the versioned draft com
   rpc.mockResolvedValueOnce({ data: 1 });
   expect(await supplementActionableDrafts(range, expected, ["other"], fields)).toBe(1);
   expect(rpc).toHaveBeenCalledExactlyOnceWith("supplement_bank_drafts", {
-    p_org: "org", p_actor: "author", p_from: date, p_through: date, p_expected: expected, p_excluded: ["other"], p_fields: fields,
+    p_org: "org", p_actor: "author", p_from: date, p_through: date, p_expected: expected, p_excluded: ["other"],
+    p_fields: { ...fields, projectName: "2025년 일반운영" },
   });
   await expect(supplementActionableDrafts(range, expected, [], fields)).rejects.toThrow("검증");
 });
@@ -119,13 +121,14 @@ it("accepts new project names within the storage limit and rejects empty or inva
   rpc.mockResolvedValueOnce({ data: 1 });
   await supplementActionableDrafts(range, expected, [], { ...fields, projectName: " 2027  임시총회  " });
   expect(rpc).toHaveBeenCalledWith("supplement_bank_drafts", expect.objectContaining({
-    p_fields: { ...fields, projectName: "2027 임시총회" },
+    p_fields: { ...fields, projectName: "2025년 임시총회" },
   }));
 });
 
 it("freezes only matching own bank drafts across pages using lightweight rows", async () => {
   const matches = await selectMatchingBankDrafts({ search, filters: { vendor: "쿠팡" } });
-  expect(calls[0].searchParams.get("project_name")).toBe("eq.사무국 운영관리");
+  expect(calls[0].searchParams.get("project_name")).toBeNull();
+  expect(calls[0].searchParams.get("select")).toContain("projectName:resolution_data->projectName");
   expect(matches).toEqual(drafts.filter((_, i) => i !== 1 && i !== 2)
     .map(({ id, totalPaymentAmount }) => ({ id, totalPaymentAmount })));
   expect(calls.filter(url => url.searchParams.has("id"))).toHaveLength(2);

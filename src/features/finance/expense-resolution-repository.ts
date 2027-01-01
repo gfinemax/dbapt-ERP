@@ -1,4 +1,5 @@
 import { isExpenseNameSort, sortExpenseNames, type ExpenseNameRow } from "./expense-resolution-name-sort";
+import { expenseProject, projectNameOptions, standardProject } from "./expense-project";
 import { inboxPage, type InboxIndexRow, type InboxQuery } from "./expense-inbox-list";
 import { getResolutionSubject, type ExpenseSubjectFields } from "./expense-resolution-display";
 import { expenseSubjectColumns } from "./expense-subject-index";
@@ -354,12 +355,45 @@ export async function listExpenseResolutionPageFromSupabase(
   const submittedOnly = mine && request.submittedOnly === true;
   const documentColumns = expenseResolutionListFields.map((field) => `${field}:resolution_data->${field}`).join(",");
   const listSelection = `${documentColumns},operating_account_2026,binding:expense_authorization_bindings${mine ? "!inner" : ""}(author_user_id,steps,version)`;
-  const nameSort = isExpenseNameSort(request.sort) ? request.sort : undefined;
-  const indexFields = nameSort?.startsWith("subject_")
+  const projectSort = request.sort.startsWith("project_");
+  const derivedProject = request.project === "" || (request.project !== undefined && standardProject(request.project) === request.project);
+  // A custom project is already identical on every matching row. Aliases must be grouped before tie-breaking.
+  const fixedProject = projectSort && request.project !== undefined && !derivedProject;
+  const nameSort = isExpenseNameSort(request.sort) && !fixedProject ? request.sort : undefined;
+  const searchPattern = getExpenseResolutionSearchPattern(request.query);
+  // Keep normal searches in Postgres. Only derived names can match a term missing from all stored fields.
+  const tokens = searchPattern.toLowerCase().split("%");
+  function matches(value: string | undefined, parts = tokens) {
+    if (!value) return false;
+    const text = value.normalize("NFKC").toLowerCase();
+    let start = 0;
+    for (const part of parts) {
+      const found = text.indexOf(part, start);
+      if (found < 0) return false;
+      start = found + part.length;
+    }
+    return true;
+  }
+  const templateTokens = tokens.map(token => token.replace(/\d/g, "0"));
+  const projectSearch = Boolean(searchPattern) && projectNameOptions("0000").some(name => standardProject(name) && matches(name, templateTokens));
+  const useIndex = Boolean(nameSort) || derivedProject || projectSearch;
+  function inProject(row: ExpenseNameRow & Partial<Pick<ExpenseResolutionListItem, "author" | "currentApprover">>) {
+    if (derivedProject && expenseProject(row) !== request.project) return false;
+    return !projectSearch || [expenseProject(row), row.projectName, row.resolutionNo, row.subject, row.author,
+      row.currentApprover, row.vendorName, row.representativeVendorName, JSON.stringify(row.accountAllocations)]
+      .some(value => matches(value));
+  }
+  const sortFields = nameSort?.startsWith("subject_")
     ? ["id", "resolutionNo", "subject", "approvalStatus", "actualExpenseDate", "resolutionType", "expenseKind",
       "isPostApproval", "accountAllocations", "reason", "projectName", "operationExpenseDetail", "vendorName", "representativeVendorName"]
     : ["id", "resolutionNo", "vendorName", "representativeVendorName"];
-  const workFields = nameSort ? [...new Set([...actionableListFields, ...indexFields])] : actionableListFields;
+  const indexFields = [...new Set([
+    ...sortFields,
+    ...((nameSort && projectSort) || derivedProject || projectSearch
+      ? ["projectName", "actualExpenseDate", "plannedPaymentDate", "createdAt", "expenseType", "subject", "reason"] : []),
+    ...(projectSearch ? ["author", "currentApprover", "accountAllocations"] : []),
+  ])];
+  const workFields = useIndex ? [...new Set([...actionableListFields, ...indexFields])] : actionableListFields;
   const indexColumns = indexFields.map(field => `${field}:resolution_data->${field}`).join(",");
   const indexSelection = `${indexColumns},binding:expense_authorization_bindings${mine ? "!inner" : ""}()`;
   const selection = (list: string) => submittedOnly
@@ -373,7 +407,7 @@ export async function listExpenseResolutionPageFromSupabase(
     let query = supabase
       .schema(expenseResolutionRepositorySchema)
       .from("expense_resolutions")
-      .select(columns, actionable || nameSort ? undefined : { count: "exact" })
+      .select(columns, actionable || useIndex ? undefined : { count: "exact" })
       .eq("binding.organization_id", actor.organization_id)
       .eq("organization_id", actor.organization_id)
       .is("deleted_at", null);
@@ -400,13 +434,12 @@ export async function listExpenseResolutionPageFromSupabase(
         .order("id", { ascending: false, referencedTable: "my_decisions" })
         .limit(1, { referencedTable: "my_decisions" });
     }
-    if (request.project !== undefined) {
-      query = request.project === ""
-        ? query.or('project_name.is.null,project_name.eq.""')
-        : query.eq("project_name", request.project);
+    if (request.project === "") {
+      query = query.or('project_name.is.null,project_name.eq.""');
+    } else if (request.project !== undefined && !derivedProject) {
+      query = query.eq("project_name", request.project);
     }
-    const searchPattern = getExpenseResolutionSearchPattern(request.query);
-    if (searchPattern) {
+    if (searchPattern && !projectSearch) {
       const pattern = `%${searchPattern}%`;
       query = query.or([
         `resolution_no.ilike.${pattern}`,
@@ -456,7 +489,7 @@ export async function listExpenseResolutionPageFromSupabase(
     }
     return query;
   };
-  const query = filteredQuery(selection(nameSort ? indexSelection : listSelection));
+  const query = filteredQuery(selection(useIndex ? indexSelection : listSelection));
   const ascending = request.sort.endsWith("_asc");
   const orderedQuery = request.sort.startsWith("project_")
     ? query.order("project_name", { ascending, nullsFirst: false }).order("resolution_no").order("id")
@@ -493,7 +526,8 @@ export async function listExpenseResolutionPageFromSupabase(
     total = 0;
     const batchSize = 150;
     for (let from = 0; ; from += batchSize) {
-      const { rows } = await readRange<ExpenseResolutionWorkRow & ExpenseNameRow>(from, batchSize);
+      const batch = await readRange<ExpenseResolutionWorkRow & ExpenseNameRow>(from, batchSize);
+      const rows = batch.rows.filter(inProject);
       const [workflows, approvalHistories] = await Promise.all([
         getActionableResolutionWorkflows(supabase, actor, rows),
         getLegacyWorkApprovalHistories(supabase, actor, rows),
@@ -513,7 +547,7 @@ export async function listExpenseResolutionPageFromSupabase(
         else if (request.allActionable || (total >= offset && pageLabels.size < request.pageSize)) pageLabels.set(row.id, workLabel);
         total++;
       }
-      if (rows.length < batchSize) break;
+      if (batch.rows.length < batchSize) break;
     }
     if (nameSort) {
       const sorted = sortExpenseNames(candidates, nameSort);
@@ -543,17 +577,17 @@ export async function listExpenseResolutionPageFromSupabase(
     });
   } else {
     let rows: ExpenseResolutionListRow[];
-    if (nameSort) {
-      // Derive titles before pagination, then load just the page with the same filters.
+    if (useIndex) {
+      // Derive titles and projects before pagination, then load just the matching page.
       const index: ExpenseNameRow[] = [];
       const size = 500;
       for (let from = 0; ; from += size) {
         const batch = await readRange<ExpenseNameRow>(from, size);
-        index.push(...batch.rows);
+        index.push(...batch.rows.filter(inProject));
         if (batch.rows.length < size) break;
       }
       total = index.length;
-      const ids = sortExpenseNames(index, nameSort).slice(offset, offset + request.pageSize).map(row => row.id);
+      const ids = (nameSort ? sortExpenseNames(index, nameSort) : index).slice(offset, offset + request.pageSize).map(row => row.id);
       rows = [];
       if (ids.length) {
         const { data, error } = await filteredQuery(selection(listSelection)).in("id", ids)

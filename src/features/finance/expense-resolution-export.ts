@@ -1,3 +1,4 @@
+import { expenseProject } from "./expense-project";
 import { formatExpenseResolutionAmount } from "./expense-resolution-data";
 import { getResolutionSubject, getResolutionOverBudgetAmount } from "./expense-resolution-display";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
@@ -57,7 +58,7 @@ function buildExpenseResolutionExportRow(resolution: ManagedExpenseResolution) {
     resolution.resolutionNo,
     getResolutionSubject(resolution),
     getResolutionTypeLabel(resolution.resolutionType),
-    resolution.projectName || "-",
+    expenseProject(resolution) || "-",
     resolution.createdAt,
     resolution.author,
     resolution.plannedPaymentDate,

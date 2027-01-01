@@ -72,21 +72,7 @@ export const approvalSkipReasons = [
   "기존 계약에 따른 지급",
 ];
 
-export const projectNameOptions = [
-  "사무국 비품 구입",
-  "사무국 운영관리",
-  "2026년 정기총회 준비",
-  "2026 임시총회",
-  "이사회 운영",
-  "동작구청 실태조사 대응",
-  "업무대행계약 해지 대응",
-  "조합원 현행화 작업",
-  "탈퇴·자격상실 환불관리",
-  "제3차 사업부지 매입 추진",
-  "홈페이지·ERP 구축",
-  "세무·회계 정비",
-  "기타",
-];
+export { projectNameOptions } from "./expense-project";
 
 export const batchEvidenceTypeOptions = ["세금계산서", "계산서", "카드영수증", "현금영수증", "계좌이체확인증", "견적서", "계약서", "의결서", "기타"];
 

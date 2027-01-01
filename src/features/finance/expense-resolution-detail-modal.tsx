@@ -1,5 +1,6 @@
 "use client";
 
+import { expenseProject } from "./expense-project";
 import { canProcessPayment } from "./expense-payment-status";
 import { paymentLabel, accountDisplay } from "./expense-tax";
 
@@ -412,7 +413,7 @@ export function ExpenseResolutionDetailWorkspace({
             </section>
             <dl className={`mt-4 divide-y divide-[var(--color-soft-border)] ${detailSurface} px-4 text-sm`}>
               {([
-                ["프로젝트명", resolution.projectName?.trim() || "미입력"],
+                ["프로젝트명", expenseProject(resolution) || "확인 필요"],
                 ...(projectBudget ? [
                   ["예산집행", projectBudget],
                   ["예산귀속", resolution.budgetItem || "미지정"],
@@ -525,7 +526,7 @@ export function ExpenseResolutionDetailWorkspace({
                   </div>
                   <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                     <InlineFact label="지출내용" value={getResolutionSubject(resolution)} />
-                    <InlineFact label="프로젝트명" value={resolution.projectName?.trim() || "미입력"} />
+                    <InlineFact label="프로젝트명" value={expenseProject(resolution) || "확인 필요"} />
                     {projectBudget && <InlineFact label="예산집행" value={projectBudget} />}
                     <InlineFact label="계정과목" value={accountValue} />
                     <InlineFact label="예산귀속" value={resolution.budgetItem || "미지정"} />
@@ -1000,7 +1001,7 @@ export function ExpenseResolutionDetailModal({
             <>
               <DetailSection title="프로젝트 일괄 지출결의 요약" wide>
                 <DetailItem label="작성방식" value={getResolutionTypeFullLabel(resolution.resolutionType)} />
-                <DetailItem label="프로젝트/사업과제" value={resolution.projectName || "-"} />
+                <DetailItem label="프로젝트/사업과제" value={expenseProject(resolution) || "확인 필요"} />
                 <DetailItem label="대표 계정항목" value={getResolutionAccountTitle(resolution)} />
                 <DetailItem label="대표 거래처" value={resolution.representativeVendorName} />
                 <DetailItem label="총지급액" value={formatExpenseResolutionAmount(resolution.totalPaymentAmount)} />

@@ -82,6 +82,27 @@
 .projectFilter { width: clamp(140px, 22cqi, 210px); }
 .projectSort { display: grid; place-items: center; width: 34px; font-weight: 700; }
 .projectColumn { display: none; }
+.list tbody tr { position: relative; }
+.list tbody tr:hover { background: var(--color-cloud-veil); }
+.list tbody tr:has([aria-current=true]) { background: var(--color-morning-tint); }
+.list td:first-child { border-left: 2px solid transparent; }
+.list tr:has([aria-current=true]) td:first-child { border-left-color: var(--color-deep-cobalt); }
+.list td:not(:last-child) { padding: 10px 8px; }
+@media (min-width: 40rem) {
+  .list td:not(:last-child) { padding-inline: 12px; }
+}
+.list td > button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-radius: 4px;
+  text-align: left;
+  font-weight: 700;
+}
+.list td > button::after { content: ""; position: absolute; inset: 0; }
+.list td > button:hover { text-decoration: underline; }
 .rowMeta {
   display: flex;
   margin-top: 2px;
@@ -255,7 +276,7 @@
     align-items: center;
     padding: 6px 8px;
   }
-  .list :is(th, td) { width: auto; min-width: 0; padding: 3px; }
+  .list :is(th, td), .list td:not(:last-child) { width: auto; min-width: 0; padding: 3px; }
   .list thead tr { grid-template-columns: auto 1fr auto; gap: 8px; }
   .list th:last-child { display: none; }
   .list td:first-child { display: flex; gap: 6px; align-items: center; border: none; }

@@ -8,7 +8,7 @@ import type { BudgetProfile, ManagedExpenseResolution, ResolutionFormState } fro
 import { withdrawalDetailAccount } from "./expense-withdrawal-draft";
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
 
-const office = "사무국 운영관리";
+import { expenseProject, projectYear, standardProject } from "./expense-project";
 export const purposes = [
   ["직원 식대", "WELFARE-MEAL", "사무국 직원 식대 지출", "사무국 직원 식대로 지출함."],
   ["사무용품", "GENERAL-SUPPLIES", "사무용품 구입", "사무국 업무에 필요한 사무용품을 구입함."],
@@ -17,7 +17,7 @@ export const purposes = [
   ["통신비", "PUBLIC-COMM", "사무실 통신비 지급", "사무국 업무용 통신 요금을 지급함."],
   ["사무실 임대료", "GENERAL-RENT", "사무실 임대료 지급", "조합 사무실 임대료를 지급함."],
   ["공공요금", "PUBLIC-UTILITY", "사무실 공공요금 지급", "사무실 운영에 필요한 공공요금을 지급함."],
-  ["이사회 식대", "MEETING-BOARD", "이사회 식대 지출", "이사회 개최에 따른 식대로 지출함.", "이사회 운영"],
+  ["이사회 식대", "MEETING-BOARD", "이사회 식대 지출", "이사회 개최에 따른 식대로 지출함.", "이사회"],
   ["업무추진비", "BUSINESS-PROMOTION", "업무추진비 지출", ""],
   ["총회 인쇄비", "GENERAL-PRINT", "총회 자료 인쇄", "총회 진행에 필요한 자료를 인쇄함.", ""],
   ["직원 급여", "LABOR-STAFF-SALARY", "직원 급여 지급", "사무국 직원 급여를 지급함."],
@@ -65,7 +65,8 @@ export function applyPurpose(form: ResolutionFormState, purpose: Purpose, detail
   const subject = (month && ["GENERAL-RENT", "LABOR-STAFF-SALARY", "LABOR-STATUTORY"].includes(code) ? month + "월 " : "") + title;
   return {
     ...classifyExpense(form, detail), subject, reason,
-    projectName: project ?? (purposes.some(p => p[4] && p[4] === form.projectName && p[2] === form.subject) ? "" : form.projectName),
+    projectName: project !== undefined ? standardProject(project, projectYear(form)) || project
+      : purposes.some(p => p[4] && form.projectName.endsWith(p[4]) && p[2] === form.subject) ? "" : form.projectName,
     singleItems: form.singleItems.map(item => !item.itemName || purposes.some(p => p[2] === item.itemName) ? { ...item, itemName: title } : item),
   };
 }
@@ -108,7 +109,8 @@ export function withOperatingDefaults(form: ResolutionFormState, options: Expens
   const policy = evaluateDirectExpensePolicy({ ...form, amount, approvalLine, source: form.creationSource }, options.directExpenseSettings);
   if (error || policy.decision !== "ALLOWED") return form;
   const special = /총회|이사회|대의원회|실태조사|사업부지|조합원 환불/.test([form.subject, form.reason, form.memo, form.operationExpenseDetail].join(" "));
-  const projectName = form.projectName || (special ? "" : office);
+  const office = standardProject("일반운영", projectYear(form));
+  const projectName = form.projectName || (special ? "" : expenseProject(form));
   const basis = form.quickPaymentMethod === "AUTO_DEBIT" ? "정기·반복 지출" : "승인 예산 내 일상 지출";
   const approvalSkipReason = form.approvalSkipReason || (!special && projectName === office ? basis : "");
   return projectName === form.projectName && approvalSkipReason === form.approvalSkipReason

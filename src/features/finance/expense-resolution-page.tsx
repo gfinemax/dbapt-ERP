@@ -95,6 +95,7 @@ import { currentUserName, currentUser, transactionEvidenceTypeOptions, evidenceT
 import type { DraftSelection } from "./draft-selection-bar";
 import { ResolutionRows } from "./expense-resolution-rows";
 import { ResolutionProjectFilter } from "./expense-resolution-project-filter";
+import { expenseProject } from "./expense-project";
 import { ExpenseResolutionSplitter } from "./expense-resolution-splitter";
 import styles from "./expense-resolution-workspace.module.css";
 import { prepareResolutionForSave } from "./expense-resolution-save";
@@ -536,8 +537,10 @@ export function ExpenseResolutionPage({
     && rawForm.accountAllocations.length === 1 && savedAccount && savedAccount === rawForm.operationExpenseDetail
     && formOptions.accountBudgetLinks?.some(link => link.accountTitle === savedAccount)
     ? changeAllocationAccount(rawForm, 0, savedAccount, formOptions, budgetProfiles) : rawForm;
+  const projectLabel = isFormOpen ? expenseProject(editableForm) : rawForm.projectName;
+  const namedForm = projectLabel === editableForm.projectName ? editableForm : { ...editableForm, projectName: projectLabel };
   const formState = isFormOpen && !isFormBudgetLoading && !activeFormBudget?.error
-    ? withOperatingDefaults(editableForm, formOptions, budgetProfiles, formEditingResolution) : rawForm;
+    ? withOperatingDefaults(namedForm, formOptions, budgetProfiles, formEditingResolution) : namedForm;
   const preferenceKey = `expense-entry:v1:${viewer?.organization_id ?? "local"}:${viewer?.user_id ?? currentUserName}`;
   const pendingKey = preferenceKey + ":budget-review";
   const [pendingIds, setPendingIds] = useState<string[]>([]);

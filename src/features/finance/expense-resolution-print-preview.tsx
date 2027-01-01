@@ -1,5 +1,6 @@
 "use client";
 
+import { expenseProject } from "./expense-project";
 import { accountDisplay } from "./expense-tax";
 
 import { X } from "lucide-react";
@@ -311,7 +312,7 @@ export function ExpenseResolutionPrintPreviewModal({
   const reasonText = resolution.reason.trim() || "지출사유 미입력";
   const warningTextClass = "font-bold text-[var(--color-tangerine)]";
   const isBatchResolution = resolution.resolutionType === "BATCH";
-  const projectName = resolution.projectName?.trim();
+  const projectName = expenseProject(resolution);
   const projectBudget = projectBudgetLabel(resolution);
   const expenseTiming = getExpenseDisplayTiming(resolution);
   const expenseDate = (expenseTiming === "ADVANCE"
@@ -586,7 +587,7 @@ export function ExpenseResolutionPrintPreviewModal({
                   <div>
                     <h3 className="text-xl font-bold">세부 지출내역 (계속)</h3>
                     <p className="mt-1 font-semibold">{resolution.resolutionNo} · {subject}</p>
-                    {isBatchResolution ? <p className="mt-1 text-xs text-[var(--color-stone)]">프로젝트: {resolution.projectName || "프로젝트 미입력"}</p> : null}
+                    {isBatchResolution ? <p className="mt-1 text-xs text-[var(--color-stone)]">프로젝트: {projectName || "프로젝트 미입력"}</p> : null}
                   </div>
                   <p className="text-xs font-semibold text-[var(--color-stone)]">{pageIndex + 2} / {totalPrintPages} 페이지</p>
                 </div>
@@ -631,7 +632,7 @@ export function ExpenseResolutionPrintPreviewModal({
             <div>
               <h3 className="text-xl font-bold">세부 지출내역 (계속)</h3>
               <p className="mt-1 font-semibold">{resolution.resolutionNo} · {subject}</p>
-              {isBatchResolution ? <p className="mt-1 text-xs text-[var(--color-stone)]">프로젝트: {resolution.projectName || "프로젝트 미입력"}</p> : null}
+              {isBatchResolution ? <p className="mt-1 text-xs text-[var(--color-stone)]">프로젝트: {projectName || "프로젝트 미입력"}</p> : null}
             </div>
             <p className="text-xs font-semibold text-[var(--color-stone)]">측정용 페이지</p>
           </div>

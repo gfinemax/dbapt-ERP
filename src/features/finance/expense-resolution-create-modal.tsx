@@ -6,6 +6,7 @@ import { ExpenseEntryRecovery } from "./expense-entry-recovery";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
 import { finishFinanceTask } from "./finance-timing";
 import { ExpenseProjectSelect as ProjectSelect } from "./expense-project-select";
+import { projectYear } from "./expense-project";
 import type { ExpenseResolutionListItem } from "./expense-resolution-list";
 import { cardMethods } from "./expense-tax";
 
@@ -436,7 +437,7 @@ export function ExpenseResolutionCreateModal({
     ? buildExpenseOcrFormSuggestions({
         budgetItems: formState.accountAllocations.map((allocation) => allocation.budgetItem).filter(Boolean),
         ocr: latestEvidenceFile.ocrData,
-        projectOptions: projectNameOptions,
+        projectOptions: projectNameOptions(projectYear(formState)),
       })
     : {};
   const getReviewSuggestion = (label: string) => label === "건명 입력"
@@ -1161,7 +1162,7 @@ export function ExpenseResolutionCreateModal({
               <p className="rounded-lg border border-[var(--color-soft-border)] bg-white px-4 py-3 text-sm font-semibold text-[var(--color-stone)] col-span-full">
                 작성자는 로그인 사용자 기준으로 자동 입력되며 결재선과 별도로 관리됩니다.
               </p>
-              <ProjectSelect id="expense-project-name" className={`${expenseFieldClass} mt-1 block w-full`}
+              <ProjectSelect year={projectYear(formState)} id="expense-project-name" className={`${expenseFieldClass} mt-1 block w-full`}
                 placeholder="선택" value={formState.projectName} onChange={name => onChange("projectName", name)} />
               {formState.expenseTiming === "ADVANCE" ? (
                 <label className={expenseLabelClass}>

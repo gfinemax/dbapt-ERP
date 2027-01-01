@@ -3,8 +3,10 @@
 import { useEffect, useId, useState } from "react";
 import { listExpenseProjectNames } from "@/app/finance/expense-resolutions/project-names";
 import { normalizeExpenseProjectName, projectNameOptions } from "./expense-resolution-options";
+import { standardProject } from "./expense-project";
 
-export function ExpenseProjectSelect({ id, className, placeholder, value, onChange }: {
+export function ExpenseProjectSelect({ id, className, placeholder, value, onChange, year }: {
+  year: string;
   id?: string;
   className: string;
   placeholder: string;
@@ -20,7 +22,7 @@ export function ExpenseProjectSelect({ id, className, placeholder, value, onChan
     listExpenseProjectNames().then(setSaved, () => setSaved(null));
   }, []);
 
-  const options = new Set([...projectNameOptions, ...saved ?? []]);
+  const options = new Set([...projectNameOptions(year), ...saved ?? []]);
   if (value && !adding) options.add(value);
   // A blank space cannot be a normalized project name.
   const create = " ";
@@ -47,8 +49,12 @@ export function ExpenseProjectSelect({ id, className, placeholder, value, onChan
     {(adding || editing) && <input autoFocus id={editing ? id ?? fieldId : undefined} className={className}
       aria-label={editing ? "수정할 프로젝트명" : "새 프로젝트명"} maxLength={100}
       placeholder={editing ? "프로젝트명 입력" : "새 프로젝트명 입력 · 저장 후 목록에 추가"}
-      value={value} onChange={event => onChange(event.target.value)}
-      onBlur={() => onChange(normalizeExpenseProjectName(value))} />}
+      defaultValue={original ?? ""} onChange={event => onChange(event.target.value)}
+      onBlur={event => {
+        const name = normalizeExpenseProjectName(event.target.value);
+        event.target.value = standardProject(name, year) || name;
+        onChange(event.target.value);
+      }} />}
     {editing && <p className="mt-1 text-xs font-normal text-slate-600">저장하는 결의서에만 적용됩니다.</p>}
   </div>;
 }

@@ -223,7 +223,7 @@ it("includes both paid 47,000 won drafts and shows the shared annual shortage on
 });
 
 it("applies the active project to all-page draft selection and clears checks when switching projects", async () => {
-  const project = "사무국 운영관리";
+  const project = "2026년 일반운영";
   render(<ExpenseResolutionPage viewer={viewer} initialListPage={{ ...page, project }}
     initialResolutions={[{ ...draft, projectName: project }]} />);
   fireEvent.click(await screen.findByLabelText("현재 페이지 선택"));
@@ -279,7 +279,7 @@ it("defaults the office and reason only for eligible routine drafts", async () =
     groups: [{ range, date, repairs: [], shortages: [], outside: [], rows: [], supplements }] });
   await reviewPage([another, except]);
   fireEvent.click(await screen.findByLabelText("지결-3 보완 선택"));
-  expect(screen.getByLabelText("프로젝트/사업과제")).toHaveValue("사무국 운영관리");
+  expect(screen.getByLabelText("프로젝트/사업과제")).toHaveValue("2026년 일반운영");
   expect(screen.getByLabelText("기안 생략 사유")).toHaveValue("승인 예산 내 일상 지출");
   expect(screen.getByLabelText("사후결의 사유")).toHaveValue("통장 출금내역을 확인하여 사후결의함.");
   expect(screen.getByLabelText("증빙 미첨부 사유")).toHaveValue("영수증 대신 연결된 통장 출금내역을 대체증빙으로 사용함.");
@@ -307,8 +307,8 @@ it("requires deliberate selection and four fields, then rechecks before offering
   fireEvent.click(screen.getByLabelText("지결-4 보완 선택"));
   const projects = screen.getByLabelText("프로젝트/사업과제");
   expect(await within(projects).findByRole("option", { name: "주민 설명회" })).toBeInTheDocument();
-  fireEvent.change(projects, { target: { value: "2026 임시총회" } });
-  expect(projects).toHaveValue("2026 임시총회");
+  fireEvent.change(projects, { target: { value: "2026년 임시총회" } });
+  expect(projects).toHaveValue("2026년 임시총회");
   fireEvent.change(screen.getByLabelText("기안 생략 사유"), { target: { value: "정기·반복 지출" } });
   fireEvent.change(screen.getByLabelText("사후결의 사유"), { target: { value: "자동이체 후 확인" } });
   fireEvent.change(screen.getByLabelText("증빙 미첨부 사유"), { target: { value: "" } });
@@ -319,14 +319,14 @@ it("requires deliberate selection and four fields, then rechecks before offering
   fireEvent.change(projects, { target: { value: add.value } });
   const input = screen.getByLabelText("새 프로젝트명");
   expect(save).toBeDisabled();
-  fireEvent.change(input, { target: { value: "  2027  임시총회  " } });
+  fireEvent.change(input, { target: { value: "  2027  주민설명회  " } });
   fireEvent.blur(input);
-  expect(input).toHaveValue("2027 임시총회");
+  expect(input).toHaveValue("2027 주민설명회");
   fireEvent.click(save);
   const login = await screen.findByRole("link", { name: "새 탭에서 다시 로그인" });
   expect(login).toHaveAttribute("target", "_blank");
   expect(login).toHaveAttribute("href", "/finance/expense-resolutions");
-  expect(screen.getByLabelText("새 프로젝트명")).toHaveValue("2027 임시총회");
+  expect(screen.getByLabelText("새 프로젝트명")).toHaveValue("2027 주민설명회");
   expect(screen.getByLabelText("지결-3 보완 선택")).toBeChecked();
   expect(screen.getByLabelText("지결-4 보완 선택")).not.toBeChecked();
   expect(preview).toHaveBeenCalledTimes(1);
@@ -335,7 +335,7 @@ it("requires deliberate selection and four fields, then rechecks before offering
   expect(await screen.findByRole("button", { name: "1건 상신 실행" })).toBeEnabled();
   expect(supplement).toHaveBeenCalledTimes(2);
   expect(supplement).toHaveBeenLastCalledWith(range, [{ id: another.id, version: 1, updatedAt: "v1", referenceDate: date }],
-    ["outside"], { projectName: "2027 임시총회", approvalSkipReason: "정기·반복 지출", postApprovalReason: "자동이체 후 확인", missingEvidenceReason: "영수증 분실" });
+    ["outside"], { projectName: "2027 주민설명회", approvalSkipReason: "정기·반복 지출", postApprovalReason: "자동이체 후 확인", missingEvidenceReason: "영수증 분실" });
   expect(submit).not.toHaveBeenCalled();
 });
 
@@ -482,7 +482,7 @@ it("preserves inputs on rejection and distinguishes a saved supplement from a fa
   supplement.mockResolvedValueOnce({ error: "기안 생략 사유를 확인해 주세요." }).mockResolvedValueOnce(1);
   await reviewPage([another]);
   fireEvent.click(await screen.findByLabelText("보완 대상 전체 선택"));
-  fireEvent.change(screen.getByLabelText("프로젝트/사업과제"), { target: { value: "2026 임시총회" } });
+  fireEvent.change(screen.getByLabelText("프로젝트/사업과제"), { target: { value: "2026년 임시총회" } });
   fireEvent.change(screen.getByLabelText("기안 생략 사유"), { target: { value: "2026년 정기총회 의결 사업비 예산 집행" } });
   fireEvent.change(screen.getByLabelText("사후결의 사유"), { target: { value: "발송 후 정산" } });
   fireEvent.change(screen.getByLabelText("증빙 미첨부 사유"), { target: { value: "거래내역 확인" } });
@@ -490,7 +490,7 @@ it("preserves inputs on rejection and distinguishes a saved supplement from a fa
   fireEvent.click(save);
   expect(await screen.findByRole("alert")).toHaveTextContent("기안 생략 사유를 확인해 주세요.");
   expect(preview).toHaveBeenCalledTimes(1);
-  expect(screen.getByLabelText("프로젝트/사업과제")).toHaveValue("2026 임시총회");
+  expect(screen.getByLabelText("프로젝트/사업과제")).toHaveValue("2026년 임시총회");
   expect(screen.getByLabelText("보완 대상 전체 선택")).toBeChecked();
   fireEvent.click(save);
   expect(await screen.findByText(/1건을 저장했지만 상신 대상을 다시 조회하지 못했습니다/)).toBeVisible();

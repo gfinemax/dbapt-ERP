@@ -18,7 +18,7 @@ const form = applyPurpose(createBankTransactionDraftFormState({
 describe("operating expense assistance", () => {
   it("matches the approved 2026 detail and derives an editable office default at the exact limit", () => {
     expect(withOperatingDefaults(form, options, budgets)).toMatchObject({
-      approvalSkipReason: "승인 예산 내 일상 지출", projectName: "사무국 운영관리", expenseDetailId: meal.id,
+      approvalSkipReason: "승인 예산 내 일상 지출", projectName: "2026년 일반운영", expenseDetailId: meal.id,
       accountAllocations: [expect.objectContaining({ accountTitle: "복리후생비", amount: "32000" })],
     });
     expect(form.projectName).toBe("");
