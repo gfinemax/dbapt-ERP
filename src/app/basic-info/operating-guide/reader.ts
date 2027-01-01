@@ -1,7 +1,7 @@
 import { requireExpenseActor, expenseDb } from "@/features/finance/expense-authorization";
 import { manualEntries } from "./model";
 
-export async function readManual(requested?: string) {
+export async function readManual(requested?: string, budgetId?: string) {
   const actor = await requireExpenseActor("READ");
   const org = actor.organization_id;
   const db = expenseDb();
@@ -16,7 +16,8 @@ export async function readManual(requested?: string) {
   if (budgets.error) throw budgets.error;
   const years = [...new Set<number>(budgets.data.map(row => row.fiscal_year))];
   if (!years.length) years.push(new Date().getFullYear());
-  const year = years.includes(Number(requested)) ? Number(requested) : years[0];
+  const linked = budgetId && budgets.data.find(b => b.id === budgetId);
+  const year = years.includes(Number(requested)) ? Number(requested) : (linked && linked.fiscal_year) || years[0];
   const rows = budgets.data.filter(b => b.fiscal_year === year);
   const ids = rows.map(b => b.id);
   if (!ids.length) return { actor, years, entries: manualEntries([],[],[],accounts.data,[]).map(row=>({...row,year})), year };

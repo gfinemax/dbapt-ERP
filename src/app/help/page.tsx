@@ -3,11 +3,14 @@ import { ArrowRight, BookOpen, CircleHelp, ClipboardCheck, Search } from "lucide
 import { ErpShell } from "@/components/erp-shell";
 import { reimbursementIdentity } from "@/features/finance/reimbursement-auth";
 import { ReimbursementLogin } from "@/features/finance/reimbursement-login";
-import { canReadExpenses, chapterLink, chapters, menus, recommendations, terms } from "./catalog";
+import { canReadExpenses, chapterLink, chapters, menus, policyLinks, recommendations, terms } from "./catalog";
 import { guidePath, helpMenus } from "./navigation";
 import { chapter, feedbackSummary, revisions } from "./repository";
 import { Manager, Print, Reaction, Recent } from "./controls";
 import { Finder } from "./finder";
+import { Coverage, QuickGuide } from "./overview";
+import { Updates } from "./updates";
+import { newsFor } from "./news";
 import styles from "./help.module.css";
 
 export const metadata = { title:"도움말 | 대방동 지역주택조합 ERP", robots:{index:false} };
@@ -19,7 +22,6 @@ const cards = [
   ["업무 처리기준","운영비·증빙·예산 판단 기준","policy",ClipboardCheck],
   ["자주 묻는 질문","오류와 보완 방법","faq",CircleHelp],
 ] as const;
-const policyLinks = [["처리 경로 선택",2],["예산 집행 기준",4],["증빙자료 관리",7],["취소·환불·정정",15],["결재·전결 및 승인 전 확인",16]] as const;
 
 function markdown(source:string) {
   return compiler(source,{disableParsingRawHTML:true,overrides:{h3:"h4",h4:"h5"}});
@@ -58,7 +60,11 @@ async function Management({org}:{org:string}) {
   const [rows,stats] = await Promise.all([revisions(org,true),feedbackSummary(org)]);
   const titles=new Map(rows.map(row=>[row.topic,row.title]));
   for(const id of chapters) if(stats.some(([key])=>key.endsWith(" · "+id))) titles.set(id,(await chapter(id)).title);
-  return <div className={panel}>
+  const drafts=rows.filter((row,i)=>!row.published && rows.findIndex(r=>r.topic===row.topic)===i).length;
+  return <>
+    <Coverage drafts={drafts}/>
+    <div className={panel}>
+    <h2 className="mb-3 font-bold">FAQ와 업무 기준 편집</h2>
     <Manager rows={rows}/>
     <h2 className="mb-3 mt-6 font-bold">검색 결과가 없을 때 제안한 단어와 설명서 평가</h2>
     {!stats.length && <p className="text-sm text-slate-500">아직 접수된 의견이 없습니다.</p>}
@@ -66,10 +72,10 @@ async function Management({org}:{org:string}) {
       const label=key.split(" · ")[0], id=key.slice(label.length+3);
       return <p className="border-t py-2 text-sm" key={key}>{label} · {titles.get(id)??id}　{count}명</p>;
     })}
-  </div>;
+  </div></>;
 }
 
-type Query = {view?:string;chapter?:string};
+type Query = {view?:string;chapter?:string;feature?:string};
 export default async function HelpPage({searchParams}: {searchParams:Promise<Query>}) {
   const actor=await reimbursementIdentity();
   if (!actor?.active) return <main className="px-4 py-12">
@@ -86,6 +92,7 @@ export default async function HelpPage({searchParams}: {searchParams:Promise<Que
   const account=org+":"+actor.user_id;
   const docs=(view==="manual" || view==="all") ? await Promise.all(chapters.slice(0,view==="manual"?7:9).map(chapter)) : [];
   const accessible=menus(actor.permissions);
+  const news=(!active || view==="updates") ? await newsFor(actor).catch(()=>null) : null;
   return <ErpShell activeLabel="도움말" activeDetailLabel={active??"도움말 홈"} userLabel={actor.display_name} helpAccess={{operating,admin}}>
     <div id="top" className={styles.root+" mx-auto max-w-6xl scroll-mt-36 space-y-4 text-slate-900"}>
       {!active ? <>
@@ -119,9 +126,10 @@ export default async function HelpPage({searchParams}: {searchParams:Promise<Que
                   {menu && <a className={link} href={menu.href}>{name} →</a>}</li>;
               })}
           </ol></section>}
+        <Updates initial={news} compact/>
         <Recent account={account} titles={["빠른 시작","기초정보 준비","기안·결재","회계·지급·전표","조합원 관리","인사·급여와 보고서","역할별 업무와 상태","문제 해결","지출·정산 운영기준"]}/>
         <div className="flex flex-wrap gap-5 px-1">
-          <a className={link} href="/help?view=all">전체 설명서 · 인쇄</a><a className={link} href="/help?view=terms">용어사전</a><a className={link} href="/help?view=updates">업데이트 내역</a>
+          <a className={link} href="/help?view=all">전체 설명서 · 인쇄</a><a className={link} href="/help?view=terms">용어사전</a>
         </div>
       </> : <>
         <header className="flex flex-wrap items-center gap-3 print:hidden">
@@ -135,7 +143,9 @@ export default async function HelpPage({searchParams}: {searchParams:Promise<Que
           {docs.slice(0,view==="all"?9:7).map((doc,i)=><a aria-current={id===doc.id?"page":undefined} className={link+" aria-[current=page]:underline"} key={doc.id} href={view==="all"?"#"+doc.id:chapterLink(i+1)}>{doc.title}</a>)}
         </nav>}
         {view==="all" && docs.map(doc=><Article all key={doc.id} doc={doc}/>)}
-        {view==="manual" && <Article key={id} doc={docs.find(doc=>doc.id===id)??docs[0]} account={account}/>}
+        {view==="manual" && (id
+          ? <Article key={id} doc={docs.find(doc=>doc.id===id)??docs[0]} account={account}/>
+          : <QuickGuide menu={accessible} selected={query.feature}/>)}
         {view==="policy" && <section className={panel+" grid gap-x-5 sm:grid-cols-2 print:hidden"}>
           {operating && <a href={guidePath} className={link}>운영비 사용 매뉴얼 →</a>}
           {policyLinks.map(([label,n])=><a key={n} className={link} href={chapterLink(9,n)}>{label}</a>)}
@@ -146,7 +156,7 @@ export default async function HelpPage({searchParams}: {searchParams:Promise<Que
         </>}
         {view==="terms" && <dl className={panel+" divide-y"}>{terms.map(([name,meaning],i)=>
           <div className="grid scroll-mt-36 gap-2 py-4 text-sm sm:grid-cols-[9rem_1fr]" id={"term-"+i} key={name}><dt className="font-bold">{name}</dt><dd>{meaning}</dd></div>)}</dl>}
-        {view==="updates" && <Article doc={await chapter("CHANGELOG")}/>}
+        {view==="updates" && <><Updates initial={news}/><details className={panel}><summary className="cursor-pointer font-bold">전체 변경 기록</summary><Article doc={await chapter("CHANGELOG")}/></details></>}
         {admin && view==="manage" && <Management org={org}/>}
       </>}
     </div>

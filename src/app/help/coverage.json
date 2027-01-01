@@ -1,0 +1,712 @@
+{
+  "pages": 56,
+  "menus": 58,
+  "aliases": 4,
+  "features": {
+    "/": {
+      "title": "대시보드",
+      "source": "69a96067f848218d3568",
+      "help": "c95221036c32e7fac20b",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "대시보드 보는 순서"
+    },
+    "/approval": {
+      "title": "기안 진행·집행 현황",
+      "source": "4f6a4ec5671d7fe9e3a6",
+      "help": "0832008eadf7e1c93807",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "메뉴와 상태"
+    },
+    "/approval/[id]": {
+      "title": "기안 상세",
+      "source": "230bce723ad697c89bbc",
+      "help": "719df14ca80094c5f82b",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 2: 결재 처리"
+    },
+    "/approval/authorizations": {
+      "title": "기안 계정 연결",
+      "source": "e1b498f5571525bf48a9",
+      "help": "8766b1dc94ff3a2de0b1",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 3: 결재·예산 설정"
+    },
+    "/approval/inbox": {
+      "title": "통합 결재함",
+      "source": "653b31c316e8faa2a561",
+      "help": "9da5887a756ccc339755",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 2: 결재 처리"
+    },
+    "/approval/documents": {
+      "title": "전체 문서함",
+      "source": "1e58173c76897f514dc6",
+      "help": "c6224c2645fb1c55d81d",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "메뉴와 상태"
+    },
+    "/approval/documents?scope=mine": {
+      "title": "내 작성문서",
+      "source": "1e58173c76897f514dc6",
+      "help": "c9021b71f650024999ca",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "메뉴와 상태"
+    },
+    "/approval/documents?scope=processed": {
+      "title": "내가 처리한 문서",
+      "source": "1e58173c76897f514dc6",
+      "help": "efb3f5acd1d3a90ad730",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 2: 결재 처리"
+    },
+    "/approval/new": {
+      "title": "새 기안",
+      "source": "b9cbe9615c7c162f4a34",
+      "help": "64efbf669674c7b64468",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 1: 새 기안 작성"
+    },
+    "/approval/small-expense": {
+      "title": "소액지출 확인",
+      "source": "4d08d699ca7f8aa97d90",
+      "help": "177bca174ca37eca7fd8",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 소액지출 등록과 확인"
+    },
+    "/basic-info": {
+      "title": "기준정보",
+      "source": "585f976f3b33da2f2447",
+      "help": "426da7d8482078f672e5",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 1: 거래처 등록 또는 수정"
+    },
+    "/basic-info/approval": {
+      "title": "결재 설정",
+      "source": "3d4ab5cbb8773a01d200",
+      "help": "df2e86cc315649415713",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 3: 결재·예산 설정"
+    },
+    "/basic-info/operating-2026": {
+      "title": "운영비 예산 및 계정 전환",
+      "source": "1430bc809dda8c76c31a",
+      "help": "c34cf9339601fc0ed8d1",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 2: 계정과목 준비"
+    },
+    "/basic-info/operating-guide": {
+      "title": "운영비 사용 매뉴얼",
+      "source": "6cd9ef4d96ff6aaec520",
+      "help": "086e623d0e724fec209d",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "운영비 사용 매뉴얼과 계정 변경 확인"
+    },
+    "/basic-info?section=partners": {
+      "title": "거래처 관리",
+      "source": "585f976f3b33da2f2447",
+      "help": "4f9176ca31a5651b7d66",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 1: 거래처 등록 또는 수정"
+    },
+    "/basic-info?section=items": {
+      "title": "품목 관리",
+      "source": "585f976f3b33da2f2447",
+      "help": "2f73aa34eda235b2976e",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "품목·은행계좌·법인카드 관리"
+    },
+    "/basic-info?section=bank-accounts": {
+      "title": "은행계좌 관리",
+      "source": "585f976f3b33da2f2447",
+      "help": "80394b6cb4d7b61f47a7",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "품목·은행계좌·법인카드 관리"
+    },
+    "/basic-info?section=cards": {
+      "title": "법인카드 관리",
+      "source": "585f976f3b33da2f2447",
+      "help": "f6770b434e0d2faac85b",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "품목·은행계좌·법인카드 관리"
+    },
+    "/basic-info?section=account-subjects": {
+      "title": "계정과목 관리",
+      "source": "585f976f3b33da2f2447",
+      "help": "e3cf3463d2fc172c7693",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 2: 계정과목 준비"
+    },
+    "/finance": {
+      "title": "수입·지출 전표관리",
+      "source": "ed3b33930d63493e1dcc",
+      "help": "dfc18e73df67a483db8e",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 전표와 은행거래 확인"
+    },
+    "/finance/[id]": {
+      "title": "전표 상세",
+      "source": "2dbcc01f148983f1e931",
+      "help": "1135d46d6009a3870fcb",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 전표와 은행거래 확인"
+    },
+    "/finance?workspace=cash": {
+      "title": "수납·지급",
+      "source": "ed3b33930d63493e1dcc",
+      "help": "8c36db9835c04cb3ec73",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "분담금 수납과 환급"
+    },
+    "/finance?workspace=budget": {
+      "title": "예산·결산",
+      "source": "ed3b33930d63493e1dcc",
+      "help": "3ecdfb4891e0a7743f32",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "4. 예산 처리기준"
+    },
+    "/finance?workspace=receivables": {
+      "title": "채권·채무 현황",
+      "source": "ed3b33930d63493e1dcc",
+      "help": "7751b0b89bd37e8344bd",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 전표와 은행거래 확인"
+    },
+    "/finance?workspace=tax": {
+      "title": "세무 자료 현황",
+      "source": "ed3b33930d63493e1dcc",
+      "help": "4d37a757a610e36437e0",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "통장 출금과 부가세"
+    },
+    "/finance?workspace=settings": {
+      "title": "연동·설정",
+      "source": "ed3b33930d63493e1dcc",
+      "help": "6c0128f05eba1aa00c54",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "퀵메뉴와 운영 준비 점검"
+    },
+    "/finance/workspace": {
+      "title": "업무현황",
+      "source": "550e2ae42f862eebdfe6",
+      "help": "e08684e6a83e91cea5fa",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "역할별 우선 업무"
+    },
+    "/finance/collections": {
+      "title": "분담금 수납관리",
+      "source": "ac69aa02e401e0907d9f",
+      "help": "842ae11c9511d7241c36",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "분담금 수납과 환급"
+    },
+    "/finance/refunds": {
+      "title": "환급관리",
+      "source": "e9f296ab16cad47aec25",
+      "help": "37ca7fe6a80f87b7bc22",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "분담금 수납과 환급"
+    },
+    "/finance/payments": {
+      "title": "지급 처리",
+      "source": "ba3a1b4fe2a79ce00400",
+      "help": "9d2afdd14794aeb182f1",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 3: 실제 지급"
+    },
+    "/finance/payments?tab=UNPAID": {
+      "title": "조합 지급대기",
+      "source": "ba3a1b4fe2a79ce00400",
+      "help": "83dcb2e9be2cf82ba8cb",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 3: 실제 지급"
+    },
+    "/finance/payments?tab=ALL": {
+      "title": "전체 지급내역",
+      "source": "ba3a1b4fe2a79ce00400",
+      "help": "a8087b339568c99df7a0",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 3: 실제 지급"
+    },
+    "/finance/trust": {
+      "title": "신탁 집행",
+      "source": "a07cf7f174a772afd77d",
+      "help": "975b78a5c64ec17511c4",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "10. 신탁자금"
+    },
+    "/finance/trust?view=operating-funds": {
+      "title": "월 운영비 요청·수령",
+      "source": "a07cf7f174a772afd77d",
+      "help": "069f1777b4fe2329b941",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "10. 신탁자금"
+    },
+    "/finance/trust?view=operating-settlement": {
+      "title": "운영비 사용정산",
+      "source": "a07cf7f174a772afd77d",
+      "help": "d0a8dc27bf2bc94d4ee0",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "10. 신탁자금"
+    },
+    "/finance/trust?view=business": {
+      "title": "사업비 집행요청·현황",
+      "source": "a07cf7f174a772afd77d",
+      "help": "4d9cf8f0544da71c001d",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "10. 신탁자금"
+    },
+    "/finance/bank-transactions": {
+      "title": "전체 거래내역",
+      "source": "067c4c301a05f1a38a56",
+      "help": "003b99577cc530f36cd9",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 전표와 은행거래 확인"
+    },
+    "/finance/bank-transactions/upload": {
+      "title": "은행 거래 업로드",
+      "source": "8163f4fd5a1685b24443",
+      "help": "4d34b85121cf8d078db9",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 전표와 은행거래 확인"
+    },
+    "/finance/bank-unmatched": {
+      "title": "미매칭 거래 검토",
+      "source": "e02332f72c3c6582ad59",
+      "help": "09821d2544582abcf2c6",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 전표와 은행거래 확인"
+    },
+    "/finance/bank-account-links": {
+      "title": "은행계좌 연동",
+      "source": "5aa7e59c5c721b8a6055",
+      "help": "06d27532daa58bee4d82",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 전표와 은행거래 확인"
+    },
+    "/finance/bank-auto-matching": {
+      "title": "Ledger 원장 연동",
+      "source": "1e3e056d8426d5a22b08",
+      "help": "51d00de3e82a71481424",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 전표와 은행거래 확인"
+    },
+    "/finance/expense-resolutions": {
+      "title": "지출결의서 작성",
+      "source": "52cfe19b5c9338aa490f",
+      "help": "49f7782a078a287545c3",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 1: 지출결의서 작성·검토"
+    },
+    "/finance/expense-resolutions?scope=actionable": {
+      "title": "지출결의서 관리",
+      "source": "52cfe19b5c9338aa490f",
+      "help": "846815fec66d31b67647",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "처리할 일에서 통장 선출금 초안 일괄 상신"
+    },
+    "/finance/expense-resolutions/bank-draft-manifest": {
+      "title": "지출결의 작성 예정표",
+      "source": "958b12d04817e7b795b0",
+      "help": "2ca235d09a32dcd6601c",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "통장 선출금 초안 상신 준비"
+    },
+    "/finance/expense-entry": {
+      "title": "지출 등록·신청",
+      "source": "e11100c58ce568dd50b9",
+      "help": "0a229ef372e678440904",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "2. 입력 전에 처리경로 결정하기"
+    },
+    "/finance/expense-entry?flow=before": {
+      "title": "지출결의 작성",
+      "source": "e11100c58ce568dd50b9",
+      "help": "a2e5647f1a541713e3ed",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 1: 지출결의서 작성·검토"
+    },
+    "/finance/expense-entry?flow=organization&method=corporate-card": {
+      "title": "법인카드 간편처리",
+      "source": "e11100c58ce568dd50b9",
+      "help": "9d68ca596bc32f308f5a",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "예산 내 간편지출과 영수증 없는 지출"
+    },
+    "/finance/expense-entry?flow=personal": {
+      "title": "개인 선지출 정산",
+      "source": "e11100c58ce568dd50b9",
+      "help": "a7d05ac5fe62c0aa66ae",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "8. 개인 선지출"
+    },
+    "/finance/expenses": {
+      "title": "지출 원본",
+      "source": "615fb49258fbaf235152",
+      "help": "3602239f96a7b9f30420",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 1: 지출결의서 작성·검토"
+    },
+    "/finance/expenses/small": {
+      "title": "소액지출 등록·보완",
+      "source": "3c6d49a811f50b5bb9bc",
+      "help": "f273aa0a8de18b55cc4d",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 소액지출 등록과 확인"
+    },
+    "/finance/advance-settlements": {
+      "title": "선지급 사용정산",
+      "source": "0d5a744eb55ddaf2573c",
+      "help": "7145aafda43cc9470ae2",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "9. 선지급"
+    },
+    "/finance/quick-expenses": {
+      "title": "간편지출",
+      "source": "65a05a3fe44a9c6838b5",
+      "help": "9fbbcc1ac0b674a5a3be",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "예산 내 간편지출과 영수증 없는 지출"
+    },
+    "/finance/quick-expenses?method=corporate-card": {
+      "title": "법인카드 내역 연결",
+      "source": "65a05a3fe44a9c6838b5",
+      "help": "2d5378f23e9699b8830b",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "예산 내 간편지출과 영수증 없는 지출"
+    },
+    "/finance/expense-followup": {
+      "title": "사후검토·환수",
+      "source": "861ba39e7ce8f03bebe9",
+      "help": "cc5c82f7168809f9c25f",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "13. 취소·환불·정정"
+    },
+    "/finance/expense-authorizations": {
+      "title": "지출결의 계정 연결",
+      "source": "61e8f92458b5cec08af9",
+      "help": "938688e96d50c12a06ec",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 3: 결재·예산 설정"
+    },
+    "/finance/expense-vouchers": {
+      "title": "지출 전표 확인",
+      "source": "ae2d758b17c5ad3eefe8",
+      "help": "4b0f46d89df8a3bf4719",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼 4: 전표와 은행거래 확인"
+    },
+    "/finance/expense-vouchers/memo": {
+      "title": "전표 적요 수정",
+      "source": "a3d50d1e2e36d026b68f",
+      "help": "d2978e1e832dc350aec3",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "13. 취소·환불·정정"
+    },
+    "/finance/evidence": {
+      "title": "증빙자료 관리",
+      "source": "918adbf95d7cd9f76272",
+      "help": "73129a13c6d945756b3f",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "7. 증빙과 보완"
+    },
+    "/finance/vat-review": {
+      "title": "부가세 검토·보완",
+      "source": "de5ad95bd72fb69cf055",
+      "help": "911cdc2cad77c13bd6c5",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "최종 승인 후 부가세 보완"
+    },
+    "/finance/tax-documents": {
+      "title": "세금계산서·계산서",
+      "source": "ee682e861a1550389c6d",
+      "help": "d219a3645bd696e521c3",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "통장 출금과 부가세"
+    },
+    "/finance/reimbursements": {
+      "title": "개인 지출 정산",
+      "source": "f0c6b7911c45520aa115",
+      "help": "e21832f192a1498632f1",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "8. 개인 선지출"
+    },
+    "/finance/reimbursements?tab=budgets": {
+      "title": "예산집행 현황",
+      "source": "f0c6b7911c45520aa115",
+      "help": "af8060247e06f5fa0c16",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "4. 예산 처리기준"
+    },
+    "/finance/reimbursements/report": {
+      "title": "정산 보고서",
+      "source": "8ed0d6bb84a5b4024b61",
+      "help": "1872ec74348e335c39c9",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "8. 개인 선지출"
+    },
+    "/finance/month-close": {
+      "title": "월 마감",
+      "source": "70b510ff581f84be8b0a",
+      "help": "249889f07709c78cedd2",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "통합 월 마감 점검"
+    },
+    "/finance/reports": {
+      "title": "보고서 현황",
+      "source": "c47e39744eaaa93fc685",
+      "help": "883f46e5dacfaddb3cc6",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "보고서"
+    },
+    "/finance/reports?section=performance": {
+      "title": "사업실적보고서",
+      "source": "c47e39744eaaa93fc685",
+      "help": "cb9f2f9368fa610037c2",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "보고서"
+    },
+    "/finance/reports?section=cash-flow": {
+      "title": "자금 입출금 명세서",
+      "source": "c47e39744eaaa93fc685",
+      "help": "e7dceab2af11df0da10a",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "보고서"
+    },
+    "/finance/reports?section=budget": {
+      "title": "운영비 예산",
+      "source": "c47e39744eaaa93fc685",
+      "help": "5c5c75917ca97b3189da",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "4. 예산 처리기준"
+    },
+    "/finance/reports/business-budget": {
+      "title": "사업비 예산",
+      "source": "76deeb9ad9b0d752822a",
+      "help": "99c704ef8e214836e5ad",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "보고서"
+    },
+    "/finance/expense-settings": {
+      "title": "지출 처리 기준",
+      "source": "90b5570d884e8289b63b",
+      "help": "b0c1de97b0d9024e9cbc",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "17. 권장 초기값과 설정모드"
+    },
+    "/finance/workflow-settings": {
+      "title": "신탁 집행 기준",
+      "source": "4c7fc28b037f2c17e193",
+      "help": "9bb65d94ae923b204d88",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "10. 신탁자금"
+    },
+    "/finance/readiness": {
+      "title": "운영 준비 점검",
+      "source": "d1c2b31ff270a415aae8",
+      "help": "06d113a0b7f88908eb7b",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "퀵메뉴와 운영 준비 점검"
+    },
+    "/finance/performance": {
+      "title": "시스템 속도",
+      "source": "3f89d78cf562984e0a8f",
+      "help": "da331ae47fb109751d2e",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "특정 화면의 응답이 느릴 때"
+    },
+    "/finance/data-cleanup": {
+      "title": "기존 자료 정리",
+      "source": "136b914c66308c453e4d",
+      "help": "c86a32097602bc3d6268",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "사이드 메뉴 대기 배지와 기존 자료 정리"
+    },
+    "/hr-payroll": {
+      "title": "인사·급여",
+      "source": "ba42e42a4187c5f85b26",
+      "help": "ed40f700e37a75701252",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "인사·급여"
+    },
+    "/hr-payroll?section=employees": {
+      "title": "사원 관리",
+      "source": "ba42e42a4187c5f85b26",
+      "help": "42d7bec140cd8453103a",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "인사·급여"
+    },
+    "/hr-payroll?section=payroll-entry": {
+      "title": "급여 계산",
+      "source": "ba42e42a4187c5f85b26",
+      "help": "fac47cd8e773fc6f548f",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "인사·급여"
+    },
+    "/hr-payroll?section=payroll-ledger": {
+      "title": "급여대장",
+      "source": "ba42e42a4187c5f85b26",
+      "help": "9a24ce8a38768a2404c6",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "인사·급여"
+    },
+    "/members": {
+      "title": "조합원 관리",
+      "source": "d709e673637b18251530",
+      "help": "bc4b5b0a6bff02f94dea",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼: 조합원 조회와 상세 확인"
+    },
+    "/members/[id]": {
+      "title": "조합원 상세",
+      "source": "2d5b6df9e7baf332f645",
+      "help": "e918ab9dd0d7d00aa739",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "튜토리얼: 조합원 조회와 상세 확인"
+    },
+    "/help": {
+      "title": "도움말 홈",
+      "source": "3f3d8f9e8fa5d712b411",
+      "help": "583e7e4ae8053ec91919",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "도움말"
+    },
+    "/help?view=find": {
+      "title": "메뉴·기능 찾기",
+      "source": "3f3d8f9e8fa5d712b411",
+      "help": "1bbc31ed0631d1e0cf98",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "도움말"
+    },
+    "/help?view=manual": {
+      "title": "프로그램 사용법",
+      "source": "3f3d8f9e8fa5d712b411",
+      "help": "67a48dc77368f0c75e0f",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "도움말"
+    },
+    "/help?view=policy": {
+      "title": "업무 처리기준",
+      "source": "3f3d8f9e8fa5d712b411",
+      "help": "fdb057bc0510c8296d0a",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "도움말"
+    },
+    "/help?view=faq": {
+      "title": "자주 묻는 질문",
+      "source": "3f3d8f9e8fa5d712b411",
+      "help": "86c4e53f4bef67d9d73d",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "문서가 목록에 보이지 않을 때"
+    },
+    "/help?view=terms": {
+      "title": "용어사전",
+      "source": "3f3d8f9e8fa5d712b411",
+      "help": "e19e43c393ad38b7c6c0",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "세 가지 상태"
+    },
+    "/help?view=updates": {
+      "title": "업데이트 내역",
+      "source": "3f3d8f9e8fa5d712b411",
+      "help": "96970f30b2120698cfe3",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "도움말"
+    },
+    "/help?view=manage": {
+      "title": "도움말 관리",
+      "source": "3f3d8f9e8fa5d712b411",
+      "help": "edea729daf6ba7471697",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "도움말"
+    }
+  },
+  "changes": []
+}

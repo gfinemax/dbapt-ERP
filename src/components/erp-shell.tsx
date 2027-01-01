@@ -311,7 +311,7 @@ export function ErpShell({ helpAccess, approvalCount, activeDetailLabel, activeL
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <HelpTrigger/>
+              <HelpTrigger news={userLabel!=="로그인 필요"}/>
               <button
                 aria-label="알림"
                 className="flex size-9 items-center justify-center rounded-full border border-[var(--color-soft-border)] bg-[var(--color-paper-white)] text-[var(--color-stone)]"

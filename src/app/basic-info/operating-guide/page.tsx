@@ -10,7 +10,7 @@ const title = "운영비 사용 매뉴얼";
 export default async function GuidePage({ searchParams }: { searchParams: Promise<{ year?: string; item?: string; id?:string; code?:string; q?: string }> }) {
   const { year: requested, item, id, code, q } = await searchParams;
   let data;
-  try { data = await readManual(requested); }
+  try { data = await readManual(requested, id); }
   catch (error) { return <FinanceAccessPanel title={title} section="도움말" workspace="도움말" error={error}/>; }
   const { actor, years, year, entries } = data;
   return <ErpShell activeDetailLabel={title} activeLabel="도움말" helpAccess={{operating:true,admin:actor.permissions.includes("ADMIN")}} userLabel={actor.display_name}>

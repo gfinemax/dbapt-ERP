@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
   // Include it for both the upload route and finance retry server actions.
   outputFileTracingIncludes: {
     "/help": ["./docs/user-guide/*.md"],
+    "/api/help/updates": ["./docs/user-guide/CHANGELOG.md"],
     "/api/help": ["./docs/user-guide/0*.md"],
     "/api/finance/bank-transactions/export": ["./node_modules/@embedpdf/fonts-kr/fonts/NotoSansKR-Regular.otf"],
     "/api/finance/expense-evidence": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],

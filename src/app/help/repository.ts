@@ -3,6 +3,7 @@ import path from "node:path";
 import { expenseDb } from "@/features/finance/expense-authorization";
 import { readManual } from "@/app/basic-info/operating-guide/reader";
 import { keywords, needsReview } from "@/app/basic-info/operating-guide/model";
+import { features } from "./features";
 import { guidePath } from "./navigation";
 import { canReadExpenses, chapters, chapterLink, menus, terms, type Result } from "./catalog";
 import type { ReimbursementMember } from "@/features/finance/reimbursement-domain";
@@ -45,6 +46,10 @@ export async function indexFor(actor: ReimbursementMember) {
     canReadExpenses(actor.permissions) ? readManual().then(result=>result.entries).catch(()=>null) : [],
   ]);
   const items: Result[] = menus(actor.permissions);
+  for (const item of items) {
+    const feature=features.find(f=>f.href===item.href);
+    if(feature) item.keywords=[item.keywords,...feature.steps].join(" ");
+  }
   for (const row of operating ?? []) {
     items.push({title:row.title,keywords:keywords(row),group:"운영비 계정",
       path:[row.year+"년",row.standalone?"예산 미연결":needsReview(row)?"검토 필요":"운영비",...row.accounts.filter(name=>name!==row.title),row.code].filter(Boolean).join(" · "),

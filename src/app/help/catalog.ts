@@ -1,3 +1,4 @@
+import { approvalLinks } from "@/components/approval-links";
 import { financeWorkspaceMenus } from "@/features/finance/finance-navigation";
 import { quickMenuEntries } from "@/features/finance/erp-quick-menu-catalog";
 import { canManageAccounting, type ReimbursementPermission } from "@/features/finance/reimbursement-domain";
@@ -10,6 +11,8 @@ export const chapters = [
 ];
 export const chapterLink = (number: number, section?: number) =>
   "/help?chapter=" + chapters[number-1] + (section ? "#" + chapters[number-1] + "-" + section : "");
+
+export const policyLinks = [["처리 경로 선택",2],["예산 집행 기준",4],["증빙자료 관리",7],["취소·환불·정정",13],["제출·승인 체크리스트",16]] as const;
 
 export const terms = [
   ["기안", "업무를 시작하기 전에 목적과 계획을 문서로 작성해 결재를 요청하는 절차입니다."],
@@ -54,15 +57,15 @@ export function menus(p: ReimbursementPermission[]) {
     items.push({ title, href, group, path, keywords: aliases[title] ?? "" });
   }
   add("대시보드","/","홈");
-  add("통합 결재함","/approval/inbox","기안·결재");
-  add("내 작성문서","/approval/documents?scope=mine","기안·결재");
-  add("내가 처리한 문서","/approval/documents?scope=processed","기안·결재");
-  add("전체 문서함","/approval/documents","기안·결재");
+  add(...approvalLinks.inbox,"기안·결재");
+  add(...approvalLinks.mine,"기안·결재");
+  add(...approvalLinks.processed,"기안·결재");
+  add(...approvalLinks.documents,"기안·결재");
   if (general) {
-    add("새 기안","/approval/new","기안·결재 › 새 문서");
+    add(...approvalLinks.draft,"기안·결재 › 새 문서");
   }
-  add("소액지출 등록·보완","/finance/expenses/small","기안·결재 › 새 문서");
-  if (admin) add("결재 설정","/basic-info/approval","기안·결재");
+  add(...approvalLinks.small,"기안·결재 › 새 문서");
+  if (admin) add(...approvalLinks.settings,"기안·결재");
   add("조합원 관리","/members","조합원");
   if (read) {
     add("운영비 사용 매뉴얼",guidePath,"도움말 › 업무 기준","업무 처리기준");
