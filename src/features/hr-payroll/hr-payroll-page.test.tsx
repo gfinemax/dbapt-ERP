@@ -1,58 +1,41 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent,render,screen,waitFor } from "@testing-library/react";
+import { describe,expect,it,vi } from "vitest";
 import { HrPayrollPage } from "./hr-payroll-page";
+import { fixture,source } from "./payroll.fixture";
+const save=vi.hoisted(()=>vi.fn().mockResolvedValue({ok:true,message:"저장"}));
+vi.mock("@/app/hr-payroll/actions",()=>({payrollAction:save}));
+vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn(),push:vi.fn()})}));
+vi.mock("@/components/erp-shell",()=>({ErpShell:({children}:{children:React.ReactNode})=>children}));
 
-describe("HrPayrollPage", () => {
-  it("renders employee registration and opens the employee form", () => {
-    render(<HrPayrollPage initialSection="employees" />);
-
-    expect(screen.getByRole("heading", { name: "사원 관리" })).toBeInTheDocument();
-    expect(screen.getByText("회계·자금 > 인사·급여 > 사원 관리")).toBeInTheDocument();
-    expect(screen.getAllByText(/사원에 대한 급여 계산 및 급여 대장을 작성하기 위해 기본적인 사원정보를 등록합니다/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/소득세, 주민세 및 4대보험 등을 자동 계산/)).toBeInTheDocument();
-    expect(screen.getByText("사원정보 입력창 제공")).toBeInTheDocument();
-    expect(screen.getAllByText("김승민").length).toBeGreaterThan(0);
-    expect(screen.getByText("김현진")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "추가" }));
-
-    const dialog = screen.getByRole("dialog", { name: "사원정보 입력" });
-    expect(screen.getByRole("note")).toHaveTextContent("저장되지 않으며");
-    expect(within(dialog).getByRole("button", { name: /저장 불가/ })).toBeDisabled();
-    expect(within(dialog).getByLabelText("사원명")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("입사일자")).toBeInTheDocument();
-    expect(within(dialog).getByText("공제 항목 자동계산")).toBeInTheDocument();
+describe("payroll workspace",()=>{
+  it("keeps an unrecorded month distinct from an open liability",()=>{
+    render(<HrPayrollPage data={fixture} initialSection="summary" year={2026}/>);
+    expect(screen.getByText("미지급 1건 보기")).toHaveAttribute("href",expect.stringContaining("filter=open"));
+    expect(screen.getByText("27,600,000원",{selector:"strong"})).toBeInTheDocument();
+    expect(screen.getByText("미지급")).toHaveAttribute("href",expect.stringContaining("id-entry"));
   });
-
-  it("renders payroll entry and opens the payroll entry form", () => {
-    render(<HrPayrollPage initialSection="payroll-entry" />);
-
-    expect(screen.getByRole("heading", { name: "급여 계산 및 전표처리" })).toBeInTheDocument();
-    expect(screen.getByText("회계·자금 > 인사·급여 > 급여 계산")).toBeInTheDocument();
-    expect(screen.getByText("사원정보 입력창 제공")).toBeInTheDocument();
-    expect(screen.getByText("급여 계산 입력창 제공")).toBeInTheDocument();
-    expect(screen.getByText("소득세")).toBeInTheDocument();
-    expect(screen.getByText("국민연금")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "급여 등록" }));
-
-    const dialog = screen.getByRole("dialog", { name: "급여 계산 입력창" });
-    expect(within(dialog).getByLabelText("사원선택")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("기본급")).toBeInTheDocument();
-    expect(within(dialog).getByText("전표처리")).toBeInTheDocument();
+  it("previews the rate change and deductions before saving",async()=>{
+    render(<HrPayrollPage data={{...fixture,entries:[]}} initialSection="payroll-entry" year={2026}/>);
+    expect(screen.getByLabelText("지급 총액 · 공제 전")).toHaveValue(2300000);
+    fireEvent.change(screen.getByLabelText("귀속월"),{target:{value:"2026-07"}});
+    expect(screen.getByLabelText("지급 총액 · 공제 전")).toHaveValue(3500000);
+    fireEvent.change(screen.getByLabelText("소득세·지방소득세"),{target:{value:"500000"}});
+    expect(screen.getByText("실지급 예정 3,000,000원")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"급여대장에 등록"}));
+    await waitFor(()=>expect(save).toHaveBeenCalledWith(2026,2,expect.objectContaining({op:"entry",gross:3500000,tax:500000})));
   });
-
-  it("renders payroll ledger with monthly employee payment details", () => {
-    render(<HrPayrollPage initialSection="payroll-ledger" />);
-
-    expect(screen.getByRole("heading", { name: "급여대장확인" })).toBeInTheDocument();
-    expect(screen.getByText("회계·자금 > 인사·급여 > 급여대장")).toBeInTheDocument();
-    expect(screen.getAllByText(/해당 월에 대한 사원별 급여 지급내역을 등록하여 급여 대장을 작성하고 회계 전표 처리 합니다/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/급여 복사 기능을 활용/)).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "기본급" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "차인지급액" })).toBeInTheDocument();
-    expect(screen.getAllByText("3,036,100원").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "급여 복사" })).toBeDisabled();
-    expect(screen.getByText("전표처리")).toBeInTheDocument();
+  it("only links a preview on explicit selection, leaves loans out",async()=>{
+    save.mockClear();
+    render(<HrPayrollPage data={{...fixture,bank:[source,{...source,id:"loan",description:"장이사급여차용금"}]}} initialSection="matching" year={2026}/>);
+    expect(screen.getByText("차입금 상환 · 급여 제외")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("추천 배분 확인"));
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"급여대장에 출금 연결"}));
+    await waitFor(()=>expect(save).toHaveBeenCalledWith(2026,2,{op:"match",id:"bank",stamp:"s",parts:[{entry:"entry",amount:3500000}]}));
+  });
+  it("prevents payee or operator from reviewing their own link",()=>{
+    render(<HrPayrollPage data={{...fixture,bank:[{...source,links:[{entry:"entry",amount:3500000,mine:true,changed:false,checked:false}]}]}} initialSection="matching" year={2026}/>);
+    expect(screen.getByText(/다른 관리자 검토 대기/)).toBeInTheDocument();
+    expect(screen.queryByText("대조 내역 검토 완료")).toBeNull();
   });
 });

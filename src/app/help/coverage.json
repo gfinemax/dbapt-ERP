@@ -1,11 +1,11 @@
 {
   "pages": 56,
-  "menus": 59,
+  "menus": 61,
   "aliases": 4,
   "features": {
     "/": {
       "title": "대시보드",
-      "source": "63c65824f710cb8ea169",
+      "source": "b8269fc320392bb54094",
       "help": "c95221036c32e7fac20b",
       "date": "2027-01-01",
       "pending": false,
@@ -37,7 +37,7 @@
     },
     "/approval/inbox": {
       "title": "통합 결재함",
-      "source": "89f5b14931987df3f1e6",
+      "source": "990c92e0bdd4f8fe22b7",
       "help": "9da5887a756ccc339755",
       "date": "2027-01-01",
       "pending": false,
@@ -333,7 +333,7 @@
     },
     "/finance/expense-resolutions": {
       "title": "지출결의서 작성",
-      "source": "71b385d2ea8223007740",
+      "source": "ad5dbe8c8c1d8b22d946",
       "help": "1e60975ef36f7cd9bc13",
       "date": "2027-01-01",
       "pending": false,
@@ -341,7 +341,7 @@
     },
     "/finance/expense-resolutions?scope=actionable": {
       "title": "지출결의서 관리",
-      "source": "71b385d2ea8223007740",
+      "source": "ad5dbe8c8c1d8b22d946",
       "help": "a071069c696eb4c98110",
       "date": "2027-01-01",
       "pending": false,
@@ -628,33 +628,41 @@
       "heading": "사이드 메뉴 대기 배지와 기존 자료 정리"
     },
     "/hr-payroll": {
-      "title": "인사·급여",
-      "source": "ba42e42a4187c5f85b26",
-      "help": "ed40f700e37a75701252",
+      "title": "인건비 현황",
+      "source": "a32f74959097a536c070",
+      "help": "1560870d831a9adb036f",
       "date": "2027-01-01",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=employees": {
       "title": "사원 관리",
-      "source": "ba42e42a4187c5f85b26",
-      "help": "42d7bec140cd8453103a",
+      "source": "a32f74959097a536c070",
+      "help": "82b549f818cbc84e7c0f",
       "date": "2027-01-01",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=payroll-entry": {
       "title": "급여 계산",
-      "source": "ba42e42a4187c5f85b26",
-      "help": "fac47cd8e773fc6f548f",
+      "source": "a32f74959097a536c070",
+      "help": "f82aa3735ad93e36f287",
       "date": "2027-01-01",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=payroll-ledger": {
       "title": "급여대장",
-      "source": "ba42e42a4187c5f85b26",
-      "help": "9a24ce8a38768a2404c6",
+      "source": "a32f74959097a536c070",
+      "help": "fffa68a813b7549ba115",
+      "date": "2027-01-01",
+      "pending": false,
+      "heading": "인사·급여"
+    },
+    "/hr-payroll?section=matching": {
+      "title": "출금 대조",
+      "source": "a32f74959097a536c070",
+      "help": "a90d2a82b2fd3c896cb0",
       "date": "2027-01-01",
       "pending": false,
       "heading": "인사·급여"
@@ -741,6 +749,68 @@
     }
   },
   "changes": [
+    {
+      "date": "2027-01-01",
+      "id": "04fde84e4927d2216462",
+      "items": [
+        {
+          "href": "/hr-payroll",
+          "title": "인건비 현황",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=employees",
+          "title": "사원 관리",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=payroll-entry",
+          "title": "급여 계산",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=payroll-ledger",
+          "title": "급여대장",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=matching",
+          "title": "출금 대조",
+          "action": "안내 변경"
+        }
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "id": "83bd791abbf612e8144d",
+      "items": [
+        {
+          "href": "/hr-payroll",
+          "title": "인건비 현황",
+          "action": "이름 변경"
+        },
+        {
+          "href": "/hr-payroll?section=employees",
+          "title": "사원 관리",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=payroll-entry",
+          "title": "급여 계산",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=payroll-ledger",
+          "title": "급여대장",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=matching",
+          "title": "출금 대조",
+          "action": "추가"
+        }
+      ]
+    },
     {
       "date": "2027-01-01",
       "id": "62791afb04dbddfc7db1",

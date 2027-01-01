@@ -2503,6 +2503,7 @@ export function ExpenseResolutionPage({
                 <button disabled={isFormOptionsLoading || isEditingInWorkspace} onClick={openExcelImportModal} type="button">엑셀 가져오기</button>
                 <Link prefetch={false} href="/basic-info/operating-guide">운영비 사용 매뉴얼</Link>
                 <button onClick={() => setIsOperatingBudgetPrintOpen(true)} type="button">운영비 예산표 출력</button>
+                {viewer?.active && viewer.permissions.includes("ADMIN") && <Link prefetch={false} href="/hr-payroll?section=matching">급여 출금 대조</Link>}
                 {viewer?.active && canManageAccounting(viewer.permissions) && <Link prefetch={false} href="/finance/expense-vouchers">지출결의 전표 검증</Link>}
                 {canManageAccounting(viewer?.permissions) ? <Link href="/finance/expense-authorizations">작성자·결재선 계정 연결</Link> : null}
               </div>

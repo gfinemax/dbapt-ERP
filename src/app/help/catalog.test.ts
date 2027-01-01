@@ -16,6 +16,11 @@ it("filters privileged links and collapses duplicate routes",()=>{
   expect(helpMenus(false,false).some(m=>m.label==="도움말 관리")).toBe(false);
 });
 
+it("limits payroll reconciliation to administrators",()=>{
+  expect(search(menus(["ADMIN"]),"급여 출금 대조").some(item=>item.href==="/hr-payroll?section=matching")).toBe(true);
+  expect(menus(["ACCOUNTING","PAY","APPROVE"]).some(item=>item.href.startsWith("/hr-payroll"))).toBe(false);
+});
+
 it.each(["인건비 예산안", "사무직원", "퇴직예치금"])("finds the operating budget by %s for budget readers", query => {
   const href = "/finance/reports?section=budget";
   for (const role of ["ADMIN", "ACCOUNTING", "APPROVE", "SENIOR", "CLOSE", "PAY"] as const) {
