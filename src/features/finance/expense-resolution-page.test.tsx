@@ -2934,7 +2934,7 @@ describe("ExpenseResolutionPage", () => {
     expect(screen.getByRole("link", { name })).toHaveAttribute("href", "/finance/expense-authorizations#bank-draft-preparation-title");
 
     rerender(<ExpenseResolutionPage initialResolutions={[]} viewer={{ ...viewer, display_name: "장현제", permissions: [...viewer.permissions] }} />);
-    expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name })).toBeInTheDocument();
   });
 
   it("imports valid Excel-compatible rows and reports invalid rows", async () => {

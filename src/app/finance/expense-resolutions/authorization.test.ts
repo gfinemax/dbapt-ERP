@@ -165,7 +165,7 @@ it("requests only the selected, unchanged bank drafts that are ready and bound t
   const range = { from: "2026-01-01", through: "2026-10-31" };
   const item = { id: "ready", version: 2, referenceDate, updatedAt: "2026-11-29T00:00:00+00:00" };
   const second = { ...item, id: "second-ready" };
-  const actor = { ...fixture().actor, user_id: "author", display_name: "오학동", permissions: ["ADMIN"] };
+  const actor = { ...fixture().actor, active: true, user_id: "author", display_name: "오학동", permissions: ["ADMIN"] };
   const route = buildExpenseApprovalRoute("SECRETARY_CHAIR", referenceDate);
   const resolution = expenseResolutionFixture({
     id: item.id, author: "오학동", approvalRoute: "SECRETARY_CHAIR", approvalPolicy: createExpenseApprovalPolicy(),

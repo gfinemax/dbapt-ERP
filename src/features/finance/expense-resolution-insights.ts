@@ -23,7 +23,6 @@ export function expenseResolutionWorkLabel(
     if (ownDocument) return "초안 확인·상신";
   }
   if (!resolution.workflowTransactionId && canProcessPayment(resolution) && hasAccountingPermission(viewer, "PAY")) return "지급 처리";
-  if (managesAccounting && needsAccountingAttention(resolution)) return "회계 확인";
 }
 
 export function isActionableExpenseResolution(...args: Parameters<typeof expenseResolutionWorkLabel>) {

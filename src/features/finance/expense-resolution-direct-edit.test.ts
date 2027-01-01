@@ -87,7 +87,7 @@ it("narrows actionable candidates by identity and checks the actual approval ste
   expect(fetchPage).toHaveBeenCalledTimes(2);
 });
 
-it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger work to a %s without treating other drafts as tasks", async permission => {
+it.each(["ADMIN", "ACCOUNTING"] as const)("excludes ledger work from the %s writer queue", async permission => {
   const binding = { author_user_id: "another-author", steps: [], version: 1 };
   const rows = [
     { ...expenseResolutionFixture({ id: "budget", expenseKind: "BANK_POST_APPROVAL" }), binding },
@@ -105,10 +105,10 @@ it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger wor
         return Response.json([{ source_id: "ledger", id: "integrated" }]);
       }
       if (url.searchParams.has("id")) {
-        expect(url.searchParams.get("id")).toBe("in.(budget,returned,ledger)");
-        return Response.json(rows.slice(0, 3).reverse());
+        expect(url.searchParams.get("id")).toBe("in.(budget,returned)");
+        return Response.json(rows.slice(0, 2).reverse());
       }
-      expect(url.searchParams.get("or")).toContain("voucher_status.neq.전표확정");
+      expect(url.searchParams.get("or")).not.toContain("voucher_status.neq.전표확정");
       expect(url.searchParams.get("select")).toContain("budgetCheckStatus:resolution_data->budgetSnapshot->>budgetCheckStatus");
       return Response.json(rows);
     } },
@@ -117,10 +117,9 @@ it.each(["ADMIN", "ACCOUNTING"] as const)("returns budget, return and ledger wor
     user_id: "manager", organization_id: "org", active: true, display_name: "담당자", permissions: [permission],
   });
   expect(page?.items.map(row => [row.id, row.workLabel])).toEqual([
-    ["budget", "예산 귀속 확인"], ["returned", "반려 후 수정"], ["ledger", "회계 확인"],
+    ["budget", "예산 귀속 확인"], ["returned", "반려 후 수정"],
   ]);
-  expect(page?.pagination.total).toBe(3);
-  expect(page?.items.find(item => item.id === "ledger")?.workflowTransactionId).toBe("integrated");
+  expect(page?.pagination.total).toBe(2);
 });
 
 it("reads approval history only for legacy candidates and keeps an outdated approval route out of the work list", async () => {

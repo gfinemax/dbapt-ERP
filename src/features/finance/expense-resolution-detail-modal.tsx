@@ -621,7 +621,7 @@ export function ExpenseResolutionDetailWorkspace({
             {resolution.approvalStatus === "승인대기" && !canApprove && !approvalLineNeedsReview && !review?.hasApprovalResult ? (
               <p className="text-xs font-semibold leading-5 text-[var(--color-stone)]">현재 결재자는 <strong className="text-[var(--color-midnight-ink)]">{resolution.currentApprover ?? approvalLine.find((step) => step.status === "결재대기")?.approver ?? "지정 결재자"}</strong>입니다. 해당 결재자 계정에서 승인·반려할 수 있습니다.</p>
             ) : null}
-            {resolution.approvalStatus === "승인완료" && !review?.voucher ? <p className="text-xs font-bold text-[var(--color-green-ink)]">{bankPost ? "최종결재 완료 · 기존 출금으로 전표 처리" : resolution.paymentStatus === "지급완료" ? "모든 결재와 지급이 완료됐어. 전표 단계로 진행해." : "모든 결재가 완료됐어. 지급 단계로 진행해."}</p> : null}
+            {resolution.approvalStatus === "승인완료" && !review?.voucher ? <p className="text-xs font-bold text-[var(--color-green-ink)]">{bankPost ? "최종결재 완료 · 기존 출금으로 전표 처리" : resolution.paymentStatus === "지급완료" ? "결재 및 지급 완료 · 전표관리에서 처리 상태를 확인할 수 있습니다." : "모든 결재가 완료됐어. 지급 단계로 진행해."}</p> : null}
           </div>
         </section>
 

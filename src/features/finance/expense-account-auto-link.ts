@@ -10,7 +10,7 @@ export function canAutoLinkExpenseAccounts(resolution: ManagedExpenseResolution,
   const linkedAuthor = resolution.authorization?.author_user_id;
   return Boolean(actor?.active && canManageAccounting(actor.permissions) && actor.display_name === resolution.author
     && (!linkedAuthor || linkedAuthor === actor.user_id)
-    && resolution.expenseKind === "BANK_POST_APPROVAL" && resolution.approvalStatus === "작성중"
+    && (resolution.expenseKind === "BANK_POST_APPROVAL" || resolution.approvalPolicy?.staff) && resolution.approvalStatus === "작성중"
     && resolution.approvalRoute && resolution.approvalPolicy?.kind === "CURRENT" && resolution.approvalLine.length
     && !approvalRepairBlockReason(resolution) && !hasExpenseApprovalRouteDrift(resolution)
     && expenseApprovalPeriodIssues(resolution, true).length === 0);

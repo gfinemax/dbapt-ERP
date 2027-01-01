@@ -20,11 +20,18 @@ const loadReimbursementIdentity = cache(async (): Promise<ReimbursementMember | 
     throw new FinanceAccessError("UNAVAILABLE", "계정 확인 서비스에 연결하지 못했습니다. 다시 시도해 주세요.");
   }
   if (error || !data.user) return null;
-  const { data: member, error: memberError } = await db.schema("finance").from("reimbursement_members")
-    .select("organization_id,user_id,display_name,permissions,active").eq("user_id",data.user.id).eq("active",true).limit(2);
+  const userId = data.user.id;
+  const readMember = (columns: string) => db.schema("finance").from("reimbursement_members")
+    .select(columns).eq("user_id", userId).eq("active", true).limit(2);
+  const columns = "organization_id,user_id,display_name,permissions,active";
+  let { data: member, error: memberError } = await readMember(columns + ",expense_writer_route");
+  // Keep sign-in available while PostgREST reloads its computed field.
+  if (memberError && ["42703","PGRST204"].includes(memberError.code)) {
+    ({ data: member, error: memberError } = await readMember(columns));
+  }
   if (memberError) throw new Error("정산 권한을 확인하지 못했습니다.");
   if (member?.length !== 1) throw new FinanceAccessError("FORBIDDEN", "활성 조합 정산 권한이 지정되지 않았거나 중복되어 있습니다. 관리자에게 확인해주세요.");
-  return member[0] as ReimbursementMember;
+  return member[0] as unknown as ReimbursementMember;
 });
 export async function reimbursementIdentity(): Promise<ReimbursementMember | null> {
   return loadReimbursementIdentity();

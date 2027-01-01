@@ -9,7 +9,7 @@ import type { ExpenseResolutionListItem } from "./expense-resolution-list";
 import type { ManagedExpenseResolution } from "./expense-resolution-types";
 
 export default function VoucherConfirmationDialog({ rows, actor, transition, onClose }: {
-  rows: ExpenseResolutionListItem[];
+  rows: (Pick<ExpenseResolutionListItem,"id" | "resolutionNo" | "expenseKind" | "resolutionType" | "totalPaymentAmount" | "subject"> & { voucherNo?: string | null; updatedAt?: string })[];
   actor: string;
   transition: (input: DisbursementTransitionRequest) => Promise<DisbursementTransitionResult>;
   onClose: (refresh: boolean, confirmed: ManagedExpenseResolution[]) => void;
@@ -36,7 +36,7 @@ export default function VoucherConfirmationDialog({ rows, actor, transition, onC
 
   const items = rows.map(row => {
     const review = reviews?.find(item => item.id === row.id);
-    const reason = !review || review.voucherNo !== row.voucherNo || review.amount !== row.totalPaymentAmount
+    const reason = !review || (row.updatedAt && review.updatedAt !== row.updatedAt) || review.voucherNo !== (row.voucherNo ?? "") || review.amount !== row.totalPaymentAmount
       ? "문서가 변경됐습니다. 목록을 새로고침해 주세요." : review.reason;
     return { row, review, reason };
   });

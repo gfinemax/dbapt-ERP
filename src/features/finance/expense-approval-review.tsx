@@ -131,7 +131,7 @@ function VoucherPanel({ data, retry, resolution, disabled, onLinkDebit, retried 
       {auto && picker ? <details><summary className="cursor-pointer font-bold">계정 변경</summary>{picker}</details> : picker}
       {!picker && data.missingDebit && <p>은행거래 관리자가 출금 내역의 계정 분류를 확인해야 합니다.</p>}
       <p>공급가액 {formatExpenseResolutionAmount(resolution.supplyAmount)} · 부가세 {formatExpenseResolutionAmount(resolution.vat)}</p>
-      <p className="font-semibold">{ready ? "최종 승인 시 전표 자동확정 예정" : "부가세 · " + (data.vatStatus ?? "확인 필요") + " · 전표초안 예정"}</p>
+      <p className="font-semibold">{ready ? "최종 승인 시 전표 자동확정 예정" : (issue || data.vatStatus || "확인 필요") + " · 회계 확인 예정"}</p>
       {data.missingCredit && <p>출금계좌의 대변 연결 계정을 확인해 주세요.{!data.missingDebit && " 이대로 최종 승인하면 전표초안으로 남습니다."}</p>}
     </section>;
     return issue || retried ? panel : <VoucherDetails key={resolution.id} credits={data.creditNames}>{panel}</VoucherDetails>;
@@ -208,6 +208,7 @@ function ApprovalReceipt({ receipt, onNextPending, onClose, processing, actionSu
         <dt>처리결과</dt><dd>{receipt.result}</dd>
         {receipt.next && <><dt>다음 결재자</dt><dd>{receipt.next}</dd></>}
       </dl>
+      {actionSuccess?.label.includes(" · ") && <p className="text-sm font-semibold">{actionSuccess.label.split(" · ").slice(1).join(" · ")}</p>}
       {actionSuccess?.href && <a className="text-xs font-semibold underline" href={actionSuccess.href}>내 처리 이력 보기</a>}
     </div>
     <div className={styles.actions}>
@@ -346,6 +347,14 @@ function ReviewContent(props: ReviewProps) {
     onClose={onClose} processing={processing} actionSuccess={actionSuccess} /> :
     canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
     <DecisionStatus resolution={resolution} budgetDataError={props.budgetDataError} />
+    {resolution.approvalLine.at(-1)?.status === "결재대기" && (
+      !bankPost ? <p className="text-sm text-slate-600">지급 완료 후 전표를 검증합니다.</p>
+        : !voucher.data ? <p role="status" className="text-sm text-slate-600">자동확정 조건 확인 중…</p>
+        : voucher.data.state === "accounts" && !accountIssue(voucher.data) && voucher.data.vatStatus === "확인완료"
+          ? <p className="text-sm font-semibold text-teal-800">승인 시 전표 자동확정 예정</p>
+          : <p className="text-sm font-semibold text-amber-800">승인 후 회계 확인 필요 · {voucher.data.state === "accounts"
+            ? accountIssue(voucher.data) || voucher.data.vatStatus || "증빙 검토" : "전표 연결 확인"}</p>
+    )}
     {onCorrect && <Button type="button" variant="outline" className={styles.amend}
       disabled={processing || props.needsReload} title="현재 결재 단계를 유지하고 계정·예산과 지출 내용을 보완합니다"
       onClick={() => { setAmendment(""); setCorrecting(openReviewWindow()); }}>

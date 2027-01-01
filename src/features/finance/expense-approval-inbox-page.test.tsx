@@ -1143,7 +1143,7 @@ describe("ExpenseApprovalInboxPage", () => {
       reason: "2026년 1월 조합통장 출금분 일괄 사후승인(현금카드 포함)",
       referenceDate: "2026-02-01",
     })));
-    expect(await screen.findByText("2건을 승인했어.")).toBeInTheDocument();
+    expect(await screen.findByText(/^2건을 승인했어\./)).toBeInTheDocument();
   });
 
   function renderDebitReview(conflict: boolean) {
@@ -1213,7 +1213,7 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(credit).toBeVisible();
     fireEvent.click(credit.closest("summary")!);
     expect(screen.getByText("연결된 차변 계정 · 여비교통비")).toBeVisible();
-    expect(screen.getByText("부가세 · 증빙 미첨부 · 전표초안 예정")).toBeVisible();
+    expect(screen.getByText("증빙 미첨부 · 회계 확인 예정")).toBeVisible();
     expect(screen.queryByText("대변 계정과목 미연결")).toBeNull();
   });
 
@@ -1326,7 +1326,7 @@ describe("ExpenseApprovalInboxPage", () => {
     expect(screen.getByText("연결된 전표가 없습니다")).toBeVisible();
   });
 
-  it.each([false, true])("creates and confirms a voucher even when the approved document left the inbox (%s)", async (justApproved) => {
+  it.each([false, true])("keeps manual posting out of the approval inbox after approval (%s)", async (justApproved) => {
     const resolution = expenseResolutionFixture({
       approvalStatus: "승인완료",
       id: "voucher-test-1",
@@ -1358,19 +1358,10 @@ describe("ExpenseApprovalInboxPage", () => {
       rerender(<ExpenseApprovalInboxPage {...props} initialResolutions={[]} />);
     }
 
-    fireEvent.click(within(await screen.findByRole("region", { name: "다음 할 일" })).getByRole("button", { name: "전표초안 생성" }));
-    await waitFor(() => expect(transitionDisbursement).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      actorLabel: "안동연 조합장",
-      command: "VOUCHER_CREATE",
-      expectedPaymentStatus: "지급완료",
-      resolutionId: resolution.id,
-    })));
-
-    fireEvent.click(within(screen.getByRole("region", { name: "다음 할 일" })).getByRole("button", { name: "전표확정" }));
-    await waitFor(() => expect(transitionDisbursement).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      command: "VOUCHER_CONFIRM",
-      expectedVoucherStatus: "전표초안",
-      resolutionId: resolution.id,
-    })));
+    expect(await screen.findByRole("dialog", { name: "지출결의서 상세" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "전표초안 생성" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "전표확정" })).toBeNull();
+    expect(transitionDisbursement).not.toHaveBeenCalled();
+    if (justApproved) expect(screen.getByText("회계 확인 필요")).toBeVisible();
   });
 });

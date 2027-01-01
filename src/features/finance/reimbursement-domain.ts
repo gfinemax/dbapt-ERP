@@ -1,6 +1,6 @@
 export const reimbursementPermissions = ["ADMIN", "ACCOUNTING", "APPROVE", "SENIOR", "CLOSE", "PAY", "EXPENSE_EDIT"] as const;
 export type ReimbursementPermission = typeof reimbursementPermissions[number];
-export type ReimbursementMember = { user_id: string; organization_id: string; display_name: string; permissions: ReimbursementPermission[]; active: boolean };
+export type ReimbursementMember = { expense_writer_route?: import("@/features/approval/approval-effective-policy").ExpenseWriterRoute | null; user_id: string; organization_id: string; display_name: string; permissions: ReimbursementPermission[]; active: boolean };
 export function canManageAccounting(permissions?: readonly ReimbursementPermission[]) {
   return permissions?.some(permission => permission === "ADMIN" || permission === "ACCOUNTING") ?? false;
 }

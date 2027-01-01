@@ -14,7 +14,7 @@ import { listExpenseApprovalInboxCandidatesFromSupabase, loadExpenseInboxPage } 
 import { loadSmallExpenseWorkspace } from "@/features/approval/small-expense-repository";
 import { SmallExpensePage } from "@/features/approval/small-expense-page";
 import { ExpenseApprovalInboxPage } from "@/features/finance/expense-approval-inbox-page";
-import { amendExpenseAccountingReviewAction, createExpenseEvidenceDownloadUrlAction, loadExpenseAccountingReviewOptionsAction, transitionExpenseApprovalResultAction, transitionExpenseApprovalBatchResultAction, transitionExpenseDisbursementResultAction } from "@/app/finance/expense-resolutions/actions";
+import { amendExpenseAccountingReviewAction, createExpenseEvidenceDownloadUrlAction, loadExpenseAccountingReviewOptionsAction, transitionExpenseApprovalResultAction, transitionExpenseApprovalBatchResultAction } from "@/app/finance/expense-resolutions/actions";
 import { documentInboxTasks, inboxTotals } from "@/features/approval/unified-inbox-model";
 import { loadSmallExpenseInbox } from "@/features/approval/small-expense-inbox";
 import { loadExpenseResolutionBudgetView } from "@/features/finance/expense-resolution-budget-view";
@@ -106,7 +106,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
     {((type === "general" && !canReadDocuments) || (type === "expense" && !canReadExpenses)) ? <p className={box}>기안·지출결의 조회 권한이 필요해. 소액지출은 지정된 담당자 권한으로 확인할 수 있어.</p> : null}
     {(type === "all" || (type === "general" && canReadDocuments) || (type === "small" && !query.month)) && <TaskList key={type} tasks={tasks} partial={errors.length > 0}
       monthLink={type === "small" ? "/approval/inbox?type=small&month=" + month : undefined} />}
-    {type === "expense" && canReadExpenses && results[1].status === "fulfilled" && <ExpenseApprovalInboxPage pagination={pagination} key={JSON.stringify([viewer.user_id, query.id, query.filter, query.sort, query.view, query.period, query.page])} amendAccountingReview={amendExpenseAccountingReviewAction} budgets={"budgets" in expenseView ? expenseView.budgets : undefined} createEvidenceDownloadUrl={createExpenseEvidenceDownloadUrlAction} embedded viewer={viewer} initialResolutions={resolutions} initialDetailId={query.id} loadAccountingReviewOptions={loadExpenseAccountingReviewOptionsAction} transitionApproval={transitionExpenseApprovalResultAction} transitionBatchApproval={transitionExpenseApprovalBatchResultAction} transitionDisbursement={transitionExpenseDisbursementResultAction} />}
+    {type === "expense" && canReadExpenses && results[1].status === "fulfilled" && <ExpenseApprovalInboxPage pagination={pagination} key={JSON.stringify([viewer.user_id, query.id, query.filter, query.sort, query.view, query.period, query.page])} amendAccountingReview={amendExpenseAccountingReviewAction} budgets={"budgets" in expenseView ? expenseView.budgets : undefined} createEvidenceDownloadUrl={createExpenseEvidenceDownloadUrlAction} embedded viewer={viewer} initialResolutions={resolutions} initialDetailId={query.id} loadAccountingReviewOptions={loadExpenseAccountingReviewOptionsAction} transitionApproval={transitionExpenseApprovalResultAction} transitionBatchApproval={transitionExpenseApprovalBatchResultAction} />}
     {type === "small" && smallWorkspace && <SmallExpensePage key={`${month}:${smallWorkspace.rows.map(r => `${r.id}:${r.revision}`).join(",")}`} workspace={smallWorkspace} mode="review" />}
   </div></ErpShell>;
 }

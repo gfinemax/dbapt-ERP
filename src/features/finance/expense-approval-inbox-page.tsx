@@ -1,5 +1,6 @@
 "use client";
 
+import { approvalOutcome } from "./expense-voucher-outcome";
 import { awaitingPayment } from "./expense-payment-status";
 import { canAmendExpenseAccountingReview, canApproveExpense, canEditExpense } from "./expense-access-model";
 import type { ReimbursementMember } from "./reimbursement-domain";
@@ -123,7 +124,7 @@ function useReviewPosition(viewer?: ReimbursementMember) {
   return { rememberedId: position?.key === key ? position.id : undefined, remember, restoreRow };
 }
 
-export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, transitionDisbursement, embedded = false, initialDetailId }: {
+export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, embedded = false, initialDetailId }: {
   amendAccountingReview?: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
   loadAccountingReviewOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
   budgets?: import("./expense-approval-review").InboxBudgets;
@@ -302,7 +303,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       const returnId = index < 0 ? undefined : sortedFiltered[index + 1]?.id
         ?? pagination?.nextId ?? sortedFiltered[index - 1]?.id ?? pagination?.previousId;
       setActionSuccess({
-        label: approved ? "승인 완료" : "반려했어.", resolution: transitioned, returnId,
+        label: approved ? approvalOutcome([transitioned]) : "반려했어.", resolution: transitioned, returnId,
         nextPending: next ? { id: next.id, page: pagination?.page } : laterPage,
         approvedOrder: approved ? resolution.approvalLine.find(step => step.status === "결재대기")?.order : undefined,
       });
@@ -378,7 +379,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       setResolutions((current) => current.map((resolution) => changed.get(resolution.id) ?? resolution));
       setSelectedIds([]);
       setBatchOpen(false);
-      setActionSuccess({ label: `${transitioned.length}건을 승인했어.` });
+      setActionSuccess({ label: approvalOutcome(transitioned) });
       notifyExpenseApprovalChanged();
       router.refresh();
     } catch (error) {
@@ -389,36 +390,6 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       busy.current = false;
       setProcessing(false);
     }
-  }
-
-  async function runDisbursementTransition(resolution: ManagedExpenseResolution, command: DisbursementTransitionRequest["command"]) {
-    if (busy.current) return false;
-    busy.current = true; setProcessing(true);
-    setWorkflowError("");
-    try {
-      if (!transitionDisbursement) throw new Error("전표 저장 기능에 연결하지 못했어. 새로고침 후 다시 시도해줘.");
-      const result = await transitionDisbursement({
-        actorLabel: currentApproverLabel,
-        command,
-        expectedPaymentStatus: resolution.paymentStatus,
-        expectedVoucherStatus: resolution.voucherStatus,
-        idempotencyKey: crypto.randomUUID(),
-        resolutionId: resolution.id,
-      });
-      if (!result.ok) {
-        setWorkflowError(result.error);
-        return false;
-      }
-      const transitioned = result.data;
-      setResolutions((current) => current.map((item) => item.id === transitioned.id ? transitioned : item));
-      setActionSuccess(current => current?.resolution?.id === transitioned.id ? { ...current, resolution: transitioned } : current);
-      notifyExpenseApprovalChanged();
-      router.refresh();
-      return true;
-    } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : "전표 상태를 변경하지 못했습니다.");
-      return false;
-    } finally { busy.current = false; setProcessing(false); }
   }
 
   function openRejectModal(id: string) {
@@ -672,7 +643,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
           )}
           actionSuccess={lastProcessed && actionSuccess ? {
             label: lastProcessed.id === selectedDetail.id ? actionSuccess.label
-              : `${lastProcessed.resolutionNo} 승인 완료 · 다음 결재 문서를 열었습니다.`,
+              : `${lastProcessed.resolutionNo} ${actionSuccess.label} · 다음 결재 문서를 열었습니다.`,
             href: expenseResolutionHref({ scope: "processed", resolutionId: lastProcessed.id }),
           } : undefined}
           budgetDataError={budgetDataError}
@@ -691,8 +662,6 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
               : item));
             return saved;
           } : undefined}
-          onConfirmVoucher={transitionDisbursement ? () => runDisbursementTransition(selectedDetail, "VOUCHER_CONFIRM") : undefined}
-          onCreateVoucher={transitionDisbursement ? () => runDisbursementTransition(selectedDetail, "VOUCHER_CREATE") : undefined}
           onReject={() => openRejectModal(selectedDetail.id)}
           resolution={selectedDetail}
           voucherHref={`/finance?resolutionId=${selectedDetail.id}`}
@@ -717,7 +686,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
         <div aria-label="일괄 승인 확인" aria-modal="true" className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4" role="dialog">
           <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
-              <div><h2 className="text-xl font-bold">선택 {selectedPending.length}건 일괄 승인</h2><p className="mt-2 text-sm leading-6 text-slate-600">업무 기준일은 거래 정리 기준이야. 전자결재 승인 시각은 안동연 계정에서 실제로 승인한 시각으로 별도 기록돼.</p></div>
+              <div><h2 className="text-xl font-bold">선택 {selectedPending.length}건 일괄 승인</h2><p className="mt-2 text-sm leading-6 text-slate-600">업무 기준일은 거래 정리 기준이야. 전자결재 승인 시각은 현재 결재 계정에서 실제로 승인한 시각으로 별도 기록돼.</p></div>
               <button aria-label="일괄 승인 닫기" className="rounded-full p-2 text-slate-500 hover:bg-slate-100" onClick={() => setBatchOpen(false)} type="button"><X className="size-5" /></button>
             </div>
             <label className="mt-5 block text-sm font-bold">업무 기준일<input className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2" onChange={(event) => setBatchReferenceDate(event.target.value)} type="date" value={batchReferenceDate} /></label>

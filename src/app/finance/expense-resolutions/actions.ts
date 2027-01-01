@@ -150,6 +150,13 @@ export async function correctApprovedExpenseResolutionAction(input: ExpenseCorre
   const actor = await requireExpenseActor();
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("지출 저장소가 설정되지 않았어.");
+  if (input.patch.classification) {
+    const { resolution } = await requireExpenseRecord(input.id, false, actor);
+    if (resolution.budgetId !== input.patch.classification.budgetId
+      || resolution.expenseDetailId !== input.patch.classification.detailId) {
+      throw new Error("예산 귀속 변경은 정정결의를 작성해 주세요.");
+    }
+  }
   const { data, error } = await supabase.schema("finance").rpc("correct_approved_expense_resolution", {
     p_org: actor.organization_id, p_actor: actor.user_id, p_id: input.id, p_revision: input.revision,
     p_reason: input.reason, p_patch: input.patch, p_key: input.key,
@@ -655,7 +662,8 @@ async function persistExpenseDraft(resolution: ManagedExpenseResolution, newWith
       budgetSnapshot: liveBudgetResolution.budgetSnapshot,
     };
   }
-  resolution = prepareExpenseApprovalDraft(resolution, existingResolution ?? null, canManageAccounting(actor.permissions));
+  const staff = resolution.author === actor.display_name ? actor.expense_writer_route : existingResolution?.approvalPolicy?.staff;
+  resolution = prepareExpenseApprovalDraft(resolution, existingResolution ?? null, canManageAccounting(actor.permissions), undefined, staff ?? undefined);
   if (resolution.expenseKind === "BANK_POST_APPROVAL") {
     resolution = { ...resolution, expenseTiming: "REIMBURSEMENT", expenseBurdenType: "ORGANIZATION_PAID", paymentFlowType: "사후정산", executionMethod: "AUTHORIZATION_ONLY", isPostApproval: true };
   }
@@ -874,10 +882,11 @@ async function transitionExpenseApprovalForRecord(
   const index = current.approvalLine.findIndex(step => step.status === "결재대기");
   const assigned = binding.steps.find(step => step.order === index + 1);
   if (input.command === "REQUEST" && binding.author_user_id !== actor.user_id) throw new ApprovalWorkflowError("연결된 작성자만 승인요청할 수 있습니다.");
-  if (current.expenseKind === "BANK_POST_APPROVAL" && input.command === "REQUEST"
+  if (input.command === "REQUEST"
     && binding.steps.some(step => step.approver_user_id === binding.author_user_id)) {
-    throw new ApprovalWorkflowError("통장 선출금 사후결의의 작성자 계정은 실제 결재 단계에 연결할 수 없습니다.");
+    throw new ApprovalWorkflowError("지출결의서 작성자 계정은 실제 결재 단계에 연결할 수 없습니다.");
   }
+  if (input.command === "APPROVE" && binding.author_user_id === actor.user_id) throw new ApprovalWorkflowError("작성자는 본인 문서를 결재할 수 없습니다.");
   if (["APPROVE", "REJECT"].includes(input.command) && assigned?.approver_user_id !== actor.user_id) throw new ApprovalWorkflowError("현재 순서에 연결된 결재자만 처리할 수 있습니다.");
   if (input.command === "CANCEL" && !canManageAccounting(actor.permissions)) throw new ApprovalWorkflowError("승인취소에는 지출결의 관리 권한이 필요합니다.");
   if (input.command === "APPROVE" && getLegacyPendingExpenseApprovalRoute(current)) throw new ApprovalWorkflowError(pendingExpenseApprovalRefreshMessage);
@@ -970,6 +979,8 @@ async function transitionExpenseApprovalForRecord(
 }
 
 function revalidateExpenseApprovalViews() {
+  revalidatePath("/finance");
+  revalidatePath("/finance/vat-review");
   revalidatePath("/finance/expense-resolutions");
   revalidatePath("/finance/approval-inbox");
   revalidatePath("/approval/inbox");
@@ -982,7 +993,7 @@ export async function requestPreparedBankDraftApprovalsAction(
   excludedDraftIds?: string[],
 ): Promise<BankDraftSubmissionOutcome[]> {
   const actor = await requireExpenseActor("MANAGE");
-  if (actor.display_name.trim() !== "오학동") throw new Error("연결된 작성자 오학동 계정에서 승인요청해줘.");
+  if (!canPrepareBankDraftSubmissions(actor)) throw new Error("등록된 작성자 계정에서 본인 문서만 상신할 수 있습니다.");
   if (!Array.isArray(expected) || expected.length === 0 || expected.length > bankDraftSubmissionChunkSize
     || new Set(expected.map(item => item.id)).size !== expected.length) {
     throw new Error("승인요청 대상을 다시 조회해줘.");
@@ -1069,6 +1080,7 @@ export async function transitionExpenseApprovalBatchAction(input: BatchApprovalT
     if (request.expectedAuthorizationVersion !== binding.version) throw new ApprovalWorkflowError(`${current.resolutionNo}: 계정 연결 또는 결의 내용이 변경되었습니다.`);
     const activeIndex = current.approvalLine.findIndex((step) => step.status === "결재대기");
     const assigned = binding.steps.find((step) => step.order === activeIndex + 1);
+    if (binding.author_user_id === actor.user_id) throw new ApprovalWorkflowError("작성자는 본인 문서를 결재할 수 없습니다.");
     if (activeIndex < 0 || assigned?.approver_user_id !== actor.user_id) throw new ApprovalWorkflowError(`${current.resolutionNo}: 현재 순서에 연결된 결재자만 처리할 수 있습니다.`);
     const isFinal = activeIndex === current.approvalLine.length - 1;
     if (isFinal) {
@@ -1120,10 +1132,7 @@ export async function transitionExpenseApprovalBatchAction(input: BatchApprovalT
   }
 
   const saved = await commitExpenseApprovalBatch(commands, input.idempotencyKey);
-  revalidatePath("/finance/expense-resolutions");
-  revalidatePath("/finance/approval-inbox");
-  revalidatePath("/approval/inbox");
-  revalidatePath("/finance/workspace");
+  revalidateExpenseApprovalViews();
   return saved;
 }
 

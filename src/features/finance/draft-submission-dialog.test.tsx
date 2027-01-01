@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ExpenseResolutionPage } from "./expense-resolution-page";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
 import { parseExpenseResolutionListRequest } from "./expense-resolution-list";
+import VoucherConfirmationDialog from "./voucher-confirmation-dialog";
 import { DraftVendorForm } from "./draft-vendor-form";
 
 const { preview, prepare, submit, refresh, cleanupDrafts, adjust } = vi.hoisted(() => ({
@@ -46,24 +47,24 @@ beforeEach(() => {
   prepare.mockResolvedValue({ date, rows: [{ ...first, state: "READY", version: 2, updatedAt: "v2" }, another, except] });
 });
 
-it("separates the restaurant submission and voucher selections, excludes missing evidence and confirms only reviewed rows", async () => {
+it.each(["오학동","장현제"])("shows only draft submission actions to writer %s", name => {
+  render(<ExpenseResolutionPage viewer={{ ...viewer, display_name: name }} initialListPage={page} transitionDisbursement={vi.fn()}
+    initialResolutions={[august, february, { ...draft, totalPaymentAmount: 448000 },
+      { ...draft, id: "july", resolutionNo: "지결-0119", totalPaymentAmount: 438000 }]} />);
+  expect(screen.getByText("상신 대기 2건 · 886,000원")).toBeVisible();
+  expect(screen.queryByText(/전표 확정 대기/)).toBeNull();
+  expect(screen.queryByLabelText(/전표 확정 선택/)).toBeNull();
+  fireEvent.click(screen.getByLabelText("현재 페이지 선택"));
+  expect(screen.getByRole("button", { name: "선택 상신 2건" })).toBeEnabled();
+});
+
+it("confirms only reviewed accounting rows and excludes missing evidence", async () => {
   const transition = vi.fn().mockResolvedValue({ ok: true, data: { ...august, voucherStatus: "전표확정" } });
   voucherPreview.mockResolvedValue([
     { id: "feb", amount: 207000, voucherNo: february.voucherNo, updatedAt: "v2", reason: "증빙 미첨부" },
     { id: "aug", amount: 379000, voucherNo: august.voucherNo, updatedAt: "v1" },
   ]);
-  render(<ExpenseResolutionPage viewer={viewer} initialListPage={page} transitionDisbursement={transition}
-    initialResolutions={[august, february, { ...draft, totalPaymentAmount: 448000 },
-      { ...draft, id: "july", resolutionNo: "지결-0119", totalPaymentAmount: 438000 },
-      { ...august, id: "managed", resolutionNo: "통합", workflowTransactionId: "tx" }]} />);
-  expect(screen.getByText("상신 대기 2건 · 886,000원")).toBeVisible();
-  expect(screen.getByText("전표 확정 대기 2건 · 586,000원")).toBeVisible();
-  expect(screen.queryByLabelText("통합 전표 확정 선택")).toBeNull();
-  fireEvent.click(screen.getByLabelText("현재 페이지 상신 대기 선택"));
-  expect(screen.getByLabelText("지결-0173 전표 확정 선택")).not.toBeChecked();
-  fireEvent.click(screen.getByLabelText("현재 페이지 전표 확정 대기 선택"));
-  expect(screen.getByRole("button", { name: "선택 상신 2건" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "선택 전표 확정 2건" }));
+  render(<VoucherConfirmationDialog actor="회계" rows={[august, february]} transition={transition} onClose={refresh} />);
   const dialog = within(await screen.findByRole("dialog", { name: "선택 전표 확정 검토" }));
   expect(await dialog.findByText("증빙 미첨부")).toBeVisible();
   expect(dialog.getByRole("link")).toHaveAttribute("href", "/finance/vat-review?q=" + encodeURIComponent("지결-0034"));
@@ -75,9 +76,6 @@ it("separates the restaurant submission and voucher selections, excludes missing
   }));
   fireEvent.click(dialog.getByText("닫기"));
   expect(refresh).toHaveBeenCalledOnce();
-  expect(screen.queryByLabelText("지결-0173 전표 확정 선택")).toBeNull();
-  expect(screen.getByLabelText("지결-0034 전표 확정 선택")).toBeChecked();
-  expect(screen.getByLabelText("지결-0119 상신 선택")).toBeChecked();
   expect(preview).not.toHaveBeenCalled();
   expect(submit).not.toHaveBeenCalled();
 });
@@ -85,11 +83,7 @@ it("separates the restaurant submission and voucher selections, excludes missing
 it("lets accounting staff review vouchers independently of author-only submission rights and blocks stale previews", async () => {
   const transition = vi.fn();
   voucherPreview.mockResolvedValue([{ id: "aug", amount: 1, voucherNo: august.voucherNo, updatedAt: "v2" }]);
-  render(<ExpenseResolutionPage viewer={{ ...viewer, display_name: "담당자" }} initialListPage={page}
-    initialResolutions={[august, draft]} transitionDisbursement={transition} />);
-  expect(screen.queryByLabelText("지결-2 상신 선택")).toBeNull();
-  fireEvent.click(screen.getByLabelText("지결-0173 전표 확정 선택"));
-  fireEvent.click(screen.getByRole("button", { name: "선택 전표 확정 1건" }));
+  render(<VoucherConfirmationDialog actor="회계" rows={[august]} transition={transition} onClose={refresh} />);
   expect(await screen.findByText(/문서가 변경됐습니다/)).toBeVisible();
   expect(screen.getByRole("button", { name: "결의서 0건 전표 확정" })).toBeDisabled();
   fireEvent.click(within(screen.getByRole("dialog")).getByText("닫기"));

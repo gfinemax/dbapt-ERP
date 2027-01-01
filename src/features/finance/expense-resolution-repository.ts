@@ -445,7 +445,6 @@ export async function listExpenseResolutionPageFromSupabase(
           ...(managesAccounting ? [
             "approval_status.eq.반려",
             `and(approval_status.eq.작성중,or(${budgetConditions}))`,
-            "and(approval_status.eq.승인완료,payment_status.eq.지급완료,or(voucher_status.is.null,voucher_status.neq.전표확정))",
           ] : []),
         ].join(","));
     }
@@ -763,6 +762,23 @@ export async function getExpenseResolutionSnapshotFromSupabase(id: string, verif
   return { ...resolution, authorization: binding };
 }
 
+// AFTER triggers can change the voucher after the command builds its return value.
+// Fetch the committed documents together so navigating to the next one shows the real outcome.
+async function refreshApprovedRows(rows: ManagedExpenseResolution[], actor: ReimbursementMember) {
+  const ids = rows.filter(row => row.approvalStatus === "승인완료").map(row => row.id);
+  if (!ids.length) return rows;
+  try {
+    const { data, error } = await getSupabaseServerClient()!.schema("finance").from("expense_resolutions")
+      .select("id,resolution_data").eq("organization_id", actor.organization_id).is("deleted_at", null).in("id", ids);
+    if (error) throw error;
+    const latest = new Map(data.map(row => [row.id, row.resolution_data as ManagedExpenseResolution]));
+    return rows.map(row => latest.get(row.id) ?? row);
+  } catch (error) {
+    console.warn("[expense-approval] 전표 상태 재조회 실패", error);
+    return rows;
+  }
+}
+
 export async function commitExpenseCommand(
   command: string,
   id: string,
@@ -780,7 +796,8 @@ export async function commitExpenseCommand(
   });
   if (error) throw new Error(error.message);
   if (options?.includeAuthorization === false || command === "BIND" || command.startsWith("FACT_")) return data;
-  return { ...data, authorization: await expenseBinding(id, actor) } as ManagedExpenseResolution;
+  const [saved] = command === "APPROVAL" ? await refreshApprovedRows([data], actor) : [data];
+  return { ...saved, authorization: await expenseBinding(id, actor) } as ManagedExpenseResolution;
 }
 
 export async function commitExpenseApprovalBatch(
@@ -805,10 +822,14 @@ export async function commitExpenseApprovalBatch(
   if (!Array.isArray(results) || results.length !== items.length) {
     throw new Error("일괄 결재 처리 결과를 확인하지 못했습니다.");
   }
-  return Promise.all(results.map(async (resolution) => ({
-    ...resolution,
-    authorization: await expenseBinding(resolution.id, actor),
-  } as ManagedExpenseResolution)));
+  const [latest, bindings] = await Promise.all([
+    refreshApprovedRows(results, actor),
+    supabase.schema("finance").from("expense_authorization_bindings")
+      .select("resolution_id,author_user_id,steps,version").eq("organization_id", actor.organization_id)
+      .in("resolution_id", results.map(row => row.id)),
+  ]);
+  const byId = new Map((bindings.data ?? []).map(binding => [binding.resolution_id, binding]));
+  return latest.map(row => ({ ...row, authorization: byId.get(row.id) ?? null } as ManagedExpenseResolution));
 }
 
 export async function commitExpenseSaveBatch(
@@ -909,7 +930,11 @@ export async function updateExpenseDisbursementInSupabase(
   const { data, error } = await query.select(expenseResolutionSelect).maybeSingle();
   if (error) throw new Error(`Failed to transition expense disbursement: ${error.message}`);
   if (!data) throw new Error("다른 사용자가 먼저 지급 또는 전표 상태를 변경했습니다. 목록을 새로고침해주세요.");
-  return (data as ExpenseResolutionRow).resolution_data;
+  const row = (data as ExpenseResolutionRow).resolution_data;
+  if (row.paymentStatus === "지급완료" && expected.paymentStatus !== "지급완료") {
+    return (await refreshApprovedRows([row], actor))[0];
+  }
+  return row;
 }
 
 export async function upsertExpenseResolutionInSupabase(resolution: ManagedExpenseResolution, expected: ManagedExpenseResolution | null, key: string) {

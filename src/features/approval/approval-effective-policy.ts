@@ -4,7 +4,15 @@ export const directorAppointment = {
 } as const;
 export const approvalPolicyVersion = "organization-approval-2026-07-v1";
 export type ApprovalRecordKind = "CURRENT" | "HISTORICAL";
+export type ExpenseWriterRoute = {
+  revision: number;
+  primaryName: string;
+  alternateName: string;
+  chairName: string;
+  route: "SECRETARY_CHAIR" | "DIRECTOR_FULL";
+};
 export type ExpenseApprovalPolicy = {
+  staff?: ExpenseWriterRoute;
   kind: ApprovalRecordKind; referenceDate: string; version: string;
   directorHiredOn: string; directorApprovalFrom: string; originalReference?: string;
 };

@@ -115,6 +115,7 @@ export function ExpenseResolutionCreateModal({
   formState,
   settlementCandidates,
   canRequestApproval,
+  writerRoute,
   canRestoreHistorical = false,
   editingApprovalStatus,
   initialEditSection,
@@ -185,6 +186,7 @@ export function ExpenseResolutionCreateModal({
   formState: ResolutionFormState;
   settlementCandidates: ExpenseResolutionListItem[];
   canRequestApproval: boolean;
+  writerRoute?: import("@/features/approval/approval-effective-policy").ExpenseWriterRoute;
   canRestoreHistorical?: boolean;
   editingApprovalStatus?: ManagedExpenseResolution["approvalStatus"];
   initialEditSection?: ExpenseResolutionEditSection;
@@ -246,10 +248,12 @@ export function ExpenseResolutionCreateModal({
     : sourceApprovalError || (bankEdit ? assistant.validation : undefined) || ((sourceReview || bankEdit) ? budgetError : undefined);
   const today = seoulToday();
   const isBankPostApproval = formState.expenseKind === "BANK_POST_APPROVAL";
-  const route = isBankPostApproval ? resolveBankPostApprovalRoute(formState.approvalRoute, formState.author) : formState.approvalRoute;
+  const staff = formState.approvalRecordKind !== "HISTORICAL" && writerRoute
+    && formState.author === (writerRoute.route === "DIRECTOR_FULL" ? writerRoute.alternateName : writerRoute.primaryName) ? writerRoute : undefined;
+  const route = staff ? staff.route : isBankPostApproval ? resolveBankPostApprovalRoute(formState.approvalRoute, formState.author) : formState.approvalRoute;
   const approvalReferenceDate = formState.approvalRecordKind === "HISTORICAL" ? formState.originalApprovalDate ?? "" : today;
   const selectedApprovalRoute = isIsoDay(approvalReferenceDate) && approvalReferenceDate <= today
-    ? buildExpenseApprovalRoute(route, approvalReferenceDate)
+    ? buildExpenseApprovalRoute(route, approvalReferenceDate, staff)
     : undefined;
   const detailsByName = useMemo(() => {
     const byName = new Map<string, OperatingExpenseDetail>();
@@ -1674,7 +1678,7 @@ export function ExpenseResolutionCreateModal({
             {selectedApprovalRoute ? <>
             {selectedApprovalRoute.error ? <p role="alert" className="mt-2 text-xs text-red-700">{selectedApprovalRoute.error}</p> : null}
             <div className="mt-3 grid gap-2">
-              {expenseApprovalRouteOptions.map((option) => {
+              {staff ? <p className="text-xs text-slate-600">작성자에 따라 교차검토자와 최종결재자가 자동 지정됩니다.</p> : expenseApprovalRouteOptions.map((option) => {
                 if (isBankPostApproval && resolveBankPostApprovalRoute(option.route, formState.author) !== option.route) return null;
                 const selected = route === option.route;
                 const routeIssue = buildExpenseApprovalRoute(option.route, approvalReferenceDate).error;

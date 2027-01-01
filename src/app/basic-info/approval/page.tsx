@@ -1,3 +1,4 @@
+import { ExpenseRouteSettings } from "./expense-route";
 import { ApprovalProvider } from "@/components/approval-navigation";
 import { ErpShell } from "@/components/erp-shell";
 import { reimbursementLogout } from "@/app/finance/reimbursements/actions";
@@ -30,7 +31,7 @@ const input =
 const planStatusLabels={DRAFT:"작성중",SUBMITTED:"승인대기",ACTIVE:"확정 시행",ARCHIVED:"이전 확정본",REJECTED:"반려"} as const;
 const adjustmentStatusLabels={DRAFT:"작성중",SUBMITTED:"승인대기",APPROVED:"승인·반영",REJECTED:"반려",CANCELLED:"취소"} as const;
 const adjustmentTypeLabels={TRANSFER:"타 예산 전용",RESERVE_USE:"예비비 사용",SUPPLEMENT:"추가경정 증액",REDUCTION:"예산 감액"} as const;
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams?: Promise<{ route?: string }> } = {}) {
   const [settings, member] = await Promise.all([
     getApprovalSettings(),
     reimbursementIdentity(),
@@ -76,6 +77,8 @@ export default async function Page() {
             ))}
           </div>
         </header>
+        {member?.active && member.organization_id === settings.organizationId && member.permissions.includes("ADMIN") &&
+          <ExpenseRouteSettings org={member.organization_id} status={(await searchParams)?.route} />}
         <section className="grid gap-5 lg:grid-cols-2">
           <form
             action={saveApprovalSettingsAction}

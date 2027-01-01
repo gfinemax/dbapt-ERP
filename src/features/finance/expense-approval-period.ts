@@ -87,13 +87,15 @@ export function canShowExpenseApprovalParticipant(name: string, referenceDate?: 
   return !referenceDate || !isIsoDay(referenceDate) || canApproveOn(name, referenceDate);
 }
 
-export function prepareExpenseApprovalDraft(record: ManagedExpenseResolution, existing: ManagedExpenseResolution | null, isAdmin: boolean, today = seoulToday()) {
+export function prepareExpenseApprovalDraft(record: ManagedExpenseResolution, existing: ManagedExpenseResolution | null, isAdmin: boolean, today = seoulToday(), staff?: ExpenseApprovalPolicy["staff"]) {
   const input = record.approvalPolicy;
   const kind = input?.kind ?? "CURRENT";
   if ((kind === "HISTORICAL" || existing?.approvalPolicy?.kind === "HISTORICAL") && !isAdmin && (kind !== existing?.approvalPolicy?.kind || existing?.approvalPolicy?.referenceDate !== input?.referenceDate || existing?.approvalPolicy?.originalReference !== input?.originalReference)) throw new Error("과거 원문 기준일 등록·변경은 관리자만 할 수 있습니다.");
   const approvalPolicy = createExpenseApprovalPolicy(kind, input?.referenceDate, today, input?.originalReference);
-  const route = resolveExpenseApprovalRoute(record);
-  const routed = buildExpenseApprovalRoute(route, approvalPolicy.referenceDate);
+  // Only use the staff snapshot supplied by the server, never the form's role assignment.
+  if (kind === "CURRENT" && staff) approvalPolicy.staff = staff;
+  const route = resolveExpenseApprovalRoute({ ...record, approvalPolicy });
+  const routed = buildExpenseApprovalRoute(route, approvalPolicy.referenceDate, approvalPolicy.staff);
   if (routed.error) throw new Error(routed.error);
   const next = { ...record, approvalPolicy, approvalRoute: route, approvalLine: routed.approvalLine, approvalParticipants: routed.participants };
   assertExpenseApprovalPeriod(next, false, today);

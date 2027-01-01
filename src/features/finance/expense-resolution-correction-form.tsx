@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ExpenseCorrectionChanges } from "./expense-correction-changes";
@@ -126,6 +127,11 @@ export function ExpenseResolutionCorrectionForm({ resolution, loadOptions, onSav
   return (
     <section aria-labelledby="expense-correction-title" className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--color-cloud-veil)] p-5">
       <h3 className="text-lg font-black" id="expense-correction-title">승인완료 문서 정정</h3>
+      {!preview && <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-700">
+        <span>금액·거래처·지급대상·예산항목 변경은 별도 재결재가 필요합니다.</span>
+        <Link className="font-bold text-blue-800 underline" href={"/approval/new?correctExpense=" + encodeURIComponent(resolution.id)}>정정결의 작성</Link>
+        {resolution.expenseKind === "BANK_POST_APPROVAL" && <Link className="font-bold text-blue-800 underline" href={"/finance/vat-review?q=" + encodeURIComponent(resolution.resolutionNo)}>증빙 추가·재검증</Link>}
+      </div>}
       <form className={preview ? "hidden" : "mt-4 grid gap-4"} onSubmit={review}>
         {loadOptions ? (
           <div className="grid gap-2 rounded-lg border bg-white p-3 text-sm">

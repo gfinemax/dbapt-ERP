@@ -10,6 +10,7 @@ import { canApproveExpense, canEditExpense, canAmendExpenseAccountingReview, can
 import { type ExpenseAccountLinkResult, canAutoLinkExpenseAccounts } from "./expense-account-auto-link";
 import type { ExpenseAccountSubject } from "./expense-account-subject-guide";
 import { isEmployeeAdvanceSettlementSource, getEmployeeAdvanceSourceFacts } from "./expense-advance-source";
+import { approvalOutcome } from "./expense-voucher-outcome";
 import { notifyExpenseApprovalChanged } from "./expense-approval-notifications";
 import { expenseApprovalRouteRefreshMessage } from "./expense-approval-routing";
 import type { ApprovalTransitionRequest, ApprovalTransitionResult, ApprovalWorkflowCommand } from "./expense-approval-workflow";
@@ -79,7 +80,6 @@ import { matchesExpenseResolutionAttention, type ExpenseResolutionFilters } from
 import {
   type ExpenseResolutionListPage,
   type ExpenseResolutionListItem,
-  isPendingExpenseVoucher,
   type ExpenseResolutionAttention,
   type ExpenseResolutionSort,
   defaultExpenseResolutionSort,
@@ -216,7 +216,6 @@ const OperatingBudgetPrintModal = dynamic(
 
 const ExpenseWithdrawals = lazy(() => import("./expense-withdrawals").then(module => ({ default: module.ExpenseWithdrawals })));
 const DraftSubmissionDialog = lazy(() => import("./draft-submission-dialog"));
-const VoucherConfirmationDialog = lazy(() => import("./voucher-confirmation-dialog"));
 const ResolutionFilters = lazy(() => import("./expense-resolution-filters").then(module => ({ default: module.ResolutionFilters })));
 const ExpenseAccountSubjectGuide = lazy(() => import("./expense-account-subject-guide").then(module => ({ default: module.ExpenseAccountSubjectGuide })));
 const loadDialogs = () => import("./expense-resolution-dialogs");
@@ -437,8 +436,6 @@ export function ExpenseResolutionPage({
   const [filters, setFilters] = useState<ExpenseResolutionFilters>({});
   const [filtersOpened, setFiltersOpened] = useState(false);
   const [checkedDrafts, setCheckedDrafts] = useState<string[]>([]);
-  const [checkedVouchers, setCheckedVouchers] = useState<string[]>([]);
-  const [voucherRequest, setVoucherRequest] = useState<ExpenseResolutionListItem[]>();
   const [draftRequest, setDraftRequest] = useState<DraftPreviewRequest>();
   const [localAttention, setLocalAttention] = useState<ExpenseResolutionAttention>();
   const attention = initialListPage ? initialListPage.attention : localAttention;
@@ -588,25 +585,8 @@ export function ExpenseResolutionPage({
     ? visibleResolutions.filter(row => isOwnBankDraft(row, viewer.user_id)).map(row => row.id) : [];
   const checkedIds = draftIds.filter(id => checkedDrafts.includes(id));
   const unappliedSearch = searchQuery.trim() !== initialListPage?.query;
-  const draftBusy = isListNavigationPending || Boolean(draftRequest || voucherRequest) || isSavingResolution || unappliedSearch;
+  const draftBusy = isListNavigationPending || Boolean(draftRequest) || isSavingResolution || unappliedSearch;
   const drafts = showDraftActions ? { ids: draftIds, checked: checkedIds, disabled: draftBusy, set: setCheckedDrafts } : undefined;
-  const voucherRows = workPage && viewer?.active && canManageAccounting(viewer.permissions) && transitionDisbursement
-    ? visibleResolutions.filter(isPendingExpenseVoucher) : [];
-  const voucherIds = voucherRows.map(row => row.id);
-  const vouchers = voucherIds.length ? { ids: voucherIds, checked: voucherIds.filter(id => checkedVouchers.includes(id)),
-    disabled: draftBusy, set: setCheckedVouchers } : undefined;
-
-  function closeVoucherReview(refresh: boolean, confirmed: ManagedExpenseResolution[]) {
-    setVoucherRequest(undefined);
-    if (!refresh) return;
-    const saved = new Map(confirmed.map(row => [row.id, row]));
-    setCheckedVouchers(current => current.filter(id => !saved.has(id)));
-    setResolutions(current => current.map(row => saved.get(row.id) ?? row));
-    if (selectedDetailId && saved.has(selectedDetailId)) closeDetailModal();
-    notifyExpenseApprovalChanged();
-    if (initialListPage && initialListPage.page > 1 && saved.size === visibleResolutions.length) navigateList(initialListPage.page - 1);
-    else startListNavigation(() => router.refresh());
-  }
 
   function reviewDrafts(selectedIds?: string[], classify = false) {
     if (!initialListPage || !showDraftActions || draftBusy) return;
@@ -2025,7 +2005,7 @@ export function ExpenseResolutionPage({
         setSaveError(result.error);
         return false;
       }
-      const labels = { REQUEST: "승인요청을 보냈어.", APPROVE: "승인했어.", REJECT: "반려했어.", CANCEL: "승인을 취소했어." };
+      const labels = { REQUEST: "승인요청을 보냈어.", APPROVE: result.data.approvalStatus === "승인완료" ? approvalOutcome([result.data]) : "승인했어.", REJECT: "반려했어.", CANCEL: "승인을 취소했어." };
       retainActionResult(result.data, labels[command], command === "APPROVE" || command === "REJECT"
         ? expenseResolutionHref({ scope: "processed", resolutionId: result.data.id })
         : undefined);
@@ -2183,23 +2163,6 @@ export function ExpenseResolutionPage({
     if (!changed) return;
     setPaymentTargetId(null);
     setActiveTab(changed.paymentStatus === "지급완료" ? "paid" : "partialPaid");
-  }
-
-  async function createVoucher(id: string) {
-    const resolution = findDocument(id);
-    if (resolution) await runDisbursementTransition(resolution, "VOUCHER_CREATE");
-  }
-
-  async function confirmVoucher(id: string) {
-    const resolution = findDocument(id);
-    if (resolution && await runDisbursementTransition(resolution, "VOUCHER_CONFIRM")) setActiveTab("voucherCreated");
-  }
-
-  async function cancelVoucher(id: string) {
-    const resolution = findDocument(id);
-    if (!resolution) return;
-    const reason = window.prompt("전표취소 사유를 입력해주세요.");
-    if (reason) await runDisbursementTransition(resolution, "VOUCHER_CANCEL", { reason });
   }
 
   function createPrintRecord(id: string, printPurpose: PrintRecordItem["printPurpose"]) {
@@ -2394,6 +2357,7 @@ export function ExpenseResolutionPage({
       primaryAccounts={formOptions.primaryAccounts}
       settlementCandidates={settlementCandidates}
       canRequestApproval={!viewer || !formEditingResolution?.authorization?.author_user_id || formEditingResolution.authorization.author_user_id === viewer.user_id}
+      writerRoute={viewer?.expense_writer_route ?? undefined}
       canRestoreHistorical={canManageAccounting(viewer?.permissions)}
       editingApprovalStatus={formEditingResolution?.approvalStatus}
       initialEditSection={editingSection}
@@ -2441,8 +2405,6 @@ export function ExpenseResolutionPage({
   ) : null;
 
   const canAmendSelectedReview = Boolean(amendAccountingReview && selectedDetail && canAmendExpenseAccountingReview(selectedDetail, viewer));
-  const canManageLegacyVoucher = !selectedDetail?.workflowTransactionId && (!viewer
-    || (hasAccountingPermission(viewer, "PAY") && hasAccountingPermission(viewer, "APPROVE")));
   const selectedBudget = selectedDetail?.id === detailBudget?.id ? detailBudget : undefined;
   const selectedBudgetError = selectedBudget ? selectedBudget.budgetError : budgetDataError;
   const automaticDetailBudget = selectedBudget?.automaticBudget;
@@ -2487,9 +2449,6 @@ export function ExpenseResolutionPage({
       <div className="mx-auto flex max-w-[1800px] flex-col gap-3">
         {draftRequest && <Suspense fallback={<p role="status">상신 화면을 여는 중…</p>}>
           <DraftSubmissionDialog request={draftRequest} onClose={closeDraftReview} onPending={rememberPending} />
-        </Suspense>}
-        {voucherRequest && transitionDisbursement && <Suspense fallback={<p role="status">전표를 확인하는 중…</p>}>
-          <VoucherConfirmationDialog rows={voucherRequest} actor={currentUserName} transition={transitionDisbursement} onClose={closeVoucherReview} />
         </Suspense>}
         <div className="flex flex-col gap-3" ref={workspaceHeaderRef}>
         {saveError && !isFormOpen && !selectedDetail ? <p role="alert" className="rounded-xl border border-orange-300 bg-orange-50 p-4">{saveError}</p> : null}
@@ -2577,7 +2536,7 @@ export function ExpenseResolutionPage({
                 <details className="w-full" onToggle={event => { if (event.currentTarget.open) setFiltersOpened(true); }}>
                   <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-1.5 text-xs font-bold [&::-webkit-details-marker]:hidden"><SlidersHorizontal aria-hidden="true" className="size-3.5" /> 상세필터{activeFilterCount ? ` ${activeFilterCount}` : ""}</summary>
                   {filtersOpened && <Suspense fallback={<p role="status">상세필터를 여는 중…</p>}>
-                    <ResolutionFilters filters={filters} onChange={next => { setFilters(next); setCheckedDrafts([]); setCheckedVouchers([]); }} legacySmallExpenseCount={legacySmallExpenseCount} />
+                    <ResolutionFilters filters={filters} onChange={next => { setFilters(next); setCheckedDrafts([]); }} legacySmallExpenseCount={legacySmallExpenseCount} />
                   </Suspense>}
                   <label className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
                     추가 보기
@@ -2594,14 +2553,14 @@ export function ExpenseResolutionPage({
                 {monthFilter ? <button className="text-xs font-semibold text-[var(--color-deep-cobalt)] underline" onClick={() => changeResolutionMonth("")} type="button">전체 기간</button> : null}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-stone)]">
-                <p aria-live="polite">{formatFinanceMonth(monthFilter)} · {activeTabItem.label} {initialListPage?.total ?? visibleResolutions.length}건{initialListPage ? ` · ${initialListPage.page}/${initialListPage.totalPages} 페이지` : ""}{vouchers && " · 단계별 합계는 현재 페이지 기준"}</p>
+                <p aria-live="polite">{formatFinanceMonth(monthFilter)} · {activeTabItem.label} {initialListPage?.total ?? visibleResolutions.length}건{initialListPage ? ` · ${initialListPage.page}/${initialListPage.totalPages} 페이지` : ""}</p>
                 <button className="inline-flex items-center gap-1 font-semibold hover:underline" onClick={exportVisibleExpenseResolutions} type="button"><FileSpreadsheet aria-hidden="true" className="size-3.5" /> {initialListPage ? "현재 페이지 엑셀" : "엑셀"}</button>
                 {initialListPage && ((activeTab !== listScope) || activeFilterCount > 0) ? <p className="w-full">{showDraftActions ? "목록은 현재 페이지에, 전체 상신은 모든 페이지에 상세필터를 적용합니다." : "상태와 상세필터는 현재 페이지에 적용돼."}</p> : null}
                 {monthFilter ? <p className="w-full">실제 지출일이 없는 결의서는 월 검색에서 제외돼.</p> : null}
               </div>
             </div>
             {drafts && initialListPage && <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-blue-50/60 px-3 py-2 text-xs font-semibold text-blue-950">
-              <StageSelection selection={drafts} rows={visibleResolutions} label={vouchers ? "현재 페이지 상신 대기 선택" : "현재 페이지 선택"} title="상신 대기" />
+              <StageSelection selection={drafts} rows={visibleResolutions} label="현재 페이지 선택" title="상신 대기" />
               <Button size="sm" type="button" variant="outline" disabled={draftBusy || !initialListPage.total}
                 onClick={() => reviewDrafts(checkedIds.length ? checkedIds : undefined, true)}>{checkedIds.length ? "선택" : "전체"} 자동 분류·예산 검증</Button>
               <Button size="sm" type="button" variant="outline" disabled={draftBusy || !checkedIds.length}
@@ -2616,19 +2575,11 @@ export function ExpenseResolutionPage({
               </div>}
               {unappliedSearch && <p className="w-full text-amber-800">변경한 검색어를 먼저 검색해 주세요.</p>}
             </div>}
-            {vouchers && <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-900">
-              <StageSelection selection={vouchers} rows={voucherRows} label="현재 페이지 전표 확정 대기 선택" title="전표 확정 대기" />
-              <Button size="sm" type="button" variant="outline" disabled={draftBusy || !vouchers.checked.length}
-                onClick={() => setVoucherRequest(voucherRows.filter(row => vouchers.checked.includes(row.id)))}>
-                선택 전표 확정{vouchers.checked.length ? ` ${vouchers.checked.length}건` : ""}
-              </Button>
-              {!drafts && unappliedSearch && <p className="w-full text-amber-800">변경한 검색어를 먼저 검색해 주세요.</p>}
-            </div>}
             <div ref={listViewport} onScroll={event => { listScrollTop.current = event.currentTarget.scrollTop; }} aria-busy={isListNavigationPending} className="max-h-[calc(100dvh-21rem)] min-h-36 flex-1 overflow-auto xl:max-h-none xl:min-h-0">
               <table aria-label="지출결의서 목록" className={`${styles.list} w-full table-fixed border-collapse text-left text-sm`}>
                 <thead className="sticky top-0 z-[1] bg-[var(--color-cloud-veil)] text-xs text-[var(--color-stone)]">
                   <tr>
-                    <th aria-sort={sortOrder === "expense_date_asc" ? "ascending" : sortOrder === "expense_date_desc" ? "descending" : "none"} className={`${drafts || vouchers ? styles.draftDate : "w-[23%]"} px-2 py-2.5 sm:px-3`} scope="col">
+                    <th aria-sort={sortOrder === "expense_date_asc" ? "ascending" : sortOrder === "expense_date_desc" ? "descending" : "none"} className={`${drafts ? styles.draftDate : "w-[23%]"} px-2 py-2.5 sm:px-3`} scope="col">
                       <button aria-label={sortOrder === "expense_date_asc" ? "실제 지출일 최신순으로 정렬" : "실제 지출일 오래된순으로 정렬"} className="inline-flex items-center gap-1 hover:underline" disabled={isListNavigationPending} onClick={() => toggleSort("expense_date")} type="button">지출일 <ArrowDownUp aria-hidden="true" className="size-3" /></button>
                     </th>
                     <th className="px-2 py-2.5 sm:px-3" scope="col"
@@ -2644,7 +2595,7 @@ export function ExpenseResolutionPage({
                 <tbody className="divide-y divide-[var(--color-soft-border)]">
                   {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{listScope === "actionable" ? "현재 조건에 해당하는 처리할 일이 없습니다." : processedScope ? "조건에 맞는 내 승인·반려 이력이 없어." : mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
                   <ResolutionRows visibleResolutions={visibleResolutions} selectedDetailId={selectedDetailId}
-                    drafts={drafts} vouchers={vouchers}
+                    drafts={drafts}
                     actionableScope={listScope === "actionable"} viewer={viewer} processedScope={processedScope} decisions={initialListPage?.myDecisions} openDetailModal={openListDetail} />
                 </tbody>
               </table>
@@ -2708,9 +2659,6 @@ export function ExpenseResolutionPage({
           onApprove={() => approveResolution(selectedDetail.id)}
           onClose={closeDetailModal}
           onCancelApproval={!viewer || canManageAccounting(viewer.permissions) ? () => cancelApproval(selectedDetail.id) : undefined}
-          onCancelVoucher={canManageLegacyVoucher ? () => cancelVoucher(selectedDetail.id) : undefined}
-          onConfirmVoucher={canManageLegacyVoucher ? () => confirmVoucher(selectedDetail.id) : undefined}
-          onCreateVoucher={canManageLegacyVoucher ? () => createVoucher(selectedDetail.id) : undefined}
           onCreateFactConfirmation={isLegacySmallExpenseResolution(selectedDetail) ? undefined : (detailItem) => { setFactConfirmationTarget({ detailItem, resolution: selectedDetail }); }}
           onDelete={deleteResolution && !isLegacySmallExpenseResolution(selectedDetail) && (!viewer || canDeleteExpense(selectedDetail, viewer)) ? () => removeResolution(selectedDetail.id) : undefined}
           onEdit={editSelectedResolution}

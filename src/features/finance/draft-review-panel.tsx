@@ -37,7 +37,7 @@ export function DraftReviewPanel({ preview, excluded, toggle, onDefer, onAdjust 
     })}
     {repairs.length > 0 && <details className="rounded-lg bg-blue-50 p-3 text-blue-950">
       <summary className="cursor-pointer font-semibold">자동 정리 후보 {repairs.length}건</summary>
-      <p className="mt-2 text-xs">결재선은 장현제 회계검토와 안동연 최종결재 순으로 정리합니다. 예산은 확정된 통장 계정과 공식 세부항목이 일치하는 경우에만 연결합니다.</p>
+      <p className="mt-2 text-xs">작성자별 교차검토 후 조합장이 최종결재합니다. 예산은 확정된 통장 계정과 공식 세부항목이 일치하는 경우에만 연결합니다.</p>
       <ul className="mt-2 divide-y divide-blue-100">
         {repairs.map(({ number, subject, amount, plan }) => <li key={plan.id} className="flex gap-2 py-2">
           <input type="checkbox" className="mt-1 size-4 shrink-0" aria-label={`${number} 자동 정리 포함`}

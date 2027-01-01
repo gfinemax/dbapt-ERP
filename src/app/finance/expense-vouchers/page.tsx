@@ -1,0 +1,22 @@
+import { ErpShell } from "@/components/erp-shell";
+import { requireExpenseActor } from "@/features/finance/expense-authorization";
+import { FinanceAccessPanel } from "@/features/finance/finance-access-panel";
+import { ExpenseVoucherQueue } from "@/features/finance/expense-voucher-queue";
+import { reimbursementLogout } from "../reimbursements/actions";
+import { readExpenseVoucherQueue } from "../expense-resolutions/voucher-preview";
+
+export const dynamic = "force-dynamic";
+
+export default async function ExpenseVouchersPage() {
+  let actor, rows;
+  try {
+    actor = await requireExpenseActor("MANAGE");
+    rows = await readExpenseVoucherQueue();
+  } catch (error) {
+    return <FinanceAccessPanel title="지출결의 전표 검증" workspace="전표·증빙" error={error} />;
+  }
+  return <ErpShell userLabel={actor.display_name} logoutAction={reimbursementLogout} activeLabel="회계·자금"
+    activeWorkspaceLabel="전표·증빙" activeDetailLabel="수입·지출 전표관리">
+    <ExpenseVoucherQueue rows={rows} actor={actor.display_name} />
+  </ErpShell>;
+}

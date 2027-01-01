@@ -8,7 +8,7 @@ export function canApproveExpense(
   viewer: ReimbursementMember,
 ) {
   const index = resolution.approvalLine.findIndex(step => step.status === "결재대기");
-  return viewer.active && resolution.approvalStatus === "승인대기" && index >= 0 &&
+  return viewer.active && resolution.authorization?.author_user_id !== viewer.user_id && resolution.approvalStatus === "승인대기" && index >= 0 &&
     resolution.authorization?.steps.some(step => step.order === index + 1 && step.approver_user_id === viewer.user_id) === true
     && !getLegacyPendingExpenseApprovalRoute(resolution);
 }

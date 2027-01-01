@@ -187,7 +187,7 @@ export async function loadBankVoucherReview(id: string): Promise<BankVoucherRevi
     state: "accounts",
     missingDebit: missingDebit && !automatic,
     automatic,
-    vatStatus: info?.status,
+    vatStatus: info?.posting ?? info?.status,
     creditNames: creditNames.length ? creditNames : undefined,
     debitNames: debitNames.length ? debitNames : undefined,
     selection: missingDebit ? await debitSelection(access, banks) : undefined,

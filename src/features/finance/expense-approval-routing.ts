@@ -30,7 +30,7 @@ type ExpenseApprovalRouteSnapshot = {
   author?: string;
   approvalLine: Array<Pick<RoutedApprovalStep, "approver" | "order" | "role">>;
   approvalParticipants?: ExpenseApprovalParticipant[];
-  approvalPolicy?: Pick<ExpenseApprovalPolicy, "kind" | "referenceDate">;
+  approvalPolicy?: Pick<ExpenseApprovalPolicy, "kind" | "referenceDate" | "staff">;
   approvalRoute?: ExpenseApprovalRoute;
   expenseKind?: string;
 };
@@ -57,10 +57,10 @@ export const expenseApprovalRouteOptions: ReadonlyArray<{
   },
 ];
 
-const [director, secretaryGeneral, chair] = organizationApprovalLine;
+const [, secretaryGeneral, chair] = organizationApprovalLine;
 
 function participant(
-  person: (typeof organizationApprovalLine)[number],
+  person: { approverLabel: string; approverRole: string },
   action: ExpenseApprovalParticipantAction,
   approvalOrder?: number,
 ): ExpenseApprovalParticipant {
@@ -72,7 +72,7 @@ function participant(
   };
 }
 
-function step(person: (typeof organizationApprovalLine)[number], order: number, role: string): RoutedApprovalStep {
+function step(person: { approverLabel: string; approverRole: string }, order: number, role: string): RoutedApprovalStep {
   return {
     approver: person.approverLabel,
     order,
@@ -81,7 +81,9 @@ function step(person: (typeof organizationApprovalLine)[number], order: number, 
   };
 }
 
-function buildUndatedExpenseApprovalRoute(route: ExpenseApprovalRoute) {
+function buildUndatedExpenseApprovalRoute(route: ExpenseApprovalRoute, staff?: ExpenseApprovalPolicy["staff"]) {
+  const [director, secretaryGeneral, chair] = organizationApprovalLine.map((person, index) => staff
+    ? { ...person, approverLabel: [staff.alternateName, staff.primaryName, staff.chairName][index] } : person);
   if (route === "DIRECTOR_DELEGATED") {
     return {
       approvalLine: [step(secretaryGeneral, 1, "전결")],
@@ -125,6 +127,7 @@ export function resolveBankPostApprovalRoute(route: ExpenseApprovalRoute, author
 }
 
 export function resolveExpenseApprovalRoute(resolution: ExpenseApprovalRouteSnapshot) {
+  if (resolution.approvalPolicy?.staff) return resolution.approvalPolicy.staff.route;
   const route = resolution.approvalRoute ?? inferExpenseApprovalRoute(resolution.approvalLine, resolution.author);
   return resolution.expenseKind === "BANK_POST_APPROVAL" ? resolveBankPostApprovalRoute(route, resolution.author) : route;
 }
@@ -141,8 +144,8 @@ export function getExpenseApprovalRouteLabel(route: ExpenseApprovalRoute) {
   return expenseApprovalRouteOptions.find((option) => option.route === route)?.label ?? expenseApprovalRouteOptions[0].label;
 }
 
-export function buildExpenseApprovalRoute(route: ExpenseApprovalRoute, referenceDate = seoulToday()) {
-  const result = buildUndatedExpenseApprovalRoute(route);
+export function buildExpenseApprovalRoute(route: ExpenseApprovalRoute, referenceDate = seoulToday(), staff?: ExpenseApprovalPolicy["staff"]) {
+  const result = buildUndatedExpenseApprovalRoute(route, staff);
   const error = route !== "SECRETARY_CHAIR" && !canAuthorOn(directorAppointment.name, referenceDate) ? "장현제 입사일(2026-06-22) 이전에는 장현제 작성 경로를 선택할 수 없습니다." : "";
   const approvalLine = result.approvalLine.filter(step => canApproveOn(step.approver, referenceDate)).map((step, index) => ({ ...step, order: index + 1 }));
   return {
@@ -158,7 +161,7 @@ export function buildExpenseApprovalRoute(route: ExpenseApprovalRoute, reference
 function getExpectedExpenseApprovalRoute(resolution: ExpenseApprovalRouteSnapshot, today: string) {
   const route = resolveExpenseApprovalRoute(resolution);
   const referenceDate = resolution.approvalPolicy?.kind === "HISTORICAL" ? resolution.approvalPolicy.referenceDate : today;
-  return buildExpenseApprovalRoute(route, referenceDate);
+  return buildExpenseApprovalRoute(route, referenceDate, resolution.approvalPolicy?.staff);
 }
 
 export function getDraftExpenseApprovalRoute(resolution: ExpenseApprovalRouteSnapshot & { approvalStatus: string }, today = seoulToday()) {

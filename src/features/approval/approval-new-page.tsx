@@ -16,28 +16,35 @@ const inputClass =
 const LOCAL_DRAFT_KEY = "dbapt-erp:approval-new-draft:v1";
 
 export function ApprovalNewPage({
+  correction,
   accountSubjects = [],
   budgets = [],
   partners = [],
   viewer,
 }: {
+  correction?: { id: string; number: string; subject?: string; amount: number; vendor?: string; budget?: string; voucher?: string };
   accountSubjects?: string[];
   budgets?: ApprovalBudgetOption[];
   partners?: string[];
   viewer?: ReimbursementMember;
 }) {
-  const draftKey = `${LOCAL_DRAFT_KEY}:${viewer?.organization_id ?? "local"}:${viewer?.user_id ?? "local"}`;
+  const draftKey = `${LOCAL_DRAFT_KEY}:${viewer?.organization_id ?? "local"}:${viewer?.user_id ?? "local"}${correction ? ":correction:" + correction.id : ""}`;
   const actorLabel = viewer?.display_name ?? "";
   const today = currentSeoulDate();
   const currentYear = Number(today.slice(0, 4));
   const [documentType, setDocumentType] =
     useState<ApprovalDocumentType>("GENERAL");
   const [departmentLabel, setDepartmentLabel] = useState("");
-  const [title, setTitle] = useState("");
-  const [purpose, setPurpose] = useState("");
-  const [body, setBody] = useState("");
-  const [purposeEdited, setPurposeEdited] = useState(false);
-  const [bodyEdited, setBodyEdited] = useState(false);
+  const [title, setTitle] = useState(correction ? `[정정결의] ${correction.number} · ${correction.subject ?? ""}` : "");
+  const [purpose, setPurpose] = useState(correction ? `${correction.number} 승인 내용 정정 요청` : "");
+  const [body, setBody] = useState(correction ? [
+    `원 결의서  ${correction.number} · ${correction.voucher || "전표 미생성"}`,
+    `기존 거래처  ${correction.vendor ?? ""} · ${correction.amount.toLocaleString("ko-KR")}원`,
+    `기존 예산항목  ${correction.budget ?? ""}`,
+    "변경할 내용 및 차액", "", "정정 사유와 증빙 근거", "", "승인 후 처리할 전표 및 예산 조정", "",
+  ].join("\n") : "");
+  const [purposeEdited, setPurposeEdited] = useState(Boolean(correction));
+  const [bodyEdited, setBodyEdited] = useState(Boolean(correction));
   const [amount, setAmount] = useState(0);
   const [budgetEnabled, setBudgetEnabled] = useState(false);
   const [budgetId, setBudgetId] = useState("");
@@ -123,6 +130,7 @@ export function ApprovalNewPage({
           </div>
         </header>
 
+        {correction && <p className="rounded-xl border bg-white p-4 text-sm">원 결의서를 보존하고 별도 정정결의를 상신합니다. 변경 내용과 사유를 기입하세요. 승인 후 실제 조정은 회계 담당자가 처리합니다.</p>}
         <ApprovalCommandForm action={createApprovalAction} className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <ApprovalMutationFields version={0} create />
           <div className="space-y-5">

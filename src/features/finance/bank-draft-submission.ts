@@ -47,8 +47,9 @@ export type BankDraftPreparationRow = {
 
 export type BankDraftPreparation = { date: string; rows: BankDraftPreparationRow[]; prepared: number; shortages?: BankDraftBudgetShortage[] };
 
-export function canPrepareBankDraftSubmissions(member: Pick<ReimbursementMember, "active" | "display_name" | "permissions"> | null | undefined) {
-  return Boolean(member?.active && canManageAccounting(member.permissions) && member.display_name.trim() === "오학동");
+export function canPrepareBankDraftSubmissions(member: Pick<ReimbursementMember, "active" | "display_name" | "permissions" | "expense_writer_route"> | null | undefined) {
+  return Boolean(member?.active && canManageAccounting(member.permissions) && (member.expense_writer_route === undefined
+    ? ["오학동", "장현제"].includes(member.display_name.trim()) : member.expense_writer_route));
 }
 
 export type BankDraftPreparationSelection = {

@@ -122,7 +122,7 @@ describe("common original expense workspace", () => {
     const navigation = within(screen.getByRole("navigation", { name: "지출 업무" }));
     expect(navigation.getByRole("link", { name: "통장 선출금 초안 상신 준비" })).toHaveAttribute("href", "/finance/expense-authorizations");
     rerender(<ExpenseWorkspacePage workspace={workspace} bankDraftPreparationAllowed={canPrepareBankDraftSubmissions({ ...actor, display_name: "장현제" })} />);
-    expect(navigation.queryByRole("link", { name: "통장 선출금 초안 상신 준비" })).not.toBeInTheDocument();
+    expect(navigation.getByRole("link", { name: "통장 선출금 초안 상신 준비" })).toBeInTheDocument();
     expect(canPrepareBankDraftSubmissions({ ...actor, permissions: ["APPROVE"] })).toBe(false);
     expect(canPrepareBankDraftSubmissions({ ...actor, active: false })).toBe(false);
   });

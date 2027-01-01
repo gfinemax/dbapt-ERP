@@ -5,29 +5,24 @@ import { previewExpenseVouchers } from "./voucher-preview";
 const mocks = vi.hoisted(() => ({ actor: vi.fn(), db: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseActor: mocks.actor, expenseDb: mocks.db }));
 
-it("limits review to the signed-in accountant's approved, paid drafts and only reads tax checks", async () => {
-  mocks.actor.mockResolvedValue({ organization_id: "org" });
+it("limits review to the signed-in accountant's approved, paid drafts and only runs one read-only preflight", async () => {
+  mocks.actor.mockResolvedValue({ organization_id: "org", user_id: "actor" });
   const calls: string[] = [];
   mocks.db.mockReturnValue(createClient("https://local.invalid", "test", {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: async input => {
+    global: { fetch: async (input, init) => {
       const url = new URL(String(input));
       calls.push(url.pathname);
-      if (url.pathname.endsWith("/expense_resolutions")) {
-        expect(Object.fromEntries(url.searchParams)).toMatchObject({
-          id: "in.(feb,aug)", organization_id: "eq.org", approval_status: "eq.승인완료",
-          payment_status: "eq.지급완료", voucher_status: "eq.전표초안", deleted_at: "is.null",
-        });
-        return Response.json([{ id: "aug", expense_kind: "BANK_POST_APPROVAL", total_payment_amount: 379000, updated_at: "v1", voucher_no: "지출-95" }]);
-      }
-      return Response.json({ status: "증빙 미첨부" });
+      expect(JSON.parse(String(init?.body))).toEqual({ p_org: "org", p_actor: "actor", p_ids: ["feb","aug"] });
+      return Response.json([{ id: "aug", totalPaymentAmount: 379000, updatedAt: "v1", voucherNo: "지출-95", reason: "증빙 미첨부" },
+        { id: "feb", voucherStatus: "전표확정" }]);
     } },
   }));
   await expect(previewExpenseVouchers(["feb", "aug"])).resolves.toEqual([
     { id: "aug", amount: 379000, updatedAt: "v1", voucherNo: "지출-95", reason: "증빙 미첨부" },
   ]);
   expect(mocks.actor).toHaveBeenCalledWith("MANAGE");
-  expect(calls).toEqual(["/rest/v1/expense_resolutions", "/rest/v1/rpc/expense_vat_preview"]);
+  expect(calls).toEqual(["/rest/v1/rpc/expense_voucher_queue"]);
 });
 
 it("rejects requests without accounting access before opening the database", async () => {
