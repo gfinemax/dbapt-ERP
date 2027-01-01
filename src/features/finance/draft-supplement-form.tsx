@@ -21,7 +21,10 @@ export function DraftSupplementForm({ group, onSave }: {
   const rows = group.supplements;
   const [ids, setIds] = useState<string[]>([]);
   const [fields, setFields] = useState<BankDraftSupplement>({
-    projectName: "", approvalSkipReason: "", postApprovalReason: "", missingEvidenceReason: "",
+    projectName: "",
+    approvalSkipReason: "",
+    postApprovalReason: "통장 출금내역을 확인하여 사후결의함.",
+    missingEvidenceReason: "영수증 대신 연결된 통장 출금내역을 대체증빙으로 사용함.",
   });
   const selected = rows.filter(row => ids.includes(row.id));
   const all = selected.length === rows.length;
@@ -32,7 +35,7 @@ export function DraftSupplementForm({ group, onSave }: {
   const control = "mt-1 block w-full rounded-md border border-amber-300 bg-white px-2 py-2 text-slate-900";
   return <details open className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">
     <summary className="cursor-pointer font-bold">필수 항목 일괄 보완 · {rows.length}건</summary>
-    <p className="my-2">같은 프로젝트와 사유가 적용되는 문서만 선택하세요. 연결된 통장 출금 내역을 대체증빙으로 기록합니다. 영수증이 있다면 개별 수정에서 첨부하세요.</p>
+    <p className="my-2">같은 프로젝트와 사유가 적용되는 문서만 선택하세요. 자동 입력된 사유를 확인하고 필요하면 수정하세요. 영수증이 있다면 개별 수정에서 첨부하세요.</p>
     <label className="flex items-center gap-2 font-semibold">
       <input type="checkbox" checked={all} onChange={() => setIds(all ? [] : rows.map(row => row.id))} />
       보완 대상 전체 선택

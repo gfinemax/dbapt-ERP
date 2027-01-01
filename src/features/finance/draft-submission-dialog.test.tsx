@@ -197,8 +197,13 @@ it("defaults the office and reason only for eligible routine drafts", async () =
   fireEvent.click(await screen.findByLabelText("지결-3 보완 선택"));
   expect(screen.getByLabelText("프로젝트/사업과제")).toHaveValue("사무국 운영관리");
   expect(screen.getByLabelText("기안 생략 사유")).toHaveValue("승인 예산 내 일상 지출");
-  expect(screen.getByRole("button", { name: "보완 저장 및 재검증" })).toBeDisabled();
+  expect(screen.getByLabelText("사후결의 사유")).toHaveValue("통장 출금내역을 확인하여 사후결의함.");
+  expect(screen.getByLabelText("증빙 미첨부 사유")).toHaveValue("영수증 대신 연결된 통장 출금내역을 대체증빙으로 사용함.");
+  expect(screen.getByRole("button", { name: "보완 저장 및 재검증" })).toBeEnabled();
+  fireEvent.change(screen.getByLabelText("사후결의 사유"), { target: { value: "통신비 자동이체 후 정산" } });
   fireEvent.click(screen.getByLabelText("지결-4 보완 선택"));
+  expect(screen.getByLabelText("사후결의 사유")).toHaveValue("통신비 자동이체 후 정산");
+  expect(screen.getByRole("button", { name: "보완 저장 및 재검증" })).toBeDisabled();
   expect(screen.getByLabelText("기안 생략 사유")).toHaveValue("");
   expect(screen.getByLabelText("프로젝트/사업과제")).toHaveValue("");
   expect(supplement).not.toHaveBeenCalled();
@@ -223,6 +228,7 @@ it("requires deliberate selection and four fields, then rechecks before offering
   expect(projects).toHaveValue("2026 임시총회");
   fireEvent.change(screen.getByLabelText("기안 생략 사유"), { target: { value: "정기·반복 지출" } });
   fireEvent.change(screen.getByLabelText("사후결의 사유"), { target: { value: "자동이체 후 확인" } });
+  fireEvent.change(screen.getByLabelText("증빙 미첨부 사유"), { target: { value: "" } });
   expect(save).toBeDisabled();
   fireEvent.change(screen.getByLabelText("증빙 미첨부 사유"), { target: { value: "영수증 분실" } });
   expect(save).toBeEnabled();
