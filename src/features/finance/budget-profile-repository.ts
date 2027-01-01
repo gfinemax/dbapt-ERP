@@ -28,6 +28,8 @@ function toBudgetProfile(budget: Awaited<ReturnType<typeof listApprovalBudgets>>
 }
 
 type ProfileRow = ReimbursementBudget & {
+  annual_paid_pending?: number;
+  paid_ids?: string[];
   mapping_status: BudgetMappingStatus;
   calculation_basis: string | null;
 };
@@ -56,6 +58,8 @@ function fromProfileRow(row: ProfileRow, period: string): BudgetProfile {
     annualUsedAmount: Number(row.annual_used_amount ?? 0),
     annualReservedAmount: Number(row.annual_reserved_amount ?? 0),
     annualPendingAmount: Number(row.annual_pending_amount ?? 0),
+    annualPaidPending: Number(row.annual_paid_pending ?? 0),
+    paidResolutionIds: row.paid_ids ?? [],
     monthlyBudgetAmount: Number(row.monthly_amount),
     paymentWaitingAmount: Number(row.unpaid_amount),
     pendingApprovalAmount: Number(row.pending_amount ?? 0),

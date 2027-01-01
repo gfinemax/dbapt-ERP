@@ -1,3 +1,4 @@
+import { isPaidReview } from "./expense-payment-review";
 import { normalizeExpenseTiming } from "./expense-resolution-domain";
 import { validateExpenseCompliance, type ExpenseComplianceSettings } from "./expense-compliance";
 import type { ApprovalStep, ExpenseResolutionHistoryItem, ManagedExpenseResolution, PaymentStatus, SettlementStatus } from "./expense-resolution-types";
@@ -103,7 +104,7 @@ function approveCurrentStep(resolution: ManagedExpenseResolution, actorLabel: st
     return step;
   });
   const nextStep = approvalLine[currentStepIndex + 1];
-  const approvedHistory = createHistory(transitionedAt, "결재승인", "APPROVED", actorLabel, reason?.trim() || `${actorLabel} 승인`);
+  const approvedHistory = createHistory(transitionedAt, isPaidReview(resolution) ? "지출 적정 확인" : "결재승인", "APPROVED", actorLabel, reason?.trim() || `${actorLabel} 승인`);
   if (nextStep) {
     return { ...resolution, approvalLine, currentApprover: getApproverLabel(nextStep), history: [...resolution.history, approvedHistory] };
   }
@@ -137,7 +138,7 @@ function rejectCurrentStep(resolution: ManagedExpenseResolution, actorLabel: str
     approvalStatus: "반려" as const,
     currentApprover: undefined,
     expenseItems: resolution.expenseItems.map((item) => ({ ...item, paymentStatus: "지급전" as const })),
-    history: [...resolution.history, createHistory(transitionedAt, "반려", "REJECTED", actorLabel, rejectionReason)],
+    history: [...resolution.history, createHistory(transitionedAt, isPaidReview(resolution) ? rejectionReason.match(/^\[(보완 요청|정정 요청|부적정 검토)\]/)?.[1] ?? "보완 요청" : "반려", "REJECTED", actorLabel, rejectionReason)],
     paymentStatus: "지급전" as PaymentStatus,
     rejectionReason,
   };

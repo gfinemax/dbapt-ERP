@@ -65,7 +65,8 @@ export function ExpenseBudgetInspector({ compact, heading = "예산 판단", app
         {annual ? <>
           <Row label="연간 승인예산" value={formatExpenseResolutionAmount(budget.currentAnnualBudgetAmount)} />
           <Row label="연간 집행액" value={formatExpenseResolutionAmount(budget.annualUsedAmount ?? 0)} />
-          <Row label="연간 예약·결재 중" value={formatExpenseResolutionAmount((budget.annualReservedAmount ?? 0) + (budget.annualPendingAmount ?? 0))} />
+          {!!budget.annualPaidPending && <Row label="기지출 미결재" value={formatExpenseResolutionAmount(budget.annualPaidPending)} />}
+          <Row label="연간 예약·결재 중" value={formatExpenseResolutionAmount((budget.annualReservedAmount ?? 0) + (budget.annualPendingAmount ?? 0) - (budget.annualPaidPending ?? 0))} />
           <Row label="이번 달 집행액" value={formatExpenseResolutionAmount(budget.usedAmount)} />
         </> : <>
           <Row label="월 예산" value={formatExpenseResolutionAmount(budget.monthlyBudgetAmount)} />

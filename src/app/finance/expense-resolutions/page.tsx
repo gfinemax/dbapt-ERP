@@ -1,3 +1,4 @@
+import { expenseReviewChecks } from "@/features/finance/expense-payment-review.server";
 import { measureServerRead } from "@/lib/measure-server-read";
 import { readOperatingPrint } from "@/app/basic-info/operating-2026/actions";
 import { ExpenseResolutionPage } from "@/features/finance/expense-resolution-page";
@@ -26,6 +27,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   const listRequest = parseExpenseResolutionListRequest(params);
   let viewer;
   try { viewer = await requireExpenseActor(); } catch (error) { return <FinanceAccessPanel title="지출결의서 관리" workspace="지출결의" error={error} />; }
+  const reviewAvailability = expenseReviewChecks(viewer.organization_id, []);
   let dataLoadError: string | undefined;
   let initialQuickExpense: QuickExpenseConversionDraft | undefined;
   let initialResolutionId = entry.resolutionId;
@@ -100,6 +102,7 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   return (
     <ExpenseResolutionPage
       key={`${viewer.organization_id}:${viewer.user_id}:${JSON.stringify(entry)}:${initialWithdrawalsOpen}:${initialListPage?.page ?? "local"}:${initialListPage?.query ?? ""}:${initialListPage?.month ?? ""}:${initialListPage?.sort ?? ""}:${initialListPage?.scope ?? ""}:${initialListPage?.submittedOnly ?? false}:${initialListPage?.attention ?? ""}`}
+      reviewAvailable={Boolean(await reviewAvailability)}
       initialWithdrawalsOpen={initialWithdrawalsOpen}
       viewer={viewer}
       initialBankTransactionId={entry.bankTransactionId}

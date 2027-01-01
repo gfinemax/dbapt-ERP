@@ -5,6 +5,9 @@ import { FinanceAccessError } from "@/features/finance/finance-access-error";
 import { prepareActionableDrafts, previewActionableDrafts, supplementActionableDrafts } from "./draft-preview";
 
 const { prepare, db, actor, rpc } = vi.hoisted(() => ({ prepare: vi.fn(), db: vi.fn(), actor: vi.fn(), rpc: vi.fn() }));
+vi.mock("@/features/finance/expense-payment-review.server", () => ({
+  draftAutomation: async () => ({ group_recurring: true, fill_reasons: true, suggest_vendor: true }),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/features/finance/expense-compliance-repository", () => ({
   getExpenseComplianceSettings: async () => ({ postApprovalMaxDays: undefined, allowDirectExpense: true, directExpenseLimit: 5000000 }),

@@ -233,7 +233,7 @@ export function prepareResolutionForSave(
     originalResolutionId: formState.expenseTiming === "SETTLEMENT" ? formState.originalResolutionId : undefined,
     settlementDueDate: formState.executionMethod === "EMPLOYEE_ADVANCE" ? formState.settlementDueDate : undefined,
     settlementManager: formState.executionMethod === "EMPLOYEE_ADVANCE" ? formState.settlementManager : undefined,
-    budgetSnapshot: isBatch ? createBudgetSnapshot(formState.budgetItem, batchSummary.totalAmount, formState.budgetPeriod, initialBudgetProfiles, editingResolution?.budgetId, editingResolution?.budgetMonth, editingResolution?.approvalStatus, editingResolution?.totalPaymentAmount) : formBudgetSnapshot,
+    budgetSnapshot: isBatch ? createBudgetSnapshot(formState.budgetItem, batchSummary.totalAmount, formState.budgetPeriod, initialBudgetProfiles, editingResolution?.budgetId, editingResolution?.budgetMonth, editingResolution?.approvalStatus, editingResolution?.totalPaymentAmount, editingResolution?.id) : formBudgetSnapshot,
     printRecords: [],
     memo: formState.memo,
     history: isPreview ? [] : [

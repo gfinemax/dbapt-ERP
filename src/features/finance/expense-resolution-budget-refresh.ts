@@ -37,7 +37,7 @@ export function refreshOpenExpenseResolutionBudgetSnapshots(
     const pending = resolution.approvalStatus === "승인대기";
     const draft = resolution.approvalStatus === "작성중";
     const reservationCredit = reservationCredits[`${resolution.approvalDocumentId}:${profile.budgetId}`] ?? 0;
-    const additional = draft || (pending && !currentIncluded)
+    const additional = (draft && !profile.paidResolutionIds?.includes(resolution.id)) || (pending && !currentIncluded)
       ? Math.max(0, resolution.totalPaymentAmount - reservationCredit)
       : 0;
     const annual = projectAnnualExpenseBudget(profile, additional);
@@ -48,6 +48,7 @@ export function refreshOpenExpenseResolutionBudgetSnapshots(
       ...resolution,
       budgetSnapshot: {
         ...profile,
+        paidResolutionIds: undefined,
         budgetCheckStatus: (annual?.remaining ?? remainingBudgetAmount) < 0 ? "예산초과" : budgetUsageRate >= 80 ? "주의" : "정상",
         budgetPeriod: stored.budgetPeriod,
         budgetUsageRate,

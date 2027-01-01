@@ -5,6 +5,17 @@ import { refreshOpenExpenseResolutionBudgetSnapshots } from "./expense-resolutio
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
 
 describe("refreshOpenExpenseResolutionBudgetSnapshots", () => {
+  it("counts a verified paid draft only once and excludes source IDs from saved snapshots", () => {
+    const draft = expenseResolutionFixture({ id: "a", approvalStatus: "작성중", budgetId: "b", totalPaymentAmount: 500 });
+    const [paid, other] = refreshOpenExpenseResolutionBudgetSnapshots([draft, { ...draft, id: "other" }], {
+      b: { ...draft.budgetSnapshot, budgetId: "b", currentAnnualBudgetAmount: 1500, annualUsedAmount: 0,
+        annualReservedAmount: 100, annualPendingAmount: 500, annualPaidPending: 500, paidResolutionIds: ["a"] },
+    });
+    expect(paid.budgetSnapshot.annualRemainingAmount).toBe(900);
+    expect(other.budgetSnapshot.annualRemainingAmount).toBe(400);
+    expect(paid.budgetSnapshot.paidResolutionIds).toBeUndefined();
+  });
+
   it("uses the fiscal-year balance without adding a pending resolution twice", () => {
     const resolution = expenseResolutionFixture({
       approvalStatus: "승인대기", budgetId: "communications", budgetMonth: "2026-07-01", totalPaymentAmount: 75_960,

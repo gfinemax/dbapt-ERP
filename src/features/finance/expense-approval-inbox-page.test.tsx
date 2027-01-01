@@ -44,6 +44,32 @@ describe("ExpenseApprovalInboxPage", () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+  it("keeps exceptions out of batch selection and records the post-payment request type", async () => {
+    const rows = ["ok","bad","unknown"].map(id => expenseResolutionFixture({
+      id, resolutionNo: id, totalPaymentAmount: 500, approvalStatus: "승인대기", expenseKind: "BANK_POST_APPROVAL",
+      currentApprover: "안동연 최종결재", approvalLine: [{ order: 1, approver: "안동연", role: "최종결재", status: "결재대기" }],
+      authorization: { author_user_id: "writer", version: 1, steps: [
+        { order: 1, approver_user_id: "chair", legacy_step: { order: 1, approver: "안동연", role: "최종결재" } },
+      ] },
+    }));
+    const transition = vi.fn().mockResolvedValue({ ok: false, error: "검토 중" });
+    render(<ExpenseApprovalInboxPage initialResolutions={rows} transitionApproval={transition}
+      reviewPromise={Promise.resolve({ ok: { category: "정상 거래", reason: null, paid: true }, bad: { category: "소명 필요", reason: "원본 중복 연결", paid: false } })}
+      viewer={{ user_id: "chair", organization_id: "org", display_name: "안동연", permissions: ["APPROVE"], active: true }}/>);
+    fireEvent.click(await screen.findByRole("button", { name: "정상 거래 1건 선택" }));
+    expect(screen.getByLabelText("ok 일괄 선택")).toBeChecked();
+    expect(screen.getByLabelText("bad 일괄 선택")).toBeDisabled();
+    expect(screen.getByLabelText("unknown 일괄 선택")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /소명 필요 1건/ }));
+    expect(screen.queryByLabelText("ok 일괄 선택")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "보완 요청" }));
+    fireEvent.click(screen.getByRole("button", { name: "부적정 검토" }));
+    expect(screen.getByRole("button", { name: "요청 보내기" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("요청 사유"), { target: { value: "중복 확인" } });
+    fireEvent.click(screen.getByRole("button", { name: "요청 보내기" }));
+    await waitFor(() => expect(transition).toHaveBeenCalledWith(expect.objectContaining({ resolutionId: "bad", command: "REJECT", reason: "[부적정 검토] 중복 확인" })));
+  });
+
   it("shows the list before the official budget arrives and then opens the updated detail", async () => {
     const row = expenseResolutionFixture({ id: "pending-budget", approvalStatus: "승인대기",
       approvalLine: [{ order: 1, role: "조합장", approver: "안동연", status: "결재대기" }],
@@ -1103,7 +1129,7 @@ describe("ExpenseApprovalInboxPage", () => {
     fireEvent.click(within(screen.getByRole("table", { name: "결재함 목록" })).getByRole("button", { name: "반려" }));
     fireEvent.change(screen.getByRole("textbox", { name: "반려사유" }), { target: { value: "증빙을 확인해줘." } });
     fireEvent.click(screen.getByRole("button", { name: "반려 처리" }));
-    expect(await screen.findByText("반려했어.")).toBeInTheDocument();
+    expect(await screen.findByText("반려했습니다.")).toBeInTheDocument();
     expect(transitionApproval).toHaveBeenCalledWith(expect.objectContaining({ command: "REJECT", reason: "증빙을 확인해줘." }));
     rerender(<ExpenseApprovalInboxPage viewer={viewer} initialResolutions={[]} transitionApproval={transitionApproval} />);
     expect(screen.getByRole("heading", { name: "지출결의서 상세" })).toBeInTheDocument();
@@ -1256,7 +1282,7 @@ describe("ExpenseApprovalInboxPage", () => {
     const accounts = await screen.findByRole("region", { name: "전표 계정 확인" });
     expect(accounts).toHaveTextContent(confirmed ? "차변·대변 계정 연결 완료" : "차변 계정과목 미연결");
     const detail = () => within(screen.getByRole("dialog", { name: "지출결의서 상세" }));
-    fireEvent.click(detail().getByRole("button", { name: "승인" }));
+    fireEvent.click(detail().getByRole("button", { name: "적정 확인" }));
     if (!confirmed) {
       const summary = await screen.findByText("전표 정보", { selector: "summary" });
       expect(detail().getByRole("group", { name: "승인 결과" })).toBeVisible();

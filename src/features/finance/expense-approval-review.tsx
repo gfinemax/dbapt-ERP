@@ -19,6 +19,7 @@ import { getDisplayApprovalLine, getDocumentApprovalParticipants, getEvidenceRow
 import { type ManagedExpenseResolution } from "./expense-resolution-types";
 import { ExpenseResolutionPrintPreviewModal } from "./expense-resolution-print-preview";
 import { ExpenseDebitPicker, type LinkExpenseDebit } from "./expense-debit-picker";
+import { isPaidReview } from "./expense-payment-review";
 import { paymentLabel } from "./expense-tax";
 import { receiptCount } from "./expense-resolution-display";
 import styles from "./expense-approval-review.module.css";
@@ -27,6 +28,8 @@ type ReviewProps = Pick<ComponentProps<typeof ExpenseResolutionDetailModal>,
   "resolution" | "actionSuccess" | "budgetDataError" | "canApprove" | "editHref" |
   "onApprove" | "onReject" | "onClose" | "loadCorrectionOptions" | "onCorrect" | "onConfirmVoucher" | "onCreateVoucher" | "voucherHref"
 > & {
+  legacyReview?: boolean;
+  reviewReason?: string | null;
   documentNavigation: ReactNode;
   actionError?: ReactNode;
   needsReload?: boolean;
@@ -251,6 +254,7 @@ function ReviewContent(props: ReviewProps) {
   const { resolution, processing, actionSuccess, onClose, onCorrect, createEvidenceDownloadUrl } = props;
   const router = useRouter();
   const voucher = useBankVoucherReview(resolution);
+  const paidReview = !props.legacyReview && isPaidReview(resolution);
   const bankPost = resolution.expenseKind === "BANK_POST_APPROVAL";
   const [scope, setScope] = useState<PrintScope>();
   const [full, setFull] = useState(false);
@@ -346,6 +350,8 @@ function ReviewContent(props: ReviewProps) {
   const decision = receipt ? <ApprovalReceipt receipt={receipt} onNextPending={props.onNextPending}
     onClose={onClose} processing={processing} actionSuccess={actionSuccess} /> :
     canDecide && <div role="group" aria-label="결재 처리" className={styles.decision}>
+    {paidReview && <p className="text-sm font-semibold text-[#23466e]">사후결의 · 지출 적정성 검토</p>}
+    {props.reviewReason && <p className="text-sm font-medium text-amber-800">{props.reviewReason} · 개별 확인 필요</p>}
     <DecisionStatus resolution={resolution} budgetDataError={props.budgetDataError} />
     {resolution.approvalLine.at(-1)?.status === "결재대기" && (
       !bankPost ? <p className="text-sm text-slate-600">지급 완료 후 전표를 검증합니다.</p>
@@ -363,10 +369,10 @@ function ReviewContent(props: ReviewProps) {
     <div className={styles.actions}>
       <Button className={styles.approve} disabled={processing || props.needsReload}
         onClick={event => { if (event.detail < 2) void props.onApprove(); }}>
-        {processing ? <><LoaderCircle aria-hidden className="animate-spin" />처리 중</> : <><Check aria-hidden strokeWidth={2.5} />승인</>}
+        {processing ? <><LoaderCircle aria-hidden className="animate-spin" />처리 중</> : <><Check aria-hidden strokeWidth={2.5} />{paidReview ? "적정 확인" : "승인"}</>}
       </Button>
       <Button className={styles.reject}
-        variant="outline" disabled={processing || props.needsReload} onClick={props.onReject}><Undo2 aria-hidden />반려</Button>
+        variant="outline" disabled={processing || props.needsReload} onClick={props.onReject}><Undo2 aria-hidden />{paidReview ? "보완 요청" : "반려"}</Button>
     </div>
     <label className="flex w-fit cursor-pointer items-center gap-2 py-1 text-sm font-medium text-slate-700">
       <input className="size-4" type="checkbox" checked={props.autoAdvance} disabled={processing} onChange={event => props.setAutoAdvance(event.target.checked)} />

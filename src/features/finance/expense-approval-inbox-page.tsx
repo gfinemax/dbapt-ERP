@@ -1,5 +1,6 @@
 "use client";
 
+import { isPaidReview, reviewFor, reviewGroups, reviewRequests, type ReviewCategory, type ReviewChecks } from "./expense-payment-review";
 import { approvalOutcome } from "./expense-voucher-outcome";
 import { awaitingPayment } from "./expense-payment-status";
 import { canAmendExpenseAccountingReview, canApproveExpense, canEditExpense } from "./expense-access-model";
@@ -124,9 +125,10 @@ function useReviewPosition(viewer?: ReimbursementMember) {
   return { rememberedId: position?.key === key ? position.id : undefined, remember, restoreRow };
 }
 
-export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, embedded = false, initialDetailId }: {
+export function ExpenseApprovalInboxPage({ reviewPromise, pagination, budgets, viewer, amendAccountingReview, loadAccountingReviewOptions, budgetDataError, createEvidenceDownloadUrl, dataLoadError, initialResolutions, transitionApproval, transitionBatchApproval, embedded = false, initialDetailId }: {
   amendAccountingReview?: (input: ExpenseCorrectionInput) => Promise<ManagedExpenseResolution>;
   loadAccountingReviewOptions?: (id: string) => Promise<ExpenseCorrectionOptions>;
+  reviewPromise?: Promise<ReviewChecks | null>;
   budgets?: import("./expense-approval-review").InboxBudgets;
   budgetDataError?: string;
   createEvidenceDownloadUrl?: (storagePath: string) => Promise<string>;
@@ -210,8 +212,22 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
 
   const listed = pagination ? resolutions.filter(row => pagination.ids.includes(row.id)) : resolutions;
   const myPending = listed.filter(r => viewer && canApproveExpense(r, viewer));
-  const selectable = myPending.filter(row => !monthly || !folded.includes(row.actualExpenseDate?.slice(0, 7) || "미입력"));
-  const selectedPending = myPending.filter((resolution) => selectedIds.includes(resolution.id));
+  const [verified, setVerified] = useState<{ request: Promise<ReviewChecks | null>; checks: ReviewChecks | null }>();
+  useEffect(() => {
+    if (!reviewPromise) return;
+    let current = true;
+    reviewPromise.then(checks => { if (current) setVerified({ request: reviewPromise, checks }); });
+    return () => { current = false; };
+  }, [reviewPromise]);
+  const verifying = reviewPromise && verified?.request !== reviewPromise;
+  const checks = reviewPromise ? verifying ? {} : verified?.checks : undefined;
+  const [category, setCategory] = useState<ReviewCategory>();
+  const groups = reviewGroups(myPending, checks ?? {});
+  const paidReview = (row: ManagedExpenseResolution) => checks !== null && isPaidReview(row);
+  const eligible = (id: string) => !checks || reviewFor(checks, id).category === "정상 거래";
+  const shown = (id: string) => !category || reviewFor(checks ?? {}, id).category === category;
+  const selectable = myPending.filter(row => eligible(row.id) && shown(row.id)).filter(row => !monthly || !folded.includes(row.actualExpenseDate?.slice(0, 7) || "미입력"));
+  const selectedPending = selectable.filter((resolution) => selectedIds.includes(resolution.id));
   const summary = pagination?.summary ?? {
     myPendingCount: myPending.length,
     completedCount: resolutions.filter(r => r.approvalStatus === "승인완료").length,
@@ -222,7 +238,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
     const matchesStatus = filter === "전체" || (filter === "내 결재대기" && !!viewer && canApproveExpense(r, viewer)) ||
       (filter === "결재완료" && r.approvalStatus === "승인완료") || (filter === "반려" && r.approvalStatus === "반려") ||
       (filter === "지급대기" && awaitingPayment(r));
-    return matchesStatus && (pagination || [r.resolutionNo, r.subject, getResolutionSubject(r), r.author, r.representativeVendorName, r.currentApprover].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+    return shown(r.id) && matchesStatus && (pagination || [r.resolutionNo, r.subject, getResolutionSubject(r), r.author, r.representativeVendorName, r.currentApprover].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   });
   const sortedFiltered = pagination ? filtered : filtered.sort(compareInboxDates(dateSort));
 
@@ -303,7 +319,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
       const returnId = index < 0 ? undefined : sortedFiltered[index + 1]?.id
         ?? pagination?.nextId ?? sortedFiltered[index - 1]?.id ?? pagination?.previousId;
       setActionSuccess({
-        label: approved ? approvalOutcome([transitioned]) : "반려했어.", resolution: transitioned, returnId,
+        label: approved ? approvalOutcome([transitioned]) : paidReview(resolution) ? "작성자에게 검토를 요청했습니다." : "반려했습니다.", resolution: transitioned, returnId,
         nextPending: next ? { id: next.id, page: pagination?.page } : laterPage,
         approvedOrder: approved ? resolution.approvalLine.find(step => step.status === "결재대기")?.order : undefined,
       });
@@ -346,14 +362,14 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
     const expenseMonths = [...new Set(selectedPending.map((resolution) => resolution.actualExpenseDate?.slice(0, 7)).filter(Boolean))];
     const month = expenseMonths.length === 1 ? expenseMonths[0]! : undefined;
     setBatchReferenceDate(month ? firstDayOfNextMonth(month) : new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }));
-    setBatchReason(month
+    setBatchReason(!selectedPending.every(isPaidReview) && checks ? "지출 근거 및 예산 확인 후 일괄 승인" : month
       ? `${Number(month.slice(0, 4))}년 ${Number(month.slice(5, 7))}월 조합통장 출금분 일괄 사후승인(현금카드 포함)`
       : "조합통장 출금분 일괄 사후승인(현금카드 포함)");
     setBatchOpen(true);
   }
 
   async function approveSelectedBatch() {
-    if (busy.current || !transitionBatchApproval || !batchReferenceDate || !batchReason.trim()) return;
+    if (!selectedPending.length || busy.current || !transitionBatchApproval || !batchReferenceDate || !batchReason.trim()) return;
     busy.current = true;
     setProcessing(true);
     setWorkflowError("");
@@ -404,14 +420,14 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
     setRejectionReason("");
   }
 
-  async function rejectResolution() {
+  async function rejectResolution(kind: typeof reviewRequests[number]) {
     const reason = rejectionReason.trim();
     if (!rejectTargetId || !reason) {
       return;
     }
 
     const resolution = resolutions.find((item) => item.id === rejectTargetId);
-    if (resolution && await runTransition(resolution, "REJECT", reason)) closeRejectModal();
+    if (resolution && await runTransition(resolution, "REJECT", paidReview(resolution) ? `[${kind}] ${reason}` : reason)) closeRejectModal();
   }
 
   const Container = embedded ? Fragment : ErpShell;
@@ -437,6 +453,15 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
               <Link className="font-semibold underline" href={expenseResolutionHref({ scope: "processed" })}>내 처리 이력 보기</Link>
             </div>
           ) : null}
+          {verifying ? <p className="px-4 pt-3 text-sm text-slate-600" role="status">원본·예산·증빙 대조 중…</p> : checks && <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-xs font-semibold">
+            <span className="text-slate-500">현재 페이지</span>
+            {groups.map(g => <button type="button" key={g.category} aria-pressed={category === g.category}
+              className="rounded-lg border px-3 py-2 aria-pressed:bg-[#23466e] aria-pressed:text-white"
+              onClick={() => { setCategory(category === g.category ? undefined : g.category); setSelectedIds([]); }}>
+              {g.category} {g.items.length}건 · {formatExpenseResolutionAmount(g.total)}
+            </button>)}
+            <Link className="ml-auto py-2 text-[#23466e] underline" prefetch={false} href="/finance/expense-followup">사후검토·환수</Link>
+          </div>}
           <div className={styles.toolbar}>
             {embedded && pagination ? <div className="flex flex-wrap items-center gap-2">
               <div role="group" aria-label="목록 보기 방식" className="flex rounded-lg bg-slate-100 p-1">
@@ -479,7 +504,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
             {selectable.length > 0 && (
               <div className={styles.batch}>
                 <button className="rounded-md border border-slate-300 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setSelectedIds(selectedPending.length === selectable.length ? [] : selectable.map(row => row.id))} type="button">
-                  {selectedPending.length === selectable.length ? "선택 해제" : `${pagination ? "이 페이지 " : ""}내 결재대기 ${selectable.length}건 선택`}
+                  {selectedPending.length === selectable.length ? "선택 해제" : `${pagination ? "이 페이지 " : ""}${checks ? "정상 거래" : "내 결재대기"} ${selectable.length}건 선택`}
                 </button>
 
               </div>
@@ -516,7 +541,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                 const month = resolution.actualExpenseDate?.slice(0, 7) || "미입력";
                 const first = !index || month !== (sortedFiltered[index - 1].actualExpenseDate?.slice(0, 7) || "미입력");
                 const group = monthly && first ? pagination.groups[month] : undefined;
-                const monthRows = group ? myPending.filter(row => (row.actualExpenseDate?.slice(0, 7) || "미입력") === month) : [];
+                const monthRows = group ? selectable.filter(row => (row.actualExpenseDate?.slice(0, 7) || "미입력") === month) : [];
                 const collapsed = monthly && folded.includes(month);
                 const budgetMonth = resolution.budgetMonth?.slice(0, 7) || resolution.budgetSnapshot?.budgetPeriod;
                 const canApprove = !!viewer && canApproveExpense(resolution, viewer);
@@ -551,7 +576,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                           aria-label={`${resolution.resolutionNo} 일괄 선택`}
                           checked={selectedIds.includes(resolution.id)}
                           className="size-4 accent-[#23466e]"
-                          disabled={!canApprove || processing || navigating}
+                          disabled={!canApprove || !eligible(resolution.id) || processing || navigating}
                           onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, resolution.id] : current.filter((id) => id !== resolution.id))}
                           type="checkbox"
                         />
@@ -570,7 +595,8 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                         {resolution.rejectionReason ? <p className="mt-1 text-xs text-[var(--color-tangerine)]">{resolution.rejectionReason}</p> : null}
                       </DetailCell>
                       <DetailCell {...detail}>
-                        <Badge value={resolution.paymentStatus} />
+                        {checks && paidReview(resolution) ? <span className="text-xs font-semibold text-slate-600">{reviewFor(checks, resolution.id).paid ? "기지출" : "원본 확인"}</span> : <Badge value={resolution.paymentStatus} />}
+                        {checks && !verifying && reviewFor(checks, resolution.id).reason && <p className="mt-1 text-xs text-amber-800">{reviewFor(checks, resolution.id).reason}</p>}
                       </DetailCell>
                       <td className="px-4 py-4">
                         <div className={styles.actions}>
@@ -579,24 +605,24 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
                             onClick={() => openDetail(resolution.id)}
                             type="button"
                           >
-                            상세보기
+                            {canApprove && !eligible(resolution.id) ? "개별 검토" : "상세보기"}
                           </button>
                           {canApprove && <>
-                          <button
+                          {eligible(resolution.id) && <button
                             className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-deep-cobalt)] disabled:cursor-not-allowed disabled:opacity-40"
                             disabled={processing || navigating || needsReload}
                             onClick={() => approveResolution(resolution.id)}
                             type="button"
                           >
-                            승인
-                          </button>
+                            {paidReview(resolution) ? "적정 확인" : "승인"}
+                          </button>}
                           <button
                             className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[var(--color-tangerine)] disabled:cursor-not-allowed disabled:opacity-40"
                             disabled={processing || navigating || needsReload}
                             onClick={() => openRejectModal(resolution.id)}
                             type="button"
                           >
-                            반려
+                            {paidReview(resolution) ? "보완 요청" : "반려"}
                           </button>
                           </>}
                         </div>
@@ -625,6 +651,8 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
         <ExpenseApprovalReview
           key={`${selectedDetail.id}:${approvedOrder ?? "review"}`}
           // A locally updated document already has a newer snapshot than the initial read.
+          legacyReview={checks === null}
+          reviewReason={verifying ? "원본 검증 중" : checks ? reviewFor(checks, selectedDetail.id).reason : undefined}
           budgets={initialResolutions?.includes(selectedDetail) ? budgets : undefined}
           autoAdvance={autoAdvance}
           setAutoAdvance={setAutoAdvance}
@@ -678,6 +706,7 @@ export function ExpenseApprovalInboxPage({ pagination, budgets, viewer, amendAcc
           onChange={setRejectionReason}
           onSubmit={rejectResolution}
           reason={rejectionReason}
+          paid={paidReview(rejectTarget)}
           resolutionNo={rejectTarget.resolutionNo}
         />
       ) : null}
@@ -708,6 +737,7 @@ function firstDayOfNextMonth(month: string) {
 }
 
 function RejectReasonModal({
+  paid,
   error,
   needsReload,
   processing,
@@ -722,10 +752,12 @@ function RejectReasonModal({
   processing: boolean;
   onCancel: () => void;
   onChange: (value: string) => void;
-  onSubmit: () => void;
+  paid: boolean;
+  onSubmit: (kind: typeof reviewRequests[number]) => void;
   reason: string;
   resolutionNo: string;
 }) {
+  const [kind, setKind] = useState<typeof reviewRequests[number]>("보완 요청");
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--color-sky-wash)]/88 px-4" onClick={onCancel}>
       <section
@@ -738,15 +770,19 @@ function RejectReasonModal({
         <div className="flex items-start justify-between gap-4 border-b border-[var(--color-soft-border)] px-6 py-5">
           <div>
             <h2 className="text-xl font-bold" id="reject-reason-title">
-              반려사유 입력
+              {paid ? "사후검토 요청" : "반려사유 입력"}
             </h2>
-            <p className="mt-2 text-sm text-[var(--color-stone)]">{resolutionNo} 문서를 반려하는 사유를 입력합니다.</p>
+            <p className="mt-2 text-sm text-[var(--color-stone)]">{resolutionNo} {paid ? "· 결재를 돌려보내도 기존 지출은 유지됩니다." : "문서를 반려하는 사유를 입력합니다."}</p>
           </div>
           <button aria-label="닫기" className="rounded-full border border-[var(--color-soft-border)] bg-white p-2 text-[var(--color-stone)]" onClick={onCancel} type="button">
             <X className="size-4" />
           </button>
         </div>
         <div className="p-6">
+          {paid && <div className="mb-4 flex gap-2">
+            {reviewRequests.map(label => <button type="button" key={label} aria-pressed={kind === label} disabled={processing}
+              className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-[#23466e] aria-pressed:text-white" onClick={() => setKind(label)}>{label}</button>)}
+          </div>}
           <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="자주 쓰는 반려 사유">
             {["증빙자료를 첨부해 주세요.", "결의금액을 확인해 주세요.", "예산항목을 확인해 주세요."].map(text => (
               <button key={text} type="button" disabled={processing || reason.includes(text)}
@@ -756,12 +792,12 @@ function RejectReasonModal({
           </div>
           {error && <p className="mb-2 text-sm text-red-700" role="alert">{error}</p>}
           <label className="grid gap-2 text-sm font-semibold">
-            <span>반려사유</span>
+            <span>{paid ? "요청 사유" : "반려사유"}</span>
             <textarea
               className="min-h-28 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2 text-sm"
               onChange={(event) => onChange(event.target.value)}
               disabled={processing}
-              value={reason}
+              maxLength={950} value={reason}
             />
           </label>
         </div>
@@ -769,8 +805,8 @@ function RejectReasonModal({
           <Button className="rounded-full" onClick={onCancel} variant="outline">
             취소
           </Button>
-          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={processing || needsReload || !reason.trim()} onClick={onSubmit}>
-            반려 처리
+          <Button className="rounded-full bg-[var(--color-pressed-charcoal)] px-5 text-white hover:bg-[var(--color-midnight-ink)]" disabled={processing || needsReload || !reason.trim()} onClick={() => onSubmit(kind)}>
+            {paid ? "요청 보내기" : "반려 처리"}
           </Button>
         </div>
       </section>

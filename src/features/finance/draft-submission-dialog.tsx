@@ -49,6 +49,15 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
 
   const rows = preview?.groups.flatMap(group => group.rows) ?? [];
   const selected = rows.filter(row => !excluded.includes(row.id));
+  const recurring = new Map<string, typeof rows>();
+  if (preview?.groupRecurring) for (const row of rows) {
+    const account = row.reviewDetail?.accountTitle;
+    if (!account || !row.date || !row.budget?.id) continue;
+    const key = [row.date.slice(0, 7), account, row.budget.name].join(" · ");
+    const group = recurring.get(key) ?? [];
+    group.push(row);
+    recurring.set(key, group);
+  }
   const total = selected.reduce((sum, row) => sum + row.amount, 0);
   const results = new Map(outcomes.map(result => [result.id, result]));
   const succeeded = outcomes.filter(result => result.submitted).length;
@@ -197,6 +206,16 @@ export default function DraftSubmissionDialog({ request, onClose, onPending }: {
           onAdjust={(group, input) => void review({ group, input })} />}
         {preview && !rows.length && <p className="py-2">{cleanupCount ? "자동 정리 후 상신할 수 있는 문서를 다시 확인합니다." : "현재 바로 상신할 수 있는 문서가 없습니다."}</p>}
         {reviewing && rows.length > 0 && <h3 className="mt-3 font-bold">상신 대상 확인</h3>}
+        {reviewing && [...recurring].map(([key, items]) => {
+          if (items.length < 2) return null;
+          const ids = new Set(items.map(row => row.id));
+          const all = items.every(row => !excluded.includes(row.id));
+          return <label key={key} className="mt-2 flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 font-semibold">
+            <input type="checkbox" checked={all} onChange={() => setExcluded(current => all
+              ? [...current, ...ids] : current.filter(id => !ids.has(id)))} />
+            {key} · {items.length}건 · {formatExpenseResolutionAmount(items.reduce((sum, row) => sum + row.amount, 0))}
+          </label>;
+        })}
         <ul className="divide-y">{(reviewing ? rows : selected).map(row => {
           const result = results.get(row.id);
           const label = reviewing ? bankDraftStates[row.state] : result?.submitted ? "상신 완료"

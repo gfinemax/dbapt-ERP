@@ -23,8 +23,8 @@ export function DraftSupplementForm({ group, onSave }: {
   const [fields, setFields] = useState<BankDraftSupplement>({
     projectName: "",
     approvalSkipReason: "",
-    postApprovalReason: "통장 출금내역을 확인하여 사후결의함.",
-    missingEvidenceReason: "영수증 대신 연결된 통장 출금내역을 대체증빙으로 사용함.",
+    postApprovalReason: group.fillReasons === false ? "" : "통장 출금내역을 확인하여 사후결의함.",
+    missingEvidenceReason: group.fillReasons === false ? "" : "영수증 대신 연결된 통장 출금내역을 대체증빙으로 사용함.",
   });
   const selected = rows.filter(row => ids.includes(row.id));
   const all = selected.length === rows.length;

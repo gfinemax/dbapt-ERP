@@ -296,6 +296,7 @@ export function ExpenseResolutionPage({
   loadPendingWithdrawals,
   createWithdrawalDraft,
   refreshWithdrawalDrafts,
+  reviewAvailable,
   initialWithdrawalsOpen = false,
   loadResolutionDetail,
   loadBudgetProfiles,
@@ -347,6 +348,7 @@ export function ExpenseResolutionPage({
   loadPendingWithdrawals?: LoadPendingWithdrawals;
   createWithdrawalDraft?: typeof createWithdrawalDraftAction;
   refreshWithdrawalDrafts?: () => Promise<void>;
+  reviewAvailable?: boolean;
   initialWithdrawalsOpen?: boolean;
   loadResolutionDetail?: (id: string) => Promise<ExpenseResolutionDetail>;
   initialDetailBudget?: ExpenseResolutionDetailBudget;
@@ -2463,6 +2465,7 @@ export function ExpenseResolutionPage({
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-black tracking-tight sm:text-2xl">지출결의서 관리</h1>
           <div className="flex flex-wrap items-center gap-2" inert={savingWithdrawals}>
+            {reviewAvailable && <Link className="rounded-md px-3 py-2 text-sm font-semibold text-[#23466e] hover:bg-blue-50" href="/finance/expense-followup" prefetch={false}>사후검토·환수</Link>}
             <details className="group relative">
               <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
                 더보기 <ChevronDown aria-hidden="true" className="size-4" />

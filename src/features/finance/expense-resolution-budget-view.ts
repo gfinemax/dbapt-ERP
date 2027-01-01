@@ -19,6 +19,7 @@ export type ExpenseBudgetDecisionSnapshot = {
   annualUsedAmount?: number;
   annualReservedAmount?: number;
   annualPendingAmount?: number;
+  annualPaidPending?: number;
   annualRemainingAmount?: number;
   budgetCheckStatus: string;
   budgetId?: string;
@@ -161,6 +162,7 @@ function applyApprovedBudgetDecision(resolution: ManagedExpenseResolution): Mana
         annualUsedAmount: decision.annualUsedAmount,
         annualReservedAmount: decision.annualReservedAmount,
         annualPendingAmount: decision.annualPendingAmount,
+        annualPaidPending: decision.annualPaidPending,
         annualRemainingAmount: decision.annualRemainingAmount,
       }),
     },
@@ -219,6 +221,7 @@ export function createExpenseBudgetDecisionSnapshot(
       annualUsedAmount: budget.annualUsedAmount,
       annualReservedAmount: budget.annualReservedAmount,
       annualPendingAmount: budget.annualPendingAmount,
+      annualPaidPending: budget.annualPaidPending,
       annualRemainingAmount: budget.annualRemainingAmount,
     } : {}),
     source: "OFFICIAL_BUDGET",

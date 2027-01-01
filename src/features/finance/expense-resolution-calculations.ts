@@ -92,6 +92,7 @@ export function createBudgetSnapshot(
   currentBudgetMonth?: string,
   currentApprovalStatus?: ApprovalStatus,
   currentResolutionAmount = 0,
+  currentId?: string,
 ): BudgetSnapshot {
   const selectedProfile = resolveBudgetProfile(budgetItem, requestedBudgetPeriod, budgetProfiles);
   const profile = selectedProfile ?? {
@@ -105,19 +106,21 @@ export function createBudgetSnapshot(
     usedAmount: 0,
   };
   const currentRequestAmount = requestAmount;
+  const paid = currentId && selectedProfile?.paidResolutionIds?.includes(currentId);
   const currentIncludedAmount = selectedProfile?.budgetId
     && currentBudgetId === selectedProfile.budgetId
     && currentBudgetMonth === `${requestedBudgetPeriod}-01`
-    && (currentApprovalStatus === "작성중" || currentApprovalStatus === "승인대기")
+    && (paid || currentApprovalStatus === "작성중" || currentApprovalStatus === "승인대기")
     ? currentResolutionAmount
     : 0;
   const expectedUsedAmount = profile.usedAmount + (profile.reservedAmount ?? profile.paymentWaitingAmount) + profile.pendingApprovalAmount - currentIncludedAmount + currentRequestAmount;
   const remainingBudgetAmount = selectedProfile ? profile.monthlyBudgetAmount - expectedUsedAmount : 0;
-  const annual = selectedProfile && projectAnnualExpenseBudget(selectedProfile, currentRequestAmount - (currentApprovalStatus === "승인대기" ? currentIncludedAmount : 0));
+  const annual = selectedProfile && projectAnnualExpenseBudget(selectedProfile, currentRequestAmount - (paid || currentApprovalStatus === "승인대기" ? currentIncludedAmount : 0));
   const budgetUsageRate = annual ? annual.usageRate : selectedProfile && profile.monthlyBudgetAmount > 0 ? Number(((expectedUsedAmount / profile.monthlyBudgetAmount) * 100).toFixed(1)) : 0;
 
   return {
     ...profile,
+    paidResolutionIds: undefined,
     budgetCheckStatus: selectedProfile ? getBudgetCheckStatus(annual ? annual.remaining : remainingBudgetAmount, budgetUsageRate) : "예산항목 선택 필요",
     budgetPeriod: requestedBudgetPeriod ?? profile.budgetPeriod,
     budgetUsageRate,
@@ -512,7 +515,7 @@ export function getFormAmounts(form: ResolutionFormState, profiles: Record<strin
   const accountTitle = new Set(form.accountAllocations.map(item => item.accountTitle)).size > 1
     ? "복합계정" : form.accountAllocations[0]?.accountTitle ?? form.expenseType;
   const formBudgetSnapshot = createBudgetSnapshot(form.budgetItem, formTotalAmount, form.budgetPeriod,
-    profiles, editing?.budgetId, editing?.budgetMonth, editing?.approvalStatus, editing?.totalPaymentAmount);
+    profiles, editing?.budgetId, editing?.budgetMonth, editing?.approvalStatus, editing?.totalPaymentAmount, editing?.id);
   return {
     formSingleSummary, formTotalAmount, accountTitle, formBudgetSnapshot,
     accountAllocationTotal: form.accountAllocations.reduce((sum, item) => sum + toNumber(item.amount), 0),

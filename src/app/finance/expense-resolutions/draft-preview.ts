@@ -1,5 +1,6 @@
 "use server";
 
+import { draftAutomation } from "@/features/finance/expense-payment-review.server";
 import { loadVendorContext } from "@/features/finance/vendor-context.server";
 import { draftPurpose, explicitAccount, suggestVendor, specialPurpose, type VendorDraft, type VendorChoice } from "@/features/finance/vendor-classification";
 import { listExpenseBudgetProfiles } from "@/features/finance/budget-profile-repository";
@@ -40,6 +41,7 @@ type RoutePlan = {
 type CleanupCheck = RoutePlan | { id: string; prior: true };
 type Range = { from: string; through: string };
 export type DraftGroup = {
+  fillReasons?: boolean;
   range: Range;
   date: string;
   rows: (BankDraftPreparationRow & { amount: number })[];
@@ -56,6 +58,7 @@ export type DraftPreview = {
   completed: { id: string; number: string; subject: string }[];
   scopeIds: string[];
   canAdjust: boolean;
+  groupRecurring?: boolean;
 };
 
 function reviewFields(row: ExpenseResolutionListItem, settings: ExpenseComplianceSettings | null, budget: BankDraftPreparationRow["budget"]) {
@@ -197,7 +200,10 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
   }
   // The preparation workflow accepts at most one year. Its results also include
   // drafts outside the search, so intersect with the filtered list before returning.
-  const settings = years.size ? await getExpenseComplianceSettings(actor.organization_id) : null;
+  const [settings, rules] = await Promise.all([
+    years.size ? getExpenseComplianceSettings(actor.organization_id) : null,
+    draftAutomation(actor.organization_id),
+  ]);
   for (const drafts of years.values()) {
     const dates = drafts.map(row => row.actualExpenseDate!).sort();
     const range = { from: dates[0], through: dates[dates.length - 1] };
@@ -210,7 +216,7 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
     const preview = outside.length ? await prepareBankDraftSubmissionsAction(range, undefined, undefined, outside) : initial;
     const byId = new Map(preview.rows.map(row => [row.id, row]));
     const group: DraftGroup = { range, date: preview.date, rows: [], supplements: [], repairs: [], shortages: [], outside };
-    const catalog = drafts.some(d => ["BUDGET_REVIEW", "CLASSIFICATION_REVIEW"].includes(byId.get(d.id)?.state ?? ""))
+    const catalog = rules.suggest_vendor && drafts.some(d => ["BUDGET_REVIEW", "CLASSIFICATION_REVIEW"].includes(byId.get(d.id)?.state ?? ""))
       ? await loadVendorContext(actor.organization_id, Number(range.from.slice(0, 4)), actor.user_id) : undefined;
     const reviewedIds = new Set<string>();
     const shortageIds = new Set<string>();
@@ -274,7 +280,7 @@ export async function previewActionableDrafts({ search, filters, selectedIds, re
     }
     group.shortages = (preview.shortages ?? []).filter(item => shortageIds.has(item.budgetId))
       .map(item => item.incidental?.documents.some(doc => !reviewedIds.has(doc.id)) ? { ...item, incidental: undefined } : item);
-    if (group.classification || group.budgetRows?.length || group.rows.length || group.supplements.length || group.repairs.length || group.shortages.length) groups.push(group);
+    if (group.classification || group.budgetRows?.length || group.rows.length || group.supplements.length || group.repairs.length || group.shortages.length) groups.push({ ...group, fillReasons: rules.fill_reasons });
   }
-  return { groups, skipped, completed, scopeIds: rows.map(row => row.id), canAdjust: actor.permissions.includes("ADMIN") };
+  return { groups, groupRecurring: rules.group_recurring, skipped, completed, scopeIds: rows.map(row => row.id), canAdjust: actor.permissions.includes("ADMIN") };
 }

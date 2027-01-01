@@ -115,6 +115,8 @@ export const ResolutionRows = memo(function ResolutionRows({
         <td className="whitespace-nowrap px-2 py-2.5 text-right text-xs font-bold tabular-nums sm:px-3 sm:text-sm">{formatExpenseResolutionAmount(resolution.totalPaymentAmount)}</td>
         <td className="px-1 py-2.5 text-center">
           <span className={styles.status} data-status={status}>{status}</span>
+          {resolution.expenseKind === "BANK_POST_APPROVAL" && resolution.approvalStatus !== "승인완료" &&
+            <p className="mt-1 text-xs text-slate-600">{resolution.approvalStatus === "반려" ? "사후검토 필요" : "선출금"}</p>}
           {processedScope && resolution.approvalStatus === "승인대기" && resolution.currentApprover ? <p className="mt-1 text-xs text-[var(--color-stone)]">{resolution.currentApprover}</p> : null}
         </td>
       </tr>

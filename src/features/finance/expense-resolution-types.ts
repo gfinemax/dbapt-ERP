@@ -71,6 +71,8 @@ export type BudgetSnapshot = {
   annualUsedAmount?: number;
   annualReservedAmount?: number;
   annualPendingAmount?: number;
+  annualPaidPending?: number;
+  paidResolutionIds?: string[];
   annualRemainingAmount?: number;
   budgetId?: string;
   reservedAmount?: number;
