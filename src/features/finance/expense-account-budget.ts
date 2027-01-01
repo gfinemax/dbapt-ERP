@@ -1,6 +1,7 @@
 import { budgetProfilePeriodKey, isBudgetProfilePeriodKey } from "./budget-profile-lookup";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
-import type { BudgetProfile, ResolutionFormState } from "./expense-resolution-types";
+import type { BudgetProfile, ManagedExpenseResolution, ResolutionFormState } from "./expense-resolution-types";
+import { expenseProject, projectYear, standardProject } from "./expense-project";
 import type { OperatingExpenseDetail } from "./operating-budget-classification";
 import { matchesDetailAccount } from "./vendor-classification";
 
@@ -71,4 +72,43 @@ export function changeAllocationAccount(form: ResolutionFormState, index: number
       operationExpenseDetail: match?.detail?.name ?? budgetItem.split(">").at(-1)?.trim() ?? "",
     } : {}),
   };
+}
+
+const salaryCodes = new Map([
+  ["조합장 급여", "LABOR-CHAIR-SALARY"],
+  ["사무장 급여", "LABOR-EXEC-SALARY"],
+  ["사무직원 급여", "LABOR-STAFF-SALARY"],
+]);
+
+// Only derive a form value. Reading a draft must never reserve budget or write to the ledger.
+export function restoreDraftBudget(form: ResolutionFormState, saved: ManagedExpenseResolution,
+  options: Options, profiles: Record<string, BudgetProfile>) {
+  if (saved.approvalStatus !== "작성중" || saved.budgetId || saved.correctedAccountSubjectId
+    || form.approvalDocumentId || form.approvalRecordKind === "HISTORICAL" || form.budgetOverReason.trim()
+    || form.expenseDetailId || form.resolutionType !== "SINGLE" || form.accountAllocations.length !== 1) return form;
+
+  const row = form.accountAllocations[0];
+  const account = row.accountTitle;
+  if (!account || account === "급여" || !options.accountBudgetLinks?.some(link => link.accountTitle === account)) return form;
+  const salary = salaryCodes.get(account);
+  if (!salary) {
+    return !saved.budgetItem && !form.budgetItem && account === form.operationExpenseDetail
+      ? changeAllocationAccount(form, 0, account, options, profiles) : form;
+  }
+
+  // Imported salary drafts may carry a placeholder and a different detail label, e.g. 급여(직원).
+  const year = projectYear(form);
+  if (form.expenseKind !== "BANK_POST_APPROVAL" || form.creationSource !== "DIRECT" || form.expenseType !== "운영비"
+    || !year || year !== form.budgetPeriod.slice(0, 4) || expenseProject(form) !== standardProject("일반운영", year)
+    || saved.expenseDetailId || saved.representativeAccountTitle !== account
+    || [saved.budgetItem, form.budgetItem, row.budgetItem].some(item => item && item !== "예산 미편성 > " + account)) return form;
+  const match = accountBudget(account, form.budgetPeriod, options, profiles);
+  if (!match?.detail || match.detail.code !== salary
+    || !["", account, match.detail.name].includes(form.operationExpenseDetail)
+    || !options.accountBudgetLinks.some(link => link.accountTitle === account && link.budgetId === match.budgetId)) return form;
+  const profile = profiles[budgetProfilePeriodKey(match.budgetItem, form.budgetPeriod)] ?? profiles[match.budgetItem];
+  if (profile?.mappingStatus !== "CONFIRMED" || profile.budgetId !== match.budgetId
+    || profile.budgetPeriod !== form.budgetPeriod || !(profile.currentAnnualBudgetAmount > 0)) return form;
+  return { ...form, budgetItem: match.budgetItem, expenseDetailId: match.detail.id, operationExpenseDetail: match.detail.name,
+    budgetRecommendation: null, accountAllocations: [{ ...row, budgetItem: match.budgetItem }] };
 }

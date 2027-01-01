@@ -1615,6 +1615,37 @@ describe("ExpenseResolutionPage", () => {
     })));
   });
 
+  it("saves the salary budget and its original withdrawal month when editing a placeholder draft", async () => {
+    vi.useRealTimers();
+    const persistResolution = vi.fn(async row => row);
+    const accountTitle = "사무직원 급여";
+    const budgetItem = "인건비>급여>직원";
+    const placeholder = "예산 미편성 > " + accountTitle;
+    const resolution = expenseResolutionFixture({
+      author: "오학동 사무국장", subject: "10월 급여", totalPaymentAmount: 3500000, supplyAmount: 3500000,
+      actualExpenseDate: "2026-10-21", expenseKind: "BANK_POST_APPROVAL", creationSource: "DIRECT",
+      projectName: "2026년 일반운영", expenseType: "운영비", representativeAccountTitle: accountTitle,
+      operationExpenseDetail: "급여(직원)", budgetItem: placeholder,
+      accountAllocations: [{ id: "row", accountTitle, budgetItem: placeholder, amount: "3500000", description: "급여" }],
+    });
+    resolution.budgetSnapshot = { ...resolution.budgetSnapshot, budgetPeriod: "2026-10" };
+    const profile = { ...resolution.budgetSnapshot, budgetId: "staff", mappingStatus: "CONFIRMED" as const,
+      monthlyBudgetAmount: 2300000, currentAnnualBudgetAmount: 27600000, annualUsedAmount: 0 };
+    const expenseDetails = [{ fiscalYear: 2026, id: "staff-detail", budgetId: "staff", budgetItem, name: "급여(직원)",
+      groupName: "인건비", code: "LABOR-STAFF-SALARY", quickExpenseEligible: false, status: "CONFIRMED" as const }];
+    render(<ExpenseResolutionPage initialEditResolutionId={resolution.id} initialResolutions={[resolution]} persistResolution={persistResolution}
+      initialFormOptions={{ expenseDetails, accountBudgetLinks: [{accountTitle, budgetId: "staff"}],
+        approvalDocuments: [], bankTransactions: [], cardTransactions: [], directExpenseSettings: defaultExpenseComplianceSettings }}
+      initialBudgetProfiles={{ [budgetProfilePeriodKey(budgetItem, "2026-10")]: profile }} />);
+    const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
+    expect(persistResolution).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", { name: "수정사항 저장" }));
+    await waitFor(() => expect(persistResolution).toHaveBeenCalledWith(expect.objectContaining({
+      budgetItem, budgetId: "staff", budgetMonth: "2026-10-01", expenseDetailId: "staff-detail", approvalStatus: "작성중",
+      accountAllocations: [expect.objectContaining({ accountTitle, budgetItem, amount: "3500000" })],
+    })));
+  });
+
   it("uses the saved budget in the summary when the legacy operating detail differs", () => {
     expect(getExpenseInfoSummary({
       ...createFormState("지결-2026-0251", "2026-10-29"),

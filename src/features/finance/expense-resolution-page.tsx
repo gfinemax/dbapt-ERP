@@ -30,7 +30,7 @@ import {
 } from "./expense-evidence";
 import { uploadExpenseEvidenceViaRoute, unwrapEvidenceUploadResult, getEvidenceUploadErrorMessage } from "./expense-resolution-attachments";
 import { getExpenseBudgetPeriod, getExpenseResolutionBudgetLinkError, expenseBudgetLinkMessage, proposeExpenseBudgetLink } from "./expense-resolution-budget-link";
-import { accountBudget, changeAllocationAccount, detailsForPeriod, profilesForPeriod } from "./expense-account-budget";
+import { accountBudget, changeAllocationAccount, detailsForPeriod, profilesForPeriod, restoreDraftBudget } from "./expense-account-budget";
 import { projectAnnualExpenseBudget } from "./expense-resolution-budget-refresh";
 import {
   summarizeSingleExpenseItems,
@@ -525,15 +525,8 @@ export function ExpenseResolutionPage({
     return () => { current = false; };
   }, [loadBudgetProfiles, isFormOpen, formBudgetPeriod, hasInitialFormBudget]);
 
-  // Repair a previously saved blank link only in the draft editor, never on read.
-  const savedAccount = rawForm.accountAllocations[0]?.accountTitle;
-  const editableForm = isFormOpen && formEditingResolution?.approvalStatus === "작성중"
-    && !formEditingResolution.budgetId && !formEditingResolution.budgetItem && !formEditingResolution.correctedAccountSubjectId
-    && !rawForm.approvalDocumentId && rawForm.approvalRecordKind !== "HISTORICAL" && !rawForm.budgetOverReason.trim()
-    && !rawForm.budgetItem && !rawForm.expenseDetailId && rawForm.resolutionType === "SINGLE"
-    && rawForm.accountAllocations.length === 1 && savedAccount && savedAccount === rawForm.operationExpenseDetail
-    && formOptions.accountBudgetLinks?.some(link => link.accountTitle === savedAccount)
-    ? changeAllocationAccount(rawForm, 0, savedAccount, formOptions, budgetProfiles) : rawForm;
+  const editableForm = isFormOpen && formEditingResolution && !isFormBudgetLoading && !activeFormBudget?.error
+    ? restoreDraftBudget(rawForm, formEditingResolution, formOptions, budgetProfiles) : rawForm;
   const projectLabel = isFormOpen ? expenseProject(editableForm) : rawForm.projectName;
   const namedForm = projectLabel === editableForm.projectName ? editableForm : { ...editableForm, projectName: projectLabel };
   const formState = isFormOpen && !isFormBudgetLoading && !activeFormBudget?.error

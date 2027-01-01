@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { accountBudget, changeAllocationAccount, profilesForPeriod } from "./expense-account-budget";
+import { accountBudget, changeAllocationAccount, profilesForPeriod, restoreDraftBudget } from "./expense-account-budget";
 import { budgetProfilePeriodKey } from "./budget-profile-lookup";
 import { createEditFormState } from "./expense-resolution-form";
 import { expenseResolutionFixture } from "./expense-resolution-test-fixture";
@@ -42,4 +42,39 @@ it("clears stale choices when ambiguous, missing or pending a policy review",()=
   expect(accountBudget("임대료",period,options,{[budgetItem]:{...profile,mappingStatus:"POLICY_REVIEW"}})).toBeUndefined();
   expect(accountBudget("임대",period,options,profiles)).toBeUndefined();
   expect(changeAllocationAccount(form,0,"",options,profiles)).toMatchObject({budgetItem:"",operationExpenseDetail:""});
+});
+
+it.each([
+  ["사무직원 급여", "직원", "LABOR-STAFF-SALARY"],
+  ["사무장 급여", "상근임원", "LABOR-EXEC-SALARY"],
+  ["조합장 급여", "조합장", "LABOR-CHAIR-SALARY"],
+])("restores only an unambiguous confirmed %s link on an editable bank draft", (accountTitle, role, code) => {
+  const placeholder = "예산 미편성 > " + accountTitle;
+  const saved = expenseResolutionFixture({
+    expenseKind: "BANK_POST_APPROVAL", creationSource: "DIRECT", expenseType: "운영비",
+    projectName: "사무국 운영관리", actualExpenseDate: "2026-11-25", budgetItem: placeholder,
+    operationExpenseDetail: "급여(" + role + ")", representativeAccountTitle: accountTitle,
+    accountAllocations: [{ ...row, accountTitle, budgetItem: placeholder }],
+  });
+  const input = { ...createEditFormState(saved), budgetPeriod: period };
+  const item = "인건비>급여>" + role;
+  const salaryDetail = { ...detail, budgetItem: item, budgetId: "salary", code, name: saved.operationExpenseDetail };
+  const opts = { accountBudgetLinks: [{ accountTitle, budgetId: "salary" }], expenseDetails: [salaryDetail] };
+  const budget = { ...profile, budgetId: "salary", currentAnnualBudgetAmount: 27600000 };
+  const loaded = { [item]: budget };
+  expect(restoreDraftBudget(input, saved, opts, loaded)).toMatchObject({
+    budgetItem: item, expenseDetailId: salaryDetail.id, accountAllocations: [{ ...row, accountTitle, budgetItem: item }],
+  });
+  expect(input.budgetItem).toBe(placeholder);
+  for (const override of [{ projectName: "2026년 임시총회" }, { budgetItem: "기타인건비" },
+    { operationExpenseDetail: "상여금" }, { budgetPeriod: "2027-01" }, { budgetOverReason: "별도 처리" }]) {
+    const edited = { ...input, ...override };
+    expect(restoreDraftBudget(edited, saved, opts, loaded)).toBe(edited);
+  }
+  expect(restoreDraftBudget(input, saved, opts, { [item]: { ...budget, mappingStatus: "POLICY_REVIEW" } })).toBe(input);
+  expect(restoreDraftBudget(input, saved, opts, { [item]: { ...budget, currentAnnualBudgetAmount: 0 } })).toBe(input);
+  expect(restoreDraftBudget(input, saved, { ...opts, expenseDetails: [salaryDetail, { ...salaryDetail, id: "second" }] }, loaded)).toBe(input);
+  const common = { ...input, operationExpenseDetail: "급여", budgetItem: "", accountAllocations: [{...row, accountTitle: "급여", budgetItem: ""}] };
+  expect(restoreDraftBudget(common, { ...saved, representativeAccountTitle: "급여", budgetItem: "" },
+    { ...opts, accountBudgetLinks: [{ accountTitle: "급여", budgetId: "salary" }] }, loaded)).toBe(common);
 });
