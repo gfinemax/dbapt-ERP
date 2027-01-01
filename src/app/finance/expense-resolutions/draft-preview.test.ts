@@ -17,7 +17,7 @@ vi.mock("@/features/finance/expense-authorization", () => ({ requireExpenseActor
 vi.mock("../expense-authorizations/submission-preparation-actions", () => ({ prepareBankDraftSubmissionsAction: prepare }));
 
 const viewer = { active: true, display_name: "오학동", organization_id: "org", user_id: "author", permissions: ["ADMIN"] };
-const search = { sort: "expense_date_asc" as const, month: "2025-10", query: "쿠팡", attention: "evidence" as const };
+const search = { sort: "expense_date_asc" as const, month: "2025-10", query: "쿠팡", attention: "evidence" as const, project: "사무국 운영관리" };
 const date = "2025-10-28";
 const updatedAt = "2025-10-29T00:00:00+00:00";
 const binding = { author_user_id: "author", version: 3, steps: [] };
@@ -56,6 +56,7 @@ it("applies the actionable query across pages, then intersects the detail filter
   expect(actor).toHaveBeenCalledWith("MANAGE");
   const params = calls[0].searchParams;
   expect(params.get("own.author_user_id")).toBe("eq.author");
+  expect(params.get("project_name")).toBe("eq.사무국 운영관리");
   expect(params.getAll("or").join()).toContain("쿠팡");
   expect(params.getAll("or").join()).toContain("evidenceAttached");
   expect(params.getAll("actual_expense_date")).toEqual(["gte.2025-10-01", "lt.2025-11-01"]);
@@ -124,6 +125,7 @@ it("accepts new project names within the storage limit and rejects empty or inva
 
 it("freezes only matching own bank drafts across pages using lightweight rows", async () => {
   const matches = await selectMatchingBankDrafts({ search, filters: { vendor: "쿠팡" } });
+  expect(calls[0].searchParams.get("project_name")).toBe("eq.사무국 운영관리");
   expect(matches).toEqual(drafts.filter((_, i) => i !== 1 && i !== 2)
     .map(({ id, totalPaymentAmount }) => ({ id, totalPaymentAmount })));
   expect(calls.filter(url => url.searchParams.has("id"))).toHaveLength(2);

@@ -21,8 +21,8 @@ export default function DraftSelectionBar({ page, filters, rows, selection, valu
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const { query, month, sort, attention } = page;
-  const search = { query, month, sort, attention };
+  const { query, month, sort, attention, project } = page;
+  const search = { query, month, sort, attention, project };
   const { ids, checked } = selection;
   const disabled = selection.disabled || loading;
   const multiple = page.totalPages > 1;

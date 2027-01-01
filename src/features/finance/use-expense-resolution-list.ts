@@ -24,6 +24,16 @@ export type ResolutionTabKey = typeof tabItems[number]["key"];
 export function sortExpenseResolutionsByExpenseDate<T extends ExpenseResolutionListItem>(resolutions: T[], sort: ExpenseResolutionSort) {
   if (sort === defaultExpenseResolutionSort) return resolutions;
   if (isExpenseNameSort(sort)) return sortExpenseNames(resolutions, sort);
+  if (sort === "project_asc" || sort === "project_desc") {
+    const direction = sort === "project_asc" ? 1 : -1;
+    const collator = new Intl.Collator("ko-KR", { numeric: true });
+    return [...resolutions].sort((left, right) => {
+      const a = left.projectName?.trim() || "";
+      const b = right.projectName?.trim() || "";
+      if (!a !== !b) return a ? -1 : 1;
+      return collator.compare(a, b) * direction || collator.compare(left.resolutionNo, right.resolutionNo) || left.id.localeCompare(right.id);
+    });
+  }
   const direction = sort === "expense_date_asc" ? 1 : -1;
   return [...resolutions].sort((left, right) => {
     const leftDate = left.actualExpenseDate ?? "";
@@ -39,7 +49,7 @@ export function sortExpenseResolutionsByExpenseDate<T extends ExpenseResolutionL
 
 export function useExpenseResolutionList({
   resolutions, activeTab, viewer, initialListPage, initialResolutions, offPageResolutionId,
-  monthFilter, mineScope, submittedOnly, sortOrder, filters, query, fallbackApprover,
+  monthFilter, project, mineScope, submittedOnly, sortOrder, filters, query, fallbackApprover,
 }: {
   resolutions: ExpenseResolutionListItem[];
   activeTab: ResolutionTabKey;
@@ -48,6 +58,7 @@ export function useExpenseResolutionList({
   initialResolutions?: ExpenseResolutionListItem[];
   offPageResolutionId?: string;
   monthFilter: string;
+  project?: string;
   mineScope: boolean;
   submittedOnly: boolean;
   sortOrder: ExpenseResolutionSort;
@@ -80,13 +91,15 @@ export function useExpenseResolutionList({
     return sortExpenseResolutionsByExpenseDate(
       resolutionsAfterFilters.filter((resolution) => {
         if (resolution.id === offPageResolutionId || resolution.id === initialListPage?.detailOutsidePageId) return false;
+        if (project !== undefined && (resolution.projectName?.trim() || "") !== project) return false;
         if (monthFilter && normalizeFinanceMonth(resolution.actualExpenseDate?.slice(0, 7)) !== monthFilter) return false;
         if (mineScope && (!viewer || resolution.authorization?.author_user_id !== viewer.user_id)) return false;
         if (!submittedOnly || serverSubmissionIds.has(resolution.id)) return true;
         return isExpenseResolutionDocument(resolution) && resolution.approvalStatus !== "작성중"
           && resolution.history?.some(item => item.actionType === "REQUESTED_APPROVAL");
       }),
-      sortOrder,
+      // Keep the database order across page boundaries when sorting stored project names.
+      initialListPage && sortOrder.startsWith("project_") ? defaultExpenseResolutionSort : sortOrder,
     );
-  }, [scoped, filters, query, initialListPage, initialResolutions, offPageResolutionId, monthFilter, mineScope, viewer, submittedOnly, sortOrder]);
+  }, [scoped, filters, query, initialListPage, initialResolutions, offPageResolutionId, monthFilter, project, mineScope, viewer, submittedOnly, sortOrder]);
 }

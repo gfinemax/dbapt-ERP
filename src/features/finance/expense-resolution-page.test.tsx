@@ -288,7 +288,8 @@ describe("ExpenseResolutionPage", () => {
     expect(screen.getByRole("heading", { name: "지출결의서 관리" })).toBeInTheDocument();
     expect(screen.getByText("등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "전체 결의서" })).toBeInTheDocument();
-    expect(within(listTable).getAllByRole("columnheader")).toHaveLength(4);
+    expect(within(listTable).getAllByRole("columnheader")).toHaveLength(5);
+    expect(within(listTable).getByRole("columnheader", { name: /프로젝트/ })).toBeInTheDocument();
     expect(within(listTable).getByRole("columnheader", { name: "결재상태" })).toBeInTheDocument();
     expect(within(listTable).queryByRole("columnheader", { name: "예산상태" })).not.toBeInTheDocument();
     expect(within(listTable).queryByRole("columnheader", { name: "증빙 0건" })).not.toBeInTheDocument();
@@ -340,6 +341,45 @@ describe("ExpenseResolutionPage", () => {
     click("거래처 내림차순으로 정렬");
     expect(order()).toEqual(["A", "B", "C"]);
     expect(list.getByRole("columnheader", { name: /거래처/ })).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("shows each project, distinguishes missing projects and filters or sorts locally", () => {
+    render(<ExpenseResolutionPage initialResolutions={[
+      expenseResolutionFixture({ id: "a", resolutionNo: "A", subject: "우체국", projectName: "총회 준비" }),
+      expenseResolutionFixture({ id: "b", resolutionNo: "B", subject: "가구 구입", projectName: "가구 구입" }),
+      expenseResolutionFixture({ id: "c", resolutionNo: "C", subject: "회의비", projectName: "" }),
+    ]} />);
+    const table = within(screen.getByRole("table", { name: "지출결의서 목록" }));
+    const order = () => table.getAllByRole("button", { name: /상세보기$/ }).map(button => button.getAttribute("aria-label")![0]);
+    expect(table.getByRole("cell", { name: "총회 준비" })).toBeInTheDocument();
+    expect(table.getAllByText("가구 구입")).toHaveLength(1);
+    expect(table.getByRole("cell", { name: "미지정" })).toBeInTheDocument();
+    fireEvent.click(table.getByRole("button", { name: "프로젝트 오름차순으로 정렬" }));
+    expect(order()).toEqual(["B", "A", "C"]);
+    fireEvent.click(table.getByRole("button", { name: "프로젝트 내림차순으로 정렬" }));
+    expect(order()).toEqual(["A", "B", "C"]);
+    const filter = screen.getByRole("combobox", { name: "프로젝트 필터" });
+    fireEvent.change(filter, { target: { value: "총회 준비" } });
+    expect(order()).toEqual(["A"]);
+    fireEvent.change(filter, { target: { value: "" } });
+    expect(order()).toEqual(["C"]);
+    fireEvent.change(filter, { target: { value: " " } });
+    expect(order()).toEqual(["A", "B", "C"]);
+  });
+
+  it("keeps the project across pages and sorts and resets pagination on project changes", () => {
+    render(<ExpenseResolutionPage initialListPage={{ month: "2026-12", page: 2, pageSize: 25, query: "SMS",
+      scope: "actionable", project: "A & B", sort: "project_asc", total: 70, totalPages: 3 }} initialResolutions={[]} />);
+    const filter = screen.getByRole("combobox", { name: "프로젝트 필터" });
+    expect(filter).toHaveValue("A & B");
+    fireEvent.click(within(screen.getByRole("navigation", { name: "지출결의서 페이지" })).getByText("다음"));
+    expect(navigation.push).toHaveBeenLastCalledWith("/finance/expense-resolutions?page=3&q=SMS&month=2026-12&sort=project_asc&scope=actionable&project=A+%26+B");
+    fireEvent.click(screen.getByRole("button", { name: "프로젝트 내림차순으로 정렬" }));
+    expect(navigation.push).toHaveBeenLastCalledWith("/finance/expense-resolutions?q=SMS&month=2026-12&sort=project_desc&scope=actionable&project=A+%26+B");
+    fireEvent.change(filter, { target: { value: "" } });
+    expect(navigation.push).toHaveBeenLastCalledWith("/finance/expense-resolutions?q=SMS&month=2026-12&sort=project_desc&scope=actionable&project=");
+    fireEvent.change(filter, { target: { value: " " } });
+    expect(navigation.push).toHaveBeenLastCalledWith("/finance/expense-resolutions?q=SMS&month=2026-12&sort=project_desc&scope=actionable");
   });
 
   it("restarts at page one on name sort and keeps the existing search and scope", () => {

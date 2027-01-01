@@ -80,6 +80,7 @@ import type { ExpenseResolutionImportResult } from "./expense-resolution-import"
 import { matchesExpenseResolutionAttention, type ExpenseResolutionFilters } from "./expense-resolution-insights";
 import {
   type ExpenseResolutionListPage,
+  type ExpenseResolutionListRequest,
   type ExpenseResolutionListItem,
   type ExpenseResolutionAttention,
   type ExpenseResolutionSort,
@@ -93,6 +94,7 @@ import {
 import { currentUserName, currentUser, transactionEvidenceTypeOptions, evidenceTypeOptions } from "./expense-resolution-options";
 import type { DraftSelection } from "./draft-selection-bar";
 import { ResolutionRows } from "./expense-resolution-rows";
+import { ResolutionProjectFilter } from "./expense-resolution-project-filter";
 import { ExpenseResolutionSplitter } from "./expense-resolution-splitter";
 import styles from "./expense-resolution-workspace.module.css";
 import { prepareResolutionForSave } from "./expense-resolution-save";
@@ -435,6 +437,8 @@ export function ExpenseResolutionPage({
   const submittedOnly = mineScope && (initialListPage ? initialListPage.submittedOnly === true : localSubmittedOnly);
   const [searchQuery, setSearchQuery] = useState(initialListPage?.query ?? "");
   const [monthFilter, setMonthFilter] = useState(initialListPage?.month ?? "");
+  const [localProject, setLocalProject] = useState<string>();
+  const project = initialListPage ? initialListPage.project : localProject;
   const [sortOrder, setSortOrder] = useState<ExpenseResolutionSort>(initialListPage?.sort ?? defaultExpenseResolutionSort);
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [isListNavigationPending, startListNavigation] = useTransition();
@@ -591,7 +595,7 @@ export function ExpenseResolutionPage({
   const activeTabItem = tabItems.find(item => item.key === activeTab) ?? tabItems[0];
   const filteredResolutions = useExpenseResolutionList({
     resolutions, activeTab, viewer, initialListPage, initialResolutions, offPageResolutionId,
-    monthFilter, mineScope, submittedOnly, sortOrder, filters, query: initialListPage ? "" : deferredSearchQuery,
+    monthFilter, project, mineScope, submittedOnly, sortOrder, filters, query: initialListPage ? "" : deferredSearchQuery,
     fallbackApprover: currentUserName,
   });
   const visibleResolutions = !initialListPage && attention
@@ -2253,20 +2257,18 @@ export function ExpenseResolutionPage({
     setPrintWarning(null);
   }
 
-  function navigateList(page: number, query = initialListPage?.query ?? "", month = monthFilter, sort = sortOrder, onlySubmitted = submittedOnly) {
+  function navigateList(page: number, query = initialListPage?.query ?? "", changes: Partial<ExpenseResolutionListRequest> = {}) {
     if (!initialListPage) return;
-    startListNavigation(() => router.push(expenseResolutionListHref(page, query, month, sort, initialListPage.scope, onlySubmitted, attention)));
+    const next = { month: monthFilter, sort: sortOrder, scope: initialListPage.scope, submittedOnly, attention, project, ...changes };
+    startListNavigation(() => router.push(expenseResolutionListHref(
+      page, query, next.month, next.sort, next.scope, next.submittedOnly, next.attention, next.project,
+    )));
   }
 
   function toggleAttention(value: ExpenseResolutionAttention) {
     const next = attention === value ? undefined : value;
-    if (initialListPage) {
-      startListNavigation(() => router.push(expenseResolutionListHref(
-        1, searchQuery, monthFilter, sortOrder, initialListPage.scope, submittedOnly, next,
-      )));
-    } else {
-      setLocalAttention(next);
-    }
+    if (!initialListPage) setLocalAttention(next);
+    else navigateList(1, searchQuery, { attention: next });
   }
 
   function refreshBankSources() {
@@ -2279,8 +2281,7 @@ export function ExpenseResolutionPage({
     const scope = tab === "actionable" || tab === "mine" || tab === "processed" ? tab : undefined;
     if (initialListPage && (initialWithdrawalsOpen || scope !== initialListPage.scope)) {
       if (!initialWithdrawalsOpen) withdrawals.setOpen(false);
-      const href = expenseResolutionListHref(1, searchQuery, monthFilter, sortOrder, scope, scope === "mine" && submittedOnly, attention);
-      startListNavigation(() => router.push(href));
+      navigateList(1, searchQuery, { scope, submittedOnly: scope === "mine" && submittedOnly });
     } else {
       withdrawals.setOpen(false);
       setActiveTab(tab);
@@ -2289,7 +2290,7 @@ export function ExpenseResolutionPage({
   }
 
   function changeSubmissionFilter(checked: boolean) {
-    if (initialListPage) navigateList(1, searchQuery, monthFilter, sortOrder, checked);
+    if (initialListPage) navigateList(1, searchQuery, { submittedOnly: checked });
     else setLocalSubmittedOnly(checked);
   }
 
@@ -2301,16 +2302,22 @@ export function ExpenseResolutionPage({
   function changeResolutionMonth(value: string) {
     const month = normalizeFinanceMonth(value);
     setMonthFilter(month);
-    if (initialListPage) navigateList(1, searchQuery, month, sortOrder);
+    if (initialListPage) navigateList(1, searchQuery, { month });
   }
 
-  function toggleSort(field: "expense_date" | "subject" | "vendor") {
+  function changeProject(next?: string) {
+    setDraftSelection({ checked: [] });
+    if (!initialListPage) setLocalProject(next);
+    else navigateList(1, searchQuery, { project: next });
+  }
+
+  function toggleSort(field: "expense_date" | "subject" | "vendor" | "project") {
     const nextSort: ExpenseResolutionSort = sortOrder === `${field}_asc` ? `${field}_desc` : `${field}_asc`;
     setSortOrder(nextSort);
-    if (initialListPage) navigateList(1, searchQuery, monthFilter, nextSort);
+    if (initialListPage) navigateList(1, searchQuery, { sort: nextSort });
   }
 
-  function nameSortButton(field: "subject" | "vendor", label: string) {
+  function nameSortButton(field: "subject" | "vendor" | "project", label: string) {
     const active = sortOrder.startsWith(field);
     const ascending = sortOrder === `${field}_asc`;
     return <button type="button" disabled={isListNavigationPending} onClick={() => toggleSort(field)}
@@ -2512,7 +2519,7 @@ export function ExpenseResolutionPage({
         </div>
 
         <div ref={workspaceRef} className={`${styles.workspace} grid min-w-0 xl:h-[max(26rem,calc(100dvh_-_var(--expense-resolution-workspace-top,13rem)_-_1.5rem))] xl:grid-rows-[minmax(0,1fr)]`}>
-          <section id="expense-resolution-list" aria-label="지출결의서 검색 및 목록" className={`min-h-0 min-w-0 flex-col overflow-hidden bg-white ${withdrawals.open ? "flex col-span-full" : selectedDetail ? "hidden xl:flex" : "flex"}`}>
+          <section id="expense-resolution-list" aria-label="지출결의서 검색 및 목록" className={`${styles.listPane} min-h-0 min-w-0 flex-col overflow-hidden bg-white ${withdrawals.open ? "flex col-span-full" : selectedDetail ? "hidden xl:flex" : "flex"}`}>
             <fieldset className="flex min-h-0 min-w-0 flex-1 flex-col" disabled={isEditingInWorkspace}>
               <div aria-label="결의서 보기 범위" className={styles.tabs} role="group" inert={savingWithdrawals}>
                 <button aria-pressed={listScope === "actionable"} disabled={isListNavigationPending} onClick={() => changeListScope("actionable")} type="button">처리할 일</button>
@@ -2551,13 +2558,18 @@ export function ExpenseResolutionPage({
               {mineScope ? <label className="inline-flex items-center gap-2 text-sm font-semibold">
                 <input checked={submittedOnly} disabled={isListNavigationPending} onChange={event => changeSubmissionFilter(event.target.checked)} type="checkbox" />상신 이력 있음
               </label> : null}
-              <form className="flex flex-wrap items-center gap-2 max-sm:[&>label]:basis-full" onSubmit={submitListSearch}>
-                <label className="flex min-w-44 flex-1 items-center gap-2 rounded-lg border border-[var(--color-soft-border)] bg-white px-3 py-2 text-[var(--color-stone)]">
+              <form className={styles.listSearch} onSubmit={submitListSearch}>
+                <label>
                   <Search aria-hidden="true" className="size-4 shrink-0" />
-                  <input aria-label="지출결의서 검색" className="w-full min-w-0 flex-1 bg-transparent text-sm text-[var(--color-midnight-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-deep-cobalt)]" onChange={(event) => setSearchQuery(event.target.value)} placeholder="결의서번호, 건명, 거래처" value={searchQuery} />
+                  <input aria-label="지출결의서 검색" onChange={(event) => setSearchQuery(event.target.value)} placeholder="결의서번호, 건명, 거래처, 프로젝트" value={searchQuery} />
                 </label>
-                <input aria-label="지출결의 실제 지출월" className="max-w-36 rounded-lg border border-[var(--color-soft-border)] bg-white px-2 py-2 text-sm" onChange={(event) => changeResolutionMonth(event.target.value)} type="month" value={monthFilter} />
-                <button className="rounded-lg bg-[var(--color-pressed-charcoal)] px-3 py-2 text-sm font-bold text-white disabled:opacity-60" disabled={isListNavigationPending} type="submit">검색</button>
+                <input aria-label="지출결의 실제 지출월" onChange={(event) => changeResolutionMonth(event.target.value)} type="month" value={monthFilter} />
+                <ResolutionProjectFilter rows={resolutions} value={project} disabled={isListNavigationPending} onChange={changeProject} />
+                <button className={styles.projectSort} type="button" disabled={isListNavigationPending} onClick={() => toggleSort("project")}
+                  aria-label={sortOrder === "project_asc" ? "프로젝트명 내림차순으로 정렬" : "프로젝트명 오름차순으로 정렬"}>
+                  {sortOrder === "project_asc" ? "↑" : sortOrder === "project_desc" ? "↓" : <ArrowDownUp aria-hidden="true" className="size-4" />}
+                </button>
+                <button disabled={isListNavigationPending} type="submit">검색</button>
               </form>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <details className="w-full" onToggle={event => { if (event.currentTarget.open) setFiltersOpened(true); }}>
@@ -2612,12 +2624,15 @@ export function ExpenseResolutionPage({
                         {nameSortButton("subject", "건명")}<span aria-hidden="true">/</span>{nameSortButton("vendor", "거래처")}
                       </div>
                     </th>
+                    <th className={styles.projectColumn} scope="col" aria-sort={sortOrder === "project_asc" ? "ascending" : sortOrder === "project_desc" ? "descending" : "none"}>
+                      {nameSortButton("project", "프로젝트")}
+                    </th>
                     <th className="w-[24%] px-2 py-2.5 text-right sm:px-3" scope="col">{accountingView ? "금액 · 회계" : "금액"}</th>
                     <th className="w-[20%] px-1 py-2.5 text-center" scope="col">결재상태</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-soft-border)]">
-                  {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={4}>{listScope === "actionable" ? "현재 조건에 해당하는 처리할 일이 없습니다." : processedScope ? "조건에 맞는 내 승인·반려 이력이 없어." : mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
+                  {visibleResolutions.length === 0 ? <tr><td className="p-8 text-center text-sm text-[var(--color-stone)]" colSpan={5}>{listScope === "actionable" ? "현재 조건에 해당하는 처리할 일이 없습니다." : processedScope ? "조건에 맞는 내 승인·반려 이력이 없어." : mineScope ? "조건에 맞는 내 작성문서가 없어." : resolutions.length || initialListPage?.query || monthFilter || project !== undefined || activeFilterCount ? "검색 조건에 맞는 지출결의서가 없어." : "등록된 지출결의서가 없습니다. 상단의 지출결의 작성 버튼으로 첫 결의서를 등록해주세요."}</td></tr> : null}
                   <ResolutionRows visibleResolutions={visibleResolutions} selectedDetailId={selectedDetailId}
                     drafts={drafts} accounting={accountingView ? initialListPage?.accountingLabels ?? {} : undefined}
                     actionableScope={listScope === "actionable"} viewer={viewer} processedScope={processedScope} decisions={initialListPage?.myDecisions} openDetailModal={openListDetail} />

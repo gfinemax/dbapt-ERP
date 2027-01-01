@@ -151,6 +151,27 @@ it("reads approval history only for legacy candidates and keeps an outdated appr
   expect(fetchPage).toHaveBeenCalledTimes(2);
 });
 
+it.each(["총회 & 안내", ""])("filters project '%s' and orders before pagination in one query", async project => {
+  const fetchPage = vi.fn(async (input: RequestInfo | URL) => {
+    const params = new URL(String(input)).searchParams;
+    if (project) expect(params.get("project_name")).toBe("eq." + project);
+    else expect(params.get("or")).toContain('project_name.is.null,project_name.eq.""');
+    expect(params.get("order")).toBe("project_name.desc.nullslast,resolution_no.asc,id.asc");
+    expect(params.get("offset")).toBe("25");
+    expect(params.get("limit")).toBe("25");
+    return Response.json([], { headers: { "content-range": "*/27" } });
+  });
+  db.mockReturnValue(createClient("https://local.invalid", "test", {
+    auth: { persistSession: false, autoRefreshToken: false, storageKey: "project-" + project },
+    global: { fetch: fetchPage },
+  }));
+  const page = await listExpenseResolutionPageFromSupabase(parseExpenseResolutionListRequest({
+    project, page: "2", sort: "project_desc",
+  }), { user_id: "user", organization_id: "org", active: true, display_name: "담당자", permissions: ["PAY"] });
+  expect(page?.pagination).toMatchObject({ project, sort: "project_desc", total: 27, totalPages: 2 });
+  expect(fetchPage).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   ["evidence", "resolution_data->>evidenceAttached.is.null"],
   ["budget", "budget_id.is.null"],

@@ -400,6 +400,11 @@ export async function listExpenseResolutionPageFromSupabase(
         .order("id", { ascending: false, referencedTable: "my_decisions" })
         .limit(1, { referencedTable: "my_decisions" });
     }
+    if (request.project !== undefined) {
+      query = request.project === ""
+        ? query.or('project_name.is.null,project_name.eq.""')
+        : query.eq("project_name", request.project);
+    }
     const searchPattern = getExpenseResolutionSearchPattern(request.query);
     if (searchPattern) {
       const pattern = `%${searchPattern}%`;
@@ -452,16 +457,14 @@ export async function listExpenseResolutionPageFromSupabase(
     return query;
   };
   const query = filteredQuery(selection(nameSort ? indexSelection : listSelection));
-  const orderedQuery = request.sort === "expense_date_asc"
-    ? query
-      .order("actual_expense_date", { ascending: true, nullsFirst: false })
-      .order("resolution_no", { ascending: true })
-      .order("id", { ascending: true })
-    : request.sort === "expense_date_desc"
+  const ascending = request.sort.endsWith("_asc");
+  const orderedQuery = request.sort.startsWith("project_")
+    ? query.order("project_name", { ascending, nullsFirst: false }).order("resolution_no").order("id")
+    : request.sort.startsWith("expense_date_")
       ? query
-        .order("actual_expense_date", { ascending: false, nullsFirst: false })
-        .order("resolution_no", { ascending: false })
-        .order("id", { ascending: false })
+        .order("actual_expense_date", { ascending, nullsFirst: false })
+        .order("resolution_no", { ascending })
+        .order("id", { ascending })
       : query
         .order("updated_at", { ascending: false })
         .order("id", { ascending: false });
@@ -611,6 +614,7 @@ export async function listExpenseResolutionPageFromSupabase(
       pageSize: request.pageSize,
       month: request.month,
       query: request.query,
+      ...(request.project !== undefined ? { project: request.project } : {}),
       sort: request.sort,
       ...(request.scope ? { scope: request.scope } : {}),
       ...(submittedOnly ? { submittedOnly } : {}),

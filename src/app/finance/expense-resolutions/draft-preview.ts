@@ -22,7 +22,7 @@ import { listExpenseResolutionPageFromSupabase } from "@/features/finance/expens
 import { prepareBankDraftSubmissionsAction } from "../expense-authorizations/submission-preparation-actions";
 
 export type DraftPreviewRequest = {
-  search: Pick<ExpenseResolutionListRequest, "month" | "query" | "sort" | "attention">;
+  search: Pick<ExpenseResolutionListRequest, "month" | "query" | "sort" | "attention" | "project">;
   filters: ExpenseResolutionFilters;
   selectedIds: string[];
   resume?: boolean;
@@ -170,7 +170,7 @@ async function matchingDrafts({ search, filters }: DraftSearch, mode: true | "se
   const actor = await requireExpenseActor("MANAGE");
   if (!canPrepareBankDraftSubmissions(actor)) throw new Error("통장 선출금 초안 상신 권한이 없습니다.");
   const request = parseExpenseResolutionListRequest({
-    scope: "actionable", q: search.query, month: search.month, sort: search.sort, attention: search.attention,
+    scope: "actionable", q: search.query, month: search.month, sort: search.sort, attention: search.attention, project: search.project,
   });
   const list = await listExpenseResolutionPageFromSupabase({ ...request, allActionable: mode }, actor);
   if (!list || list.items.length !== list.pagination.total) throw new Error("처리할 일 목록이 변경되었습니다. 다시 조회해 주세요.");

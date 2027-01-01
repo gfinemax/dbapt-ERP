@@ -101,7 +101,9 @@ export default async function ExpenseResolutionsRoute({ searchParams }: { search
   }
   return (
     <ExpenseResolutionPage
-      key={`${viewer.organization_id}:${viewer.user_id}:${JSON.stringify(entry)}:${initialWithdrawalsOpen}:${initialListPage?.page ?? "local"}:${initialListPage?.query ?? ""}:${initialListPage?.month ?? ""}:${initialListPage?.sort ?? ""}:${initialListPage?.scope ?? ""}:${initialListPage?.submittedOnly ?? false}:${initialListPage?.attention ?? ""}`}
+      key={JSON.stringify([viewer.organization_id, viewer.user_id, entry, initialWithdrawalsOpen, initialListPage.page,
+        initialListPage.query, initialListPage.month, initialListPage.sort, initialListPage.scope,
+        initialListPage.submittedOnly, initialListPage.attention, initialListPage.project])}
       reviewAvailable={Boolean(await reviewAvailability)}
       initialWithdrawalsOpen={initialWithdrawalsOpen}
       viewer={viewer}

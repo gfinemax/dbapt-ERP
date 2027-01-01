@@ -9,7 +9,7 @@ import { DraftVendorForm } from "./draft-vendor-form";
 const { preview, prepare, submit, refresh, cleanupDrafts, adjust } = vi.hoisted(() => ({
   preview: vi.fn(), prepare: vi.fn(), submit: vi.fn(), refresh: vi.fn(), cleanupDrafts: vi.fn(), adjust: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 const classify = vi.hoisted(() => vi.fn());
 vi.mock("@/app/finance/expense-resolutions/vendor-actions", () => ({ classifyVendorDrafts: classify }));
 const selectAll = vi.hoisted(() => vi.fn());
@@ -220,6 +220,19 @@ it("includes both paid 47,000 won drafts and shows the shared annual shortage on
   expect(dialog.getByRole("link", { name: "예산변경 열기" })).toHaveAttribute("href", "/basic-info/approval#budget-adjustments");
   expect(adjust).not.toHaveBeenCalled();
   expect(submit).toHaveBeenCalledOnce();
+});
+
+it("applies the active project to all-page draft selection and clears checks when switching projects", async () => {
+  const project = "사무국 운영관리";
+  render(<ExpenseResolutionPage viewer={viewer} initialListPage={{ ...page, project }}
+    initialResolutions={[{ ...draft, projectName: project }]} />);
+  fireEvent.click(await screen.findByLabelText("현재 페이지 선택"));
+  fireEvent.click(screen.getByRole("button", { name: "검색 결과 전체 선택" }));
+  expect(await screen.findByRole("button", { name: "4건 상신 검토" })).toBeEnabled();
+  expect(selectAll).toHaveBeenCalledWith(expect.objectContaining({ search: expect.objectContaining({ project }) }));
+  fireEvent.change(screen.getByRole("combobox", { name: "프로젝트 필터" }), { target: { value: "" } });
+  expect(screen.getByLabelText("현재 페이지 선택")).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "상신 검토" })).toBeDisabled();
 });
 
 it("keeps the page selection when all-page matches are stale", async () => {
