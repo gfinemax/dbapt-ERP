@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { businessBudgetOrganization as org, checkProjectApprovals } from "@/features/finance/incidental-funding";
-import { confirmExternalFunding } from "./actions";
+import { changeTarget, classifyMeetings, confirmExternalFunding } from "./actions";
 
 const db = vi.hoisted(() => ({ actor: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/features/finance/expense-authorization", () => ({
@@ -31,6 +31,41 @@ it("checks final approvals against one authoritative summary per batch, includin
   expect(await checkProjectApprovals(org)(assembly)).toMatch(/부족/);
   db.rpc.mockResolvedValueOnce({ error: { code: "offline" } });
   expect(await checkProjectApprovals(org)(assembly)).toMatch(/보류/);
+});
+
+it("guards optional targets by organization and revision, keeping zero distinct from removal", async () => {
+  const input = { project: "2026 임시총회", amount: "0", revision: 0, note: " 기준 " };
+  await changeTarget({ ...input, project: "일반운영" });
+  await changeTarget({ ...input, project: "2027년 임시총회" });
+  await changeTarget({ ...input, amount: null });
+  await changeTarget({ ...input, amount: "-1" });
+  db.actor.mockResolvedValueOnce({ organization_id: "outside" });
+  await expect(changeTarget(input)).rejects.toThrow(/권한/);
+  expect(db.rpc).not.toHaveBeenCalled();
+  db.rpc.mockResolvedValueOnce({ data: 1 }).mockResolvedValueOnce({ data: null, error: "stale" });
+  expect((await changeTarget(input)).message).toContain("저장");
+  expect(db.actor).toHaveBeenCalledWith("ADMIN");
+  expect(db.rpc).toHaveBeenCalledExactlyOnceWith("save_project_budget_target", {
+    p_org: org, p_actor: "admin", p_project: "2026년 임시총회", p_amount: 0, p_note: "기준", p_revision: 0,
+  });
+  expect((await changeTarget({ ...input, amount: null, revision: 1 })).error).toMatch(/새로고침/);
+});
+
+it("classifies only unique meeting drafts and requires a full result", async () => {
+  const project = "2026년 정기총회";
+  const row = { id: "d1", version: 2, updatedAt: "2026-04-18T12:30:00Z", amount: 1200 };
+  await classifyMeetings(project, [row, row]);
+  await classifyMeetings("일반운영", [row]);
+  await classifyMeetings(project, []);
+  expect(db.rpc).not.toHaveBeenCalled();
+  db.rpc.mockResolvedValueOnce({ data: 1 }).mockResolvedValueOnce({ data: 0 });
+  const untrusted = { ...row, subject: "ignored" };
+  expect((await classifyMeetings(project, [untrusted])).message).toMatch(/1건/);
+  expect(db.actor).toHaveBeenCalledWith("ADMIN");
+  expect(db.rpc).toHaveBeenCalledExactlyOnceWith("classify_meeting_drafts", {
+    p_org: org, p_actor: "admin", p_project: project, p_expected: [row],
+  });
+  expect((await classifyMeetings(project, [row])).error).toMatch(/새로고침/);
 });
 
 it("requires an explicit nonnegative integer, basis, confirmation and admin before recording a new revision", async () => {
