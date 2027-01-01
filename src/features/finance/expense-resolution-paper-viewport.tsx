@@ -26,15 +26,23 @@ export function ExpenseResolutionPaperViewport({ children, className, zoom = 1 }
     const element = viewport.current;
     const sheet = element?.firstElementChild;
     if (!element || !sheet || typeof ResizeObserver === "undefined") return;
+    let lastWidth = 0;
     const observer = new ResizeObserver(() => {
-      if (element.clientWidth && sheet.clientWidth) setFit(element.clientWidth / sheet.clientWidth);
+      const width = element.clientWidth;
+      if (!width || width === lastWidth) return;
+      const sheetWidth = sheet.clientWidth;
+      if (!sheetWidth) return;
+      lastWidth = width;
+      setFit(width / sheetWidth);
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
   return (
-    <div aria-label="결의서 원본 보기" className={className} ref={viewport} role="region" tabIndex={0}>
+    // Keep fit-to-width from toggling the scrollbar when the sheet just fits vertically.
+    <div aria-label="결의서 원본 보기" className={className} ref={viewport} role="region" tabIndex={0}
+      style={{ scrollbarGutter: "stable" }}>
       <div className="mx-auto w-[210mm] [&_.expense-resolution-document-stack]:bg-transparent [&_.expense-resolution-document-stack]:p-0" style={{ zoom: fit * zoom }}>
         {children}
       </div>

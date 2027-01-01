@@ -529,7 +529,9 @@ describe("ExpenseResolutionPage", () => {
 
     const editor = within(await getExpenseResolutionForm("지출결의서 수정"));
     expect(editor.getByRole("button", { name: "금액·계정·예산" })).toHaveAttribute("aria-expanded", "true");
-    const preview = within(editor.getByRole("region", { name: "결의서 원본 보기" }));
+    const viewport = editor.getByRole("region", { name: "결의서 원본 보기" });
+    expect(viewport).toHaveStyle({ scrollbarGutter: "stable" });
+    const preview = within(viewport);
     fireEvent.click(await preview.findByRole("button", { name: "건명 수정" }));
     const title = preview.getByRole("textbox", { name: "건명" });
     expect(title).toHaveFocus();

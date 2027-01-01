@@ -5,7 +5,7 @@
   "features": {
     "/": {
       "title": "대시보드",
-      "source": "e62e3ae7cdd35d3f7ba0",
+      "source": "d94759c15a0e04972da2",
       "help": "c95221036c32e7fac20b",
       "date": "2027-01-01",
       "pending": false,
@@ -37,7 +37,7 @@
     },
     "/approval/inbox": {
       "title": "통합 결재함",
-      "source": "8d636fe174835e720360",
+      "source": "508436a2e3ba5eb22c3a",
       "help": "9da5887a756ccc339755",
       "date": "2027-01-01",
       "pending": false,
@@ -333,15 +333,15 @@
     },
     "/finance/expense-resolutions": {
       "title": "지출결의서 작성",
-      "source": "8afa0d4d61d47b5a8d87",
-      "help": "57a07bea2c1d1cf561c5",
+      "source": "03fd333e66559ccedae5",
+      "help": "f93354cb431306477868",
       "date": "2027-01-01",
       "pending": false,
       "heading": "튜토리얼 1: 지출결의서 작성·검토"
     },
     "/finance/expense-resolutions?scope=actionable": {
       "title": "지출결의서 관리",
-      "source": "8afa0d4d61d47b5a8d87",
+      "source": "03fd333e66559ccedae5",
       "help": "2db59a63777b338a4311",
       "date": "2027-01-01",
       "pending": false,
@@ -366,7 +366,7 @@
     "/finance/expense-entry?flow=before": {
       "title": "지출결의 작성",
       "source": "cf092a041c94f17a3898",
-      "help": "b9723abbc80dafbba639",
+      "help": "0a3d5c0fb313bd48eeb9",
       "date": "2027-01-01",
       "pending": false,
       "heading": "튜토리얼 1: 지출결의서 작성·검토"
@@ -390,7 +390,7 @@
     "/finance/expenses": {
       "title": "지출 원본",
       "source": "314c14b5d5d8954b2dad",
-      "help": "f69acc7f4dc0c9fc376d",
+      "help": "c383527671d7f08027b0",
       "date": "2027-01-01",
       "pending": false,
       "heading": "튜토리얼 1: 지출결의서 작성·검토"
@@ -709,6 +709,27 @@
     }
   },
   "changes": [
+    {
+      "date": "2027-01-01",
+      "id": "2bd5f729619f34d01580",
+      "items": [
+        {
+          "href": "/finance/expense-resolutions",
+          "title": "지출결의서 작성",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/expense-entry?flow=before",
+          "title": "지출결의 작성",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/expenses",
+          "title": "지출 원본",
+          "action": "안내 변경"
+        }
+      ]
+    },
     {
       "date": "2027-01-01",
       "id": "791334fbbe46998b2267",
