@@ -6,7 +6,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 const Overlay = lazy(()=>import("./overlay"));
 
-export function HelpTrigger({ search=false, context, label, item, year }: { item?: string; year?: string; search?: boolean; context?: string; label?: string }) {
+export function HelpTrigger({ search=false, context, label, item, year, budgetId }: { budgetId?:string; item?: string; year?: string; search?: boolean; context?: string; label?: string }) {
   const [open,setOpen] = useState(false);
   useEffect(()=>{
     if (!search) return;
@@ -20,7 +20,7 @@ export function HelpTrigger({ search=false, context, label, item, year }: { item
     return ()=>document.removeEventListener("keydown",key);
   },[search]);
   const content = open && <Suspense fallback={<span role="status" className="text-xs">도움말 여는 중…</span>}>
-    <Overlay search={search} context={context} item={item} year={year} close={()=>setOpen(false)}/>
+    <Overlay search={search} context={context} item={item} year={year} budgetId={budgetId} close={()=>setOpen(false)}/>
   </Suspense>;
   return <>
     <button type="button" aria-expanded={open} aria-label={search?"메뉴·기능 검색":label??"이 화면 도움말"}

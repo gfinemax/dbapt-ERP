@@ -702,8 +702,8 @@ export function ExpenseResolutionCreateModal({
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <HelpTrigger context="expense" label={formState.budgetItem && formState.budgetPeriod ? "계정 선택 기준" : "작성 도움말"}
-            item={formState.budgetItem??undefined} year={formState.budgetPeriod?.slice(0,4)}/>
-          <a href={`/basic-info/operating-guide?year=${encodeURIComponent(formState.budgetPeriod?.slice(0, 4) ?? "")}&item=${encodeURIComponent(formState.budgetItem ?? "")}`}
+            budgetId={ledgerId} item={formState.budgetItem??undefined} year={formState.budgetPeriod?.slice(0,4)}/>
+          <a href={`/basic-info/operating-guide?year=${encodeURIComponent(formState.budgetPeriod?.slice(0, 4) ?? "")}&item=${encodeURIComponent(formState.budgetItem ?? "")}${ledgerId ? "&id="+encodeURIComponent(ledgerId) : ""}`}
             className="rounded-lg border px-3 py-2 text-xs font-semibold text-[#23466e] hover:bg-slate-50"
             target="_blank" rel="noopener noreferrer" title="운영비 사용 매뉴얼을 새 탭에서 열기">운영비 사용 매뉴얼 ↗</a>
           {quick ? ledgerId && !preferPaper && <Button size="sm" type="button" variant="outline" onClick={() => {

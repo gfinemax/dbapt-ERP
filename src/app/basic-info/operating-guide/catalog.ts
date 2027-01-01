@@ -6,6 +6,7 @@ export const fieldKeys = Object.keys(fields) as (keyof Guidance)[];
 export type Revision = Guidance & { revision: number; reason: string; author_name: string; created_at: string };
 export type Entry = {
   id: string; title: string; group: string; year: number; basis: string; confirmed: boolean;
+  code: string; rules: string[]; aliases: string[]; standalone: boolean; hasTemplate: boolean;
   accounts: string[]; details: string[]; initial: Guidance; history: Revision[];
 };
 

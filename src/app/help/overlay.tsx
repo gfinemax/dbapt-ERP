@@ -35,7 +35,7 @@ function topicFor(context?:string) {
   return path.startsWith("/finance") ? "ledger" : "home";
 }
 
-export default function Overlay({search,context,item,year,close}:{search:boolean;context?:string;item?:string;year?:string;close:()=>void}) {
+export default function Overlay({search,context,item,year,budgetId,close}:{budgetId?:string;search:boolean;context?:string;item?:string;year?:string;close:()=>void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const ref = useRef(close);
   useEffect(()=>{ref.current=close;},[close]);
@@ -77,7 +77,7 @@ export default function Overlay({search,context,item,year,close}:{search:boolean
         <button type="button" aria-label="도움말 닫기" onClick={close} className="rounded-lg border p-2 hover:bg-slate-50"><X size={16}/></button>
       </div>
       {search ? <Suspense fallback={<p role="status">검색 여는 중…</p>}><Finder overlay/></Suspense> : <>
-        {item && year && <AccountHint key={item+year} item={item} year={year}/>}
+        {item && year && <AccountHint key={item+year+budgetId} item={item} year={year} budgetId={budgetId}/>}
         <h3 className="text-lg font-bold text-[#23466e]">{title}</h3>
         <ol className="my-4 space-y-4">{steps.map((step,i)=><li className="flex gap-3" key={step}>
           <span className="size-6 shrink-0 rounded-full bg-slate-100 text-center font-bold text-[#23466e]">{i+1}</span>{step}</li>)}</ol>

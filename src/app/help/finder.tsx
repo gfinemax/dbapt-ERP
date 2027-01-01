@@ -56,13 +56,20 @@ export function Finder({ directory=false, overlay=false }: {directory?:boolean; 
   const [error,setError]=useState("");
   useEffect(()=>{
     if (!active) return;
-    const abort = new AbortController();
-    fetch("/api/help",{signal:abort.signal,cache:"no-store"}).then(async response=>{
-      if (!response.ok) throw new Error();
-      const value = await response.json();
-      if (!abort.signal.aborted) setIndex(value);
-    }).catch(()=>{ if (!abort.signal.aborted) setError("로그인 상태와 연결을 확인해 주세요."); });
-    return ()=>abort.abort();
+    let abort:AbortController;
+    function refresh() {
+      abort?.abort();
+      const request = new AbortController();
+      abort=request;
+      fetch("/api/help",{signal:request.signal,cache:"no-store"}).then(async response=>{
+        if (!response.ok) throw new Error();
+        const value = await response.json();
+        if (!request.signal.aborted) {setIndex(value);setError("");}
+      }).catch(()=>{ if (!request.signal.aborted) setError("로그인 상태와 연결을 확인해 주세요."); });
+    }
+    refresh();
+    window.addEventListener("focus",refresh);
+    return ()=>{abort.abort();window.removeEventListener("focus",refresh);};
   },[active]);
   const q = query.trim();
   const results = index ? search(index.items,q) : [];
@@ -93,7 +100,7 @@ export function Finder({ directory=false, overlay=false }: {directory?:boolean; 
     {active && (error ? <p role="alert" className="pt-4">{error} <a href="/help" target="_blank" rel="noreferrer" className="underline">도움말 열기</a></p>
       : !index ? <p className="pt-4 text-sm" role="status">검색 목록을 준비하고 있습니다…</p>
       : <div className={overlay?"max-h-[54dvh] overflow-auto overscroll-contain":"mt-2"}>
-        {index.incomplete && <p className="pt-3 text-sm">추가 게시글을 불러오지 못했습니다.</p>}
+        {index.incomplete && <p className="pt-3 text-sm">일부 도움말을 불러오지 못했습니다.</p>}
         <p role="status" className="sr-only">검색 결과 {list.length}건</p>
         {groups.map(group=><section key={group}>
           <h3 className="mb-1 mt-4 border-b pb-2 text-xs font-bold text-slate-500">{group}</h3>

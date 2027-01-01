@@ -1,7 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expenseDb } from "@/features/finance/expense-authorization";
-import { chapters, chapterLink, menus, terms, type Result } from "./catalog";
+import { readManual } from "@/app/basic-info/operating-guide/reader";
+import { keywords, needsReview } from "@/app/basic-info/operating-guide/model";
+import { guidePath } from "./navigation";
+import { canReadExpenses, chapters, chapterLink, menus, terms, type Result } from "./catalog";
 import type { ReimbursementMember } from "@/features/finance/reimbursement-domain";
 
 export async function chapter(id: string) {
@@ -36,11 +39,17 @@ export async function revisions(org: string, editing = false): Promise<Revision[
 }
 
 export async function indexFor(actor: ReimbursementMember) {
-  const [articles, extra] = await Promise.all([
+  const [articles, extra, operating] = await Promise.all([
     Promise.all(chapters.map(chapter)),
     revisions(actor.organization_id).catch(()=>null),
+    canReadExpenses(actor.permissions) ? readManual().then(result=>result.entries).catch(()=>null) : [],
   ]);
   const items: Result[] = menus(actor.permissions);
+  for (const row of operating ?? []) {
+    items.push({title:row.title,keywords:keywords(row),group:"운영비 계정",
+      path:[row.year+"년",row.standalone?"예산 미연결":needsReview(row)?"검토 필요":"운영비",...row.accounts.filter(name=>name!==row.title),row.code].filter(Boolean).join(" · "),
+      href:guidePath+"?year="+row.year+"&id="+encodeURIComponent(row.id)});
+  }
   articles.forEach(({title,sections},index)=>{
     const group = index===8 ? "업무 처리기준" : index===7 ? "자주 묻는 질문" : "프로그램 사용법";
     items.push({ title, group, href:chapterLink(index+1) });
@@ -54,7 +63,7 @@ export async function indexFor(actor: ReimbursementMember) {
   for (const row of extra ?? [])
     items.push({title:row.title, keywords:row.body.slice(0,240), group:row.category==="faq"?"자주 묻는 질문":"업무 처리기준",
       href:"/help?view="+row.category+"#topic-"+row.topic});
-  return { items, incomplete: !extra };
+  return { items, incomplete: !extra || !operating };
 }
 
 export async function feedbackSummary(org: string) {

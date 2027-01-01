@@ -34,7 +34,7 @@ export const aliases: Record<string, string> = {
   "지출결의서 관리": "지출결의 상신 일괄상신 사후결의 재상신 결의서인쇄",
   "예산집행 현황": "예산잔액 예산얼마나남았지 남은예산 가용예산",
   "수입·지출 전표관리": "전표수정 전표확정 잘못결재 전표취소 정정",
-  "운영비 사용 매뉴얼": "커피쿠폰 기프티콘 복리후생비 업무추진비 운영비사용목적 계정선택",
+  "운영비 사용 매뉴얼": "커피쿠폰 기프티콘 운영비사용목적 계정선택",
 };
 export const canReadExpenses = (p: ReimbursementPermission[]) =>
   canManageAccounting(p) || p.some(v => ["APPROVE","PAY","EXPENSE_EDIT"].includes(v));
