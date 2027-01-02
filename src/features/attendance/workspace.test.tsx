@@ -47,8 +47,50 @@ describe("내 근태", () => {
     await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
     expect(mocks.record).toHaveBeenCalledTimes(1);
     expect(mocks.record).toHaveBeenCalledWith("mine",0,[{
-      day:date,op:"correct",detail:{start:"08:30",end:"17:30",rest:45,reason:"기록 누락"},
+      day:date,op:"correct",detail:{start:"08:30",end:"17:30",rest:45,reason:"출퇴근 기록을 놓쳐 실제 근무시간으로 정정합니다."},
     }]);
+  });
+  it("updates a zero break after a delayed punch and saves only on confirmation",async()=>{
+    const date="2027-01-02";
+    const late:Snapshot={...data,start:"09:00",events:[
+      {seq:1,day:date,at:date+"T14:00:00+09:00",op:"in",detail:{}},
+      {seq:2,day:date,at:date+"T19:30:00+09:00",op:"out",detail:{}},
+    ]};
+    render(<Workspace data={late} day={date} tab="days"/>);
+    fireEvent.click(screen.getByText("간편 입력"));
+    const panel=within(screen.getByRole("dialog"));
+    expect(panel.getByLabelText("총 휴게(분)")).toHaveValue(0);
+    fireEvent.change(panel.getByLabelText("실제 출근"),{target:{value:"11:31"}});
+    expect(panel.getByLabelText("총 휴게(분)")).toHaveValue(60);
+    expect(panel.getByText("실근무시간 6시간 59분")).toBeVisible();
+    expect(panel.getByLabelText("정정 사유")).toHaveValue("출퇴근 기록을 놓쳐 실제 근무시간으로 정정합니다.");
+    expect(mocks.record).not.toHaveBeenCalled();
+    fireEvent.click(panel.getByText("저장하기"));
+    await waitFor(()=>expect(mocks.record).toHaveBeenCalledWith("mine",0,[{
+      day:date,op:"correct",detail:{start:"11:31",end:"19:30",rest:60,reason:"출퇴근 기록을 놓쳐 실제 근무시간으로 정정합니다."},
+    }]));
+  });
+  it("keeps saved and manually entered values and lets direct edits resume automatic calculation",()=>{
+    const date="2027-01-03";
+    const corrected:Snapshot={...data,events:[{seq:1,day:date,at:data.now,op:"correct",
+      detail:{start:"09:00",end:"18:00",rest:30,reason:"지난 정정"}}]};
+    render(<Workspace data={corrected} day={date} tab="days"/>);
+    fireEvent.click(screen.getByText("직접 정정",{selector:"summary"}));
+    const rest=screen.getByLabelText("총 휴게(분)");
+    expect(rest).toHaveValue(30);
+    fireEvent.change(screen.getByLabelText("실제 퇴근"),{target:{value:"12:20"}});
+    expect(rest).toHaveValue(20);
+    fireEvent.change(rest,{target:{value:"0"}});
+    const reason=screen.getByLabelText("정정 사유");
+    fireEvent.change(reason,{target:{value:"외근 중 근무"}});
+    fireEvent.change(screen.getByLabelText("실제 퇴근"),{target:{value:"15:00"}});
+    expect(rest).toHaveValue(0);
+    fireEvent.click(screen.getByText("휴게 자동 계산 적용 · 60분"));
+    expect(rest).toHaveValue(60);
+    expect(reason).toHaveValue("외근 중 근무");
+    fireEvent.change(reason,{target:{value:""}});
+    expect(screen.getByText("정정 저장")).toBeDisabled();
+    expect(mocks.record).not.toHaveBeenCalled();
   });
   it("blocks future hours and keeps existing corrections and leave controls",()=>{
     render(<Workspace data={data} day={day} tab="days"/>);

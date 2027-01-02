@@ -3,7 +3,7 @@
 import {useEffect, useId, useRef, useState, type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import {X} from "lucide-react";
-import {duration, minutes, time, todayOf, type Day, type Snapshot} from "./model";
+import {duration, minutes, suggestedRestMinutes, time, todayOf, type Day, type Snapshot} from "./model";
 import {useRecord, type Save} from "./clock-card";
 import s from "./attendance.module.css";
 
@@ -39,8 +39,11 @@ export function TimeEditor({data,row,save,close}:{
 }) {
   const [start,setStart]=useState(row.start);
   const [end,setEnd]=useState(row.end);
-  const [rest,setRest]=useState(String(row.end?row.rest:60));
-  const [reason,setReason]=useState(row.problem?"기록 누락":close && !row.end?"근무시간 직접 입력":"");
+  const [restMode,setRestMode]=useState<"saved"|"auto"|{input:string}>(row.adjustment?"saved":"auto");
+  const [reason,setReason]=useState("출퇴근 기록을 놓쳐 실제 근무시간으로 정정합니다.");
+  const suggested=suggestedRestMinutes(row,start,end);
+  const saved=restMode==="saved" && start===row.start && end===row.end && row.rest!==suggested;
+  const rest=typeof restMode==="object"?restMode.input:String(saved?row.rest:suggested);
   const [tick,setTick]=useState<{base:string;now:string}>();
   useEffect(()=>{
     if(row.day!==todayOf(data)) return;
@@ -56,7 +59,6 @@ export function TimeEditor({data,row,save,close}:{
   function applySchedule(){
     setStart(row.plan.start);
     setEnd(row.plan.end);
-    setRest(String(minutes(row.plan.back)-minutes(row.plan.lunch)));
   }
   return <div className={s.stack}>
     {close && <div className={s.head}>
@@ -67,10 +69,15 @@ export function TimeEditor({data,row,save,close}:{
     <div className={s.row}>
       <label>실제 출근<input type="time" value={start} onChange={e=>setStart(e.target.value)}/></label>
       <label>실제 퇴근<input type="time" value={end} onChange={e=>setEnd(e.target.value)}/></label>
-      <label>총 휴게(분)<input type="number" min="0" max="1439" value={rest} onChange={e=>setRest(e.target.value)}/></label>
+      <label>총 휴게(분)<input type="number" min="0" max="1439" value={rest} onChange={e=>setRestMode({input:e.target.value})}/></label>
     </div>
-    <div className={s.note} aria-live="polite">{invalid || "실근무시간 "+duration(actual)}</div>
-    <label>정정 사유<input value={reason} maxLength={160} placeholder="원래 기록을 수정하는 이유" onChange={e=>setReason(e.target.value)}/></label>
+    <div className={s.note+" "+s.head}>
+      <span aria-live="polite">{invalid || "실근무시간 "+duration(actual)}</span>
+      {saved || typeof restMode==="object"
+        ? <button type="button" onClick={()=>setRestMode("auto")}>휴게 자동 계산 적용 · {suggested}분</button>
+        : <small>휴게 자동 계산</small>}
+    </div>
+    <label>정정 사유<textarea rows={2} value={reason} maxLength={160} placeholder="원래 기록을 수정하는 이유" onChange={e=>setReason(e.target.value)}/></label>
     <small>근무를 마친 뒤 입력하세요. 원본은 보존되며 이날 합계는 입력한 시간으로 다시 계산됩니다.</small>
     <div className={s.row}>
       {close && <button type="button" onClick={close}>취소</button>}

@@ -97,6 +97,25 @@ export function dayView(s:Snapshot,day:string) {
     extra:end?Math.max(0,actual-expected):0,used:cost(off),problem,label};
 }
 export type Day = ReturnType<typeof dayView>;
+
+// A correction can extend or shorten either end of the original workday.
+// Keep only the breaks inside the edited span, counting scheduled lunch once.
+export function suggestedRestMinutes({plan,raw}:Day,start:string,end:string) {
+  const span:Segment=[minutes(start || plan.start),minutes(end || plan.end)];
+  const lunch:Segment=[minutes(plan.lunch),minutes(plan.back)];
+  let rest=overlap(span,lunch);
+  for(let i=1;i<raw.length;i++) {
+    const previous=raw[i-1];
+    if(previous.op!=="pause" && previous.op!=="out") continue;
+    const gap:Segment=[
+      Math.max(span[0],minutes(time(previous.at))),
+      Math.min(span[1],minutes(time(raw[i].at))),
+    ];
+    rest+=overlap(span,gap)-overlap(lunch,gap);
+  }
+  return rest;
+}
+
 export function monthReport(s:Snapshot,month:string) {
   const rows=dates(month).map(day=>dayView(s,day));
   const closed=monthState(s,month);

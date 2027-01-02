@@ -23,6 +23,8 @@ it("limits payroll reconciliation to administrators",()=>{
   expect(search(menus(["ADMIN"]),"상여금 연 4회").some(item=>item.href==="/hr-payroll?section=bonus")).toBe(true);
   expect(search(menus([]),"출퇴근").some(item=>item.href==="/attendance")).toBe(true);
   expect(search(menus([]),"출퇴근 간편 입력").some(item=>item.href==="/attendance")).toBe(true);
+  expect(search(menus([]),"총 휴게 자동 계산").some(item=>item.href==="/attendance")).toBe(true);
+  expect(search(menus(["ADMIN"]),"정정 사유").some(item=>item.href==="/attendance")).toBe(true);
   expect(search(menus(["ADMIN"]),"퇴근 후 나가기").some(item=>item.href==="/attendance")).toBe(true);
   expect(search(menus([]),"공휴일 달력").some(item=>item.href==="/attendance")).toBe(true);
   expect(search(menus(["ADMIN"]),"대체공휴일").some(item=>item.href==="/attendance")).toBe(true);

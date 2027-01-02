@@ -49,6 +49,9 @@ describe("상단 출퇴근 창과 나가기",()=>{
     fireEvent.click(await screen.findByLabelText("출퇴근 · 출근하기"));
     fireEvent.click(await screen.findByText(/2027-01-04 · 출근 누락/));
     expect(screen.getByText("2027-01-04 · 직원")).toBeVisible();
+    expect(screen.getByLabelText("정정 사유")).toHaveValue("출퇴근 기록을 놓쳐 실제 근무시간으로 정정합니다.");
+    fireEvent.click(screen.getByText("기본 근무시간 불러오기"));
+    expect(screen.getByLabelText("총 휴게(분)")).toHaveValue(60);
     fireEvent.click(screen.getByText("취소"));
     state=null;
     act(()=>notifyAttendanceChanged());

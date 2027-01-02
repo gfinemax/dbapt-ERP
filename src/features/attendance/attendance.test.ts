@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {prepare,prepareBatch} from "./commands";
-import {balance,dayView,monthReport,planFor,reminders,todayOf,type Snapshot,type Op,type Detail} from "./model";
+import {balance,dayView,monthReport,planFor,reminders,suggestedRestMinutes,todayOf,type Snapshot,type Op,type Detail} from "./model";
 
 const day="2027-01-04";
 const at=(hour:string,date=day)=>date+"T"+hour+":00+09:00";
@@ -39,7 +39,20 @@ describe("개인 유연근무",()=>{
     expect(dayView(s,day).actual).toBe(480);
     s=add(add(s,"in","19:00"),"out","20:00");
     expect(dayView(s,day)).toMatchObject({actual:540,extra:60,rest:120});
+    const row=dayView(s,day);
+    expect(suggestedRestMinutes(row,"09:00","20:00")).toBe(120);
+    expect(suggestedRestMinutes(row,"11:55","18:20")).toBe(70);
+    expect(suggestedRestMinutes(row,"12:15","18:00")).toBe(45);
+    expect(suggestedRestMinutes(row,"13:00","18:00")).toBe(0);
     expect(()=>add(s,"out","20:30")).toThrow();
+  });
+  it("uses the day's flexible lunch even with no punches, including partial intervals",()=>{
+    const s=add(data,"flex","08:00",{type:"근무",start:"09:30",lunch:"13:30"});
+    const row=dayView(s,day);
+    expect(suggestedRestMinutes(row,"09:00","13:30")).toBe(0);
+    expect(suggestedRestMinutes(row,"09:00","13:50")).toBe(20);
+    expect(suggestedRestMinutes(row,"13:45","17:00")).toBe(45);
+    expect(suggestedRestMinutes(row,"10:00","17:00")).toBe(60);
   });
   it("recovers a missed checkout with an auditable correction, never treating it as an absence",()=>{
     const s={...add(data,"in","09:00"),now:at("09:00","2027-01-05")};
