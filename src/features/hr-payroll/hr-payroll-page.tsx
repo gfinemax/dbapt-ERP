@@ -9,6 +9,7 @@ import { payrollAction } from "@/app/hr-payroll/actions";
 import { amount, budgets, classify, kinds, ledger, net, rateAt, sections, won, workbook,
   type Command, type HrPayrollSection, type Line, type Result, type Snapshot } from "./hr-payroll-data";
 import { Matching } from "./matching";
+import { BonusPage } from "./bonus-page";
 import { SettlementPage } from "./settlement-page";
 import { eligible, previousPeriod } from "./settlement";
 import { Employees, EntryForm } from "./payroll-forms";
@@ -33,7 +34,7 @@ export function HrPayrollPage({ data, initialSection: section, year, filter }: P
   const selected = filter === "open" ? lines.filter(e => e.remaining > 0 && Number(e.period.slice(0,4))<=year)
     : filter && Object.hasOwn(kinds,filter) ? annual.filter(e=>e.kind===filter)
     : filter?.startsWith("id-") ? annual.filter(e=>"id-"+e.id===filter) : annual;
-  const exported = section==="payroll-ledger" ? selected : annual;
+  const exported = section==="payroll-ledger" ? selected : section==="bonus" ? annual.filter(e=>e.kind==="bonus") : annual;
   const run = (command: Command) => {
     if (busy) return;
     setResult(undefined);
@@ -41,7 +42,7 @@ export function HrPayrollPage({ data, initialSection: section, year, filter }: P
       try {
         const response = await payrollAction(year,data.revision,command);
         setResult(response);
-        if (response.ok) router.refresh();
+        if (response.ok || response.refresh) router.refresh();
       } catch { setResult({ok:false,message:"처리 결과를 확인하려면 새로고침해 주세요."}); }
     });
   };
@@ -81,6 +82,7 @@ export function HrPayrollPage({ data, initialSection: section, year, filter }: P
       {section==="summary" && <Summary {...tools} annual={annual} lines={lines}/>}
       {section==="employees" && <Employees {...tools} key={data.revision}/>}
       {section==="payroll-entry" && <EntryForm {...tools} key={data.revision}/>}
+      {section==="bonus" && <BonusPage {...tools} lines={exported}/>}
       {section==="matching" && <Matching {...tools} lines={lines} key={data.revision}/>}
       {section==="settlement" && <SettlementPage {...tools} lines={lines} />}
       {section==="payroll-ledger" && <section className={s.panel}>

@@ -54,6 +54,10 @@
 .card { border:1px solid var(--line); padding:16px; border-radius:12px; }
 .card summary { font-size:.92rem; }
 .root .money { font-size:1.1rem; font-weight:750; }
+.rounds { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:16px 0; }
+.rounds button { display:grid; gap:4px; text-align:left; padding:14px; overflow-wrap:anywhere; }
+.rounds button[aria-pressed=true] { background:#eef5fd; border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.rounds strong { font-size:1.1rem; }
 .deductions { display:grid; grid-template-columns:repeat(auto-fit,minmax(142px,1fr)); gap:10px; margin:12px 0; }
 .deductions div { padding:8px 12px; background:white; border:1px solid var(--line); border-radius:10px; }
 .deductions dt { font-size:.82rem; color:var(--muted); }
@@ -66,6 +70,7 @@
 .root .cell[data-state="미지급"],.root .cell[data-state="일부 지급"] { background:#fff2de; color:#90440d; }
 .paper { display:none; }
 @media(max-width:700px) {
+  .rounds { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .tabs { gap:4px; }
   .tabs a { padding:6px; }
   .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }

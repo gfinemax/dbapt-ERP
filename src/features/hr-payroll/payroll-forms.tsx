@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { eligible, feeAt } from "./settlement";
+import { bonusRounds } from "./bonus";
 import { canEstimate } from "./net-pay";
 import { SalaryFields } from "./net-pay-fields";
 import type { Tools } from "./hr-payroll-page";
@@ -79,7 +80,7 @@ export function EntryForm({data,year,run}:Tools) {
   const [preview,setPreview]=useState<number>();
   const [booked,toggle]=useState(false);
   const changed=()=>{setPreview(undefined);toggle(false);};
-  const available=[1,2,3,4].filter(i=>!exists.some(e=>e.installment===i));
+  const available=bonusRounds.filter(i=>!exists.some(e=>e.installment===i));
   const duplicate=kind==="bonus"?!available.length:!!exists.length;
   const current=data.budgets.find(b=>b.code===code);
   const calculate=(f:FormData)=>Number(f.get("gross"))-Number(f.get("tax"))-Number(f.get("insurance"))-Number(f.get("other"));
@@ -98,7 +99,7 @@ export function EntryForm({data,year,run}:Tools) {
         code ? <>인건비 › {budgets[code]} · {current?.status==="CONFIRMED"?"공식 연결 가능":"공식 예산 연결 기준 확인 필요"}</>:"사원 관리에서 보수 기준을 등록해 주세요."}
       {kind==="salary" && rate && !notJoined && !notInsured && <small>{rate.effective.slice(0,7)}부터 세전 월 {won(rate.gross)} · {rate.basis}</small>}
       {selected?.insuredFrom && <small>4대보험 적용 시작 {selected.insuredFrom.slice(0,7)} · <Link href={"/hr-payroll?section=settlement&year="+year}>4대보험 정산에서 고지서 확인</Link></small>}
-      {kind==="bonus" && <small>연 4회 중 {exists.length}회 등록 · 월평균 예산과 실제 지급액을 구분해 주세요.</small>}
+      {kind==="bonus" && <small>연 4회 중 {exists.length}회 등록 · <Link href={"/hr-payroll?section=bonus&year="+year}>상여금 관리에서 회차별 일괄 등록</Link></small>}
       {kind==="insurance" && <small>조합 부담분만 등록합니다. 개인 부담분은 급여 공제에 입력하세요.</small>}
       {(kind==="reserve" || kind==="severance") && <small>퇴직금 지급과 예치금의 기존 비용 반영 여부를 먼저 확인해 주세요.</small>}
     </div>

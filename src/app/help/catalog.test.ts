@@ -20,6 +20,7 @@ it("limits payroll reconciliation to administrators",()=>{
   expect(search(menus(["ADMIN"]),"급여 출금 대조").some(item=>item.href==="/hr-payroll?section=matching")).toBe(true);
   expect(search(menus(["ADMIN"]),"예수금").some(item=>item.href==="/hr-payroll?section=settlement")).toBe(true);
   expect(search(menus(["ADMIN"]),"세후 실수령액").some(item=>item.href==="/hr-payroll?section=payroll-entry")).toBe(true);
+  expect(search(menus(["ADMIN"]),"상여금 연 4회").some(item=>item.href==="/hr-payroll?section=bonus")).toBe(true);
   expect(menus(["ACCOUNTING"]).some(item=>item.href==="/hr-payroll?section=settlement")).toBe(false);
   expect(menus(["ACCOUNTING","PAY","APPROVE"]).some(item=>item.href.startsWith("/hr-payroll"))).toBe(false);
 });

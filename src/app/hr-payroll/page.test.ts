@@ -6,6 +6,7 @@ describe("parseHrPayrollSection", () => {
     expect(parseHrPayrollSection("employees")).toBe("employees");
     expect(parseHrPayrollSection("matching")).toBe("matching");
     expect(parseHrPayrollSection("payroll-entry")).toBe("payroll-entry");
+    expect(parseHrPayrollSection("bonus")).toBe("bonus");
     expect(parseHrPayrollSection(["payroll-ledger"])).toBe("payroll-ledger");
   });
 

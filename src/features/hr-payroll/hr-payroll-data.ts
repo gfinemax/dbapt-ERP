@@ -1,8 +1,9 @@
 import type { Notice, NoticeCommand, Settlement } from "./settlement";
+import type { BonusRound } from "./bonus";
 
 export const sections = {
   summary: "인건비 현황", employees: "사원 관리", "payroll-entry": "급여 계산",
-  "payroll-ledger": "급여대장", settlement: "4대보험 정산", matching: "출금 대조",
+  bonus: "상여금 관리", "payroll-ledger": "급여대장", settlement: "4대보험 정산", matching: "출금 대조",
 };
 export type HrPayrollSection = keyof typeof sections;
 export const kinds = { salary: "급여", bonus: "상여금", insurance: "보험료", reserve: "퇴직예치금", severance: "퇴직금 지급" };
@@ -41,6 +42,7 @@ export type Snapshot = {
 };
 export type Command =
   | NoticeCommand
+  | BonusRound
   | { op: "month"; month: string; rows: {person:string; gross:number; tax:number; insurance:number; other:number}[] }
   | { op: "person"; name: string; title: string; id?: string; active: boolean; aliases: string }
   | { op: "rate"; person: string; month: string; code: string; gross: number; basis: string }
@@ -49,10 +51,10 @@ export type Command =
   | { op: "remove"; id: string }
   | { op: "match"; id: string; stamp: string; parts: Part[] }
   | { op: "unmatch" | "review" | "draft"; id: string; stamp: string };
-export type Result = { ok: boolean; message: string; resolutionId?: string };
+export type Result = { ok: boolean; message: string; resolutionId?: string; refresh?: boolean };
 export const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 export const amount = <T,>(rows: T[], value: (row: T) => number) => rows.reduce((sum, r) => sum + value(r), 0);
-export const net = (e: Entry) => e.gross - e.tax - e.insurance - e.other;
+export const net = (e: Pick<Entry,"gross"|"tax"|"insurance"|"other">) => e.gross - e.tax - e.insurance - e.other;
 
 export function rateAt(rates: Rate[], person: string, month: string) {
   return rates.filter(r => r.person === person && r.effective.slice(0,7) <= month)
@@ -141,6 +143,7 @@ export function draftCheck(data: Snapshot, source: Source) {
   if (source.links[0].amount !== source.amount) return "출금 합계 확인";
   const entry = data.entries.find(e => e.id === source.links[0].entry);
   if (!entry || entry.prior_ref) return "기반영 급여 · 추가 예산 차감 제외";
+  if (entry.kind==="bonus" && net(entry)!==entry.gross) return "상여금 세전액·공제액 분개 확인";
   if (entry.notice_id || (entry.kind==="salary" && net(entry)!==entry.gross)) return "4대보험 정산에서 공제액 확인";
   if (entry.period.slice(0,7) !== source.date.slice(0,7)) return "귀속월과 출금월이 달라 검토 필요";
   const budget = data.budgets.filter(b => b.code === entry.budget_code);

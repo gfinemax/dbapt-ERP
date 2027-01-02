@@ -15,7 +15,7 @@ export default async function HrPayrollRoute({ searchParams }: {
 }) {
   const params = await searchParams;
   const section = parseHrPayrollSection(params?.section);
-  const payrollYear = section==="payroll-entry" || section==="settlement"
+  const payrollYear = section==="payroll-entry" || section==="settlement" || section==="bonus"
     ? Number(new Intl.DateTimeFormat("en", {year:"numeric",timeZone:"Asia/Seoul"}).format(new Date())) : 2026;
   const year = /^20\d\d$/.test(params?.year ?? "") ? Number(params?.year) : payrollYear;
   let data;

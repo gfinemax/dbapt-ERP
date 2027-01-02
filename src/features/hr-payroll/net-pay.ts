@@ -40,6 +40,21 @@ function withholding(pay:number, basis:PayBasis) {
   return {income, local:tens(income/10)};
 }
 
+// 소득세법 제136조. The user supplies the actual period, regular taxable pay
+// and national income tax withheld. Ledger tax includes local tax and cannot
+// be used for the subtraction. Four rounds do not imply three-month periods.
+// https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1032467609
+export function estimateBonusTax(bonus:number, months:number, taxablePay:number, withheld:number) {
+  if (![bonus,months,taxablePay,withheld].every(Number.isSafeInteger)
+    || months<1 || months>12 || bonus<=0 || taxablePay<0 || withheld<0 || withheld>taxablePay) return;
+  const monthly = (taxablePay + bonus) / months;
+  if (monthly<1000000 || monthly>10000000) return;
+  const income = withholding(monthly,standardBasis).income * months - withheld;
+  if (income<0) return;
+  const local = tens(income / 10);
+  return {income, local, tax:income+local};
+}
+
 // Only employee deductions. Use the actual bill for a different reported pay base,
 // a partial month, exemptions, or amounts outside the supported range.
 // https://www.nps.or.kr/pnsinfo/ntpsklg/getOHAF0016M0.do?menuId=MN24001108

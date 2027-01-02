@@ -685,6 +685,15 @@
 
 [관련 절차 · 인사·급여](/help?chapter=06-hr-reports#06-hr-reports-1)
 
+## 상여금 관리
+
+메뉴 경로　회계·자금 › 인사·급여 › [상여금 관리](/hr-payroll?section=bonus)
+
+1. 조회 연도와 상여금 회차, 귀속월을 고르고 미등록자를 선택합니다.
+2. 지급률 또는 개인별 세전 상여금과 공제액을 확인하고 등록한 뒤 상여금 대장에서 지급 상태를 확인합니다.
+
+[관련 절차 · 인사·급여](/help?chapter=06-hr-reports#06-hr-reports-1)
+
 ## 급여대장
 
 메뉴 경로　회계·자금 › 인사·급여 › [급여대장](/hr-payroll?section=payroll-ledger)
