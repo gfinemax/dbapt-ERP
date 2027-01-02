@@ -1,4 +1,5 @@
 import { dashboardCash } from "@/features/dashboard/cash-flow-repository";
+import { personalAttendance } from "@/features/attendance/dashboard";
 import { koreaDate } from "@/features/finance/reimbursement-domain";
 import { Suspense } from "react";
 import { DashboardApprovalCount } from "@/components/dashboard-approval-count";
@@ -69,6 +70,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
         <DashboardApprovalCount accountKey={member.organization_id + ":" + member.user_id} count={inbox.then(summary => summary.all)} />
       </Suspense>
       <DashboardPage
+        attendance={<Suspense fallback={null}>{personalAttendance()}</Suspense>}
         key={member.organization_id + ":" + member.user_id}
         liveMembers
         work={work}

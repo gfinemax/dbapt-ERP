@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Page from "./page";
 import { ErpFavoritesBar } from "@/components/erp-favorites-bar";
 import { loadExpenseApprovalCountAction } from "@/app/finance/navigation/actions";
+vi.mock("@/features/attendance/reminder", () => ({ inboxReminder: () => <a href="/attendance">내 근태 · 최근 31일 누락 2건</a> }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/approval/inbox" }));
 vi.mock("@/app/finance/quick-menu/actions", () => ({
   loadQuickMenuPreferencesAction: async () => ({ authenticated: true, menuIds: ["approval-inbox"], revision: 1 }),
@@ -71,6 +72,7 @@ describe("통합 결재함", () => {
     const view = render(<><ErpFavoritesBar accountKey="org:chair" />{page}</>);
     const link = screen.getByRole("link", { name: "즐겨찾기 결재함" });
     expect(await within(link).findByText("1")).toBeVisible();
+    expect(screen.getByRole("link", { name: /내 근태/ })).toHaveAttribute("href", "/attendance");
     view.rerender(<><ErpFavoritesBar accountKey="other:chair" />{page}</>);
     expect(screen.getByRole("link", { name: "즐겨찾기 결재함" })).not.toHaveAccessibleDescription();
   });

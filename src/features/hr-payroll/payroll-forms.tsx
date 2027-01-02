@@ -4,6 +4,7 @@ import { eligible, feeAt } from "./settlement";
 import { bonusRounds } from "./bonus";
 import { canEstimate } from "./net-pay";
 import { SalaryFields } from "./net-pay-fields";
+import { PayrollNote } from "@/features/attendance/payroll-note";
 import type { Tools } from "./hr-payroll-page";
 import { budgets, kinds, rateAt, won, type Kind } from "./hr-payroll-data";
 import s from "./payroll.module.css";
@@ -95,6 +96,7 @@ export function EntryForm({data,year,run}:Tools) {
         {Object.entries(kinds).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
     </div></div>
     <div className={s.note}>
+      {kind==="salary" && selected?.self && month>="2027-01" && <PayrollNote key={person+month} person={person} month={month}/>}
       {kind==="salary" && notInsured ? fee ? <>지급수수료 · 세전 {won(fee.gross)} · 3.3% 공제 후 {won(fee.net)}</> : "이 기간의 지급 기준을 별도로 확인하세요." :
         code ? <>인건비 › {budgets[code]} · {current?.status==="CONFIRMED"?"공식 연결 가능":"공식 예산 연결 기준 확인 필요"}</>:"사원 관리에서 보수 기준을 등록해 주세요."}
       {kind==="salary" && rate && !notJoined && !notInsured && <small>{rate.effective.slice(0,7)}부터 세전 월 {won(rate.gross)} · {rate.basis}</small>}

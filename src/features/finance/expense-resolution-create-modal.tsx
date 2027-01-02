@@ -1,6 +1,7 @@
 "use client";
 
 import { HelpTrigger } from "@/app/help/trigger";
+import { OutingPicker } from "@/features/attendance/outing-picker";
 import { AccountAllocationEditor, SingleExpenseItemsEditor } from "./expense-allocation-editors";
 import { ExpenseEntryRecovery } from "./expense-entry-recovery";
 import type { ExpenseResolutionFormOptions } from "./expense-resolution-form-options";
@@ -922,6 +923,7 @@ export function ExpenseResolutionCreateModal({
             {!isEditing && currentStep === 1 ? <FormSection title="건명·업무목적">
               <TextInput id="expense-subject" label="건명 (필수)" maxLength={60} onChange={(value) => onChange("subject", value)} value={formState.subject} />
               <TextareaInput id="expense-reason" label="업무목적" onChange={(value) => onChange("reason", value)} value={formState.reason} />
+              <OutingPicker key={formState.actualExpenseDate || formState.plannedPaymentDate} day={formState.actualExpenseDate || formState.plannedPaymentDate} value={formState.reason} apply={value=>onChange("reason",value)}/>
             </FormSection> : null}
             {evidenceUploadError ? (
               <div className="rounded-xl border border-[var(--color-tangerine)]/35 bg-[var(--color-sunset-soft)] px-5 py-4" role="alert">
@@ -1396,6 +1398,7 @@ export function ExpenseResolutionCreateModal({
                 ) : null}
                 {!isEditing ? <div className="mt-3">
                   <TextareaInput id="expense-reason" label="지출사유" onChange={(value) => onChange("reason", value)} value={formState.reason} />
+                  <OutingPicker key={formState.actualExpenseDate || formState.plannedPaymentDate} day={formState.actualExpenseDate || formState.plannedPaymentDate} value={formState.reason} apply={value=>onChange("reason",value)}/>
                 </div> : null}
               </div>
               ) : null}

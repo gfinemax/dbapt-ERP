@@ -280,6 +280,7 @@ function ApprovalAlerts({ data }: { data: ApprovalSource }) {
 }
 
 type DashboardPageProps = {
+  attendance?: ReactNode;
   liveMembers?: boolean;
   today?: string;
   cash?: CashSource;
@@ -292,6 +293,7 @@ type DashboardPageProps = {
 };
 
 export function DashboardPage({
+  attendance,
   liveMembers = false,
   work = { rows: [], unavailable: [] },
   today = "",
@@ -349,6 +351,7 @@ export function DashboardPage({
             </Link>
           </div>
         </header>
+        {attendance}
         <Suspense fallback={<div role="status">결재 문서를 불러오는 중…</div>}>
           <ApprovalOverview data={approvalDashboard} />
         </Suspense>

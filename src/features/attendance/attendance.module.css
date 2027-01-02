@@ -1,0 +1,63 @@
+.root,.clock { --ink:#182f4b; --navy:#234a74; --line:#dbe4ef; --sub:#556984; display:grid; min-width:0; gap:14px; font-size:14px; color:var(--ink); font-variant-numeric:tabular-nums; }
+.root { max-width:1440px; margin:auto; grid-template-columns:minmax(0,1fr); }
+.panel,.clock,.stats>div { border:1px solid var(--line); border-radius:16px; background:#fff; padding:clamp(14px,2vw,22px); min-width:0; }
+.clock { gap:10px; padding:16px 20px; }
+.panel,.stack { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); align-content:start; }
+.layout { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr); gap:14px; align-items:start; }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:10px; }
+.stats>div { padding:13px 16px; }
+.stats strong { display:block; font-size:1.15rem; margin-top:4px; }
+.row,.head,.nav { display:flex; align-items:center; flex-wrap:wrap; gap:9px; min-width:0; }
+.head { justify-content:space-between; }
+.root h1 { font-size:1.6rem; font-weight:800; }
+.root h2 { font-size:1.1rem; font-weight:750; }
+.root h3 { font-size:1rem; font-weight:700; }
+:is(.root,.clock) small { font-size:13px; color:var(--sub); line-height:1.5; }
+:is(.root,.clock) :is(input,select,button) { color:var(--ink); background:white; border-radius:10px; padding:8px 12px; min-height:42px; border:1px solid #cbd8e7; min-width:0; max-width:100%; }
+.root label { display:grid; gap:5px; font-weight:600; font-size:.84rem; min-width:0; }
+.root .row:has(label) { align-items:end; }
+:is(.root,.clock) :is(button,a) { cursor:pointer; display:inline-flex; gap:6px; align-items:center; justify-content:center; color:var(--navy); font-weight:680; }
+:is(.root,.clock) a { justify-self:start; }
+:is(.root,.clock) button:hover,.nav a:hover { background:#f1f6fb; }
+:is(.root,.clock) .primary { background:var(--navy); border-color:var(--navy); color:white; padding-inline:18px; }
+:is(.root,.clock) .primary:hover { background:#193858; }
+:is(.root,.clock) button:disabled { opacity:.55; cursor:default; }
+.pill,.nav a[aria-current] { background:#e8f2fc; border-radius:9px; padding:5px 10px; font-weight:700; color:var(--navy); }
+.nav { border-top:1px solid var(--line); padding-top:12px; }
+.nav a { padding:6px 10px; }
+.clock progress { width:100%; accent-color:var(--navy); height:6px; border:none; }
+:is(.clock,.root) .warn { background:#fff6e5; color:#864409; padding:7px 10px; border-radius:8px; }
+.good { background:#e0f8f0; color:#056451; padding:8px 12px; border-radius:8px; }
+.note { background:#f1f6fc; color:#1d4066; padding:14px; border-radius:11px; line-height:1.9; }
+.grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
+.grid small { text-align:center; }
+.grid a { width:100%; min-width:0; align-items:flex-start; justify-content:start; flex-direction:column; min-height:80px; padding:9px; border:1px solid var(--line); border-radius:10px; }
+.grid a[data-off=true] { background:#f6f8fc; color:var(--sub); }
+.grid a[data-alert=true] { color:#864409; background:#fff6e5; }
+.grid a[data-away=true] { color:#5d378f; background:#f6f1ff; }
+.grid a[data-today=true] b { background:var(--navy); padding:0 6px; color:white; border-radius:6px; }
+.grid a[aria-current],.grid a:hover { border-color:var(--navy); box-shadow:inset 0 0 0 1px var(--navy); }
+.grid span { font-size:.78rem; overflow-wrap:anywhere; }
+.root summary { cursor:pointer; font-weight:700; padding-block:8px; }
+.history { border-top:1px solid var(--line); padding-top:8px; overflow-wrap:anywhere; }
+.history small { display:block; }
+.paper { display:none; }
+@media(max-width:1050px) { .layout {grid-template-columns:minmax(0,1fr);} }
+@media(max-width:650px) {
+  .stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .stats>div { padding:9px; }
+  .stats strong { font-size:1rem; }
+  .clock { padding:14px; }
+  .grid { gap:3px; }
+  .grid a { min-height:63px; padding:5px 2px; align-items:center; text-align:center; gap:3px; }
+  .grid span { font-size:11px; }
+  .row { gap:6px; }
+  :is(.clock,.root) button { min-height:44px; padding:7px 10px; }
+}
+@media print {
+  .paper { display:block; font-size:9pt; color:#101010; }
+  .paper h1 { font-size:16pt; font-weight:bold; margin:4mm 0; }
+  .paper table { border-collapse:collapse; width:100%; margin:4mm 0; }
+  .paper tr { break-inside:avoid; }
+  .paper td,.paper th { text-align:center; padding:1.25mm; border-bottom:1px solid #ccc; }
+}

@@ -42,6 +42,7 @@ export const aliases: Record<string, string> = {
   "급여대장": "미지급급여 급여명세서 퇴직금 지급 이월",
   "상여금 관리": "상여금관리 연 4회 보너스 지급률 지급 회차 세전 상여금 일괄 등록",
   "급여 계산": "세전 세후 실수령액 자동계산 비과세 가족수 원천징수 공제액 4대보험료",
+  "내 근태": "출근 퇴근 출퇴근 근태관리 외근 출장 유연근무 시차 출근 휴게 휴가 연차 반차 월 마감",
   "4대보험 정산": "국민연금 건강보험 장기요양 산재보험 고용보험 고지서 본인부담 조합부담 세전 실수령액 예수금 지급수수료 원천징수",
   "출금 대조": "급여귀속 분할지급 급여출금대조 급여정산",
   "운영비 예산": "인건비 예산안 급여 사무장 사무직원 상여금 보험료 퇴직예치금 월별 편성액",
@@ -85,7 +86,7 @@ export function menus(p: ReimbursementPermission[]) {
   for (const workspace of financeWorkspaceMenus) {
     for (const {label,href,group} of workspace.items) {
       if (href === "/approval/inbox") continue;
-      const allowed = admin || (workspace.label === "연동·설정" ? read && group === "데이터 연동"
+      const allowed = admin || href === "/attendance" || (workspace.label === "연동·설정" ? read && group === "데이터 연동"
         : workspace.section === "관리" || workspace.label === "인사·급여" ? false
         : href === "/finance/expense-entry" ? true
         : href.startsWith("/finance/payments") ? accounting || p.includes("PAY")

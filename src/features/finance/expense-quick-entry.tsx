@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Star } from "lucide-react";
+import { OutingPicker } from "@/features/attendance/outing-picker";
 import { Button } from "@/components/ui/button";
 import { vendorForEntry } from "./vendor-classification";
 import { applyPurpose, classifyExpense, previousClassifications, purposes } from "./expense-entry-assistant";
@@ -141,6 +142,7 @@ export function ExpenseQuickEntry({ form, options, favoriteKey, replace, onChang
     {form.accountAllocations.length === 1 && <ExpensePurposes {...{ form, options, favoriteKey, replace }} />}
     <label>건명<input className={field} maxLength={60} value={form.subject} onChange={e => onChange("subject", e.target.value)} /></label>
     <label>지출사유<textarea className={field + " h-auto py-2"} rows={2} value={form.reason} onChange={e => onChange("reason", e.target.value)} /></label>
+    <OutingPicker key={form.actualExpenseDate || form.plannedPaymentDate} day={form.actualExpenseDate || form.plannedPaymentDate} value={form.reason} apply={value=>onChange("reason",value)}/>
     {bank && <label>사후결의 사유<input className={field} value={form.postApprovalReason} onChange={e => onChange("postApprovalReason", e.target.value)} /></label>}
     <section className="grid gap-2 rounded-xl border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><b>증빙자료</b>

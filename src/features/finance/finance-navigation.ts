@@ -111,6 +111,7 @@ export const financeWorkspaceMenus: FinanceWorkspaceMenu[] = [
     defaultDetailLabel: "인건비 현황",
     items: [
       { label: "인건비 현황", href: "/hr-payroll" },
+      { label: "내 근태", href: "/attendance" },
       { label: "사원 관리", href: "/hr-payroll?section=employees" },
       { label: "급여 계산", href: "/hr-payroll?section=payroll-entry" },
       { label: "상여금 관리", href: "/hr-payroll?section=bonus" },

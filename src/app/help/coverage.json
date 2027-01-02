@@ -1,15 +1,39 @@
 {
-  "pages": 56,
-  "menus": 63,
+  "pages": 57,
+  "menus": 64,
   "aliases": 4,
   "features": {
     "/": {
       "title": "대시보드",
-      "source": "011793055c221b12c287",
-      "help": "c95221036c32e7fac20b",
-      "date": "2027-01-01",
+      "source": "eac3bd569a125da2bede",
+      "help": "915976447e5130c3f5a8",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "대시보드 보는 순서"
+    },
+    "/attendance": {
+      "title": "내 근태",
+      "source": "862c613b08462b4ab500",
+      "help": "55f06fca024cd397023a",
+      "date": "2027-01-02",
+      "pending": false,
+      "heading": "인사·급여"
+    },
+    "/attendance?tab=leave": {
+      "title": "내 휴가",
+      "source": "862c613b08462b4ab500",
+      "help": "b70bf3ef443b501dac01",
+      "date": "2027-01-02",
+      "pending": false,
+      "heading": "인사·급여"
+    },
+    "/attendance?tab=close": {
+      "title": "내 근태 월 마감",
+      "source": "862c613b08462b4ab500",
+      "help": "b856ad9e78d99afe336b",
+      "date": "2027-01-02",
+      "pending": false,
+      "heading": "인사·급여"
     },
     "/approval": {
       "title": "기안 진행·집행 현황",
@@ -22,8 +46,8 @@
     "/approval/[id]": {
       "title": "기안 상세",
       "source": "5155fe8f6b25a61fdee9",
-      "help": "719df14ca80094c5f82b",
-      "date": "2027-01-01",
+      "help": "aa5b7f84ec5893ba1cba",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "튜토리얼 2: 결재 처리"
     },
@@ -37,9 +61,9 @@
     },
     "/approval/inbox": {
       "title": "통합 결재함",
-      "source": "5c5111bc40bf685ac634",
-      "help": "9da5887a756ccc339755",
-      "date": "2027-01-01",
+      "source": "c86a3008e3493d675c95",
+      "help": "7efb8663410dd60d4cda",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "튜토리얼 2: 결재 처리"
     },
@@ -62,8 +86,8 @@
     "/approval/documents?scope=processed": {
       "title": "내가 처리한 문서",
       "source": "ee21d7e53cbf023df137",
-      "help": "efb3f5acd1d3a90ad730",
-      "date": "2027-01-01",
+      "help": "3beda636d49a0728211a",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "튜토리얼 2: 결재 처리"
     },
@@ -333,17 +357,17 @@
     },
     "/finance/expense-resolutions": {
       "title": "지출결의서 작성",
-      "source": "76da0ca5bfd745088806",
-      "help": "bc18ba1d1c495e388465",
-      "date": "2027-01-01",
+      "source": "9c092dd597a32ff863c0",
+      "help": "f7f93ef101aabda5ba6b",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "튜토리얼 1: 지출결의서 작성·검토"
     },
     "/finance/expense-resolutions?scope=actionable": {
       "title": "지출결의서 관리",
-      "source": "76da0ca5bfd745088806",
+      "source": "9c092dd597a32ff863c0",
       "help": "dd5dc3cca44d8dd8ac3d",
-      "date": "2027-01-01",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "처리할 일에서 통장 선출금 초안 일괄 상신"
     },
@@ -366,8 +390,8 @@
     "/finance/expense-entry?flow=before": {
       "title": "지출결의 작성",
       "source": "35a0613bb577e3a532a8",
-      "help": "02703e6d5a104254f9c2",
-      "date": "2027-01-01",
+      "help": "220faa6ea35fd2d890e7",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "튜토리얼 1: 지출결의서 작성·검토"
     },
@@ -390,8 +414,8 @@
     "/finance/expenses": {
       "title": "지출 원본",
       "source": "138f8aa0109bc2776766",
-      "help": "5819cd3599122848168f",
-      "date": "2027-01-01",
+      "help": "661dd7deff7ff501518b",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "튜토리얼 1: 지출결의서 작성·검토"
     },
@@ -629,56 +653,56 @@
     },
     "/hr-payroll": {
       "title": "인건비 현황",
-      "source": "e49a51ef3bdc94c5988c",
-      "help": "29055394f1ef71051a59",
+      "source": "7383e7b4972b552a0e1b",
+      "help": "16576838de18a84d5304",
       "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=employees": {
       "title": "사원 관리",
-      "source": "e49a51ef3bdc94c5988c",
-      "help": "4fb0a7f863b3453260b8",
+      "source": "7383e7b4972b552a0e1b",
+      "help": "bb3b764fc15e8cfec233",
       "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=payroll-entry": {
       "title": "급여 계산",
-      "source": "e49a51ef3bdc94c5988c",
-      "help": "d6e22cf3214823d7d8f9",
+      "source": "7383e7b4972b552a0e1b",
+      "help": "f64e4423de0e69939772",
       "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=bonus": {
       "title": "상여금 관리",
-      "source": "e49a51ef3bdc94c5988c",
-      "help": "6733e0b04d1e49484445",
+      "source": "7383e7b4972b552a0e1b",
+      "help": "1f6f6be9c28fd82dffa9",
       "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=payroll-ledger": {
       "title": "급여대장",
-      "source": "e49a51ef3bdc94c5988c",
-      "help": "624bb08c60acb4ac1041",
+      "source": "7383e7b4972b552a0e1b",
+      "help": "0bcf27ec4bb0eeee624a",
       "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=settlement": {
       "title": "4대보험 정산",
-      "source": "e49a51ef3bdc94c5988c",
-      "help": "c15f29e1909b5b0c7a4d",
+      "source": "7383e7b4972b552a0e1b",
+      "help": "955d9958e9e138364555",
       "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=matching": {
       "title": "출금 대조",
-      "source": "e49a51ef3bdc94c5988c",
-      "help": "dc6157fc107a82387c95",
+      "source": "7383e7b4972b552a0e1b",
+      "help": "9342bdbe74caa86c7286",
       "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
@@ -765,6 +789,97 @@
     }
   },
   "changes": [
+    {
+      "date": "2027-01-02",
+      "id": "b525db8cef42d2bfec20",
+      "items": [
+        {
+          "href": "/",
+          "title": "대시보드",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/attendance",
+          "title": "내 근태",
+          "action": "추가"
+        },
+        {
+          "href": "/attendance?tab=leave",
+          "title": "내 휴가",
+          "action": "추가"
+        },
+        {
+          "href": "/attendance?tab=close",
+          "title": "내 근태 월 마감",
+          "action": "추가"
+        },
+        {
+          "href": "/approval/[id]",
+          "title": "기안 상세",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/approval/inbox",
+          "title": "통합 결재함",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/approval/documents?scope=processed",
+          "title": "내가 처리한 문서",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/expense-resolutions",
+          "title": "지출결의서 작성",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/expense-entry?flow=before",
+          "title": "지출결의 작성",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/finance/expenses",
+          "title": "지출 원본",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll",
+          "title": "인건비 현황",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=employees",
+          "title": "사원 관리",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=payroll-entry",
+          "title": "급여 계산",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=bonus",
+          "title": "상여금 관리",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=payroll-ledger",
+          "title": "급여대장",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=settlement",
+          "title": "4대보험 정산",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=matching",
+          "title": "출금 대조",
+          "action": "안내 변경"
+        }
+      ]
+    },
     {
       "date": "2027-01-02",
       "id": "9b0ac3a1b04df70e5f4c",

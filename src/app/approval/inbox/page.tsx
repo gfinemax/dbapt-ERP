@@ -3,6 +3,7 @@ import { measureServerRead } from "@/lib/measure-server-read";
 import type { InboxQuery } from "@/features/finance/expense-inbox-list";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
+import { inboxReminder } from "@/features/attendance/reminder";
 import { InboxCount, InboxTabs } from "@/features/approval/inbox-tabs";
 import { TaskList } from "@/features/approval/task-list";
 import { ErpShell } from "@/components/erp-shell";
@@ -104,6 +105,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Inb
       <h1 className="py-3 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">통합 결재함</h1>
       <InboxTabs type={type} counts={badges} preference={preference} expense={expense} />
     </header>
+    {type==="all" && <Suspense fallback={null}>{inboxReminder()}</Suspense>}
     {errors.map(error => <p key={error} role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900">{error}</p>)}
     {((type === "general" && !canReadDocuments) || (type === "expense" && !canReadExpenses)) ? <p className={box}>기안·지출결의 조회 권한이 필요해. 소액지출은 지정된 담당자 권한으로 확인할 수 있어.</p> : null}
     {(type === "all" || (type === "general" && canReadDocuments) || (type === "small" && !query.month)) && <TaskList key={type} tasks={tasks} partial={errors.length > 0}
