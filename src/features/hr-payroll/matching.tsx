@@ -3,6 +3,7 @@ import { useState } from "react";
 import { allocate, amount, budgets, classify, draftCheck, kinds, suggest, won,
   type Kind, type Line, type Source } from "./hr-payroll-data";
 import type { Tools } from "./hr-payroll-page";
+import { journal } from "./settlement";
 import s from "./payroll.module.css";
 
 type Props = Tools & { lines: Line[] };
@@ -45,7 +46,8 @@ export function Matching(props:Props) {
         </div><div><div className={s.money}>{won(b.amount)}</div>
           <span className={s.tag} data-state={info.loan?"원본 확인":""}>{b.links.length?"급여대장 연결":info.reason}</span>
         </div></div>
-        {!!b.links.length ? <Linked {...props} source={b}/> : !info.loan &&
+        {!!b.links.length ? <Linked {...props} source={b}/> : info.kind==="insurance" && data.notices?.some(n=>n.personal+n.employer===b.amount) ?
+          <Link href={"/hr-payroll?section=settlement&year="+year}>고지서와 보험료 대조</Link> : !info.loan &&
           <details><summary>{suggest(b,data.people,props.lines).length?"추천 배분 확인":"대상자·귀속월 선택"}</summary>
             <Allocation {...props} source={b}/></details>}
       </article>)}
@@ -58,7 +60,7 @@ function Allocation({source:b,data,lines,run}:Props & {source:Source}) {
   const [person,setPerson]=useState(info.person?.id??"");
   const [kind,setKind]=useState(info.kind);
   const [values,setValues]=useState<Record<string,number>>(()=>Object.fromEntries(suggest(b,data.people,lines).map(p=>[p.entry,p.amount])));
-  const open=lines.filter(e=>e.person===person && e.kind===kind && e.remaining>0 && !e.conflict && e.period.slice(0,7)<=b.date.slice(0,7));
+  const open=lines.filter(e=>e.person===person && e.kind===kind && !(e.kind==="insurance"&&e.notice_id) && e.remaining>0 && !e.conflict && e.period.slice(0,7)<=b.date.slice(0,7));
   const parts=open.filter(e=>values[e.id]>0).map(e=>({entry:e.id,amount:values[e.id]}));
   const sum=amount(parts,p=>p.amount);
   const [prior,setPrior]=useState(false);
@@ -91,15 +93,18 @@ function Allocation({source:b,data,lines,run}:Props & {source:Source}) {
     </>}
   </form>;
 }
-function Linked({data,lines,source:b,run}:Props & {source:Source}) {
+export function Linked({data,lines,source:b,run}:Props & {source:Source}) {
   const issue=draftCheck(data,b);
   const changed=!b.valid||b.links.some(l=>l.changed);
   const checked=b.links.every(l=>l.checked);
   const canReview=!changed && !checked && !b.links.some(l=>l.mine ||
-    data.people.find(p=>p.id===lines.find(e=>e.id===l.entry)?.person)?.self);
+    (b.settlement?.kind!=="insurance" && data.people.find(p=>p.id===lines.find(e=>e.id===l.entry)?.person)?.self));
   const input={id:b.id,stamp:b.stamp};
   const canUndo=b.documents.every(d=>["작성중","반려"].includes(d.status) && !d.voucher && !d.budget);
   return <div className={s.note}>
+    {b.settlement && <details><summary>예산 반영액 {won(b.settlement.expense)} · 분개 미리보기</summary>
+      {journal(b.settlement).map(item=><p key={item.label}>{item.debit?"차변":"대변"} · {item.label} {won(item.debit||item.credit)}</p>)}
+    </details>}
     {b.links.map(l=>{const e=lines.find(v=>v.id===l.entry);
       return e && <p key={l.entry}>{e.name} · {e.period.slice(0,7)} · {e.label} · {won(l.amount)} {e.prior_ref && " · 기존 반영 "+e.prior_ref}</p>;})}
     <div className={s.head}><strong>{changed?"통장 원본 확인":checked?"독립 검토 완료":"다른 관리자 검토 대기"}{issue && " · "+issue}</strong>

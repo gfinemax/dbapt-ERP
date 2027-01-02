@@ -1,6 +1,8 @@
+import type { Notice, NoticeCommand, Settlement } from "./settlement";
+
 export const sections = {
   summary: "인건비 현황", employees: "사원 관리", "payroll-entry": "급여 계산",
-  "payroll-ledger": "급여대장", matching: "출금 대조",
+  "payroll-ledger": "급여대장", settlement: "4대보험 정산", matching: "출금 대조",
 };
 export type HrPayrollSection = keyof typeof sections;
 export const kinds = { salary: "급여", bonus: "상여금", insurance: "보험료", reserve: "퇴직예치금", severance: "퇴직금 지급" };
@@ -10,9 +12,14 @@ export const budgets = {
   "LABOR-BONUS": "상여금", "LABOR-STATUTORY": "보험료", "LABOR-RETIREMENT": "퇴직예치금",
 };
 export type Code = keyof typeof budgets;
-export type Person = { id: string; name: string; title: string; active: boolean; aliases: string; self: boolean };
+export type Person = {
+  id: string; name: string; title: string; active: boolean; aliases: string; self: boolean;
+  insuredFrom?: string | null; joined?: string | null;
+  feePeriod?: { start: string; end: string; gross: number } | null;
+};
 export type Rate = { person: string; effective: string; code: Code; gross: number; basis: string };
 export type Entry = {
+  notice_id?: string | null;
   id: string; person: string; period: string; kind: Kind; installment: number; budget_code: Code;
   gross: number; tax: number; insurance: number; other: number; prior_ref: string; note: string;
 };
@@ -20,17 +27,20 @@ export type Part = { entry: string; amount: number };
 type Doc = { id: string; no: string; updated: string; subject: string; author: boolean; status: string;
   voucher: string | null; budget: string | null; account: string | null; amount: number; direct: boolean };
 export type Source = {
+  settlement?: Settlement | null;
   id: string; date: string; description: string | null; recipient: string | null; stamp: string; valid: boolean;
   amount: number; account: string | null; documents: Doc[];
   links: (Part & { checked: boolean; mine: boolean; changed: boolean })[];
 };
 export type Snapshot = {
+  notices?: Notice[];
   revision: number; people: Person[]; rates: Rate[]; entries: Entry[]; bank: Source[];
   budgets: { id: string; code: Code; amount: number; used: number; status: string }[];
   proposal: { status: "PENDING" | "APPROVED" | "REJECTED"; lines: Record<Code, number> } | null;
   history: { revision: number; created_at: string; display_name: string; action: string; target: string }[];
 };
 export type Command =
+  | NoticeCommand
   | { op: "month"; month: string; rows: {person:string; gross:number; tax:number; insurance:number; other:number}[] }
   | { op: "person"; name: string; title: string; id?: string; active: boolean; aliases: string }
   | { op: "rate"; person: string; month: string; code: string; gross: number; basis: string }
@@ -75,7 +85,7 @@ export function classify(source: Source, people: Person[]) {
   const loan = /차[입용]|대여금|원금상환/.test(text);
   const overdue = /미지급|체불|밀린/.test(text);
   const kind: Kind = /퇴직/.test(text) ? (/예치|적립/.test(text) ? "reserve" : "severance")
-    : /4대보험|건강보험|국민연금|산재보험|고용보험/.test(text) ? "insurance"
+    : /4대보험|사회보험|통합징수|건강보험|국민연금|산재보험|고용보험/.test(text) ? "insurance"
     : /상여|보너스/.test(text) ? "bonus" : "salary";
   const matches = people.filter(p => [p.name, ...p.aliases.split(",")].some(a => compact(a).length >= 2 && text.includes(compact(a))));
   const person = matches.length === 1 ? matches[0] : undefined;
@@ -116,10 +126,22 @@ export function draftCheck(data: Snapshot, source: Source) {
   if (doc && !doc.author) return "원작성자만 반영 가능";
   if (classify(source, data.people).loan) return "차입금 상환 제외";
   if (!source.valid || source.links.some(l => l.changed)) return "통장 원본 변경";
+  const s = source.settlement;
+  if (s) {
+    if (!s.checked || !source.links.length || source.links.some(link=>!link.checked)) return "독립 검토 대기";
+    const entries = source.links.map(l=>data.entries.find(e=>e.id===l.entry));
+    if (entries.some(e=>!e || e.notice_id!==s.notice || e.kind!==s.kind || e.prior_ref)) return "급여 고지 내역 확인";
+    if (s.cash!==source.amount || amount(source.links,l=>l.amount)!==(s.kind==="insurance"?s.expense:s.cash)
+      || (s.kind==="salary" && (source.links.length!==1 || s.expense!==s.cash+s.personal+s.tax+s.other))
+      || (s.kind==="insurance" && s.expense+s.personal!==s.cash)) return "정산 금액 확인";
+    const approved=data.budgets.filter(b=>b.code===entries[0]?.budget_code && b.status==="CONFIRMED");
+    return approved.length===1 ? "" : "공식 예산 연결 기준 확인";
+  }
   if (source.links.length !== 1) return "여러 귀속월 배분은 개별 검토";
   if (source.links[0].amount !== source.amount) return "출금 합계 확인";
   const entry = data.entries.find(e => e.id === source.links[0].entry);
   if (!entry || entry.prior_ref) return "기반영 급여 · 추가 예산 차감 제외";
+  if (entry.notice_id || (entry.kind==="salary" && net(entry)!==entry.gross)) return "4대보험 정산에서 공제액 확인";
   if (entry.period.slice(0,7) !== source.date.slice(0,7)) return "귀속월과 출금월이 달라 검토 필요";
   const budget = data.budgets.filter(b => b.code === entry.budget_code);
   if (budget.length !== 1 || budget[0].status !== "CONFIRMED") return "공식 예산 연결 기준 확인";

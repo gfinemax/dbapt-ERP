@@ -37,6 +37,18 @@ it("hands a verified single-bank draft to the existing approval workflow without
     projectName:"2026년 일반운영",budgetMonth:"2026-07-01",bankTransactionId:"bank",totalPaymentAmount:3500000}));
   expect(mocks.save).not.toHaveBeenCalled();
 });
+it("keeps a net bank withdrawal intact in a reviewed gross payroll draft",async()=>{
+  const split={...bank,amount:3050000,links:[{...bank.links[0],amount:3050000}],
+    settlement:{kind:"salary" as const,notice:"n",checked:true,cash:3050000,expense:3500000,personal:330000,tax:120000,other:0}};
+  const snapshot={...data,entries:[{...entry,notice_id:"n",tax:120000,insurance:330000}],bank:[split]};
+  mocks.latest.mockResolvedValue(snapshot);
+  mocks.pending.mockResolvedValue({rows:[{id:source.id,description:source.description,sourceTransactionDate:source.date,
+    transactedAt:source.date,withdrawalAmount:split.amount}]});
+  const result=await savePayrollDraft(context,2026,snapshot,split);
+  expect(result.ok,result.message).toBe(true);
+  expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({approvalStatus:"작성중",budgetId:"b",
+    representativeAccountTitle:"급여",totalPaymentAmount:3050000,vat:0,memo:expect.stringContaining("세전 급여 3,500,000원")}));
+});
 it("refuses a source changed during review or a conflicting confirmed bank account",async()=>{
   mocks.latest.mockResolvedValue({...data,revision:3});
   expect((await savePayrollDraft(context,2026,data,bank)).ok).toBe(false);

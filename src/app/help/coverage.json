@@ -1,6 +1,6 @@
 {
   "pages": 56,
-  "menus": 61,
+  "menus": 62,
   "aliases": 4,
   "features": {
     "/": {
@@ -629,41 +629,49 @@
     },
     "/hr-payroll": {
       "title": "인건비 현황",
-      "source": "523feac7607555f60861",
-      "help": "61c4809dc08addb90ed0",
-      "date": "2027-01-01",
+      "source": "6b06d4389d3cdb769b16",
+      "help": "fc30a7bc9d981d38aabb",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=employees": {
       "title": "사원 관리",
-      "source": "523feac7607555f60861",
-      "help": "657299f1ff69301b5d2d",
-      "date": "2027-01-01",
+      "source": "6b06d4389d3cdb769b16",
+      "help": "8cc4aa501fe85efd2207",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=payroll-entry": {
       "title": "급여 계산",
-      "source": "523feac7607555f60861",
-      "help": "5b695d9e140b9ea01939",
-      "date": "2027-01-01",
+      "source": "6b06d4389d3cdb769b16",
+      "help": "6ddb4aad25cac3f089c9",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=payroll-ledger": {
       "title": "급여대장",
-      "source": "523feac7607555f60861",
-      "help": "b026f34b095d1bb2380a",
-      "date": "2027-01-01",
+      "source": "6b06d4389d3cdb769b16",
+      "help": "c7bbdcd7cb642db5898c",
+      "date": "2027-01-02",
+      "pending": false,
+      "heading": "인사·급여"
+    },
+    "/hr-payroll?section=settlement": {
+      "title": "4대보험 정산",
+      "source": "6b06d4389d3cdb769b16",
+      "help": "d0de0e552254d24654a8",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
     "/hr-payroll?section=matching": {
       "title": "출금 대조",
-      "source": "523feac7607555f60861",
-      "help": "f140be8f16e5dec08cc7",
-      "date": "2027-01-01",
+      "source": "6b06d4389d3cdb769b16",
+      "help": "300bddb40c4571993f6b",
+      "date": "2027-01-02",
       "pending": false,
       "heading": "인사·급여"
     },
@@ -749,6 +757,42 @@
     }
   },
   "changes": [
+    {
+      "date": "2027-01-02",
+      "id": "1292f94d9bd5b964ece1",
+      "items": [
+        {
+          "href": "/hr-payroll",
+          "title": "인건비 현황",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=employees",
+          "title": "사원 관리",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=payroll-entry",
+          "title": "급여 계산",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=payroll-ledger",
+          "title": "급여대장",
+          "action": "안내 변경"
+        },
+        {
+          "href": "/hr-payroll?section=settlement",
+          "title": "4대보험 정산",
+          "action": "추가"
+        },
+        {
+          "href": "/hr-payroll?section=matching",
+          "title": "출금 대조",
+          "action": "안내 변경"
+        }
+      ]
+    },
     {
       "date": "2027-01-01",
       "id": "2bd8fc3f709e05daba5e",

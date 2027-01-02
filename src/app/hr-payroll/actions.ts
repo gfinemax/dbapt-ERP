@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { checkNotice } from "@/features/hr-payroll/settlement";
 import { payrollContext, readPayroll } from "@/features/hr-payroll/payroll-repository";
 import { classify, draftCheck, type Command, type Result } from "@/features/hr-payroll/hr-payroll-data";
 
@@ -10,7 +11,11 @@ export async function payrollAction(year: number, revision: number, input: Comma
     const context = await payrollContext();
     if (!Number.isInteger(year) || year < 2000 || year > 2099 || !Number.isSafeInteger(revision)
       || !input || typeof input.op !== "string" || JSON.stringify(input).length > 12000) return fail("입력값을 확인해 주세요.");
-    if (input.op === "match" || input.op === "review" || input.op === "draft" || input.op === "unmatch") {
+    if (input.op==="notice") {
+      const issue=checkNotice(input);
+      if(issue || !input.month.startsWith(year+"-")) return fail(issue || "귀속연도를 확인하세요.");
+    }
+    if (input.op === "match" || input.op === "review" || input.op === "draft" || input.op === "unmatch" || input.op==="remit") {
       const data = await readPayroll(context, year);
       const bank = data.bank.find(s => s.id === input.id);
       if (!bank || bank.stamp !== input.stamp || data.revision !== revision) return fail("자료가 변경되었습니다. 새로고침 후 다시 확인해 주세요.");

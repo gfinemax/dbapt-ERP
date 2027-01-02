@@ -9,6 +9,8 @@ import { payrollAction } from "@/app/hr-payroll/actions";
 import { amount, budgets, classify, kinds, ledger, net, rateAt, sections, won, workbook,
   type Command, type HrPayrollSection, type Line, type Result, type Snapshot } from "./hr-payroll-data";
 import { Matching } from "./matching";
+import { SettlementPage } from "./settlement-page";
+import { eligible, previousPeriod } from "./settlement";
 import { Employees, EntryForm } from "./payroll-forms";
 import s from "./payroll.module.css";
 
@@ -17,6 +19,7 @@ export type Tools = { data: Snapshot; year: number; run: (command: Command) => v
 const href = (year:number, section:HrPayrollSection, filter="") =>
   "/hr-payroll?year=" + year + "&section=" + section + (filter ? "&filter=" + encodeURIComponent(filter) : "");
 const actions: Record<string,string> = { person:"임직원 관리", rate:"보수 기준 저장", entry:"급여대장 등록",
+  notice:"급여·보험료 등록", remit:"보험료 출금 연결", cancelNotice:"고지 등록 취소",
   remove:"등록 취소", match:"출금 연결", review:"독립 검토", unmatch:"연결 해제" };
 
 export function HrPayrollPage({ data, initialSection: section, year, filter }: Props) {
@@ -79,6 +82,7 @@ export function HrPayrollPage({ data, initialSection: section, year, filter }: P
       {section==="employees" && <Employees {...tools} key={data.revision}/>}
       {section==="payroll-entry" && <EntryForm {...tools} key={data.revision}/>}
       {section==="matching" && <Matching {...tools} lines={lines} key={data.revision}/>}
+      {section==="settlement" && <SettlementPage {...tools} lines={lines} />}
       {section==="payroll-ledger" && <section className={s.panel}>
         <div className={s.head}><h2>{filter==="open"?"미지급 내역 · 이전 연도 포함":"귀속월별 급여대장"} · {selected.length}건</h2>
           <Link className={s.action} href={href(year,"payroll-entry")}>급여 등록</Link></div>
@@ -132,7 +136,7 @@ function Summary({data,year,annual,lines}:Tools & {annual:Line[];lines:Line[]}) 
   const months = Array.from({length:12},(_,i)=>year+"-"+String(i+1).padStart(2,"0"));
   const last = annual.filter(e=>e.kind==="salary").map(e=>e.period).sort().at(-1);
   const month = last ? new Date(Date.UTC(Number(last.slice(0,4)),Number(last.slice(5,7)),1)).toISOString().slice(0,7) : months[0];
-  const forecast = amount(data.people.filter(p=>p.active),p=>rateAt(data.rates,p.id,month)?.gross??0);
+  const forecast = amount(data.people.filter(p=>eligible(p,month)),p=>rateAt(data.rates,p.id,month)?.gross??0);
   return <>
     <div className={s.metrics}>
       <div><small>현재 승인 예산</small><strong>{data.budgets.length?won(amount(data.budgets,b=>b.amount)):"미등록"}</strong></div>
@@ -152,10 +156,10 @@ function Summary({data,year,annual,lines}:Tools & {annual:Line[];lines:Line[]}) 
           return <tr key={p.id}><td><strong>{p.name}</strong><small>{p.title}</small></td><td>{rate?budgets[rate.code]:"기준 미등록"}</td>
             {months.map(m=>{
               const e=salary.find(v=>v.period.startsWith(m));
-              return <td key={m}>{e?<Link className={s.cell} data-state={e.status} title={won(e.paid)} href={href(year,"payroll-ledger","id-"+e.id)}>{e.status==="지급완료"?"완료":e.status}</Link>:<span className={s.muted}>—</span>}</td>;
+              return <td key={m}>{e?<Link className={s.cell} data-state={e.status} title={won(e.paid)} href={href(year,"payroll-ledger","id-"+e.id)}>{e.status==="지급완료"?"완료":e.status}</Link>:<span className={s.muted}>{previousPeriod(p,m)??"—"}</span>}</td>;
             })}<td data-num>{won(amount(salary,e=>e.paid))}</td></tr>;
         })}</tbody></table></div>
-      <p className={s.note}>— 표시는 대장 미등록입니다. {month} 기준 월 급여 총액 예상 {won(forecast)} · 공제 전, 등록된 보수 기준만 포함</p>
+      <p className={s.note}>— 표시는 대장 미등록입니다. {month} 기준 월 급여 총액 예상 {won(forecast)} · 공제 전, 지급수수료와 적용 전 기간 제외　<Link href={href(year,"settlement")}>4대보험 정산 보기</Link></p>
       {!annual.length && <p>실제 급여대장을 등록한 뒤 통장 출금과 대조해 주세요. <Link href={href(year,"payroll-entry")}>급여 등록 →</Link></p>}
     </section>
     <section className={s.panel}><div className={s.head}><h2>인건비 예산과 집행</h2>

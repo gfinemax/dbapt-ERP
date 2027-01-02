@@ -20,7 +20,8 @@ export async function savePayrollDraft(context: Awaited<ReturnType<typeof payrol
   const person = data.people.find(p => p.id === entry?.person);
   if (!entry || !person || draftCheck(data,bank) || entry.period.slice(0,4)!==String(year)) return fail("출금과 급여대장을 다시 확인해 주세요.");
   const budget = data.budgets.find(b => b.code === entry.budget_code);
-  const period = entry.period.slice(0,7);
+  const insurance = bank.settlement?.kind === "insurance";
+  const period = insurance ? bank.date.slice(0,7) : entry.period.slice(0,7);
   const [options, details, profiles, current, pending] = await Promise.all([
     loadExpenseResolutionFormOptions(undefined, "bulk", actor),
     listOperatingExpenseDetails(actor.organization_id, year),
@@ -31,7 +32,8 @@ export async function savePayrollDraft(context: Awaited<ReturnType<typeof payrol
   const profile = resolveBudgetProfileById(budget?.id,period,profiles);
   const matches = details.filter(d => d.budgetId === budget?.id && d.status === "CONFIRMED");
   const accounts = [...new Set(options.accountBudgetLinks?.filter(a => a.budgetId === budget?.id
-    && (entry.kind !== "salary" || a.accountTitle === "급여")).map(a => a.accountTitle))];
+    && (entry.kind !== "salary" || a.accountTitle === "급여")
+    && (!insurance || a.accountTitle === "보험료")).map(a => a.accountTitle))];
   if (matches.length !== 1 || accounts.length !== 1 || !profile || profile.mappingStatus === "POLICY_REVIEW")
     return fail("공식 계정과 인건비 예산의 연결 기준을 확인해 주세요.");
   const [detail] = matches, [accountTitle] = accounts;
@@ -52,7 +54,7 @@ export async function savePayrollDraft(context: Awaited<ReturnType<typeof payrol
     : createBankTransactionDraftFormState(source!, "지결-" + year + "-0000", actor.display_name);
   if (existing && !["", "운영비", "급여", "미지정", accountTitle].includes(form.accountAllocations[0]?.accountTitle ?? ""))
     return fail("기존 계정이 다릅니다. 결의서에서 직접 확인해 주세요.");
-  form.subject = period + " " + person.name + " " + person.title + " " + kinds[entry.kind] +
+  form.subject = insurance ? entry.period.slice(0,7)+" 4대보험료 납부" : period + " " + person.name + " " + person.title + " " + kinds[entry.kind] +
     (entry.kind === "bonus" ? " " + entry.installment + "회" : "");
   form.projectName = year + "년 일반운영";
   form.budgetPeriod = period;
@@ -64,6 +66,17 @@ export async function savePayrollDraft(context: Awaited<ReturnType<typeof payrol
   form.postApprovalReason ||= "급여대장과 조합 계좌의 실제 출금 내역을 대조하여 사후결의";
   form.approvalSkipReason ||= "정기·반복 지출";
   form.memo = [form.memo, form.subject + " · 급여대장 및 통장거래 대조 완료"].filter(Boolean).join("\n");
+  if (bank.settlement) {
+    if (existing?.vat) return fail("기존 부가세 내역을 먼저 확인해 주세요.");
+    form.singleItems=form.singleItems.map(item=>({...item,vatMode:"EXEMPT",taxCategory:"NO_VAT",vatAmount:0}));
+    const split=bank.settlement;
+    const amount=(value:number)=>value.toLocaleString("ko-KR")+"원";
+    const note=insurance
+      ? "조합 부담 보험료 "+amount(split.expense)+" · 본인 부담 예수금 정산 "+amount(split.personal)
+      : "세전 급여 "+amount(split.expense)+" · 예수금 "+amount(split.expense-split.cash)+" · 실지급 "+amount(split.cash);
+    form.reason=form.subject+" · "+note;
+    form.memo+="\n"+note;
+  }
   let problem = "";
   const resolution = prepareResolutionForSave({
     viewer: actor, formEditingResolution: existing, resolutions: [], formBankTransactionCandidates: source ? [source] : [],

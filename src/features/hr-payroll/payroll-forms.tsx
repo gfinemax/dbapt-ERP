@@ -1,4 +1,6 @@
 import { useState } from "react";
+import Link from "next/link";
+import { eligible, feeAt } from "./settlement";
 import type { Tools } from "./hr-payroll-page";
 import { budgets, kinds, rateAt, won, type Kind } from "./hr-payroll-data";
 import s from "./payroll.module.css";
@@ -63,10 +65,14 @@ export function EntryForm({data,year,run}:Tools) {
   const [month,period]=useState(monthOf(year));
   const [kind,select]=useState<Kind>("salary");
   const rate=rateAt(data.rates,person,month);
+  const selected=data.people.find(p=>p.id===person);
+  const notJoined=!!selected?.joined && month<selected.joined.slice(0,7);
+  const notInsured=!!selected?.insuredFrom && month<selected.insuredFrom.slice(0,7);
+  const fee=selected && feeAt(selected,month);
   const code=kind==="salary"?rate?.code:kind==="bonus"?"LABOR-BONUS":kind==="insurance"?"LABOR-STATUTORY":"LABOR-RETIREMENT";
   const exists=data.entries.filter(e=>e.person===person && e.kind===kind && e.period.startsWith(kind==="bonus"?String(year):month));
   const deduct=kind!=="insurance" && kind!=="reserve";
-  const base=kind==="salary" ? rate?.gross??0 : 0;
+  const base=kind==="salary" && !notInsured ? rate?.gross??0 : 0;
   const [preview,setPreview]=useState<number>();
   const [booked,toggle]=useState(false);
   const changed=()=>{setPreview(undefined);toggle(false);};
@@ -85,14 +91,18 @@ export function EntryForm({data,year,run}:Tools) {
         {Object.entries(kinds).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
     </div></div>
     <div className={s.note}>
-      {code ? <>인건비 › {budgets[code]} · {current?.status==="CONFIRMED"?"공식 연결 가능":"공식 예산 연결 기준 확인 필요"}</>:"사원 관리에서 보수 기준을 등록해 주세요."}
-      {kind==="salary" && rate && <small>{rate.effective.slice(0,7)}부터 월 {won(rate.gross)} · {rate.basis}</small>}
+      {kind==="salary" && notInsured ? fee ? <>지급수수료 · 세전 {won(fee.gross)} · 3.3% 공제 후 {won(fee.net)}</> : "이 기간의 지급 기준을 별도로 확인하세요." :
+        code ? <>인건비 › {budgets[code]} · {current?.status==="CONFIRMED"?"공식 연결 가능":"공식 예산 연결 기준 확인 필요"}</>:"사원 관리에서 보수 기준을 등록해 주세요."}
+      {kind==="salary" && rate && !notJoined && !notInsured && <small>{rate.effective.slice(0,7)}부터 세전 월 {won(rate.gross)} · {rate.basis}</small>}
+      {selected?.insuredFrom && <small>4대보험 적용 시작 {selected.insuredFrom.slice(0,7)} · <Link href={"/hr-payroll?section=settlement&year="+year}>4대보험 정산에서 고지서 확인</Link></small>}
       {kind==="bonus" && <small>연 4회 중 {exists.length}회 등록 · 월평균 예산과 실제 지급액을 구분해 주세요.</small>}
       {kind==="insurance" && <small>조합 부담분만 등록합니다. 개인 부담분은 급여 공제에 입력하세요.</small>}
       {(kind==="reserve" || kind==="severance") && <small>퇴직금 지급과 예치금의 기존 비용 반영 여부를 먼저 확인해 주세요.</small>}
     </div>
     {kind==="salary" && month && <MonthlyForm data={data} run={run} month={month} key={month}/>}
-    {duplicate ? <p className={s.warn}>이미 등록된 항목입니다. 기존 내역은 급여대장에서 확인하세요.</p> :
+    {fee && kind==="salary" ? <p className={s.warn}>지급수수료 처리 기간입니다. 같은 지급분을 급여로 중복 등록하지 않습니다.</p> :
+      notJoined || (notInsured && kind==="insurance") ? <p className={s.warn}>{notJoined?"입사 전":"4대보험 적용 전"} 기간입니다.</p> :
+      duplicate ? <p className={s.warn}>이미 등록된 항목입니다. 기존 내역은 급여대장에서 확인하세요.</p> :
       <form key={person+month+kind} onChange={ev=>setPreview(calculate(new FormData(ev.currentTarget)))}
         onSubmit={ev=>{ev.preventDefault();const f=new FormData(ev.currentTarget);
           run({op:"entry",person,month,kind,gross:Number(f.get("gross")),tax:Number(f.get("tax")),insurance:Number(f.get("insurance")),
@@ -113,7 +123,7 @@ export function EntryForm({data,year,run}:Tools) {
 }
 
 function MonthlyForm({data,run,month}:Pick<Tools,"data"|"run"> & {month:string}) {
-  const candidates=data.people.filter(p=>p.active && !data.entries.some(e=>e.person===p.id && e.kind==="salary" && e.period.startsWith(month)))
+  const candidates=data.people.filter(p=>eligible(p,month) && !data.entries.some(e=>e.person===p.id && e.kind==="salary" && e.period.startsWith(month)))
     .flatMap(p=>{
       const rate=rateAt(data.rates,p.id,month);
       return rate?[{...p,rate}]:[];

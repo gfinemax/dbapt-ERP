@@ -114,6 +114,7 @@ export const financeWorkspaceMenus: FinanceWorkspaceMenu[] = [
       { label: "사원 관리", href: "/hr-payroll?section=employees" },
       { label: "급여 계산", href: "/hr-payroll?section=payroll-entry" },
       { label: "급여대장", href: "/hr-payroll?section=payroll-ledger" },
+      { label: "4대보험 정산", href: "/hr-payroll?section=settlement" },
       { label: "출금 대조", href: "/hr-payroll?section=matching" },
     ],
   },

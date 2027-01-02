@@ -694,6 +694,15 @@
 
 [관련 절차 · 인사·급여](/help?chapter=06-hr-reports#06-hr-reports-1)
 
+## 4대보험 정산
+
+메뉴 경로　회계·자금 › 인사·급여 › [4대보험 정산](/hr-payroll?section=settlement)
+
+1. 월별 급여와 4대보험 고지액을 입력하고 본인·조합 부담금을 확인합니다.
+2. 일치하는 출금을 연결하고 다른 관리자가 검토한 뒤 결의서와 예수금 내역을 확인합니다.
+
+[관련 절차 · 인사·급여](/help?chapter=06-hr-reports#06-hr-reports-1)
+
 ## 출금 대조
 
 메뉴 경로　회계·자금 › 인사·급여 › [출금 대조](/hr-payroll?section=matching)

@@ -34,6 +34,16 @@
 .root .tag[data-state="지급완료"] { color:#006756; background:#e5f5f1; }
 .root .tag:is([data-state="일부 지급"],[data-state="미지급"],[data-state="원본 확인"]) { color:#92400e; background:#fff3df; }
 .root label { display:grid; gap:6px; font-weight:600; font-size:.85rem; }
+.root label.verify { display:flex; gap:8px; align-items:center; margin:12px 0; }
+.verify input { flex-shrink:0; }
+.line { min-width:0; border:1px solid var(--line); border-radius:12px; margin:18px 0; padding:14px; }
+.line legend { font-weight:700; padding:0 6px; }
+.line table { table-layout:fixed; min-width:340px; }
+.line input[type=number] { width:100%; text-align:right; }
+.line th,.line td { text-align:right; padding:6px 8px; }
+.line :is(th,td):first-child { text-align:left; width:88px; }
+.line tfoot { font-weight:700; }
+.line .fields,.line .scroll { margin:10px 0; }
 .root form { display:grid; gap:14px; margin-top:12px; }
 .root details { margin-top:12px; }
 .root summary { padding:8px 0; }
