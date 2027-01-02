@@ -2,6 +2,7 @@
 
 import { LoaderCircle, LogOut } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
+import { requestLogout } from "@/features/attendance/attendance-events";
 
 const endpoint = "/api/auth/logout";
 
@@ -11,8 +12,12 @@ export function LogoutButton({ fallbackAction }: { fallbackAction?: () => Promis
   const pending = status === "pending";
   const label = pending ? "나가는 중…" : "나가기";
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!locked.current) requestLogout(logout);
+  }
+
+  async function logout() {
     if (locked.current) return;
     locked.current = true;
     setStatus("pending");
@@ -26,6 +31,7 @@ export function LogoutButton({ fallbackAction }: { fallbackAction?: () => Promis
         signal: AbortSignal.timeout(10_000),
       });
       if (response.status !== 204) throw new Error("Logout failed");
+      try { sessionStorage.removeItem("erp-clock-notice"); } catch { /* Optional login reminder. */ }
       window.location.replace("/");
     } catch {
       locked.current = false;

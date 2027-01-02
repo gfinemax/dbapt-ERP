@@ -7,6 +7,7 @@ import {createPortal,flushSync} from "react-dom";
 import {ChevronLeft,ChevronRight,FileDown,Printer} from "lucide-react";
 import {ErpShell} from "@/components/erp-shell";
 import {ClockCard,FlexEditor,useRecord,type Save} from "./clock-card";
+import {QuickEntry,TimeEditor} from "./quick-entry";
 import {ATTENDANCE_START,FIRST_MONTH,LAST_MONTH,PUBLISHED_THROUGH} from "./holidays";
 import {actions,balance,dates,dayView,duration,leave,monthReport,planFor,time,todayOf,two,type Day,type Snapshot} from "./model";
 import s from "./attendance.module.css";
@@ -14,10 +15,27 @@ import s from "./attendance.module.css";
 const tabs={days:"내 근태",leave:"휴가",close:"월 마감"};
 type Tab=keyof typeof tabs;
 const path=(day:string,tab:Tab)=>"/attendance?day="+day+(tab==="days"?"":"&tab="+tab);
-function adjacent(month:string,delta:number) {
-  const date=new Date(month+"-01");
-  date.setUTCMonth(date.getUTCMonth()+delta);
-  return date.toISOString().slice(0,10);
+function MonthNav({day,tab,inline=false}:{day:string;tab:Tab;inline?:boolean}) {
+  const router=useRouter();
+  const month=day.slice(0,7);
+  const min=tab==="days"?FIRST_MONTH:ATTENDANCE_START.slice(0,7);
+  const prefix=inline?"달력 ":"";
+  function select(value:string) {
+    if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(value) || value<min || value>LAST_MONTH) return;
+    const selected=dates(value)[Number(day.slice(8))-1]??dates(value).at(-1)!;
+    router.push(path(selected,tab),{scroll:false});
+  }
+  function move(delta:number){
+    const date=new Date(month+"-01");
+    date.setUTCMonth(date.getUTCMonth()+delta);
+    select(date.toISOString().slice(0,7));
+  }
+  return <div className={s.monthNav} role="group" aria-label={inline?"달력 월 이동":"조회 월 이동"}>
+    <button aria-label={prefix+"이전 달"} disabled={month===min} onClick={()=>move(-1)}><ChevronLeft size={16}/></button>
+    <input aria-label={prefix+"조회 월"} type="month" value={month} min={min} max={LAST_MONTH} onChange={e=>select(e.target.value)}/>
+    <button aria-label={prefix+"다음 달"} disabled={month===LAST_MONTH} onClick={()=>move(1)}><ChevronRight size={16}/></button>
+    <Link href="/attendance" scroll={false} aria-label={prefix+"오늘"}>오늘</Link>
+  </div>;
 }
 const dow=(day:string)=>"일월화수목금토"[new Date(day).getUTCDay()];
 const dateTone=(weekday:string,holiday?:string)=>holiday || weekday==="일"?"red":weekday==="토"?"blue":"black";
@@ -26,29 +44,19 @@ function dayStatus(row:Day) {
 }
 
 function EditDay({data,row,save}:{data:Snapshot;row:Day;save:Save}) {
-  const [start,setStart]=useState(row.start);
-  const [end,setEnd]=useState(row.end);
-  const [rest,setRest]=useState(String(row.end?row.rest:60));
-  const [reason,setReason]=useState(row.problem?"기록 누락":"");
+  const [quick,setQuick]=useState(false);
   const today=todayOf(data);
+  const canEnter=row.day<=today && (!row.off || row.off.endsWith("반차"));
   return <>
+    {canEnter && <button type="button" className={s.primary} onClick={()=>setQuick(true)}>간편 입력</button>}
+    {canEnter && quick && <QuickEntry data={data} row={row} close={()=>setQuick(false)}/>}
     {row.day>=today && <details>
       <summary>유연근무 · 일정 변경</summary>
       <FlexEditor data={data} day={row.day} save={save}/>
     </details>}
-    {row.day<=today && (!row.off || row.off.endsWith("반차")) && <details open={!!row.problem}>
+    {canEnter && <details open={!!row.problem}>
       <summary>직접 정정</summary>
-      <div className={s.stack}>
-        <div className={s.row}>
-          <label>실제 출근<input type="time" value={start} onChange={e=>setStart(e.target.value)}/></label>
-          <label>실제 퇴근<input type="time" value={end} onChange={e=>setEnd(e.target.value)}/></label>
-          <label>총 휴게(분)<input type="number" min="0" max="1439" value={rest} onChange={e=>setRest(e.target.value)}/></label>
-        </div>
-        <label>정정 사유<input value={reason} maxLength={160} onChange={e=>setReason(e.target.value)}/></label>
-        <small>일을 마친 뒤 입력하세요. 원본은 보존되고 이 날짜의 합계는 입력한 시간으로 다시 계산됩니다.</small>
-        <button disabled={!start || !end || !rest || !reason.trim()} onClick={()=>save({day:row.day,op:"correct",
-          detail:{start,end,rest:Number(rest),reason}})}>정정 저장</button>
-      </div>
+      <TimeEditor data={data} row={row} save={save}/>
     </details>}
     {row.off?<button onClick={()=>save({day:row.day,op:"cancel",detail:{}})}>{row.off} 기록 취소</button>:
       <Link href={path(row.day,"leave")}>이날 휴가 기록 →</Link>}
@@ -63,12 +71,13 @@ function Calendar({data,day,save,report}:{data:Snapshot;day:string;save:Save;rep
   return <div className={s.layout}>
     <section className={s.panel}>
       <div className={s.head}><h2>{historical?"공휴일 달력":"월간 근태"}</h2>
+        <MonthNav day={day} tab="days" inline/>
         <small className={s.legend}><span data-tone="red">일요일 · 공휴일</span><span data-tone="blue">토요일</span><span data-tone="black">평일</span></small>
       </div>
       <div className={s.grid}>
         {Array.from("일월화수목금토").map(v=><small key={v} data-tone={dateTone(v)}>{v}</small>)}
         {report.rows.map((r,i)=><Link key={r.day} prefetch={false} aria-label={r.day+" "+dayStatus(r)}
-          href={path(r.day,"days")} style={i===0?{gridColumnStart:new Date(r.day).getUTCDay()+1}:undefined}
+          href={path(r.day,"days")} scroll={false} style={i===0?{gridColumnStart:new Date(r.day).getUTCDay()+1}:undefined}
           aria-current={r.day===day?"date":undefined} data-today={r.day===today} data-alert={!!r.problem}
           data-away={!!r.off} data-off={!r.plan.active}>
           <b data-tone={dateTone(dow(r.day),r.plan.holiday)}>{Number(r.day.slice(-2))}</b>
@@ -140,11 +149,9 @@ function LeaveEditor({data,day,save,closed}:{data:Snapshot;day:string;save:Save;
 }
 
 export function Workspace({data,day,tab}:{data:Snapshot;day:string;tab:Tab}) {
-  const router=useRouter();
-  const {send,busy,status}=useRecord(data);
+  const {send,busy,status}=useRecord(data,true,true);
   const month=day.slice(0,7), today=todayOf(data);
   const historical=day<ATTENDANCE_START;
-  const minMonth=tab==="days"?FIRST_MONTH:ATTENDANCE_START.slice(0,7);
   const report=monthReport(data,month);
   const {rows,closed,summary}=report;
   const [reason,setReason]=useState("");
@@ -165,14 +172,7 @@ export function Workspace({data,day,tab}:{data:Snapshot;day:string;tab:Tab}) {
       <header className={s.panel}>
         <div className={s.head}>
           <div><small>인사·급여 / 본인 전용</small><h1>내 근태</h1></div>
-          <div className={s.row}>
-            <button aria-label="이전 달" disabled={month===minMonth} onClick={()=>router.push(path(adjacent(month,-1),tab))}><ChevronLeft size={16}/></button>
-            <input aria-label="조회 월" type="month" value={month} min={minMonth} max={LAST_MONTH} onChange={e=>{
-              if(e.target.validity.valid && e.target.value) router.push(path(e.target.value+"-01",tab));
-            }}/>
-            <button aria-label="다음 달" disabled={month===LAST_MONTH} onClick={()=>router.push(path(adjacent(month,1),tab))}><ChevronRight size={16}/></button>
-            <Link href="/attendance">오늘</Link>
-          </div>
+          <MonthNav day={day} tab={tab}/>
           {!historical && <div className={s.row}>
             <button onClick={exportSheet}><FileDown size={16}/>엑셀</button>
             <button onClick={()=>{flushSync(()=>setPrint(true));try{window.print();}finally{setPrint(false);}}}><Printer size={16}/>확인서 · PDF</button>

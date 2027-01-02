@@ -1,0 +1,15 @@
+.launcher { flex:none; display:flex; align-items:center; height:64px; padding-right:clamp(12px,2vw,32px); position:relative; }
+.trigger { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:40px; min-width:98px;
+  cursor:pointer; padding:6px 12px; background:#edf3fa; border:1px solid #ccdbec; border-radius:10px; font-size:13px; font-weight:700; color:#22486f; }
+.trigger:hover,.trigger[aria-expanded=true] { box-shadow:0 0 0 2px #8daac8; }
+.trigger[data-state="근무 중"] { color:#056451; background:#e0f8f0; border-color:#9edac9; }
+.trigger[data-state="외근 중"] { color:#154da3; background:#e5efff; }
+.trigger[data-state="휴게 중"] { color:#87400b; background:#fff3df; border-color:#f1cb97; }
+.trigger[data-state="퇴근 완료"] { color:#475569; background:#f1f5f9; }
+.prompt { position:absolute; top:calc(100% + 6px); right:12px; display:flex; align-items:center; gap:8px;
+  padding:10px 12px; background:white; border:1px solid #cfdeec; border-radius:12px; color:#223a58;
+  width:max-content; max-width:calc(100vw - 24px); box-shadow:0 6px 20px #1427441a; font-size:13px; }
+.prompt button { font-weight:700; cursor:pointer; color:#214d84; padding:5px; flex:none; }
+@media(max-width:650px) {
+  .trigger { font-size:12px; min-width:78px; padding-inline:7px; gap:4px; }
+}

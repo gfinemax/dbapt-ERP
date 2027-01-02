@@ -46,8 +46,38 @@
 .history { border-top:1px solid var(--line); padding-top:8px; overflow-wrap:anywhere; }
 .history small { display:block; }
 .paper { display:none; }
+.monthNav { display:flex; gap:5px; align-items:center; min-width:0; flex-wrap:wrap; }
+.monthNav :is(button,input) { padding:7px 9px; }
+.monthNav input { max-width:165px; font-weight:650; }
+.monthNav a { min-height:42px; padding:0 5px; }
+.dialog { margin:auto; padding:20px; width:min(430px,calc(100vw - 32px)); max-height:90dvh;
+  border-radius:20px; box-shadow:0 14px 65px #14274433; background:white; overflow:auto; overscroll-behavior:contain; }
+.dialog::backdrop { background:#0c203b66; }
+.dialog header { border-bottom:1px solid var(--line); padding-bottom:10px; }
+.dialog header button { min-height:34px; padding:7px; }
+.dialog .row>* { flex:auto; }
+.dialog label { flex:1 1 110px; }
+.dialog .primary { min-height:46px; flex:1 1 100%; }
+.dialog .clock { border:0; padding:0; }
+.dialog .clock .head { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+.dialog .clock strong { flex:auto; }
+.dialog .clock .pill,.dialog .clock svg { flex:none; }
+.timeFace { display:grid; gap:2px; justify-items:center; }
+.timeFace strong { font-size:2.25rem; letter-spacing:.015em; line-height:1.25; }
+.clockStats { display:grid; grid-template-columns:1fr 1fr 1fr 1.35fr; background:#f1f6fc; padding:12px 6px; border-radius:12px; }
+.clockStats div { color:var(--sub); font-size:12px; text-align:center; }
+.clockStats b { display:block; color:var(--ink); margin-top:4px; font-size:14px; }
+.missing,.options { display:grid; gap:8px; min-width:0; }
+.missing { border-top:1px solid var(--line); padding-top:12px; max-height:175px; overflow-y:auto; }
+.dialog .root>a { justify-self:center; min-height:32px; }
 @media(max-width:1050px) { .layout {grid-template-columns:minmax(0,1fr);} }
 @media(max-width:650px) {
+  .dialog { margin:auto 0 0; width:100%; max-width:100%; max-height:92dvh; padding:16px 16px calc(18px + env(safe-area-inset-bottom)); border-radius:20px 20px 0 0; }
+  .dialog .row { align-items:stretch; }
+  .dialog .row label { flex:1 1 38%; }
+  .monthNav { width:100%; }
+  .monthNav input { flex:1; max-width:160px; }
+  .root .monthNav button { min-width:36px; padding-inline:5px; }
   .stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   .stats>div { padding:9px; }
   .stats strong { font-size:1rem; }

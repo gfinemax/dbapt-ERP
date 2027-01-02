@@ -1,38 +1,47 @@
 "use client";
 
 import Link from "next/link";
-import {useEffect, useState, useTransition} from "react";
+import {useEffect, useRef, useState, useTransition} from "react";
 import {useRouter} from "next/navigation";
 import {ArrowRight, Clock3, LogIn, LogOut, MapPin, Pause, Play} from "lucide-react";
 import {recordAttendance} from "@/app/attendance/actions";
+import {notifyAttendanceChanged,subscribeToChanges} from "./attendance-events";
 import {clock, dayView, duration, minutes, reminders, time, todayOf, visits, type Command, type Snapshot} from "./model";
 import s from "./attendance.module.css";
 
-export function useRecord(data:Snapshot) {
+export function useRecord(data:Snapshot, refreshAfterSave=true, watchOtherTabs=false) {
   const router=useRouter();
+  useEffect(()=>watchOtherTabs?subscribeToChanges(()=>router.refresh()):undefined,[router,watchOtherTabs]);
   const [busy,transition]=useTransition();
+  const submitting=useRef(false);
   const [notice,setNotice]=useState<{ok:boolean;message:string}>();
   function send(cmd:Command|Command[],done?:()=>void) {
-    if(busy) return;
+    if(busy || submitting.current) return;
+    submitting.current=true;
     setNotice(undefined);
     transition(async()=>{
       try {
         const reply=await recordAttendance(data.me,data.version,Array.isArray(cmd)?cmd:[cmd]);
         setNotice(reply);
-        if(reply.ok) {done?.();router.refresh();}
+        if(reply.ok) {
+          notifyAttendanceChanged();
+          done?.();
+          if(refreshAfterSave) router.refresh();
+        }
       } catch {setNotice({ok:false,message:"연결이 끊겼습니다. 다시 누르기 전에 새로고침해 주세요."});}
+      finally {submitting.current=false;}
     });
   }
   const status=busy?<small role="status">기록 중…</small>:notice?<div role={notice.ok?"status":"alert"} className={notice.ok?s.good:s.warn}>
-    {notice.message} {!notice.ok && <button type="button" onClick={()=>router.refresh()}>새로고침</button>}
+    {notice.message} {!notice.ok && <button type="button" onClick={()=>{notifyAttendanceChanged();router.refresh();}}>새로고침</button>}
   </div>:null;
   return {send,busy,status};
 }
 export type Save=ReturnType<typeof useRecord>["send"];
 
-export function ClockCard({data,home=false}:{data:Snapshot;home?:boolean}) {
+export function ClockCard({data,home=false,popup=false,onDayChange}:{data:Snapshot;home?:boolean;popup?:boolean;onDayChange?:()=>void}) {
   const router=useRouter();
-  const {send,status,busy}=useRecord(data);
+  const {send,status,busy}=useRecord(data,true,home);
   const [field,setField]=useState(false);
   const [type,setType]=useState(visits[0]);
   const [memo,setMemo]=useState("");
@@ -42,13 +51,13 @@ export function ClockCard({data,home=false}:{data:Snapshot;home?:boolean}) {
     const start=Date.now();
     const timer=setInterval(()=>{
       const now=new Date(Date.parse(data.now)+Date.now()-start).toISOString();
-      if(todayOf({...data,now})!==today) router.refresh();
+      if(todayOf({...data,now})!==today) (onDayChange??router.refresh)();
       else setTick({base:data.now,now});
-    },15000);
-    function visible(){if(!document.hidden && Date.now()-start>60000) router.refresh();}
+    },popup?1000:15000);
+    function visible(){if(!popup && !document.hidden && Date.now()-start>60000) router.refresh();}
     document.addEventListener("visibilitychange",visible);
     return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",visible);};
-  },[data,today,router]);
+  },[data,today,router,popup,onDayChange]);
   const live=tick?.base===data.now ? {...data,now:tick.now}:data;
   const d=dayView(live,today);
   const {plan}=d;
@@ -56,17 +65,27 @@ export function ClockCard({data,home=false}:{data:Snapshot;home?:boolean}) {
   const disabled=d.adjustment || (d.off && !d.off.endsWith("반차"));
   const missing=home?reminders(data):[];
   const command=(op:Command["op"])=>send({day:today,op,detail:op==="field"?{type,reason:memo}:{}},()=>{setField(false);setMemo("");});
-  return <section className={s.clock} aria-label="오늘의 근무">
+  return <section className={s.clock} data-popup={popup} aria-label="오늘의 근무">
+    {popup && <div className={s.timeFace}>
+      <small>{today} · 한국 시간</small>
+      <strong>{new Date(live.now).toLocaleTimeString("en-GB",{timeZone:"Asia/Seoul",hourCycle:"h23"})}</strong>
+    </div>}
     <div className={s.head}>
       <div>
         <div className={s.row}><Clock3 size={18}/><strong>{data.name} · 오늘의 근무</strong>
-          <span className={s.pill}>{d.open?d.state+" · "+time(live.now):d.label}</span>
+          <span className={s.pill}>{d.open && !popup?d.state+" · "+time(live.now):d.label}</span>
         </div>
         <div className={s.row}>
-          <span>{d.start && "출근 "+d.start}{d.end && " · 퇴근 "+d.end}{d.start && " · "+duration(d.actual)}</span>
+          {!popup && d.start && <span>출근 {d.start}{d.end && " · 퇴근 "+d.end} · {duration(d.actual)}</span>}
           <small>{plan.holiday && d.label!==plan.holiday && plan.holiday+" · "}{plan.active?plan.start+"–"+plan.end+" · 휴게 "+plan.lunch+"–"+plan.back:"휴무일"}</small>
         </div>
       </div>
+      {popup && <div className={s.clockStats}>
+        <div>출근<b>{d.start||"—"}</b></div>
+        <div>퇴근<b>{d.end||"—"}</b></div>
+        <div>휴게<b>{d.start?(d.end?d.rest:Math.max(0,minutes(time(live.now))-minutes(d.start)-d.actual))+"분":"—"}</b></div>
+        <div>실근무<b>{duration(d.actual)}</b></div>
+      </div>}
       <fieldset className={s.row} disabled={busy}>
         {!disabled && !field && <>
           {idle ? <button className={s.primary} onClick={()=>command("in")}><LogIn size={17}/>{d.state==="퇴근"?"추가 근무 시작":"출근하기"}</button>
@@ -90,7 +109,7 @@ export function ClockCard({data,home=false}:{data:Snapshot;home?:boolean}) {
     </fieldset>}
     {missing.length>0 && <Link className={s.warn} href={"/attendance?day="+missing[0].day}>최근 31일 · 기록 누락 {missing.length}건 확인</Link>}
     {status}
-    {!home && <small>휴게 구간은 한 번만 제외됩니다. 고정 휴게와 실제로 쉰 시간이 다르면 직접 정정하세요.</small>}
+    {!home && !popup && <small>휴게 구간은 한 번만 제외됩니다. 고정 휴게와 실제로 쉰 시간이 다르면 직접 정정하세요.</small>}
   </section>;
 }
 

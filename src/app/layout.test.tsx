@@ -34,7 +34,7 @@ describe("global favorites layout", () => {
     await loaded();
     expect(screen.getAllByRole("navigation", { name: "즐겨찾기 바로가기" })).toHaveLength(1);
     expect(screen.getByText("즐겨찾기", { exact: true })).toBeVisible();
-    expect(screen.getByRole("link", { name: "즐겨찾기 지출결의서" })).toHaveAttribute("href", "/finance/expense-resolutions");
+    expect(screen.getByRole("link", { name: "즐겨찾기 지출결의서" })).toHaveAttribute("href", "/finance/expense-resolutions?scope=actionable");
     expect(view.container.querySelector("[data-erp-global-favorites]")).toHaveClass("sticky", "top-0", "print:hidden");
     expect(screen.getByText("페이지 본문")).toBeInTheDocument();
   });

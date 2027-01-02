@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import QuickClock from "@/features/attendance/quick-clock";
 import { loadExpenseApprovalCountAction } from "@/app/finance/navigation/actions";
 import { expenseApprovalChangedEvent } from "@/features/finance/expense-approval-notifications";
 import { useDashboardApprovalCount } from "./dashboard-approval-count";
@@ -40,7 +41,10 @@ export function ErpFavoritesBar({ accountKey }: { accountKey: string }) {
     ...counts,
     "결재함": inbox?.accountKey === accountKey ? inbox.count ?? 0 : 0,
   };
-  return <div data-erp-global-favorites className="sticky top-0 z-40 bg-[var(--color-paper-white)] text-[var(--color-midnight-ink)] shadow-sm print:hidden">
-    <ErpQuickMenu key={scope} localOnly={accountKey === "anonymous"} badges={badges} />
+  return <div data-erp-global-favorites className="sticky top-0 z-40 flex items-start bg-[var(--color-paper-white)] text-[var(--color-midnight-ink)] shadow-sm print:hidden">
+    <div className="min-w-0 flex-1">
+      <ErpQuickMenu key={scope} localOnly={accountKey === "anonymous"} badges={badges} />
+    </div>
+    {accountKey !== "anonymous" && <QuickClock key={accountKey} accountKey={accountKey} />}
   </div>;
 }

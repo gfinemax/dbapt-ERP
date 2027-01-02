@@ -4,8 +4,8 @@ import { helpMenus } from "./navigation";
 // One procedure per screen or meaningful tab. Labels come from the menu when available.
 type Procedure = [url: string, chapter: number, section: number, first: string, next: string, detailTitle?: string];
 export const procedures: Procedure[] = [
-  ["/",7,3,"대기 건수에서 처리할 업무를 선택합니다.","즐겨찾기나 Ctrl + K로 자주 쓰는 화면을 엽니다."],
-  ["/attendance",6,1,"오늘의 근무에서 출근하기 또는 외근 출근을 누릅니다.","퇴근하기를 누른 뒤 조회 월과 날짜를 선택해 공휴일·대체공휴일, 실제 기록과 휴게시간을 확인합니다."],
+  ["/",7,3,"대기 건수에서 처리할 업무를 선택합니다.","즐겨찾기나 Ctrl + K로 업무를 열고 상단 시계 버튼으로 출퇴근 기록을 확인합니다."],
+  ["/attendance",6,1,"상단 시계 버튼이나 오늘의 근무에서 출근하기, 외근 출근 또는 퇴근하기를 누릅니다.","월간 근태에서 이전 달·다음 달이나 조회 월로 이동해 공휴일과 기록을 확인하고 누락된 날짜는 간편 입력에서 저장합니다."],
   ["/attendance?tab=leave",6,1,"내 휴가에서 시작일, 종료일과 휴가 유형을 고릅니다.","근무일을 기록한 뒤 올해 휴가 기록에서 사용 일수와 잔여 일수를 확인합니다.","내 휴가"],
   ["/attendance?tab=close",6,1,"지난달을 선택하고 누락된 출퇴근을 직접 정정합니다.","본인 확인 및 마감을 누르고 본인 확정 시간을 확인합니다.","내 근태 월 마감"],
   ["/approval",3,1,"문서 유형과 상태로 기안을 찾습니다.","승인된 기안의 집행 내역을 확인합니다.","기안 진행·집행 현황"],

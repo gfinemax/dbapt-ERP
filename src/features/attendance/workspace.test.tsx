@@ -1,12 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OutingPicker } from "./outing-picker";
 import { Workspace } from "./workspace";
 import type { Snapshot } from "./model";
 
-const mocks = vi.hoisted(() => ({ record: vi.fn(), outings: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
+const mocks = vi.hoisted(() => ({ record: vi.fn(), outings: vi.fn(), refresh: vi.fn(), push:vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh, push:mocks.push }) }));
 vi.mock("@/components/erp-shell", () => ({ ErpShell: ({children}:{children:ReactNode}) => <div>{children}</div> }));
 vi.mock("@/app/attendance/actions", () => ({ recordAttendance: mocks.record, myOutings: mocks.outings }));
 
@@ -17,6 +17,49 @@ describe("내 근태", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.record.mockResolvedValue({ok:true, message:"저장했습니다."});
+  });
+  it("moves both month selectors across years, clamps days and keeps scroll",()=>{
+    render(<Workspace data={data} day="2027-01-31" tab="days"/>);
+    fireEvent.click(screen.getByLabelText("달력 다음 달"));
+    expect(mocks.push).toHaveBeenLastCalledWith("/attendance?day=2027-02-28",{scroll:false});
+    fireEvent.click(screen.getByLabelText("이전 달"));
+    expect(mocks.push).toHaveBeenLastCalledWith("/attendance?day=2026-12-31",{scroll:false});
+    fireEvent.change(screen.getByLabelText("달력 조회 월"),{target:{value:"2028-02"}});
+    expect(mocks.push).toHaveBeenLastCalledWith("/attendance?day=2028-02-29",{scroll:false});
+    expect(screen.getByLabelText("달력 오늘")).toHaveAttribute("href","/attendance");
+  });
+  it("previews a flexible schedule then stores the confirmed actual hours once",async()=>{
+    const date="2027-01-05";
+    const dataWithPlan={...data,now:"2027-01-06T10:00:00+09:00",events:[
+      {seq:1,at:data.now,day:date,op:"flex" as const,detail:{type:"근무",start:"08:30",lunch:"12:00"}},
+    ]};
+    render(<Workspace data={dataWithPlan} day={date} tab="days"/>);
+    fireEvent.click(screen.getByText("간편 입력"));
+    const panel=within(screen.getByRole("dialog",{name:"근무시간 간편 입력"}));
+    fireEvent.click(panel.getByText("기본 근무시간 불러오기"));
+    expect(panel.getByLabelText("실제 출근")).toHaveValue("08:30");
+    expect(panel.getByLabelText("실제 퇴근")).toHaveValue("17:30");
+    expect(panel.getByText("실근무시간 8시간 0분")).toBeVisible();
+    fireEvent.change(panel.getByLabelText("총 휴게(분)"),{target:{value:"45"}});
+    expect(panel.getByText("실근무시간 8시간 15분")).toBeVisible();
+    expect(mocks.record).not.toHaveBeenCalled();
+    fireEvent.click(panel.getByText("저장하기"));
+    await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.record).toHaveBeenCalledTimes(1);
+    expect(mocks.record).toHaveBeenCalledWith("mine",0,[{
+      day:date,op:"correct",detail:{start:"08:30",end:"17:30",rest:45,reason:"기록 누락"},
+    }]);
+  });
+  it("blocks future hours and keeps existing corrections and leave controls",()=>{
+    render(<Workspace data={data} day={day} tab="days"/>);
+    expect(screen.getByText("직접 정정")).toBeVisible();
+    fireEvent.click(screen.getByText("간편 입력"));
+    const panel=within(screen.getByRole("dialog"));
+    fireEvent.click(panel.getByText("기본 근무시간 불러오기"));
+    expect(panel.getByText("저장하기")).toBeDisabled();
+    expect(panel.getByText(/지나지 않은 퇴근/)).toBeVisible();
+    fireEvent.click(panel.getByText("취소"));
+    expect(mocks.record).not.toHaveBeenCalled();
   });
   it("colors dates by weekday, preferring holiday red even on a worked Saturday", () => {
     const holiday="2028-01-01";

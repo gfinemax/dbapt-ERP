@@ -104,7 +104,7 @@ export function ErpQuickMenu({ badges = {}, localOnly = false }: Props) {
   });
   return <section aria-label={name} className="px-4 py-2 sm:px-6 lg:px-8">
     <div className="flex h-12 items-center gap-2">
-      <Star aria-hidden="true" className="size-4 shrink-0 text-amber-500" /><span className="shrink-0 text-xs font-bold">즐겨찾기</span>
+      <Star aria-hidden="true" className="hidden size-4 shrink-0 text-amber-500 sm:block" /><span className="shrink-0 text-xs font-bold max-sm:sr-only">즐겨찾기</span>
       <nav aria-label="즐겨찾기 바로가기" className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1">{shortcuts}</nav>
       {ids.length > 4 ? <button aria-label={showAll ? "즐겨찾기 접기" : "즐겨찾기 더보기"} aria-expanded={showAll} type="button" onClick={() => setShowAll(!showAll)} className={buttonClass + " shrink-0 md:hidden"}>더보기<ChevronDown aria-hidden="true" className="size-3" /></button> : null}
       <button ref={editButton} aria-label="즐겨찾기 편집" aria-expanded={editing} aria-controls="erp-quick-menu-editor" disabled={loading} type="button" className={buttonClass + " shrink-0"} onClick={() => { if (!editing) { setNotice(""); setEditing(true); } }}><Settings aria-hidden="true" className="size-4" />편집</button>
