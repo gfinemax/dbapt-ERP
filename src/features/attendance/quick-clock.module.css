@@ -1,6 +1,11 @@
 .launcher { flex:none; display:flex; align-items:center; height:64px; padding-right:clamp(12px,2vw,32px); position:relative; }
 .trigger { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:40px; min-width:98px;
   cursor:pointer; padding:6px 12px; background:#edf3fa; border:1px solid #ccdbec; border-radius:10px; font-size:13px; font-weight:700; color:#22486f; }
+.trigger::before {
+  content:""; width:16px; height:16px; border-radius:50%; border:1.6px solid currentColor;
+  background:linear-gradient(currentColor 0 0) center 28% / 1.5px 5px no-repeat,
+    linear-gradient(currentColor 0 0) 72% 53% / 4.5px 1.5px no-repeat;
+}
 .trigger:hover,.trigger[aria-expanded=true] { box-shadow:0 0 0 2px #8daac8; }
 .trigger[data-state="근무 중"] { color:#056451; background:#e0f8f0; border-color:#9edac9; }
 .trigger[data-state="외근 중"] { color:#154da3; background:#e5efff; }
