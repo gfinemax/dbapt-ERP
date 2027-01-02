@@ -35,7 +35,11 @@
 .grid a[data-off=true] { background:#f6f8fc; color:var(--sub); }
 .grid a[data-alert=true] { color:#864409; background:#fff6e5; }
 .grid a[data-away=true] { color:#5d378f; background:#f6f1ff; }
-.grid a[data-today=true] b { background:var(--navy); padding:0 6px; color:white; border-radius:6px; }
+.legend { display:flex; gap:12px; flex-wrap:wrap; font-weight:650; }
+.root [data-tone=red] { color:#bd2530; }
+.root [data-tone=blue] { color:#1553b8; }
+.root [data-tone=black] { color:#111; }
+.grid a[data-today=true] b { outline:2px solid currentColor; padding:0 5px; border-radius:6px; }
 .grid a[aria-current],.grid a:hover { border-color:var(--navy); box-shadow:inset 0 0 0 1px var(--navy); }
 .grid span { font-size:.78rem; overflow-wrap:anywhere; }
 .root summary { cursor:pointer; font-weight:700; padding-block:8px; }

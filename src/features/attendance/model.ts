@@ -1,3 +1,5 @@
+import { ATTENDANCE_START, koreanHoliday } from "./holidays";
+
 export const actions = {
   in:"출근", field:"외근", office:"사무실 복귀", pause:"휴게 시작", resume:"근무 재개", out:"퇴근",
   correct:"직접 정정", leave:"휴가 기록", cancel:"휴가 취소", plan:"기본 근무표", flex:"하루 일정", grant:"연차 기준",
@@ -26,14 +28,6 @@ export function dates(month:string) {
   const size = new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(-2)),0)).getUTCDate();
   return Array.from({length:size},(_,i)=>month+"-"+two(i+1));
 }
-// 2027년 월력요항 https://m.korea.kr/briefing/pressReleaseView.do?newsId=156768474
-const holidays:Record<string,string> = {
-  "01-01":"새해","02-06":"설 연휴","02-07":"설날","02-08":"설 연휴","02-09":"대체공휴일",
-  "03-01":"삼일절","05-01":"노동절","05-03":"대체공휴일","05-05":"어린이날","05-13":"부처님오신날",
-  "06-06":"현충일","07-17":"제헌절","07-19":"대체공휴일","08-15":"광복절","08-16":"대체공휴일",
-  "09-14":"추석 연휴","09-15":"추석","09-16":"추석 연휴","10-03":"개천절","10-04":"대체공휴일",
-  "10-09":"한글날","10-11":"대체공휴일","12-25":"성탄절","12-27":"대체공휴일",
-};
 const cost = (kind:string) => kind==="연차"?1:kind.endsWith("반차")?0.5:0;
 export function balance(s:Snapshot,year:string) {
   const events = s.events.filter(e=>e.day.startsWith(year));
@@ -54,7 +48,7 @@ export function planFor(s:Snapshot,day:string) {
   const base=s.events.filter(e=>e.op==="plan" && e.day<=day)
     .reduce<Event|undefined>((p,e)=>!p || p.day<=e.day?e:p,undefined);
   const override=s.events.findLast(e=>e.op==="flex" && e.day===day);
-  const holiday=day.startsWith("2027-")?holidays[day.slice(5)]:undefined;
+  const holiday=koreanHoliday(day);
   const active=override ? override.detail.type==="근무" : !holiday && ![0,6].includes(new Date(day).getUTCDay());
   const start=override?.detail.start ?? base?.detail.start ?? s.start;
   const lunch=override?.detail.lunch ?? base?.detail.lunch ?? "12:00";
@@ -71,7 +65,7 @@ export function dayView(s:Snapshot,day:string) {
   const plan=planFor(s,day);
   const off=events.findLast(e=>e.op==="leave" || e.op==="cancel")?.detail.type??"";
   const half=off.endsWith("반차");
-  const expected=plan.active ? (off ? (half?240:0) : 480) : 0;
+  const expected=day>=ATTENDANCE_START && plan.active ? (off ? (half?240:0) : 480) : 0;
   const segments:Segment[]=[];
   let state:"전"|"사무실"|"외근"|"휴게"|"퇴근"="전";
   let previous:"사무실"|"외근"="사무실";
@@ -98,7 +92,7 @@ export function dayView(s:Snapshot,day:string) {
   const problem=day<today && !end ? start?"퇴근 누락":expected?"출근 누락":"" : "";
   const working=open && !adjustment;
   const label=problem || (working?state:adjustment?"정정 완료":end?"퇴근":off ||
-    (!plan.active?plan.holiday || "휴무":day===today?"출근 전":"근무 예정"));
+    (!plan.active?plan.holiday || "휴무":day<ATTENDANCE_START?"평일":day===today?"출근 전":"근무 예정"));
   return {day,events,raw,off,plan,expected,state,start,end,rest,open:working,actual,adjustment,
     extra:end?Math.max(0,actual-expected):0,used:cost(off),problem,label};
 }
@@ -120,7 +114,7 @@ export function reminders(s:Snapshot) {
   const rows:Day[]=[];
   for(let i=1;i<=31;i++){
     const day=new Date(Date.parse(today)-86400000*i).toISOString().slice(0,10);
-    if(day<"2027-01-02") break;
+    if(day<ATTENDANCE_START) break;
     const row=dayView(s,day);
     if(row.problem) rows.push(row);
   }

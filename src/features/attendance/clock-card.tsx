@@ -64,7 +64,7 @@ export function ClockCard({data,home=false}:{data:Snapshot;home?:boolean}) {
         </div>
         <div className={s.row}>
           <span>{d.start && "출근 "+d.start}{d.end && " · 퇴근 "+d.end}{d.start && " · "+duration(d.actual)}</span>
-          <small>{plan.active?plan.start+"–"+plan.end+" · 휴게 "+plan.lunch+"–"+plan.back:plan.holiday||"휴무일"}</small>
+          <small>{plan.holiday && d.label!==plan.holiday && plan.holiday+" · "}{plan.active?plan.start+"–"+plan.end+" · 휴게 "+plan.lunch+"–"+plan.back:"휴무일"}</small>
         </div>
       </div>
       <fieldset className={s.row} disabled={busy}>

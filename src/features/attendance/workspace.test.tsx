@@ -18,6 +18,29 @@ describe("내 근태", () => {
     vi.clearAllMocks();
     mocks.record.mockResolvedValue({ok:true, message:"저장했습니다."});
   });
+  it("colors dates by weekday, preferring holiday red even on a worked Saturday", () => {
+    const holiday="2028-01-01";
+    render(<Workspace day={holiday} tab="days" data={{...data,events:[
+      {day:holiday,op:"in",seq:1,at:holiday+"T09:00:00+09:00",detail:{}},
+      {day:holiday,op:"out",seq:2,at:holiday+"T18:00:00+09:00",detail:{}},
+    ]}} />);
+    const first=screen.getByRole("link",{name:holiday+" 새해 · 퇴근"});
+    expect(first).toHaveTextContent("새해");
+    expect(first).toHaveTextContent("8시간");
+    expect(first.querySelector("b")).toHaveAttribute("data-tone","red");
+    expect(screen.getByText("2")).toHaveAttribute("data-tone","red");
+    expect(screen.getByText("3")).toHaveAttribute("data-tone","black");
+    expect(screen.getByText("8")).toHaveAttribute("data-tone","blue");
+    expect(screen.getByText(/예상 공휴일/)).toBeVisible();
+  });
+  it("lets people browse earlier calendars without creating attendance history", () => {
+    render(<Workspace data={data} day="2025-01-27" tab="days" />);
+    expect(screen.getByLabelText("조회 월")).toHaveAttribute("min","2000-01");
+    expect(screen.getByRole("link",{name:"2025-01-27 임시공휴일"})).toBeVisible();
+    expect(screen.queryByText("직접 정정")).toBeNull();
+    expect(screen.queryByText("누락")).toBeNull();
+    expect(screen.queryByText("엑셀")).toBeNull();
+  });
   it("changes the selected date without creating punches or changing the default", async () => {
     render(<Workspace data={data} day={day} tab="days" />);
     fireEvent.click(screen.getByText("유연근무 · 일정 변경"));

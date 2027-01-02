@@ -7,6 +7,7 @@ import {createPortal,flushSync} from "react-dom";
 import {ChevronLeft,ChevronRight,FileDown,Printer} from "lucide-react";
 import {ErpShell} from "@/components/erp-shell";
 import {ClockCard,FlexEditor,useRecord,type Save} from "./clock-card";
+import {ATTENDANCE_START,FIRST_MONTH,LAST_MONTH,PUBLISHED_THROUGH} from "./holidays";
 import {actions,balance,dates,dayView,duration,leave,monthReport,planFor,time,todayOf,two,type Day,type Snapshot} from "./model";
 import s from "./attendance.module.css";
 
@@ -19,6 +20,10 @@ function adjacent(month:string,delta:number) {
   return date.toISOString().slice(0,10);
 }
 const dow=(day:string)=>"일월화수목금토"[new Date(day).getUTCDay()];
+const dateTone=(weekday:string,holiday?:string)=>holiday || weekday==="일"?"red":weekday==="토"?"blue":"black";
+function dayStatus(row:Day) {
+  return [row.plan.holiday,row.label!==row.plan.holiday?row.label:null].filter(Boolean).join(" · ");
+}
 
 function EditDay({data,row,save}:{data:Snapshot;row:Day;save:Save}) {
   const [start,setStart]=useState(row.start);
@@ -54,28 +59,36 @@ function Calendar({data,day,save,report}:{data:Snapshot;day:string;save:Save;rep
   const row=report.rows.find(e=>e.day===day)!;
   const {plan}=row;
   const today=todayOf(data);
+  const historical=day<ATTENDANCE_START;
   return <div className={s.layout}>
     <section className={s.panel}>
-      <div className={s.head}><h2>월간 근태</h2><small>날짜를 눌러 기록 확인 · 한국 시간</small></div>
+      <div className={s.head}><h2>{historical?"공휴일 달력":"월간 근태"}</h2>
+        <small className={s.legend}><span data-tone="red">일요일 · 공휴일</span><span data-tone="blue">토요일</span><span data-tone="black">평일</span></small>
+      </div>
       <div className={s.grid}>
-        {Array.from("일월화수목금토").map(v=><small key={v}>{v}</small>)}
-        {report.rows.map((r,i)=><Link key={r.day} prefetch={false} aria-label={r.day+" "+r.label}
+        {Array.from("일월화수목금토").map(v=><small key={v} data-tone={dateTone(v)}>{v}</small>)}
+        {report.rows.map((r,i)=><Link key={r.day} prefetch={false} aria-label={r.day+" "+dayStatus(r)}
           href={path(r.day,"days")} style={i===0?{gridColumnStart:new Date(r.day).getUTCDay()+1}:undefined}
           aria-current={r.day===day?"date":undefined} data-today={r.day===today} data-alert={!!r.problem}
           data-away={!!r.off} data-off={!r.plan.active}>
-          <b>{Number(r.day.slice(-2))}</b>
-          <span>{r.end?Math.floor(r.actual/60)+"시간"+(r.actual%60?" "+r.actual%60+"분":""):r.problem? "누락":r.open?r.state:r.label==="근무 예정"?"":r.label}</span>
+          <b data-tone={dateTone(dow(r.day),r.plan.holiday)}>{Number(r.day.slice(-2))}</b>
+          {r.plan.holiday && <span data-tone="red">{r.plan.holiday}</span>}
+          {!historical && r.label!==r.plan.holiday && (r.label!=="근무 예정" || r.plan.holiday) &&
+            <span>{r.end?Math.floor(r.actual/60)+"시간"+(r.actual%60?" "+r.actual%60+"분":""):r.problem? "누락":r.label}</span>}
           {r.end && r.off && <span>{r.off}</span>}
         </Link>)}
       </div>
+      {Number(day.slice(0,4))>PUBLISHED_THROUGH &&
+        <small>현행 기준으로 계산한 예상 공휴일입니다. 임시공휴일 지정이나 선거 일정 변경에 따라 달라질 수 있습니다.</small>}
       {report.summary.missing>0 && <div className={s.row}>
         {report.rows.filter(r=>r.problem).map(r=><Link className={s.warn} key={r.day} href={path(r.day,"days")}>{r.day.slice(5)} {r.problem}</Link>)}
       </div>}
     </section>
     <section className={s.panel}>
-      <div className={s.head}><h2>{day} ({dow(day)})</h2><span className={s.pill}>{row.label}</span></div>
-      <p>{plan.active?plan.start+" – "+plan.end+" · 휴게 "+plan.lunch+" – "+plan.back:plan.holiday || "휴무"}
-        {row.off && " · "+row.off}</p>
+      <div className={s.head}><h2 data-tone={dateTone(dow(day),plan.holiday)}>{day} ({dow(day)})</h2><span className={s.pill}>{dayStatus(row)}</span></div>
+      {historical?<small>근태 기록을 시작하기 전의 달력입니다. 이 기간은 근무시간과 누락 건수에 포함되지 않습니다.</small>:<>
+      <p>{plan.active?plan.start+" – "+plan.end+" · 휴게 "+plan.lunch+" – "+plan.back:"휴무"}
+        {row.off && row.label!==row.off && " · "+row.off}</p>
       <div className={s.note}>출근 {row.start||"—"}　퇴근 {row.end||"—"}<br/>예정 {duration(row.expected)}　기록 {duration(row.actual)}</div>
       {report.closed?<small>본인이 마감했습니다. 변경하려면 월 마감에서 해제하세요.</small>:
         <EditDay data={data} row={row} save={save} key={day+data.version}/>}
@@ -85,6 +98,7 @@ function Calendar({data,day,save,report}:{data:Snapshot;day:string;save:Save;rep
         <small>{new Date(e.at).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"})} {time(e.at)}</small>
         <strong>{actions[e.op]}</strong> {[e.detail.type,e.detail.start,e.detail.end,e.detail.rest!==undefined?"휴게 "+e.detail.rest+"분":"",e.detail.reason].filter(Boolean).join(" · ")}
       </div>)}
+      </>}
     </section>
   </div>;
 }
@@ -110,7 +124,7 @@ function LeaveEditor({data,day,save,closed}:{data:Snapshot;day:string;save:Save;
         <button disabled={!grant} onClick={()=>save({op:"grant",day,detail:{days:Number(grant)}})}>기준 저장</button>
       </div>
       <div className={s.row}>
-        <label>시작일<input type="date" value={day} onChange={e=>{if(e.target.value && e.target.validity.valid)router.push(path(e.target.value,"leave"));}} min="2027-01-01" max="2099-12-31"/></label>
+        <label>시작일<input type="date" value={day} onChange={e=>{if(e.target.value && e.target.validity.valid)router.push(path(e.target.value,"leave"));}} min={ATTENDANCE_START} max={LAST_MONTH+"-31"}/></label>
         <label>종료일<input type="date" value={until} min={day} max={dates(month).at(-1)} onChange={e=>setUntil(e.target.value)}/></label>
         <label>휴가 유형<select value={type} onChange={e=>setType(e.target.value)}>{leave.map(v=><option key={v}>{v}</option>)}</select></label>
         <label>개인 메모(선택)<input maxLength={160} value={reason} onChange={e=>setReason(e.target.value)}/></label>
@@ -129,13 +143,15 @@ export function Workspace({data,day,tab}:{data:Snapshot;day:string;tab:Tab}) {
   const router=useRouter();
   const {send,busy,status}=useRecord(data);
   const month=day.slice(0,7), today=todayOf(data);
+  const historical=day<ATTENDANCE_START;
+  const minMonth=tab==="days"?FIRST_MONTH:ATTENDANCE_START.slice(0,7);
   const report=monthReport(data,month);
   const {rows,closed,summary}=report;
   const [reason,setReason]=useState("");
   const [print,setPrint]=useState(false);
   const [error,setError]=useState("");
   const header=["날짜","상태","예정(분)","출근","퇴근","휴게(분)","실제(분)","예정 초과(분)","휴가"];
-  const values=rows.map(r=>[r.day,r.label,r.expected,r.start,r.end,r.rest,r.end?r.actual:"",r.extra,r.off]);
+  const values=rows.map(r=>[r.day,dayStatus(r),r.expected,r.start,r.end,r.rest,r.end?r.actual:"",r.extra,r.off]);
   async function exportSheet(){
     try{
       const {default:write}=await import("write-excel-file/browser");
@@ -150,23 +166,23 @@ export function Workspace({data,day,tab}:{data:Snapshot;day:string;tab:Tab}) {
         <div className={s.head}>
           <div><small>인사·급여 / 본인 전용</small><h1>내 근태</h1></div>
           <div className={s.row}>
-            <button aria-label="이전 달" disabled={month==="2027-01"} onClick={()=>router.push(path(adjacent(month,-1),tab))}><ChevronLeft size={16}/></button>
-            <input aria-label="조회 월" type="month" value={month} min="2027-01" max="2099-12" onChange={e=>{
+            <button aria-label="이전 달" disabled={month===minMonth} onClick={()=>router.push(path(adjacent(month,-1),tab))}><ChevronLeft size={16}/></button>
+            <input aria-label="조회 월" type="month" value={month} min={minMonth} max={LAST_MONTH} onChange={e=>{
               if(e.target.validity.valid && e.target.value) router.push(path(e.target.value+"-01",tab));
             }}/>
-            <button aria-label="다음 달" disabled={month==="2099-12"} onClick={()=>router.push(path(adjacent(month,1),tab))}><ChevronRight size={16}/></button>
+            <button aria-label="다음 달" disabled={month===LAST_MONTH} onClick={()=>router.push(path(adjacent(month,1),tab))}><ChevronRight size={16}/></button>
             <Link href="/attendance">오늘</Link>
           </div>
-          <div className={s.row}>
+          {!historical && <div className={s.row}>
             <button onClick={exportSheet}><FileDown size={16}/>엑셀</button>
             <button onClick={()=>{flushSync(()=>setPrint(true));try{window.print();}finally{setPrint(false);}}}><Printer size={16}/>확인서 · PDF</button>
-          </div>
+          </div>}
         </div>
-        <nav className={s.nav}>{(Object.keys(tabs) as Tab[]).map(t=><Link href={path(day,t)} key={t} aria-current={t===tab?"page":undefined}>{tabs[t]}</Link>)}</nav>
+        <nav className={s.nav}>{(Object.keys(tabs) as Tab[]).map(t=><Link href={path(historical && t!=="days"?today:day,t)} key={t} aria-current={t===tab?"page":undefined}>{tabs[t]}</Link>)}</nav>
       </header>
       {status}{error && <div role="alert">{error}</div>}
       {tab==="days" && month===today.slice(0,7) && <ClockCard data={data}/>}
-      <div className={s.stats}>{[["근무일",summary.worked+"일"],["월 예정",duration(summary.expected)],["기록 완료",duration(summary.actual)],["예정 초과",duration(summary.extra)],["본인 확정",closed?duration(closed.accepted):"마감 전"]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div>
+      {!historical && <div className={s.stats}>{[["근무일",summary.worked+"일"],["월 예정",duration(summary.expected)],["기록 완료",duration(summary.actual)],["예정 초과",duration(summary.extra)],["본인 확정",closed?duration(closed.accepted):"마감 전"]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div>}
       {tab==="days" && <Calendar data={data} day={day} save={send} report={report}/>}
       {tab==="leave" && <LeaveEditor key={day} data={data} day={day} save={send} closed={!!closed}/>}
       {tab==="close" && <section className={s.panel}>

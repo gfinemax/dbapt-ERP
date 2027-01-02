@@ -1,3 +1,4 @@
+import { ATTENDANCE_START } from "./holidays";
 import {actions, balance, clock, dates, dayView, leave, minutes, monthReport, monthState, punches, time, todayOf, visits,
   type Command, type Op, type Snapshot} from "./model";
 
@@ -16,7 +17,7 @@ export function prepare(s:Snapshot,cmd:Command):Command[] {
   const {op,day,detail:d}=cmd;
   const today=todayOf(s), month=day.slice(0,7);
   check(typeof op==="string" && Object.hasOwn(actions,op) && d && typeof d==="object","요청을 확인하세요.");
-  check(/^20\d\d-(0[1-9]|1[0-2])-\d\d$/.test(day) && dates(month).includes(day) && day>="2027-01-01","날짜를 확인하세요.");
+  check(/^20\d\d-(0[1-9]|1[0-2])-\d\d$/.test(day) && dates(month).includes(day) && day>=ATTENDANCE_START,"날짜를 확인하세요.");
   const closed=monthState(s,month);
   check(op==="unlock"?closed:!closed,"월 마감 상태를 확인하세요.");
   const row=dayView(s,day);
