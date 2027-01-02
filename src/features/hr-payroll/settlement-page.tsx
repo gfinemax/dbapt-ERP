@@ -3,6 +3,8 @@ import Link from "next/link";
 import { amount, net, rateAt, suggest, won, type Line, type Source } from "./hr-payroll-data";
 import type { Tools } from "./hr-payroll-page";
 import { Linked } from "./matching";
+import { canEstimate, estimatePay, standardBasis, type PayBasis } from "./net-pay";
+import { BasisFields } from "./net-pay-fields";
 import { breakdown, checkNotice, eligible, feeAt, previousPeriod, headings, parseNoticeRows, premiums, remittanceCandidates, type Notice, type NoticeLine } from "./settlement";
 import s from "./payroll.module.css";
 
@@ -25,10 +27,15 @@ export function SettlementPage(props:Props) {
       </div>
       <p>급여대장과 개인별 고지액을 대조합니다. 예산에는 세전 급여와 조합 부담금만 반영하고 본인 부담금은 예수금으로 정산합니다.</p>
       <div className={s.metrics}>{data.people.filter(p=>p.active&&p.insuredFrom).map(p=>{
-        const gross=rateAt(data.rates,p.id,month)?.gross;
+        const recorded=data.entries.find(e=>e.person===p.id && e.kind==="salary" && e.period.startsWith(month));
+        const gross=recorded?.gross??rateAt(data.rates,p.id,month)?.gross;
+        const forecast=gross && estimatePay(p,month,gross);
         return <div key={p.id}><b>{p.name} · {p.title}</b><small>{p.insuredFrom?.slice(0,7)}부터 4대보험</small>
-          <strong>{previousPeriod(p,month) ?? (gross?"세전 "+won(gross):"보수 기준 확인")}</strong></div>;
+          <strong>{previousPeriod(p,month) ?? (gross?"세전 "+won(gross):"보수 기준 확인")}</strong>
+          {recorded ? <small>대장 실지급액 {won(net(recorded))}</small> :
+            forecast ? <small>기본 조건 예상 세후 {won(forecast.net)}</small> : null}</div>;
       })}</div>
+      {data.people.some(p=>canEstimate(p,month)) && <small>기본 조건은 본인 1명, 비과세 0원, 원천징수 100%, 근로자 본인 보험료 전부 적용입니다. 실제 공제액은 급여명세서와 고지서로 확인하세요.</small>}
       {data.people.map(p=>{
         const fee=feeAt(p,month);
         return fee && <div key={p.id} className={s.note}><b>{p.name} · 지급수수료 3.3% · {fee.start} ~ {fee.end}</b>
@@ -46,6 +53,13 @@ export function SettlementPage(props:Props) {
   </>;
 }
 
+type EditableLine = {
+  line:NoticeLine;
+  basis?:PayBasis;
+  manualTax?:boolean;
+  manualPremiums?:number[];
+};
+
 function NoticeEditor({month,data,run}:Props & {month:string}) {
   const people=data.people.filter(p=>eligible(p,month));
   const [reference,ref]=useState("");
@@ -53,21 +67,34 @@ function NoticeEditor({month,data,run}:Props & {month:string}) {
   const [error,report]=useState("");
   const [checked,confirm]=useState(false);
   const [loading,setLoading]=useState(false);
-  const [rows,setRows]=useState<NoticeLine[]>([]);
+  const [drafts,setRows]=useState<EditableLine[]>([]);
+  const estimates=drafts.map(({basis,line})=>{
+    const person=people.find(p=>p.id===line.person);
+    return person && basis ? estimatePay(person,month,line.gross,basis) : undefined;
+  });
+  const rows=drafts.map(({line,manualPremiums,manualTax},i)=>{
+    const estimate=estimates[i];
+    if (!estimate) return line;
+    const employee=[estimate.pension,estimate.health,estimate.care,estimate.employment]
+      .map((v,j)=>manualPremiums?.includes(j)?line.employee[j]:v);
+    return {...line,employee,tax:manualTax?line.tax:estimate.tax};
+  });
   const input={op:"notice" as const,month,reference,billed:Number(billed),rows};
-  const issue=checkNotice(input);
-  const update=(next:NoticeLine[])=>{setRows(next);confirm(false);report("");};
+  const issue=drafts.some((d,i)=>d.basis&&!estimates[i]) ? "자동 계산 범위를 벗어났습니다. 금액을 확인하거나 직접 입력하세요." : checkNotice(input);
+  const update=(next:EditableLine[])=>{setRows(next);confirm(false);report("");};
   function add(person:string) {
     const existing=data.entries.find(e=>e.person===person && e.kind==="salary" && e.period.startsWith(month));
-    update([...rows,{person,gross:existing?.gross??rateAt(data.rates,person,month)?.gross??0,tax:existing?.tax??0,other:existing?.other??0,
-      employee:[0,0,0,0],employer:[0,0,0,0,0]}]);
+    const target=people.find(p=>p.id===person);
+    const basis=!existing && target && canEstimate(target,month) ? standardBasis : undefined;
+    update([...drafts,{basis,line:{person,gross:existing?.gross??rateAt(data.rates,person,month)?.gross??0,tax:existing?.tax??0,other:existing?.other??0,
+      employee:[0,0,0,0],employer:[0,0,0,0,0]}}]);
   }
   async function upload(file:File) {
     report("");setLoading(true);confirm(false);
     try {
       if(file.size>2_000_000 || !/\.(csv|tsv|xlsx)$/i.test(file.name)) throw new Error("2MB 이하의 CSV, TSV, XLSX 파일을 선택하세요.");
       const {readExpenseResolutionImportFile}=await import("../finance/expense-resolution-file");
-      update(parseNoticeRows(await readExpenseResolutionImportFile(file),people));
+      update(parseNoticeRows(await readExpenseResolutionImportFile(file),people).map(line=>({line})));
     } catch(e) { report(e instanceof Error?e.message:"파일을 확인해 주세요."); }
     finally {setLoading(false);}
   }
@@ -90,13 +117,26 @@ function NoticeEditor({month,data,run}:Props & {month:string}) {
       const person=people.find(p=>p.id===line.person)!;
       const rate=rateAt(data.rates,line.person,month);
       const parts=breakdown(line);
-      const edit=(patch:Partial<NoticeLine>)=>update(rows.map((v,j)=>i===j?{...v,...patch}:v));
+      const draft=drafts[i];
+      const change=(patch:Partial<EditableLine>)=>update(drafts.map((v,j)=>i===j?{...v,...patch}:v));
+      const edit=(patch:Partial<NoticeLine>,premiumIndex?:number)=>change({
+        line:{...draft.line,...patch},
+        manualTax:draft.manualTax || patch.tax!==undefined,
+        manualPremiums:premiumIndex===undefined?draft.manualPremiums:[...new Set([...(draft.manualPremiums??[]),premiumIndex])],
+      });
       const premium=(side:"employee"|"employer",index:number)=> <Money compact label={(side==="employee"?"본인 ":"조합 ")+premiums[index]}
-        value={line[side][index]} change={v=>edit({[side]:line[side].map((n,j)=>index===j?v:n)})}/>;
+        value={line[side][index]} change={v=>edit({[side]:draft.line[side].map((n,j)=>index===j?v:n)},side==="employee"?index:undefined)}/>;
       return <fieldset className={s.line} key={line.person}>
         <legend>{person.name} · {person.title}</legend>
         <div className={s.head}><span>기준액 {rate?won(rate.gross):"미등록"}</span>
-          <button type="button" onClick={()=>update(rows.filter(r=>r!==line))}>대상 제외</button></div>
+          <button type="button" onClick={()=>update(drafts.filter(r=>r!==draft))}>대상 제외</button></div>
+        {draft.basis && <>
+          <BasisFields basis={draft.basis} onChange={basis=>change({basis})}/>
+          <div className={s.head}>
+            <small>예상 세금과 본인 보험료를 채웠습니다. 수정한 항목은 유지됩니다. 조합 부담액은 고지서대로 입력하세요.</small>
+            <button type="button" onClick={()=>change({line,basis:undefined})}>직접 입력으로 전환</button>
+          </div>
+        </>}
         <div className={s.fields}>
           <Money label="세전 급여" value={line.gross} change={gross=>edit({gross})}/>
           <Money label="소득세·지방소득세" value={line.tax} change={tax=>edit({tax})}/>
@@ -106,7 +146,7 @@ function NoticeEditor({month,data,run}:Props & {month:string}) {
           <tbody>{premiums.map((name,j)=><tr key={name}><td>{name}</td><td>{j===4?"—":premium("employee",j)}</td><td>{premium("employer",j)}</td></tr>)}</tbody>
           <tfoot><tr><th>합계</th><td>{won(parts.personal)}</td><td>{won(parts.employer)}</td></tr></tfoot>
         </table></div>
-        <strong>실수령액 {won(parts.pay)}　·　인건비 {won(parts.expense)}</strong>
+        <strong>{draft.basis?"예상 ":""}실수령액 {draft.basis&&!estimates[i]?"확인 필요":won(parts.pay)}　·　인건비 {won(parts.expense)}</strong>
       </fieldset>;
     })}
     <div className={s.head}><strong>입력 합계 {won(total)}　·　고지액과 차이 {won(Number(billed)-total)}</strong>

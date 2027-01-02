@@ -1,6 +1,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { eligible, feeAt } from "./settlement";
+import { canEstimate } from "./net-pay";
+import { SalaryFields } from "./net-pay-fields";
 import type { Tools } from "./hr-payroll-page";
 import { budgets, kinds, rateAt, won, type Kind } from "./hr-payroll-data";
 import s from "./payroll.module.css";
@@ -66,6 +68,7 @@ export function EntryForm({data,year,run}:Tools) {
   const [kind,select]=useState<Kind>("salary");
   const rate=rateAt(data.rates,person,month);
   const selected=data.people.find(p=>p.id===person);
+  const automatic=kind==="salary" && selected && canEstimate(selected,month);
   const notJoined=!!selected?.joined && month<selected.joined.slice(0,7);
   const notInsured=!!selected?.insuredFrom && month<selected.insuredFrom.slice(0,7);
   const fee=selected && feeAt(selected,month);
@@ -103,21 +106,26 @@ export function EntryForm({data,year,run}:Tools) {
     {fee && kind==="salary" ? <p className={s.warn}>지급수수료 처리 기간입니다. 같은 지급분을 급여로 중복 등록하지 않습니다.</p> :
       notJoined || (notInsured && kind==="insurance") ? <p className={s.warn}>{notJoined?"입사 전":"4대보험 적용 전"} 기간입니다.</p> :
       duplicate ? <p className={s.warn}>이미 등록된 항목입니다. 기존 내역은 급여대장에서 확인하세요.</p> :
-      <form key={person+month+kind} onChange={ev=>setPreview(calculate(new FormData(ev.currentTarget)))}
+      <form key={person+month+kind} onChange={ev=>{if(!automatic)setPreview(calculate(new FormData(ev.currentTarget)));}}
         onSubmit={ev=>{ev.preventDefault();const f=new FormData(ev.currentTarget);
+          if (automatic) {
+            const pay=calculate(f);
+            if (pay<=0) {window.alert("실지급액이 0원 이하입니다. 공제액을 확인하세요.");return;}
+            if (!window.confirm(selected.name+" · 실지급 "+won(pay)+"\n실제 공제액을 확인하고 급여대장에 등록할까요?")) return;
+          }
           run({op:"entry",person,month,kind,gross:Number(f.get("gross")),tax:Number(f.get("tax")),insurance:Number(f.get("insurance")),
             other:Number(f.get("other")),prior:field(f,"prior"),note:field(f,"note"),installment:Number(f.get("installment")||1)});}}>
-        <div className={s.fields}>
+        {automatic ? <SalaryFields person={selected} month={month} gross={base}/> : <div className={s.fields}>
           {kind==="bonus" && <label>지급 회차<select name="installment">{available.map(i=><option key={i} value={i}>{i}회</option>)}</select></label>}
           <NumberField label={deduct?"지급 총액 · 공제 전":"지급 예정액"} name="gross" value={base} required/>
           {deduct && <><NumberField label="소득세·지방소득세" name="tax"/><NumberField label="본인 부담 보험료" name="insurance"/><NumberField label="기타 공제" name="other"/></>}
-        </div>
+        </div>}
         <label>비용 반영 구분<select value={booked?"yes":"no"} onChange={ev=>toggle(ev.target.value==="yes")}>
           <option value="no">신규 · 결의서에서 예산 반영</option><option value="yes">이미 비용 반영 · 미지급 정산만</option></select></label>
         {booked && <label>기존 반영 근거<input name="prior" required maxLength={100} placeholder="기존 전표번호 또는 급여대장 참조"/></label>}
         <label>산출 근거 및 메모<input name="note" maxLength={200} placeholder="기준액과 총액이 다르면 차이 사유를 입력하세요."/></label>
-        <div className={s.head}><strong className={s.money}>실지급 예정 {won(preview??base)}</strong>
-          <button className={s.primary} disabled={!person||!month.startsWith(year+"-")||!code||(preview??base)<=0}>급여대장에 등록</button></div>
+        <div className={s.head}>{!automatic && <strong className={s.money}>실지급 예정 {won(preview??base)}</strong>}
+          <button className={s.primary} disabled={!person||!month.startsWith(year+"-")||!code||(!automatic&&(preview??base)<=0)}>급여대장에 등록</button></div>
       </form>}
   </section>;
 }
@@ -131,19 +139,24 @@ function MonthlyForm({data,run,month}:Pick<Tools,"data"|"run"> & {month:string})
   if (!candidates.length) return null;
   return <details className={s.card}>
     <summary>{month} 월 급여 일괄 등록 · 미등록 {candidates.length}명</summary>
-    <p>기준액이 실제 지급 총액과 일치하는 대상만 체크하고 공제액을 입력하세요. 이미 비용을 반영한 건은 아래에서 개별 등록하세요.</p>
+    <p>기준액과 실제 지급 총액이 같은 대상만 체크하고 개인별 공제액을 확인하세요. 이미 비용을 반영한 건은 아래에서 개별 등록하세요.</p>
     <form onSubmit={ev=>{
       ev.preventDefault();
       const f=new FormData(ev.currentTarget);
       const rows=candidates.filter(p=>f.has(p.id)).map(p=>({person:p.id,gross:p.rate.gross,
         tax:Number(f.get(p.id+"tax")),insurance:Number(f.get(p.id+"insurance")),other:Number(f.get(p.id+"other"))}));
       if (!rows.length) {window.alert("등록할 급여를 선택해 주세요.");return;}
-      if(window.confirm(month+" 월 급여 "+rows.length+"명분을 등록할까요?"))run({op:"month",month,rows});
+      if (rows.some(r=>!f.get(r.person+"tax")||!f.get(r.person+"insurance")||r.gross<=r.tax+r.insurance+r.other)) {
+        window.alert("선택한 임직원의 공제액과 실지급액을 확인하세요. 공제하지 않는 금액은 0으로 입력하세요.");return;
+      }
+      if(window.confirm(month+" 월 급여 "+rows.length+"명분의 실제 공제액을 확인하고 등록할까요?"))run({op:"month",month,rows});
     }}>
-      {candidates.map(p=><div key={p.id} className={s.fields}>
+      {candidates.map(p=><div key={p.id} className={canEstimate(p,month)?s.card:s.fields}>
         <label><span><input type="checkbox" name={p.id}/> {p.name} · {won(p.rate.gross)}</span></label>
+        {canEstimate(p,month)? <SalaryFields person={p} month={month} gross={p.rate.gross} bulk/> : <>
         <NumberField name={p.id+"tax"} label="세금"/><NumberField name={p.id+"insurance"} label="본인 보험료"/>
         <NumberField name={p.id+"other"} label="기타 공제"/>
+        </>}
       </div>)}
       <div><button className={s.primary}>선택한 급여 등록</button></div>
     </form>

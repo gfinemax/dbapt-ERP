@@ -14,13 +14,15 @@ export default async function HrPayrollRoute({ searchParams }: {
   searchParams?: Promise<{section?:string | string[]; year?:string; filter?: string}>;
 }) {
   const params = await searchParams;
-  const year = /^20\d\d$/.test(params?.year ?? "") ? Number(params?.year) : 2026;
+  const section = parseHrPayrollSection(params?.section);
+  const payrollYear = section==="payroll-entry" || section==="settlement"
+    ? Number(new Intl.DateTimeFormat("en", {year:"numeric",timeZone:"Asia/Seoul"}).format(new Date())) : 2026;
+  const year = /^20\d\d$/.test(params?.year ?? "") ? Number(params?.year) : payrollYear;
   let data;
   try {
     data = await readPayroll(await payrollContext(),year);
   } catch (error) {
     return <FinanceAccessPanel title="인건비 현황" workspace="인사·급여" error={error} />;
   }
-  const section = parseHrPayrollSection(params?.section);
   return <HrPayrollPage key={year + section + (params?.filter ?? "")} data={data} year={year} initialSection={section} filter={params?.filter} />;
 }

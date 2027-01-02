@@ -54,6 +54,11 @@
 .card { border:1px solid var(--line); padding:16px; border-radius:12px; }
 .card summary { font-size:.92rem; }
 .root .money { font-size:1.1rem; font-weight:750; }
+.deductions { display:grid; grid-template-columns:repeat(auto-fit,minmax(142px,1fr)); gap:10px; margin:12px 0; }
+.deductions div { padding:8px 12px; background:white; border:1px solid var(--line); border-radius:10px; }
+.deductions dt { font-size:.82rem; color:var(--muted); }
+.deductions dd { font-weight:700; }
+.note .card { background:#fff; padding:4px 12px; }
 .root .muted { color:var(--muted); font-size:.82rem; }
 .root .danger { color:#a63434; }
 .root .cell { padding:.35rem .5rem; border:none; min-height:32px; }
